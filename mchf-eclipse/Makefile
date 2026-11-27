@@ -229,6 +229,31 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 $(FIRMWARE).elf : LDFLAGS = ${LDFLAGS_H7} -T$(LINKERLOC)/arm-gcc-link_h7_pmr171.ld
 endif
 
+# PMR-171 boot test (CONFIGFLAGS += -DPMR171_BOOT_TEST, needs -DPMR171_BOARD): a
+# minimal image for the first device run (drivers/pmr171/pmr171_boot_test.c). It
+# links only its own start-up, the ST7789V driver, the fonts and the HAL core, GPIO,
+# RCC and PWR files: none of UHSDR's radio code. The heartbeat sits at 0x20000000.
+# The build fails if mchfMain or RadioManagement_SwitchTxRx reaches the image
+# (rule at the end of this file); tools/check-pmr171-pins.py checks its pins.
+ifneq (,$(findstring -DPMR171_BOOT_TEST,$(CONFIGFLAGS)))
+  ifeq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
+    $(error PMR171_BOOT_TEST needs -DPMR171_BOARD)
+  endif
+  ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
+    $(error PMR171_BOOT_TEST does not take -DPMR171_CAT)
+  endif
+  PMR171_BOOT_HAL := startup_stm32h743xx.S system_stm32h7xx.c stm32h7xx_hal.c \
+	stm32h7xx_hal_cortex.c stm32h7xx_hal_gpio.c stm32h7xx_hal_rcc.c \
+	stm32h7xx_hal_rcc_ex.c stm32h7xx_hal_pwr.c stm32h7xx_hal_pwr_ex.c
+  HAL_SRC := $(filter $(addprefix %/,$(PMR171_BOOT_HAL)),$(HAL_SRC))
+  DSPLIB_SRC :=
+  SRC := drivers/pmr171/pmr171_boot_test.c \
+	drivers/ui/lcd/ui_lcd_st7789.c \
+	drivers/ui/lcd/ui_lcd_hy28_fonts.c
+  INC_DIRS += -I$(ROOTLOC)/drivers/pmr171
+$(FIRMWARE).elf : LDFLAGS = ${LDFLAGS_H7} -T$(LINKERLOC)/arm-gcc-link_h7_pmr171_boot.ld
+endif
+
 ifdef VERBOSE
 	VPRE:=
 else
@@ -448,3 +473,14 @@ release:
 	@inkscape --export-pdf=$(ROOTLOC)/useful_manuals/mcHF-quick-manual.pdf $(ROOTLOC)/useful_manuals/mcHF-quick-manual.svg
 
 # EOFILE
+
+# PMR171_BOOT_TEST: TX compiled out. Fails the build if the image holds the UHSDR
+# main or the TX/RX switch (see the PMR171_BOOT_TEST block above).
+ifneq (,$(findstring -DPMR171_BOOT_TEST,$(CONFIGFLAGS)))
+firmware: pmr171-boot-txcheck
+.PHONY: pmr171-boot-txcheck
+pmr171-boot-txcheck: $(FIRMWARE).elf
+	$(VPRE)if $(PREFIX)arm-none-eabi-nm $< | grep -qwE 'mchfMain|RadioManagement_SwitchTxRx'; then \
+	  echo "error: PMR171_BOOT_TEST image references mchfMain or RadioManagement_SwitchTxRx"; exit 1; fi
+	$(ECHO) "  [OK] $< has no mchfMain, no RadioManagement_SwitchTxRx"
+endif
