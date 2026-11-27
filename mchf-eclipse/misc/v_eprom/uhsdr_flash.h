@@ -37,6 +37,19 @@
                                                             Flash memory */
     #define PAGE0_ID               FLASH_SECTOR_2
     #define PAGE1_ID               FLASH_SECTOR_3
+#elif defined(STM32H7) && defined(PMR171_BOARD)
+    /* PMR-171: sector 0 is the stock bootloader, 1-9 this firmware, 10-13 free,
+     * 14-15 the unit's own config and calibration. The store uses sectors 10 and 11
+     * (12-13 stay spare). Sector ids here count across both banks (0-15);
+     * Flash_Erase maps them to bank and sector. */
+    #define PAGE_SIZE               ((uint32_t)0x20000)  /* Page size = 128KByte */
+    #define EEPROM_START_ADDRESS    ((uint32_t)0x08140000) /* sector 10 = bank 2 sector 2 */
+    #define PAGE0_ID                10
+    #define PAGE1_ID                11
+    /* the only flash the firmware may ever erase or program: sectors 10-13,
+     * pmr171_flash_guard.h */
+    /* the stock bootloader is sector 0 only */
+    #define BOOTLOADER_SCAN_END     ((uint32_t)0x08020000)
 #elif defined(STM32H7)
     /* Define the size of the sectors to be used */
     #define PAGE_SIZE               (uint32_t)0x20000  /* Page size = 128KByte */
@@ -46,6 +59,15 @@
                                                             Flash memory */
     #define PAGE0_ID               FLASH_SECTOR_1
     #define PAGE1_ID               FLASH_SECTOR_2
+#endif
+
+#if defined(PMR171_BOARD) && !defined(STM32H7)
+    #error "PMR171_BOARD needs an STM32H7 build"
+#endif
+
+/* bootloader version strings are searched for below this address */
+#ifndef BOOTLOADER_SCAN_END
+    #define BOOTLOADER_SCAN_END     EEPROM_START_ADDRESS
 #endif
 
 

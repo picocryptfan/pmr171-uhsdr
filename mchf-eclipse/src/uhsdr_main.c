@@ -100,7 +100,7 @@ void Main_DetectSpecialBootloader()
 {
     // detection routine for special bootloader version strings which do enable debug or development functions
     char out[14];
-    for(uint8_t* begin = (uint8_t*)0x8000000; begin < (uint8_t*)EEPROM_START_ADDRESS-8; begin++)
+    for(uint8_t* begin = (uint8_t*)0x8000000; begin < (uint8_t*)BOOTLOADER_SCAN_END-8; begin++)
     {
         if (memcmp("Version: ",begin,9) == 0)
         {

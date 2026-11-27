@@ -74,6 +74,9 @@
 #endif
 /* Includes ------------------------------------------------------------------*/
 #include "uhsdr_flash.h"
+#if defined(PMR171_BOARD)
+#include "pmr171_flash_guard.h"
+#endif
 
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
@@ -97,8 +100,33 @@ static uint16_t Flash_WriteVariableToPage(uint16_t VirtAddress, uint16_t Data, u
 static uint16_t Flash_PageTransfer(uint16_t VirtAddress);
 
 
+#if defined(PMR171_BOARD)
+/* Flash_Erase and Flash_Program are this firmware's only flash writers; both go
+ * through the guard in pmr171_flash_guard.h, which refuses anything outside
+ * sectors 10-13: sector 0 (stock bootloader), 1-9 (this firmware) and 14-15
+ * (the unit's calibration) can never be erased or written. */
+#define PMR171_SECTORS_PER_BANK ((FLASH_BANK2_BASE - FLASH_BANK1_BASE) / FLASH_SECTOR_SIZE) /* 8 */
+
+/* read by tools/check-pmr171-layout.sh: where the store and the guard's window are */
+/* its own section, kept by linker/arm-gcc-link_h7_pmr171.ld through --gc-sections */
+const uint32_t pmr171_flash_layout[4] __attribute__((used, section(".pmr171_layout"))) =
+{
+    PAGE0_BASE_ADDRESS, PAGE1_END_ADDRESS + 1,
+    PMR171_FLASH_WRITABLE_START, PMR171_FLASH_WRITABLE_END
+};
+#endif
+
 HAL_StatusTypeDef Flash_Erase(uint32_t sector)
 {
+#if defined(PMR171_BOARD)
+// sector counts across both banks here (0-15, 128 KB each); with the banks
+// swapped, bank 2's sectors would sit at bank 1's addresses, so refuse then too
+if ((FLASH->OPTCR & FLASH_OPTCR_SWAP_BANK) != 0
+    || !pmr171_flash_sector_writable(sector))
+{
+    return HAL_ERROR;
+}
+#endif
 FLASH_EraseInitTypeDef flashEraseOp;
 uint32_t sectorError = 0;
 
@@ -107,7 +135,10 @@ flashEraseOp.NbSectors = 1;
 flashEraseOp.VoltageRange = VOLTAGE_RANGE;
 flashEraseOp.TypeErase = FLASH_TYPEERASE_SECTORS;
 
-#if defined(STM32H7)
+#if defined(STM32H7) && defined(PMR171_BOARD)
+flashEraseOp.Banks = sector < PMR171_SECTORS_PER_BANK ? FLASH_BANK_1 : FLASH_BANK_2;
+flashEraseOp.Sector = sector % PMR171_SECTORS_PER_BANK;
+#elif defined(STM32H7)
 flashEraseOp.Banks = FLASH_BANK_1;
 #endif
 
@@ -128,6 +159,13 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress,uint16_t value, uint16
 {
 	HAL_StatusTypeDef retval = HAL_ERROR;
 	uint32_t word = (((uint32_t)virtaddr) << 16)| value;
+#if defined(PMR171_BOARD)
+	// the whole 32-byte flash word that gets written must lie in sectors 10-13
+	if (!pmr171_flash_writable(toAddress & ~(uint32_t)0x1F, 32))
+	{
+		return HAL_ERROR;
+	}
+#endif
 	// combine both parameters into a single 32bit word
 #if defined(STM32F4) || defined(STM32F7)
     retval = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD,toAddress, word);

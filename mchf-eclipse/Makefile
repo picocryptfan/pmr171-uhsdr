@@ -219,6 +219,16 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
   INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/cat -I$(PMR171_FW)/channel
 endif
 
+# PMR-171 board (CONFIGFLAGS += -DPMR171_BOARD, H7 only): the firmware links at
+# 0x08020000 behind the stock bootloader, in sectors 1-9, and keeps its config in
+# sectors 10-13 (misc/v_eprom/uhsdr_flash.h). Check with tools/check-pmr171-layout.sh.
+ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
+  ifneq ($(BUILDFOR),H7)
+    $(error PMR171_BOARD needs BUILDFOR=H7)
+  endif
+$(FIRMWARE).elf : LDFLAGS = ${LDFLAGS_H7} -T$(LINKERLOC)/arm-gcc-link_h7_pmr171.ld
+endif
+
 ifdef VERBOSE
 	VPRE:=
 else
