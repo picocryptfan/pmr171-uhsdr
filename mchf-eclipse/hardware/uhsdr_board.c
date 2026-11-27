@@ -626,7 +626,7 @@ const char* Board_BootloaderVersion()
     // We search for string "Version: " in bootloader memory
     // this assume the bootloader starting at 0x8000000 and being followed by the virtual eeprom
     // which starts at EEPROM_START_ADDRESS
-    for(uint8_t* begin = (uint8_t*)0x8000000; begin < (uint8_t*)EEPROM_START_ADDRESS-8; begin++)
+    for(uint8_t* begin = (uint8_t*)0x8000000; begin < (uint8_t*)BOOTLOADER_SCAN_END-8; begin++)
     {
         if (memcmp("Version: ",begin,9) == 0)
         {
