@@ -205,6 +205,20 @@ endif
 
 INC_DIRS = $(foreach d, $(SUBDIRS) $(HAL_SUBDIRS), -I$(ROOTLOC)/$d)
 
+# PMR-171 CAT protocol (CONFIGFLAGS += -DPMR171_CAT): replaces the FT-817
+# emulation with the PMR-171 CAT and channel modules, compiled in place from
+# the pmr171-open-source repository (PMR171_FW), never copied.
+ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
+  PMR171_FW ?= ../../firmware
+  SRC := $(filter-out drivers/cat/cat_driver.c,$(SRC)) \
+	drivers/pmr171/pmr171_cat_glue.c \
+	$(PMR171_FW)/cat/cat_proto.c \
+	$(PMR171_FW)/cat/cat_dispatch.c \
+	$(PMR171_FW)/cat/cat_status.c \
+	$(PMR171_FW)/channel/channel_manager.c
+  INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/cat -I$(PMR171_FW)/channel
+endif
+
 ifdef VERBOSE
 	VPRE:=
 else
