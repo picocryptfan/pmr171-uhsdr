@@ -1,7 +1,7 @@
 /*  PMR-171 boot test (-DPMR171_BOOT_TEST, needs -DPMR171_BOARD).
  *
  *  The whole image for the first device run: hold power (PC13), run the stock
- *  clock settings, set up only the pins in pmr171_boot_pins.h, start the ST7789V
+ *  clock settings, set up only the pins in pmr171_boot_pins.h (the other SPI2 selects held high), start the ST7789V
  *  panel on SPI2 and loop, drawing a short text and keeping a heartbeat in DTCM for
  *  SWD.  It never calls mchfMain and links none of UHSDR's radio code: no I2C, SAI,
  *  SPI3/4/6, timers, USB, Ethernet, no expander bus (PH7/PH8), no TX-side pin.
@@ -153,8 +153,21 @@ static void boot_pin(GPIO_TypeDef* port, uint32_t pin, uint32_t mode, uint32_t p
 
 static void boot_pins(void)
 {
+    __HAL_RCC_GPIOB_CLK_ENABLE();
     __HAL_RCC_GPIOD_CLK_ENABLE();
+    __HAL_RCC_GPIOG_CLK_ENABLE();
     __HAL_RCC_GPIOI_CLK_ENABLE();
+
+    /* the other SPI2 selects: high (deselected) before they become outputs, and
+     * never written again, before SPI2 starts */
+    HAL_GPIO_WritePin(PMR171_BOOT_BK4819_SEL_PORT, PMR171_BOOT_BK4819_SEL_PIN, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(PMR171_BOOT_FLASH_SEL_PORT, PMR171_BOOT_FLASH_SEL_PIN, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(PMR171_BOOT_SPI2_DEV4_SEL_PORT, PMR171_BOOT_SPI2_DEV4_SEL_PIN, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(PMR171_BOOT_TOUCH_SEL_PORT, PMR171_BOOT_TOUCH_SEL_PIN, GPIO_PIN_SET);
+    boot_pin(PMR171_BOOT_BK4819_SEL_PORT, PMR171_BOOT_BK4819_SEL_PIN, GPIO_MODE_OUTPUT_PP, GPIO_NOPULL, 0);
+    boot_pin(PMR171_BOOT_FLASH_SEL_PORT, PMR171_BOOT_FLASH_SEL_PIN, GPIO_MODE_OUTPUT_PP, GPIO_NOPULL, 0);
+    boot_pin(PMR171_BOOT_SPI2_DEV4_SEL_PORT, PMR171_BOOT_SPI2_DEV4_SEL_PIN, GPIO_MODE_OUTPUT_PP, GPIO_NOPULL, 0);
+    boot_pin(PMR171_BOOT_TOUCH_SEL_PORT, PMR171_BOOT_TOUCH_SEL_PIN, GPIO_MODE_OUTPUT_PP, GPIO_NOPULL, 0);
 
     /* outputs get their idle level before they become outputs */
     HAL_GPIO_WritePin(PMR171_BOOT_LCD_CS_PORT, PMR171_BOOT_LCD_CS_PIN, GPIO_PIN_SET);    /* deselected */
