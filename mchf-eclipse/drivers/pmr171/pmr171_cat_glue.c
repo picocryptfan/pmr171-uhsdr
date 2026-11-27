@@ -1,0 +1,364 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * PMR-171 open firmware: the PMR-171 CAT protocol on top of UHSDR.
+ * See pmr171_cat_glue.h.  The radio-side calls follow what the FT-817
+ * emulation in drivers/cat/cat_driver.c does, so TX goes through the same
+ * RadioManagement_Request_TxOn()/_TxOff() path and the same checks.
+ */
+#include "uhsdr_board.h"
+#include "pmr171_cat_glue.h"
+#include "usb_device.h"
+#include "usbd_cdc_if.h"
+#include "audio_driver.h"
+#include "radio_management.h"
+#include "ui_driver.h"
+#include "ui_configuration.h"
+#include <string.h>
+
+/* UHSDR's bool is an int typedef (uhsdr_types.h); the portable modules use
+ * <stdbool.h>, which redefines bool as _Bool from here on.  The cat_driver.h
+ * exports below keep UHSDR's type. */
+typedef bool uhsdr_bool;
+
+#include "cat_dispatch.h"
+#include "cat_status.h"
+#include "channel_manager.h"
+
+/* ---- USB receive ring: written by the CDC interrupt, read by the main loop */
+#define PMR171_RX_SIZE 512u
+static volatile uint8_t  rx_buf[PMR171_RX_SIZE];
+static volatile uint32_t rx_head, rx_tail;
+
+static struct cat_ctx ctx;
+static bool inited, was_connected, cat_ptt_active;
+
+CatInterfaceState CatDriver_GetInterfaceState(void)
+{
+    return hUsbDeviceFS.dev_state == USBD_STATE_CONFIGURED ? CAT_CONNECTED : CAT_DISCONNECTED;
+}
+
+/* Called from the USB interrupt.  No room left returns 0 (byte dropped). */
+int CatDriver_InterfaceBufferAddData(uint8_t c)
+{
+    uint32_t next = (rx_head + 1) % PMR171_RX_SIZE;
+    if (next == rx_tail)
+        return 0;
+    rx_buf[rx_head] = c;
+    rx_head = next;
+    return 1;
+}
+
+static void glue_send(enum cat_iface iface, const uint8_t *frame, size_t len)
+{
+    /* Only USB CDC exists on this target so far. */
+    if (iface != CAT_IF_USB || len == 0 || len > 0xFFFFu)
+        return;
+    if (CatDriver_GetInterfaceState() == CAT_CONNECTED)
+        CDC_Transmit_FS((uint8_t *)frame, (uint16_t)len);
+}
+
+/* ---- helpers --------------------------------------------------------------- */
+/* Same correction as the FT-817 emulation: in digital IQ output mode the host
+ * sees the real tune frequency, not the translated one. */
+static uint32_t freq_delta(void)
+{
+    if (ts.xlat == 0 && ts.tx_audio_source == TX_AUDIO_DIGIQ)
+        return (uint32_t)AudioDriver_GetTranslateFreq();
+    return 0;
+}
+
+static void sandbox_note(void)
+{
+    if (ts.flags1 & FLAGS1_CAT_IN_SANDBOX)
+        ts.cat_band_index = ts.band->band_mode;
+}
+
+static VfoReg *other_vfo(void)
+{
+    return &vfo[is_vfo_b() ? VFO_A : VFO_B].band[ts.band->band_mode];
+}
+
+static uint8_t mode_to_cat(uint8_t dmod)
+{
+    switch (dmod) {
+    case DEMOD_USB:  return CAT_M_USB;
+    case DEMOD_LSB:  return CAT_M_LSB;
+    case DEMOD_CW:   return ts.cw_lsb ? CAT_M_CWL : CAT_M_CWR;
+    case DEMOD_AM:
+    case DEMOD_SAM:  return CAT_M_AM;
+    case DEMOD_FM:   return CAT_M_NFM;
+    case DEMOD_DIGI: return CAT_M_DIGI;
+    default:         return CAT_M_USB;
+    }
+}
+
+/* false: no UHSDR equivalent (WFM, PKT, DMR) */
+static bool mode_from_cat(uint8_t m, uint8_t *dmod, bool *cw_lsb)
+{
+    switch (m) {
+    case CAT_M_USB:  *dmod = DEMOD_USB;  return true;
+    case CAT_M_LSB:  *dmod = DEMOD_LSB;  return true;
+    case CAT_M_CWR:  *dmod = DEMOD_CW;   *cw_lsb = false; return true;
+    case CAT_M_CWL:  *dmod = DEMOD_CW;   *cw_lsb = true;  return true;
+    case CAT_M_AM:   *dmod = DEMOD_AM;   return true;
+    case CAT_M_NFM:  *dmod = DEMOD_FM;   return true;
+    case CAT_M_DIGI: *dmod = DEMOD_DIGI; return true;
+    default:         return false;
+    }
+}
+
+/* ---- struct cat_radio_ops ---------------------------------------------- */
+static void glue_set_freq(uint32_t a_hz, uint32_t b_hz)
+{
+    const bool on_b = is_vfo_b();
+    const uint32_t act = on_b ? b_hz : a_hz, oth = on_b ? a_hz : b_hz;
+
+    if (oth)
+        other_vfo()->dial_value = oth;
+    if (act) {
+        const uint32_t f = act - freq_delta();
+        if (f != df.tune_new) {
+            sandbox_note();
+            df.tune_new = f;              /* applied by the main loop */
+        }
+    }
+}
+
+static void glue_set_mode(uint8_t a_mode, uint8_t b_mode)
+{
+    const bool on_b = is_vfo_b();
+    uint8_t dmod;
+    bool cw_lsb = ts.cw_lsb;
+
+    if (mode_from_cat(on_b ? a_mode : b_mode, &dmod, &cw_lsb))
+        other_vfo()->decod_mode = dmod;
+
+    cw_lsb = ts.cw_lsb;
+    if (mode_from_cat(on_b ? b_mode : a_mode, &dmod, &cw_lsb)
+        && RadioManagement_IsApplicableDemodMode(dmod)
+        && (dmod != ts.dmod_mode || cw_lsb != ts.cw_lsb)) {
+        sandbox_note();
+        ts.cw_lsb = cw_lsb;
+        RadioManagement_SetDemodMode(dmod);
+        UiDriver_UpdateDisplayAfterParamChange();
+    }
+}
+
+/* Same as CatDriver_CatEnableTX() in the FT-817 driver. */
+static void glue_set_ptt(bool tx)
+{
+    if (tx) {
+        if (RadioManagement_IsTxDisabled() == false) {
+            RadioManagement_Request_TxOn();
+            cat_ptt_active = true;
+        }
+    } else {
+        cat_ptt_active = false;
+        RadioManagement_Request_TxOff();
+    }
+}
+
+static void glue_select_vfo(bool want_b)
+{
+    if (want_b != is_vfo_b())
+        UiAction_ToggleVfoAB();
+}
+
+static void glue_set_split(bool on)
+{
+    if (on != is_splitmode())
+        UiDriver_SetSplitMode(on);
+}
+
+static power_level_t percent_to_level(int32_t pct)
+{
+    if (pct >= 90) return PA_LEVEL_FULL;
+    if (pct >= 60) return PA_LEVEL_HIGH;
+    if (pct >= 30) return PA_LEVEL_MEDIUM;
+    if (pct >= 10) return PA_LEVEL_LOW;
+    return PA_LEVEL_MINIMAL;
+}
+
+/* Levels without a line here have no UHSDR mapping yet and are ignored, the
+ * way the dispatcher ignores an unsupported command (no reply). */
+static void glue_set_level(uint8_t cmd, int32_t v)
+{
+    switch (cmd) {
+    case CAT_SPK_VOL:       /* 0..30, same range as UHSDR's volume */
+        ts.rx_gain[RX_AUDIO_SPKR].value = (uint8_t)(v > AUDIO_GAIN_MAX ? AUDIO_GAIN_MAX : v);
+        break;
+    case CAT_MIC_GAIN:      /* 0..100 -> 0..99, applied at the next TX switch */
+        ts.tx_gain[TX_AUDIO_MIC] = (uint8_t)(v > MIC_GAIN_MAX ? MIC_GAIN_MAX : v);
+        break;
+    case CAT_POWER_LEVEL:   /* 0..100 % -> UHSDR's five levels */
+        RadioManagement_SetPowerLevel(ts.band, percent_to_level(v));
+        break;
+    default:
+        break;
+    }
+}
+
+static int glue_chan_read(uint16_t idx, uint8_t out24[24])
+{
+    return chan_read_wire(idx, out24);
+}
+
+static int glue_chan_write(uint16_t idx, const uint8_t rec[32])
+{
+    return chan_write_wire(idx, rec);
+}
+
+static uint8_t glue_fill_status(uint8_t out[27])
+{
+    cat_status_t s;
+    memset(&s, 0, sizeof(s));
+    const bool on_b = is_vfo_b();
+    const VfoReg *o = other_vfo();
+    const uint8_t  act_m = mode_to_cat(ts.dmod_mode), oth_m = mode_to_cat(o->decod_mode);
+    const uint32_t act_f = df.tune_new + freq_delta(), oth_f = o->dial_value;
+
+    s.tx     = ts.txrx_mode == TRX_MODE_TX;
+    s.mode_a = on_b ? oth_m : act_m;
+    s.mode_b = on_b ? act_m : oth_m;
+    s.freq_a = on_b ? oth_f : act_f;
+    s.freq_b = on_b ? act_f : oth_f;
+    s.rit    = (int8_t)(ts.rit_value < MIN_RIT_VALUE ? MIN_RIT_VALUE
+                      : ts.rit_value > MAX_RIT_VALUE ? MAX_RIT_VALUE : ts.rit_value);
+    s.high_power = ts.power_level == PA_LEVEL_FULL;
+    /* bt, gps, lora, ecompass: no such hardware support in UHSDR, reported off.
+     * voltage, UTC, meters, filter, span: not wired yet, reported 0. */
+    return cat_status_encode(&s, out);
+}
+
+static const struct cat_radio_ops glue_ops = {
+    .set_freq    = glue_set_freq,
+    .set_mode    = glue_set_mode,
+    .set_ptt     = glue_set_ptt,
+    .select_vfo  = glue_select_vfo,
+    .set_split   = glue_set_split,
+    .set_band    = NULL,  /* PMR-171 band numbers 1..13 not mapped yet */
+    .set_level   = glue_set_level,
+    .chan_read   = glue_chan_read,
+    .chan_write  = glue_chan_write,
+    .fill_status = glue_fill_status,
+    .fill_params = NULL,  /* 0x2E: no reply, as for an unsupported command */
+    .fill_meter  = NULL,  /* 0x2D: no reply */
+    .spectrum_enable = NULL,
+    .power_off   = NULL,  /* UHSDR's power-down path is static to ui_driver.c */
+};
+
+/* ---- channel storage: RAM only for now ---------------------------------- */
+/* Holds what chan_write_wire() sets; 32 bytes x 1000 channels. */
+typedef struct {
+    uint32_t rx_hz, tx_hz, flags;
+    uint8_t  rx_mode, tx_mode, rx_ctcss, tx_ctcss, band;
+    char     name[CHAN_NAME_LEN];
+} chan_ram_t;
+
+static chan_ram_t chan_ram[CHAN_COUNT];
+
+static void chan_ram_load(uint16_t idx, chan_record_t *r)
+{
+    /* TODO(flash): read the record from the config flash area once the stock
+     * layout is known.  Until then channels live in RAM and start empty. */
+    if (idx >= CHAN_COUNT)
+        return;
+    const chan_ram_t *e = &chan_ram[idx];
+    r->rx_hz = e->rx_hz;       r->tx_hz = e->tx_hz;       r->flags = e->flags;
+    r->rx_mode = e->rx_mode;   r->tx_mode = e->tx_mode;
+    r->rx_ctcss = e->rx_ctcss; r->tx_ctcss = e->tx_ctcss; r->band = e->band;
+    memcpy(r->name, e->name, CHAN_NAME_LEN);
+}
+
+static void chan_ram_store(uint16_t idx, const chan_record_t *r)
+{
+    /* TODO(flash): write the record to the config flash area (see load). */
+    if (idx >= CHAN_COUNT)
+        return;
+    chan_ram_t *e = &chan_ram[idx];
+    e->rx_hz = r->rx_hz;       e->tx_hz = r->tx_hz;       e->flags = r->flags;
+    e->rx_mode = r->rx_mode;   e->tx_mode = r->tx_mode;
+    e->rx_ctcss = (uint8_t)r->rx_ctcss; e->tx_ctcss = (uint8_t)r->tx_ctcss;
+    e->band = r->band;
+    memcpy(e->name, r->name, CHAN_NAME_LEN);
+}
+
+static const struct chan_backend chan_be = {
+    .load = chan_ram_load,
+    .store = chan_ram_store,
+    .band_from_hz = NULL,     /* PMR-171 band numbering not mapped yet */
+};
+
+void Pmr171Cat_Init(void)
+{
+    if (inited)
+        return;
+    chan_init(&chan_be);
+    cat_ctx_init(&ctx, &glue_ops, glue_send);
+    inited = true;
+}
+
+/* ---- the rest of the cat_driver.h exports -------------------------------- */
+uhsdr_bool CatDriver_CatPttActive(void)
+{
+    return cat_ptt_active;
+}
+
+uhsdr_bool CatDriver_CWKeyPressed(void)
+{
+    return cdcvcp_ctrllines.dtr != 0;
+}
+
+/* FT-817 clone mode does not exist in the PMR-171 protocol. */
+uhsdr_bool CatDriver_CloneOutStart(void)
+{
+    return false;
+}
+
+uhsdr_bool CatDriver_CloneInStart(void)
+{
+    return false;
+}
+
+/* Emulated serial PTT on RTS, as in the FT-817 driver. */
+static void rts_ptt_poll(void)
+{
+    static bool last;
+    const bool now = ts.enable_ptt_rts ? (cdcvcp_ctrllines.rts != 0) : false;
+    if (now == last)
+        return;
+    last = now;
+    if (now && !cat_ptt_active)
+        glue_set_ptt(true);
+    else if (!now && cat_ptt_active)
+        glue_set_ptt(false);
+}
+
+/* Main loop (ui_driver.c), never the USB interrupt. */
+void CatDriver_HandleProtocol(void)
+{
+    Pmr171Cat_Init();
+
+    if (CatDriver_GetInterfaceState() == CAT_DISCONNECTED) {
+        if (was_connected) {
+            rx_tail = rx_head;
+            cat_parser_init(&ctx.parser);
+            was_connected = false;
+        }
+    } else {
+        uint8_t chunk[64];
+        size_t n = 0;
+        was_connected = true;
+        while (rx_tail != rx_head) {
+            chunk[n++] = rx_buf[rx_tail];
+            rx_tail = (rx_tail + 1) % PMR171_RX_SIZE;
+            if (n == sizeof(chunk)) {
+                cat_rx(&ctx, CAT_IF_USB, chunk, n);
+                n = 0;
+            }
+        }
+        if (n)
+            cat_rx(&ctx, CAT_IF_USB, chunk, n);
+    }
+
+    rts_ptt_poll();
+}
