@@ -256,7 +256,6 @@ ifneq (,$(findstring -DPMR171_BOOT_TEST,$(CONFIGFLAGS)))
   HAL_SRC := $(filter $(addprefix %/,$(PMR171_BOOT_HAL)),$(HAL_SRC))
   DSPLIB_SRC :=
   SRC := drivers/pmr171/pmr171_boot_test.c \
-	drivers/pmr171/pmr171_boot_screen.c \
 	drivers/ui/lcd/ui_lcd_st7789.c \
 	drivers/ui/lcd/ui_lcd_hy28_fonts.c
   INC_DIRS += -I$(ROOTLOC)/drivers/pmr171

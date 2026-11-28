@@ -150,7 +150,9 @@ static void boot_pin(GPIO_TypeDef* port, uint32_t pin, uint32_t mode, uint32_t p
     HAL_GPIO_Init(port, &g);
 }
 
-static void boot_pins(void)
+/* not inlined: inside main the compiler kept pin numbers in registers set long
+ * before the stores, which tools/pinmap's forward pass does not follow */
+static void __attribute__((noinline)) boot_pins(void)
 {
     __HAL_RCC_GPIOB_CLK_ENABLE();
     __HAL_RCC_GPIOD_CLK_ENABLE();
