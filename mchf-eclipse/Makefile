@@ -232,13 +232,15 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
   PMR171_FW ?= ../../firmware
   SRC += drivers/pmr171/pmr171_txpolicy_glue.c \
 	drivers/pmr171/pmr171_expander_glue.c \
+	drivers/pmr171/pmr171_rfpath_glue.c \
 	drivers/ui/lcd/ui_lcd_st7789.c \
 	$(PMR171_FW)/txpolicy/txpolicy.c \
 	$(PMR171_FW)/txpolicy/txpolicy_plans.c \
 	$(PMR171_FW)/softi2c/softi2c.c \
-	$(PMR171_FW)/expander/expander.c
+	$(PMR171_FW)/expander/expander.c \
+	$(PMR171_FW)/rfpath/rfpath.c
   INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/txpolicy \
-	-I$(PMR171_FW)/softi2c -I$(PMR171_FW)/expander
+	-I$(PMR171_FW)/softi2c -I$(PMR171_FW)/expander -I$(PMR171_FW)/rfpath
 $(FIRMWARE).elf : LDFLAGS = ${LDFLAGS_H7} -T$(LINKERLOC)/arm-gcc-link_h7_pmr171.ld
 endif
 

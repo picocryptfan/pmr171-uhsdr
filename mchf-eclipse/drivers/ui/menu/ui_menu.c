@@ -108,6 +108,7 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 #include "cw_gen.h"
 #ifdef PMR171_BOARD
 #include "pmr171_txpolicy_glue.h"
+#include "pmr171_rfpath_glue.h"
 #endif
 
 
@@ -2550,6 +2551,25 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         if (r != TXP_OK)
         {
             clr = Red;
+        }
+    }
+        break;
+    case CONFIG_PMR171_RFPATH_MODEL: // the stock's model identity; not set by default, switching off until set
+    {
+        uint8_t want = pmr171_rfpath_model > 7 ? 8 : pmr171_rfpath_model;
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &want, 0, 8, 8, 1);
+        if (var_change)
+        {
+            pmr171_rfpath_model = want > 7 ? PMR171_RFPATH_MODEL_UNSET : want;
+        }
+        if (pmr171_rfpath_model > 7)
+        {
+            snprintf(options, 32, "Not set");
+            clr = Red;
+        }
+        else
+        {
+            snprintf(options, 32, "%u", pmr171_rfpath_model);
         }
     }
         break;

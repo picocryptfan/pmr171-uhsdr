@@ -121,6 +121,7 @@ const MenuDescriptor confGroup[] =
     { MENU_CONF, MENU_ITEM, CONFIG_TX_DISABLE, NULL, "TX Lock", UiMenuDesc("Off by default. When on, the radio does not transmit at all.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_REGION_LOCK, NULL, "Region Lock", UiMenuDesc("Off by default. When on, the radio transmits only inside the amateur bands of the selected region. Pick a region first.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_REGION, NULL, "Region", UiMenuDesc("Band plan Region Lock uses: None, ITU Region 1, 2 or 3, Canada or United States. TX always stays inside what the filters and PA cover.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RFPATH_MODEL, NULL, "RX Filter Model", UiMenuDesc("The stock firmware's model setting, 0-7, which picks the receive filter wiring. Not set by default: the receive filters are not switched until it is set.") },
 #else
     { MENU_CONF, MENU_ITEM, CONFIG_TX_OUT_ENABLE, NULL, "TX on Out-Of-Band Freq.", UiMenuDesc("Permit low power transmission even if the frequency is out of the official ham bands. DO NOT USE WITH CONNECTED ANTENNA! Use a dummy load!") },
     { MENU_CONF, MENU_ITEM, CONFIG_TX_DISABLE, NULL, "Transmit Disable", UiMenuDesc("Disable all transmissions unconditionally. In CW you will be able to hear a sidetone but no transmission is made.") },
