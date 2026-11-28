@@ -2,7 +2,7 @@
  * PMR-171 open firmware: expander bus glue (see pmr171_expander_glue.h).
  *
  * PH7 and PH8 are touched only by the six Pmr171I2c_* functions below, each one
- * store with a constant value, so tools/check-pmr171-pins.py --full can hold them
+ * set, reset or read with constant pins, so tools/check-pmr171-pins.py --full can hold them
  * to it. They stay out of line (noinline) for the same reason. Nothing else gets
  * the bus: the softi2c handle is static here and only the expander driver has it.
  */
@@ -26,22 +26,22 @@ const uint32_t pmr171_softi2c_guard[2] __attribute__((used, section(".pmr171_lay
 
 void __attribute__((noinline)) Pmr171I2c_SclHigh(void)
 {
-    PMR171_FULL_I2C_SCL_PORT->BSRR = PMR171_FULL_I2C_SCL_PIN;
+    GPIO_SetBits(PMR171_FULL_I2C_SCL_PORT, PMR171_FULL_I2C_SCL_PIN);
 }
 
 void __attribute__((noinline)) Pmr171I2c_SclLow(void)
 {
-    PMR171_FULL_I2C_SCL_PORT->BSRR = (uint32_t)PMR171_FULL_I2C_SCL_PIN << 16;
+    GPIO_ResetBits(PMR171_FULL_I2C_SCL_PORT, PMR171_FULL_I2C_SCL_PIN);
 }
 
 void __attribute__((noinline)) Pmr171I2c_SdaHigh(void)
 {
-    PMR171_FULL_I2C_SDA_PORT->BSRR = PMR171_FULL_I2C_SDA_PIN;
+    GPIO_SetBits(PMR171_FULL_I2C_SDA_PORT, PMR171_FULL_I2C_SDA_PIN);
 }
 
 void __attribute__((noinline)) Pmr171I2c_SdaLow(void)
 {
-    PMR171_FULL_I2C_SDA_PORT->BSRR = (uint32_t)PMR171_FULL_I2C_SDA_PIN << 16;
+    GPIO_ResetBits(PMR171_FULL_I2C_SDA_PORT, PMR171_FULL_I2C_SDA_PIN);
 }
 
 int __attribute__((noinline)) Pmr171I2c_SdaRead(void)
@@ -54,7 +54,7 @@ int __attribute__((noinline)) Pmr171I2c_SdaRead(void)
 void __attribute__((noinline)) Pmr171I2c_PinsInit(void)
 {
     __HAL_RCC_GPIOH_CLK_ENABLE();
-    PMR171_FULL_I2C_SCL_PORT->BSRR = PMR171_FULL_I2C_SCL_PIN | PMR171_FULL_I2C_SDA_PIN;
+    GPIO_SetBits(PMR171_FULL_I2C_SCL_PORT, PMR171_FULL_I2C_SCL_PIN | PMR171_FULL_I2C_SDA_PIN);
     GPIO_InitTypeDef g = {
         .Pin = PMR171_FULL_I2C_SCL_PIN | PMR171_FULL_I2C_SDA_PIN,
         .Mode = GPIO_MODE_OUTPUT_OD,
