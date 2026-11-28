@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * PMR-171 open firmware: expander bus glue (see pmr171_expander_glue.h).
+ *
+ * PH7 and PH8 are touched only by the six Pmr171I2c_* functions below, each one
+ * store with a constant value, so tools/check-pmr171-pins.py --full can hold them
+ * to it. They stay out of line (noinline) for the same reason. Nothing else gets
+ * the bus: the softi2c handle is static here and only the expander driver has it.
+ */
+#include "uhsdr_board.h"
+#include "pmr171_full_pins.h"
+#include "softi2c.h"
+#include "pmr171_expander_glue.h"
+
+#define PMR171_I2C_HALF_US 5u /* half a bit period: at most 100 kHz, as the stock's 4 us */
+
+expander_t pmr171_expanders;
+uint8_t pmr171_expanders_failed;
+
+/* 'SI2r', then the refused range and the most address bytes a read may send:
+ * tools/check-pmr171-eeprom.sh checks it, with the refusal's name in the image. */
+const uint32_t pmr171_softi2c_guard[2] __attribute__((used, section(".pmr171_layout"))) =
+{
+    0x72324953u,
+    SOFTI2C_EEPROM_FIRST | SOFTI2C_EEPROM_LAST << 8 | SOFTI2C_EEPROM_MAX_ADDR_BYTES << 16
+};
+
+void __attribute__((noinline)) Pmr171I2c_SclHigh(void)
+{
+    PMR171_FULL_I2C_SCL_PORT->BSRR = PMR171_FULL_I2C_SCL_PIN;
+}
+
+void __attribute__((noinline)) Pmr171I2c_SclLow(void)
+{
+    PMR171_FULL_I2C_SCL_PORT->BSRR = (uint32_t)PMR171_FULL_I2C_SCL_PIN << 16;
+}
+
+void __attribute__((noinline)) Pmr171I2c_SdaHigh(void)
+{
+    PMR171_FULL_I2C_SDA_PORT->BSRR = PMR171_FULL_I2C_SDA_PIN;
+}
+
+void __attribute__((noinline)) Pmr171I2c_SdaLow(void)
+{
+    PMR171_FULL_I2C_SDA_PORT->BSRR = (uint32_t)PMR171_FULL_I2C_SDA_PIN << 16;
+}
+
+int __attribute__((noinline)) Pmr171I2c_SdaRead(void)
+{
+    return (PMR171_FULL_I2C_SDA_PORT->IDR & PMR171_FULL_I2C_SDA_PIN) != 0;
+}
+
+/* Both lines released before they become outputs: open drain with the pull-up
+ * on, so they idle high as the stock's lines do. */
+void __attribute__((noinline)) Pmr171I2c_PinsInit(void)
+{
+    __HAL_RCC_GPIOH_CLK_ENABLE();
+    PMR171_FULL_I2C_SCL_PORT->BSRR = PMR171_FULL_I2C_SCL_PIN | PMR171_FULL_I2C_SDA_PIN;
+    GPIO_InitTypeDef g = {
+        .Pin = PMR171_FULL_I2C_SCL_PIN | PMR171_FULL_I2C_SDA_PIN,
+        .Mode = GPIO_MODE_OUTPUT_OD,
+        .Pull = GPIO_PULLUP,
+        .Speed = GPIO_SPEED_FREQ_LOW,
+    };
+    HAL_GPIO_Init(PMR171_FULL_I2C_SCL_PORT, &g);
+}
+
+static void Pmr171I2c_Scl(void *ctx, int high)
+{
+    (void)ctx;
+    if (high) Pmr171I2c_SclHigh(); else Pmr171I2c_SclLow();
+}
+
+static void Pmr171I2c_Sda(void *ctx, int high)
+{
+    (void)ctx;
+    if (high) Pmr171I2c_SdaHigh(); else Pmr171I2c_SdaLow();
+}
+
+static int Pmr171I2c_Read(void *ctx)
+{
+    (void)ctx;
+    return Pmr171I2c_SdaRead();
+}
+
+static void Pmr171I2c_Delay(void *ctx)
+{
+    (void)ctx;
+    const uint32_t n = SystemCoreClock / 1000000u * PMR171_I2C_HALF_US;
+    const uint32_t t0 = DWT->CYCCNT;
+    while (DWT->CYCCNT - t0 < n) {}
+}
+
+static const softi2c_bus_t pmr171_i2c = {
+    Pmr171I2c_Scl, Pmr171I2c_Sda, Pmr171I2c_Read, Pmr171I2c_Delay, NULL
+};
+
+void Pmr171Expander_Init(void)
+{
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk; /* the cycle counter for the delay */
+    DWT->LAR = 0xC5ACCE55u;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    Pmr171I2c_PinsInit();
+    pmr171_expanders_failed = expander_start(&pmr171_expanders, &pmr171_i2c);
+}
+
+void Pmr171Expander_PanelReset(void)
+{
+    expander_set_bit(&pmr171_expanders, 0, 5, 1);
+    HAL_Delay(1);
+    expander_set_bit(&pmr171_expanders, 0, 5, 0);
+    HAL_Delay(10);
+    expander_set_bit(&pmr171_expanders, 0, 5, 1);
+    HAL_Delay(300);
+}

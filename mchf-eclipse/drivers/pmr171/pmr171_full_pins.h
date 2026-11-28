@@ -71,6 +71,14 @@
 #define PMR171_FULL_BATTERY_ADC_PORT  GPIOA
 #define PMR171_FULL_BATTERY_ADC_PIN   GPIO_PIN_6
 
+/* PH7 SCL, PH8 SDA: the soft I2C bus of the eight expanders and the serial EEPROM
+ * (open drain, pull-up). Only the Pmr171I2c_* functions of pmr171_expander_glue.c
+ * may touch them; the pin check holds them to that. */
+#define PMR171_FULL_I2C_SCL_PORT      GPIOH
+#define PMR171_FULL_I2C_SCL_PIN       GPIO_PIN_7
+#define PMR171_FULL_I2C_SDA_PORT      GPIOH
+#define PMR171_FULL_I2C_SDA_PIN       GPIO_PIN_8
+
 /* Not here on purpose: every pin of docs/pin-map.md's TX-side list (PB1 TX/RX, PA9,
  * the DAC on PA4/PA5, PF0-PF2 and the rest): the OVI40 TX switching
  * (Board_EnableTXSignalPath) is cut off from them until an SWD read confirms the

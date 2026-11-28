@@ -15,6 +15,7 @@
 #include "uhsdr_board.h"
 #ifdef PMR171_BOARD
 #include "pmr171_full_pins.h"
+#include "pmr171_expander_glue.h"
 #endif
 #include "ui_configuration.h"
 #include "ui_lcd_hy28.h"
@@ -256,6 +257,11 @@ void Board_InitMinimal()
 
     // Power up hardware
     Board_PowerDown_Init();
+#ifdef PMR171_BOARD
+    // the expanders carry the RF paths and the panel reset: the stock's start-up
+    // state, every TX-side bit at its receive level, before the display starts
+    Pmr171Expander_Init();
+#endif
 
   // FROM HERE
     // Filter control lines

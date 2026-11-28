@@ -48,6 +48,7 @@
     // the PMR-171's ST7789V: its start-up and window commands, and its pins
     #include "ui_lcd_st7789.h"
     #include "pmr171_boot_pins.h"
+    #include "pmr171_expander_glue.h"
 #endif
 
 #ifdef USE_DISPLAY_PAR
@@ -842,9 +843,9 @@ static void UiLcdHy28_ParallelDeInit()
 static void UiLcdHy28_Reset()
 {
 #ifdef PMR171_BOARD
-    // PD3 is not the panel reset on the PMR-171 (the expander bus carries it): the
-    // same wait, no pin
-    HAL_Delay(302);
+    // PD3 is not the panel reset on the PMR-171: expander 0 bit 5 is, with the
+    // stock's timing
+    Pmr171Expander_PanelReset();
 #else
     // Reset
     GPIO_SetBits(LCD_RESET_PIO, LCD_RESET);
