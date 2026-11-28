@@ -248,7 +248,11 @@ void HAL_SPI_MspInit(SPI_HandleTypeDef* spiHandle)
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF6_SPI3;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
   /* USER CODE BEGIN SPI3_MspInit 1 */
 
@@ -272,7 +276,11 @@ void HAL_SPI_MspInit(SPI_HandleTypeDef* spiHandle)
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF5_SPI6;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOG, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
   /* USER CODE BEGIN SPI6_MspInit 1 */
 

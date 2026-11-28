@@ -139,7 +139,9 @@ int main(void)
   MX_ADC1_Init();
   MX_ADC2_Init();
   MX_ADC3_Init();
+#ifndef PMR171_BOARD // PA4/PA5: the PA bias on the PMR-171 too, TX-side (docs/pin-map.md)
   MX_DAC1_Init();
+#endif
   MX_FMC_Init();
   MX_I2C1_Init();
   MX_I2C2_Init();

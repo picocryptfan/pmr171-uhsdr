@@ -160,7 +160,11 @@ void HAL_SAI_MspInit(SAI_HandleTypeDef* hsai)
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF6_SAI1;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
     /* Peripheral DMA init*/
     
@@ -207,7 +211,11 @@ void HAL_SAI_MspInit(SAI_HandleTypeDef* hsai)
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF6_SAI1;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOF, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
     /* Peripheral DMA init*/
     
@@ -252,7 +260,11 @@ void HAL_SAI_MspInit(SAI_HandleTypeDef* hsai)
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF10_SAI2;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
     /* Peripheral DMA init*/
     
@@ -299,28 +311,44 @@ void HAL_SAI_MspInit(SAI_HandleTypeDef* hsai)
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF10_SAI2;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
     GPIO_InitStruct.Pin = GPIO_PIN_0;
     GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF8_SAI2;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
     GPIO_InitStruct.Pin = GPIO_PIN_2;
     GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF8_SAI2;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
     GPIO_InitStruct.Pin = GPIO_PIN_10;
     GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF10_SAI2;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOG, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
     /* Peripheral DMA init*/
     
