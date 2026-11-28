@@ -233,6 +233,7 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
   SRC += drivers/pmr171/pmr171_txpolicy_glue.c \
 	drivers/pmr171/pmr171_expander_glue.c \
 	drivers/pmr171/pmr171_rfpath_glue.c \
+	drivers/pmr171/pmr171_sai.c \
 	drivers/ui/lcd/ui_lcd_st7789.c \
 	$(PMR171_FW)/txpolicy/txpolicy.c \
 	$(PMR171_FW)/txpolicy/txpolicy_plans.c \

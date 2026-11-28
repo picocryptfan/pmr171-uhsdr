@@ -122,6 +122,11 @@ __IO mchf_codec_t mchf_codecs[CODEC_NUM];
  */
 static void AudioPA_Volume(uint8_t vol)
 {
+#ifdef PMR171_BOARD
+    // PMR-171: the DAC (PA4/PA5) is the PA bias, TX-side, and is never set up here
+    (void)vol;
+    return;
+#endif
     uint32_t lv = vol>CODEC_SPEAKER_MAX_VOLUME?CODEC_SPEAKER_MAX_VOLUME:vol;
     HAL_DAC_SetValue(&hdac,DAC_CHANNEL_1,DAC_ALIGN_12B_R, (lv * 4095)/CODEC_SPEAKER_MAX_VOLUME);
 }
@@ -153,6 +158,11 @@ static void AudioPA_Enable(bool enable)
 static uint32_t Codec_WriteRegister(I2C_HandleTypeDef* hi2c, uint8_t RegisterAddr, uint16_t RegisterValue)
 {
     // Assemble 2-byte data in WM8731 format
+#ifdef PMR171_BOARD
+    // PMR-171: no codec control bus, the codec is set by its pins (docs/hardware-reference.md)
+    (void)hi2c; (void)RegisterAddr; (void)RegisterValue;
+    return HAL_OK;
+#endif
     uint8_t Byte1 = ((RegisterAddr<<1)&0xFE) | ((RegisterValue>>8)&0x01);
     uint8_t Byte2 = RegisterValue&0xFF;
     return UhsdrHw_I2C_WriteRegister(hi2c, CODEC_ADDRESS, Byte1, 1, Byte2);
@@ -256,7 +266,11 @@ uint32_t Codec_Reset(uint32_t AudioFreq)
 {
 
     uint32_t retval;
-#ifdef UI_BRD_MCHF
+#if defined(PMR171_BOARD)
+    // PMR-171: a pin-set codec, nothing to start over a bus
+    (void)AudioFreq;
+    retval = HAL_OK;
+#elif defined(UI_BRD_MCHF)
     retval = Codec_ResetCodec(CODEC_I2C, AudioFreq, IQ_WORD_SIZE);
 #else
     retval = Codec_ResetCodec(CODEC_ANA_I2C, AudioFreq, AUDIO_WORD_SIZE);
@@ -597,5 +611,8 @@ void Codec_IQInGainAdj(uint8_t gain)
  */
 bool Codec_ReadyForIrqCall()
 {
+#ifdef PMR171_BOARD
+    return true; // no codec bus to wait for
+#endif
     return (CODEC_ANA_I2C->Lock == HAL_UNLOCKED) && (CODEC_IQ_I2C->Lock == HAL_UNLOCKED);
 }

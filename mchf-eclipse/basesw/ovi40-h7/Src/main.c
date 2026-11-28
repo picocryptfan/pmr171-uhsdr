@@ -56,6 +56,9 @@
 #include "i2c.h"
 #include "rtc.h"
 #include "sai.h"
+#ifdef PMR171_BOARD
+#include "pmr171_sai.h"
+#endif
 #include "spi.h"
 #include "tim.h"
 #include "usb_device.h"
@@ -147,8 +150,12 @@ int main(void)
   MX_I2C2_Init();
   MX_I2C4_Init();
   MX_RTC_Init();
+#ifndef PMR171_BOARD
   MX_SAI1_Init();
   MX_SAI2_Init();
+#else
+  Pmr171Sai_Init(); // SAI2 only, as the stock; SAI1 stays off (drivers/pmr171/pmr171_sai.c)
+#endif
   MX_SPI2_Init();
   MX_SPI3_Init();
   MX_SPI6_Init();

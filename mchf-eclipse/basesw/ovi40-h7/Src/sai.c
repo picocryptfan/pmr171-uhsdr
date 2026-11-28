@@ -48,6 +48,9 @@
   */
 /* Includes ------------------------------------------------------------------*/
 #include "sai.h"
+#ifdef PMR171_BOARD
+#include "pmr171_sai.h"
+#endif
 
 #include "gpio.h"
 #include "dma.h"
@@ -142,6 +145,11 @@ void HAL_SAI_MspInit(SAI_HandleTypeDef* hsai)
 {
 
   GPIO_InitTypeDef GPIO_InitStruct;
+#ifdef PMR171_BOARD // the stock's SAI2 pins and DMA, nothing else (drivers/pmr171/pmr171_sai.c)
+  (void)GPIO_InitStruct;
+  Pmr171Sai_MspInit(hsai);
+  return;
+#endif
 /* SAI1 */
     if(hsai->Instance==SAI1_Block_A)
     {

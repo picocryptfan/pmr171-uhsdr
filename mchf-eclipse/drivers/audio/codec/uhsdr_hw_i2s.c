@@ -27,6 +27,13 @@
 #ifdef UI_BRD_OVI40
 #include "sai.h"
 #endif
+#ifdef PMR171_BOARD
+#include "pmr171_sai.h"
+// the stock's stream: SAI2 block B receives, block A transmits (pmr171_sai.c)
+#define UHSDR_SAI_IQ_RX hsai_BlockB2
+#else
+#define UHSDR_SAI_IQ_RX hsai_BlockA2
+#endif
 
 
 typedef struct
@@ -145,7 +152,7 @@ void HAL_I2S_RxHalfCpltCallback(I2S_HandleTypeDef *hi2s)
 #ifdef UI_BRD_OVI40
 void HAL_SAI_RxCpltCallback(SAI_HandleTypeDef *hi2s)
 {
-    if (hi2s == &hsai_BlockA2)
+    if (hi2s == &UHSDR_SAI_IQ_RX)
     {
         MchfHw_Codec_HandleBlock(0);
     }
@@ -156,14 +163,14 @@ void HAL_SAI_RxCpltCallback(SAI_HandleTypeDef *hi2s)
 
 void HAL_SAI_RxHalfCpltCallback(SAI_HandleTypeDef *hi2s)
 {
-    if (hi2s == &hsai_BlockA2)
+    if (hi2s == &UHSDR_SAI_IQ_RX)
     {
         MchfHw_Codec_HandleBlock(1);
     }
 }
 #endif
 
-#if defined(UI_BRD_OVI40)
+#if defined(UI_BRD_OVI40) && !defined(PMR171_BOARD)
 static void UhsdrHWI2s_Sai32Bits(SAI_HandleTypeDef* hsai)
 {
     hsai->hdmarx->Init.PeriphDataAlignment = DMA_PDATAALIGN_WORD;
@@ -182,14 +189,16 @@ static void UhsdrHwI2s_SetBitWidth()
     HAL_I2S_Init(&hi2s3);
 
     #endif
-    #if defined(UI_BRD_OVI40)
+    #if defined(PMR171_BOARD)
+    Pmr171Sai_Set32Bits();
+    #elif defined(UI_BRD_OVI40)
     UhsdrHWI2s_Sai32Bits(&hsai_BlockA2);
     UhsdrHWI2s_Sai32Bits(&hsai_BlockB2);
     #endif
 #endif
 
 #if defined(USE_32_AUDIO_BITS)
-    #if defined(UI_BRD_OVI40)
+    #if defined(UI_BRD_OVI40) && !defined(PMR171_BOARD)
     UhsdrHWI2s_Sai32Bits(&hsai_BlockA1);
     UhsdrHWI2s_Sai32Bits(&hsai_BlockB1);
     #endif
@@ -210,11 +219,17 @@ void UhsdrHwI2s_Codec_StartDMA()
     memset((void*)&dma.audio_buf,0,sizeof(dma.audio_buf));
     memset((void*)&dma.iq_buf,0,sizeof(dma.iq_buf));
 
+#ifdef PMR171_BOARD
+    // as the stock: the slave receiver first, then the master transmitter that clocks both
+    HAL_SAI_Receive_DMA(&hsai_BlockB2,(uint8_t*)dma.iq_buf.in,sizeof(dma.iq_buf.in)/sizeof(dma.iq_buf.in[0].l));
+    HAL_SAI_Transmit_DMA(&hsai_BlockA2,(uint8_t*)dma.iq_buf.out,sizeof(dma.iq_buf.out)/sizeof(dma.iq_buf.out[0].l));
+#else
     HAL_SAI_Receive_DMA(&hsai_BlockA1,(uint8_t*)dma.audio_buf.in,sizeof(dma.audio_buf.in)/sizeof(dma.audio_buf.in[0].l));
     HAL_SAI_Transmit_DMA(&hsai_BlockB1,(uint8_t*)dma.audio_buf.out,sizeof(dma.audio_buf.out)/sizeof(dma.audio_buf.out[0].l));
 
     HAL_SAI_Receive_DMA(&hsai_BlockA2,(uint8_t*)dma.iq_buf.in,sizeof(dma.iq_buf.in)/sizeof(dma.iq_buf.in[0].l));
     HAL_SAI_Transmit_DMA(&hsai_BlockB2,(uint8_t*)dma.iq_buf.out,sizeof(dma.iq_buf.out)/sizeof(dma.iq_buf.out[0].l));
+#endif
 
 #endif
 }
@@ -226,8 +241,10 @@ void UhsdrHwI2s_Codec_StopDMA(void)
     HAL_I2S_DMAStop(&hi2s3);
 #endif
 #ifdef UI_BRD_OVI40
+#ifndef PMR171_BOARD
     HAL_SAI_DMAStop(&hsai_BlockA1);
     HAL_SAI_DMAStop(&hsai_BlockB1);
+#endif
     HAL_SAI_DMAStop(&hsai_BlockA2);
     HAL_SAI_DMAStop(&hsai_BlockB2);
 #endif

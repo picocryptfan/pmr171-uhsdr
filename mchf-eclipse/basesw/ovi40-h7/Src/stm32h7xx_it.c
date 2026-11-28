@@ -276,7 +276,11 @@ void DMA2_Stream2_IRQHandler(void)
   /* USER CODE BEGIN DMA2_Stream2_IRQn 0 */
 
   /* USER CODE END DMA2_Stream2_IRQn 0 */
+#ifdef PMR171_BOARD // stream 2 serves SAI2 block B here (drivers/pmr171/pmr171_sai.c)
+  HAL_DMA_IRQHandler(&hdma_sai2_b);
+#else
   HAL_DMA_IRQHandler(&hdma_sai2_a);
+#endif
   /* USER CODE BEGIN DMA2_Stream2_IRQn 1 */
 
   /* USER CODE END DMA2_Stream2_IRQn 1 */
@@ -290,7 +294,11 @@ void DMA2_Stream6_IRQHandler(void)
   /* USER CODE BEGIN DMA2_Stream6_IRQn 0 */
 
   /* USER CODE END DMA2_Stream6_IRQn 0 */
+#ifdef PMR171_BOARD // stream 6 serves SAI2 block A here (drivers/pmr171/pmr171_sai.c)
+  HAL_DMA_IRQHandler(&hdma_sai2_a);
+#else
   HAL_DMA_IRQHandler(&hdma_sai2_b);
+#endif
   /* USER CODE BEGIN DMA2_Stream6_IRQn 1 */
 
   /* USER CODE END DMA2_Stream6_IRQn 1 */
