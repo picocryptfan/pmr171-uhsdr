@@ -21,6 +21,7 @@
 #include "osc_si5351a.h"
 #ifdef PMR171_BOARD
 #include "pmr171_expander_glue.h" // the Si5351 sits on the PH7/PH8 soft bus
+#include "si5351_plan.h"         // its fixed receive state (firmware/si5351)
 #endif
 
 #ifdef USE_OSC_SI5351A
@@ -387,6 +388,11 @@ static void Si5351a_SetPPM(float32_t ppm)
 static Oscillator_ResultCodes_t Si5351a_PrepareNextFrequency(uint32_t freq, int temp_factor)
 {
     UNUSED(temp_factor);
+#ifdef PMR171_BOARD
+    // Not the LO here: the Si5351 holds the stock's receive clocks and is never retuned
+    si5351a_state.next.frequency = freq;
+    return OSC_OK;
+#endif
 
 #ifdef TEST_QUADRATURE
 	// TODO: Replace this with a proper configurable switch point, the current limit is the minimum frequency we can do 90 degree phase
@@ -406,6 +412,10 @@ static Oscillator_ResultCodes_t Si5351a_PrepareNextFrequency(uint32_t freq, int 
 static Oscillator_ResultCodes_t Si5351a_ChangeToNextFrequency()
 {
 	Oscillator_ResultCodes_t retval = OSC_COMM_ERROR;
+#ifdef PMR171_BOARD
+	si5351a_state.current.frequency = si5351a_state.next.frequency; // nothing written
+	return OSC_OK;
+#endif
 	if (Si5351a_ApplyConfig(&si5351a_state.next) == true)
 	{
 		memcpy(&si5351a_state.current, &si5351a_state.next, sizeof(si5351a_state.next));
@@ -479,7 +489,20 @@ void Si5351a_Init()
 	si5351a_state.is_present = UhsdrHw_I2C_DeviceReady(SI5351A_I2C,SI5351_I2C_WRITE) == HAL_OK;
 #endif
 
+#ifdef PMR171_BOARD
+	// The stock's receive state: CLK0 26 MHz, CLK1 22 MHz on PLL B, CLK2 powered down
+	si5351_plan_t plan;
+	if (si5351a_state.is_present && si5351_rx_plan(SI5351_XTAL_FREQ, &plan) == 0)
+	{
+	    for (uint8_t i = 0; i < plan.n; i++)
+	    {
+	        Si5351a_WriteRegisters(plan.w[i].reg, plan.w[i].val, plan.w[i].len);
+	    }
+	}
+	if (0) // UHSDR's start-up writes below would turn CLK0 and CLK1 off
+#else
 	if (si5351a_state.is_present)
+#endif
 	{
 	    Si5351a_WriteRegister(SI5351_CLK0_PHASE_OFFSET, 0);
         Si5351a_WriteRegister(SI5351_CLK1_PHASE_OFFSET, 0);
