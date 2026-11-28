@@ -15,7 +15,9 @@ extern uint8_t pmr171_expanders_failed; /* bit n: expander n did not answer at s
 void Pmr171Expander_Init(void);
 
 /* The display reset, expander 0 bit 5, with the stock's timing: high, 1 ms, low,
- * 10 ms, high, 300 ms. */
+ * 10 ms, high, 300 ms. The stock runs it inside its display start-up; ours runs
+ * it from Board_InitMinimal just before UiLcdHy28_Init, so the display driver
+ * (shared with tools/panelsim, which has no expanders) keeps its plain wait. */
 void Pmr171Expander_PanelReset(void);
 
 #endif

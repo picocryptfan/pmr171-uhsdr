@@ -259,8 +259,10 @@ void Board_InitMinimal()
     Board_PowerDown_Init();
 #ifdef PMR171_BOARD
     // the expanders carry the RF paths and the panel reset: the stock's start-up
-    // state, every TX-side bit at its receive level, before the display starts
+    // state, every TX-side bit at its receive level; then the panel reset on
+    // expander 0 bit 5, before the display driver sends its first command
     Pmr171Expander_Init();
+    Pmr171Expander_PanelReset();
 #endif
 
   // FROM HERE
