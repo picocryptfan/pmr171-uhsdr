@@ -13,6 +13,9 @@
 ************************************************************************************/
 
 #include "uhsdr_board.h"
+#ifdef PMR171_BOARD
+#include "pmr171_full_pins.h"
+#endif
 #include "ui_configuration.h"
 #include "ui_lcd_hy28.h"
 #include <stdio.h>
@@ -105,6 +108,11 @@ static void mchf_board_debug_init(void)
 
 static void Board_TxRxCntrPin_Init(void)
 {
+#ifdef PMR171_BOARD
+    // PMR-171: PB1 (OVI40 TXRX_CNTR) is on docs/pin-map.md's TX-side list: not set up until an SWD
+    // read confirms it
+    return;
+#endif
     GPIO_InitTypeDef GPIO_InitStructure;
 
 
@@ -119,6 +127,10 @@ static void Board_TxRxCntrPin_Init(void)
 
 static void Board_Dac_Init(void)
 {
+#ifdef PMR171_BOARD
+    // PMR-171: the DAC outputs PA4/PA5 (PA bias) are TX-side: the DAC is never started
+    return;
+#endif
 
 #ifdef UI_BRD_OVI40
     HAL_DAC_Start(&hdac,DAC_CHANNEL_1);
@@ -150,11 +162,19 @@ static void Board_PowerDown_Init(void)
     GPIO_InitStructure.Pull = GPIO_NOPULL;
     GPIO_InitStructure.Speed = GPIO_SPEED_FREQ_LOW;
 
+#ifdef PMR171_BOARD
+    // the PMR-171 holds its power on PC13, high while running, as the stock does
+    GPIO_SetBits(PMR171_FULL_POWER_HOLD_PORT, PMR171_FULL_POWER_HOLD_PIN);
+    GPIO_InitStructure.Pull = GPIO_PULLUP;
+    GPIO_InitStructure.Pin = PMR171_FULL_POWER_HOLD_PIN;
+    HAL_GPIO_Init(PMR171_FULL_POWER_HOLD_PORT, &GPIO_InitStructure);
+#else
     GPIO_InitStructure.Pin = POWER_DOWN;
     HAL_GPIO_Init(POWER_DOWN_PIO, &GPIO_InitStructure);
 
     // Set initial state - low to enable main regulator
     GPIO_ResetBits(POWER_DOWN_PIO,POWER_DOWN);
+#endif
 }
 
 // Band control GPIOs setup
@@ -171,6 +191,10 @@ static void Board_PowerDown_Init(void)
 //
 static void Board_BandCntr_Init(void)
 {
+#ifdef PMR171_BOARD
+    // PMR-171: the OVI40 band lines (PG0, PA8, PA10) are not band outputs here
+    return;
+#endif
 #ifdef UI_BRD_MCHF
     // FIXME: USE HAL Init here as well, this handles also the multiple Ports case
     GPIO_InitTypeDef GPIO_InitStructure;
@@ -192,6 +216,10 @@ static void Board_BandCntr_Init(void)
 
 static void Board_Touchscreen_Init()
 {
+#if defined(PMR171_BOARD) && !defined(PMR171_FULL_PINS_NEGTEST)
+    // PMR-171: no touch controller is fitted, and TP_CS is PA9, a TX-side pin
+    return;
+#endif
     GPIO_InitTypeDef GPIO_InitStructure;
 
     GPIO_InitStructure.Mode 	= GPIO_MODE_INPUT;
@@ -320,12 +348,18 @@ void Board_Powerdown()
 
     GPIO_InitTypeDef GPIO_InitStructure;
 
+#ifdef PMR171_BOARD
+    // the PMR-171 releases its power hold, PC13, by driving it low, as the stock does
+    (void)GPIO_InitStructure;
+    GPIO_ResetBits(PMR171_FULL_POWER_HOLD_PORT, PMR171_FULL_POWER_HOLD_PIN);
+#else
     GPIO_InitStructure.Mode = GPIO_MODE_INPUT;
     GPIO_InitStructure.Pull = GPIO_PULLUP;
     GPIO_InitStructure.Speed = GPIO_SPEED_FREQ_LOW;
 
     GPIO_InitStructure.Pin = POWER_DOWN;
     HAL_GPIO_Init(POWER_DOWN_PIO, &GPIO_InitStructure);
+#endif
 
     // disable all interrupts
     __disable_irq();
@@ -509,6 +543,12 @@ static void Board_BandFilterPulseRelays()
  */
 void Board_SelectLpfBpf(uint8_t group)
 {
+#ifdef PMR171_BOARD
+    // PMR-171: the OVI40 band lines are not the filter selects here; no filter
+    // switching until a PMR-171 filter driver lands
+    (void)group;
+    return;
+#endif
     // -------------------------------------------
     //   BAND       BAND0       BAND1       BAND2
     //
@@ -675,7 +715,12 @@ void Board_GreenLed(ledstate_t state)
         GPIO_ResetBits(GREEN_LED_PIO, GREEN_LED);
         break;
     default:
+#ifdef PMR171_BOARD // BSRR writes, which the pin check can follow, not an ODR toggle
+        if (GREEN_LED_PIO->ODR & GREEN_LED) { GPIO_ResetBits(GREEN_LED_PIO, GREEN_LED); }
+        else { GPIO_SetBits(GREEN_LED_PIO, GREEN_LED); }
+#else
         GPIO_ToggleBits(GREEN_LED_PIO, GREEN_LED);
+#endif
         break;
     }
 }
@@ -691,7 +736,12 @@ void Board_RedLed(ledstate_t state)
         GPIO_ResetBits(RED_LED_PIO, RED_LED);
         break;
     default:
+#ifdef PMR171_BOARD // BSRR writes, which the pin check can follow, not an ODR toggle
+        if (RED_LED_PIO->ODR & RED_LED) { GPIO_ResetBits(RED_LED_PIO, RED_LED); }
+        else { GPIO_SetBits(RED_LED_PIO, RED_LED); }
+#else
         GPIO_ToggleBits(RED_LED_PIO, RED_LED);
+#endif
         break;
     }
 }
@@ -719,6 +769,12 @@ void Board_BlueLed(ledstate_t state)
  */
 void Board_EnableTXSignalPath(bool tx_enable)
 {
+#ifdef PMR171_BOARD
+    // PMR-171: no TX switching: PB1 and PA9 are on docs/pin-map.md's TX-side list,
+    // driven only once an SWD read confirms their roles
+    (void)tx_enable;
+    return;
+#endif
     // to make switching as noiseless as possible, make sure the codec lineout is muted/produces zero output before switching
     if (tx_enable)
     {
@@ -748,6 +804,10 @@ void Board_EnableTXSignalPath(bool tx_enable)
  * Is the hardware contact named DAH pressed
  */
 bool Board_PttDahLinePressed() {
+#ifdef PMR171_BOARD
+    // PMR-171: PE0 is not a key line here, and an unset pin reads 0 (pressed)
+    return false;
+#endif
     return  !HAL_GPIO_ReadPin(PADDLE_DAH_PIO,PADDLE_DAH);
 }
 
@@ -755,5 +815,9 @@ bool Board_PttDahLinePressed() {
  * Is the hardware contact named DIT pressed
  */
 bool Board_DitLinePressed() {
+#ifdef PMR171_BOARD
+    // PMR-171: PE1 is not a key line here, and an unset pin reads 0 (pressed)
+    return false;
+#endif
     return  !HAL_GPIO_ReadPin(PADDLE_DIT_PIO,PADDLE_DIT);
 }

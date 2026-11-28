@@ -193,6 +193,11 @@ uint32_t Keypad_ButtonStates()
  */
 void Keypad_KeypadInit()
 {
+#ifdef PMR171_BOARD
+    // PMR-171: the OVI40 key pins do other things here (several are outputs in the stock
+    // image): no key set-up until a PMR-171 keys driver lands
+    return;
+#endif
     UhsdrHwKey_t* keyMap = &hwKeys;
     GPIO_InitTypeDef GPIO_InitStructure;
 
@@ -214,7 +219,13 @@ void Keypad_KeypadInit()
  */
 static bool Keypad_GetKeyGPIOState(const Keypad_KeyPhys_t* key)
 {
+#ifdef PMR171_BOARD
+    // PMR-171: no key pins set up, and an unset pin reads 0 (pressed)
+    (void)key;
+    return false;
+#else
     return HAL_GPIO_ReadPin(key->keyPort, key->keyPin) == 0;
+#endif
 }
 
 /*
