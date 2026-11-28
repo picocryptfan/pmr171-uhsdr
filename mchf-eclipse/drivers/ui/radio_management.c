@@ -1167,10 +1167,15 @@ const int BAND_FILTER_NUM = sizeof(mchf_rf_bandFilters)/sizeof(BandFilterDescrip
  *
  * @warning  If the frequency given in @p freq is too high for any of the filters, no filter change is executed.
  */
+#ifdef PMR171_BOARD
+uint8_t pmr171_rfpath_model = PMR171_RFPATH_MODEL_UNSET;
+int (*pmr171_rfpath_switch)(uint32_t hz);
+#endif
+
 static void RadioManagement_SetHWFiltersForFrequency(uint32_t freq)
 {
 #ifdef PMR171_BOARD
-    if (Pmr171RfPath_SetFrequency(freq))   // the PMR-171's filters are on the expanders (firmware/rfpath)
+    if (pmr171_rfpath_switch != NULL && pmr171_rfpath_switch(freq))   // the PMR-171's filters are on the expanders (firmware/rfpath)
     {
         nr_params.first_time = 1; // a filter changed: restart the NR routine, as below
     }

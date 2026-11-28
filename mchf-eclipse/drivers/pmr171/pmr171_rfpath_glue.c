@@ -5,9 +5,9 @@
 #include "uhsdr_board.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "rfpath.h"
 
-uint8_t pmr171_rfpath_model = PMR171_RFPATH_MODEL_UNSET;
-rfp_state_t pmr171_rfpath;
+static rfp_state_t pmr171_rfpath;
 
 static uint8_t rfpath_ready; /* 0: not started, 1: A read, 2: A unknown */
 static uint8_t rfpath_a;
@@ -47,6 +47,11 @@ int Pmr171RfPath_SetFrequency(uint32_t hz)
     }
     rfp_apply(&pmr171_rfpath, &t);
     return pmr171_rfpath.changed;
+}
+
+void Pmr171RfPath_Init(void)
+{
+    pmr171_rfpath_switch = Pmr171RfPath_SetFrequency;
 }
 
 uint8_t Pmr171RfPath_LowPass(void)
