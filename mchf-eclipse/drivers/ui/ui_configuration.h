@@ -612,7 +612,13 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_XVERTER_OFFSET_TX_LOW                429     // Secondary frequency by which the display is offset for transverter use, low word
 #define EEPROM_CW_DECODER_FLAGS                     430     // Various flags controlling operation of CW decoder
 #define EEPROM_BAND_REGION                          431     // store which region the TRX is being used in
+#ifdef PMR171_BOARD
+#define EEPROM_PMR171_REGION_LOCK                   432     // PMR-171 TX policy: region lock on/off (off by default)
+#define EEPROM_PMR171_REGION                        433     // PMR-171 TX policy: selected region, txp_region_t (none by default)
+#define EEPROM_FIRST_UNUSED                         434		// change this if new value ids are introduced, must be correct at any time
+#else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
+#endif
 
 #define MAX_VAR_ADDR (EEPROM_FIRST_UNUSED - 1)
 

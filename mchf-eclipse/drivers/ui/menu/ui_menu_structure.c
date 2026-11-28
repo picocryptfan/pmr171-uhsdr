@@ -117,8 +117,14 @@ const MenuDescriptor confGroup[] =
     // Unused in firmware: { MENU_CONF, MENU_ITEM, CONFIG_FREQ_LIMIT_RELAX,"231","Freq. Limit Disable", UiMenuDesc(":soon:") },
     { MENU_CONF, MENU_ITEM, CONFIG_BANDEF_SELECT, NULL, "Band Definition", UiMenuDesc("Select which band definition to use for ham bands (Original UHSDR or IARU Region 1 - 3") },
     { MENU_CONF, MENU_ITEM, CONFIG_FREQ_MEM_LIMIT_RELAX, NULL, "Save Out-Of-Band Freq.", UiMenuDesc("Select ON to save and restore frequencies which do not fit into the band during configuration saving (Power-Off or long press on Menu button)") },
+#ifdef PMR171_BOARD
+    { MENU_CONF, MENU_ITEM, CONFIG_TX_DISABLE, NULL, "TX Lock", UiMenuDesc("Off by default. When on, the radio does not transmit at all.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_REGION_LOCK, NULL, "Region Lock", UiMenuDesc("Off by default. When on, the radio transmits only inside the amateur bands of the selected region. Pick a region first.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_REGION, NULL, "Region", UiMenuDesc("Band plan Region Lock uses: None, ITU Region 1, 2 or 3, Canada or United States. TX always stays inside what the filters and PA cover.") },
+#else
     { MENU_CONF, MENU_ITEM, CONFIG_TX_OUT_ENABLE, NULL, "TX on Out-Of-Band Freq.", UiMenuDesc("Permit low power transmission even if the frequency is out of the official ham bands. DO NOT USE WITH CONNECTED ANTENNA! Use a dummy load!") },
     { MENU_CONF, MENU_ITEM, CONFIG_TX_DISABLE, NULL, "Transmit Disable", UiMenuDesc("Disable all transmissions unconditionally. In CW you will be able to hear a sidetone but no transmission is made.") },
+#endif
     { MENU_CONF, MENU_ITEM, CONFIG_AUDIO_MAIN_SCREEN_MENU_SWITCH, NULL, "Menu SW on TX disable", UiMenuDesc("Control if the screen automatically adapts Encoder value focus when switching between RX and TX.") },
 
     { MENU_CONF, MENU_ITEM, CONFIG_MUTE_LINE_OUT_TX, NULL, "TX Mute LineOut", UiMenuDesc("During transmission with frequency translation off, line out will carry one of the two signal channels. Good for CW but not very useful otherwise. You may switch this signal off here.") },

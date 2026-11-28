@@ -222,10 +222,17 @@ endif
 # PMR-171 board (CONFIGFLAGS += -DPMR171_BOARD, H7 only): the firmware links at
 # 0x08020000 behind the stock bootloader, in sectors 1-9, and keeps its config in
 # sectors 10-13 (misc/v_eprom/uhsdr_flash.h). Check with tools/check-pmr171-layout.sh.
+# It links the TX policy module (firmware/txpolicy: hardware bound, TX lock,
+# region lock) from PMR171_FW, compiled in place as the CAT modules are.
 ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
   ifneq ($(BUILDFOR),H7)
     $(error PMR171_BOARD needs BUILDFOR=H7)
   endif
+  PMR171_FW ?= ../../firmware
+  SRC += drivers/pmr171/pmr171_txpolicy_glue.c \
+	$(PMR171_FW)/txpolicy/txpolicy.c \
+	$(PMR171_FW)/txpolicy/txpolicy_plans.c
+  INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/txpolicy
 $(FIRMWARE).elf : LDFLAGS = ${LDFLAGS_H7} -T$(LINKERLOC)/arm-gcc-link_h7_pmr171.ld
 endif
 
