@@ -243,6 +243,21 @@ static void SerialEEPROM_24Cxx_StartTransfer_Prep(uint32_t Addr, uint8_t Mem_Typ
     }
 }
 
+#ifdef PMR171_BOARD
+/* PMR-171: the serial EEPROM holds the stock firmware's factory calibration, so
+ * this image has no code that writes it. Compiled out here: the byte and block
+ * writers, upstream's detection probe (it writes test bytes into the chip), the
+ * type and signature writes, and the clear and update functions; ConfigStorage_Init
+ * doesn't detect, and the config store stays in flash. Reads stay for a later
+ * importer. Read by tools/check-pmr171-eeprom.sh: 'EEro', then the number of
+ * write paths left in (0). Its own section, kept as pmr171_flash_layout is. */
+const uint32_t pmr171_eeprom_guard[2] __attribute__((used, section(".pmr171_layout"))) =
+{
+    0x6f724545, 0
+};
+#endif
+
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 uint16_t SerialEEPROM_24Cxx_Write(uint32_t Addr, uint8_t Data, uint8_t Mem_Type)
 {
     SerialEEPROM_24Cxx_StartTransfer_Prep(Addr, Mem_Type,&serialEeprom_desc);
@@ -256,6 +271,7 @@ uint16_t SerialEEPROM_24Cxx_Write(uint32_t Addr, uint8_t Data, uint8_t Mem_Type)
     return retVal;
 }
 
+#endif // !PMR171_BOARD
 
 uint16_t SerialEEPROM_24Cxx_Read(uint32_t Addr, uint8_t Mem_Type)
 {
@@ -297,6 +313,7 @@ uint16_t SerialEEPROM_24Cxx_ReadBulk(uint32_t Addr, uint8_t *buffer, uint16_t le
     return retVal;
 }
 
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 /**
  * Write a consecutive area of memory into the I2C eeprom starting with Addr.
  * @param Addr  the location of the first byte in the eeprom. May have any value within the memory size of  the eeprom
@@ -463,22 +480,28 @@ static uint8_t SerialEEPROM_24Cxx_DetectProbeHardware()
     return ser_eeprom_type;
 }
 
+#endif // !PMR171_BOARD
+
 static void SerialEEPROM_Read_Signature(uint8_t ser_eeprom_type, uint16_t* type_p, uint16_t* state_p)
 {
     *type_p = SerialEEPROM_24Cxx_Read(0,ser_eeprom_type);
     *state_p = SerialEEPROM_24Cxx_Read(1,ser_eeprom_type);
 }
 
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 uint16_t SerialEEPROM_Set_UseStateInSignature(uint8_t state)
 {
     return SerialEEPROM_24Cxx_Write(1,SER_EEPROM_IN_USE,ts.ser_eeprom_type);
 }
+
+#endif // !PMR171_BOARD
 
 uint16_t SerialEEPROM_Get_UseStateInSignature()
 {
     return SerialEEPROM_24Cxx_Read(1,ts.ser_eeprom_type);
 }
 
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 uint8_t SerialEEPROM_Detect() {
 
     uint16_t ser_eeprom_type = EEPROM_SER_UNKNOWN;
@@ -572,6 +595,7 @@ void  SerialEEPROM_Clear_Signature()
     SerialEEPROM_Clear_Variable(0);
 }
 
+#endif // !PMR171_BOARD
 
 bool SerialEEPROM_24xx_Exists()
 {
@@ -598,6 +622,7 @@ uint16_t SerialEEPROM_ReadVariable(uint16_t addr, uint16_t *value)      // refer
     return retval;
 }
 
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 uint16_t SerialEEPROM_UpdateVariable(uint16_t addr, uint16_t value)
 {
         uint16_t value_read = 0;
@@ -618,3 +643,4 @@ uint16_t SerialEEPROM_WriteVariable(uint16_t addr, uint16_t value)      // refer
 
     return SerialEEPROM_24Cxx_WriteBulk(addr*2, bytes, 2, ts.ser_eeprom_type);
 }
+#endif // !PMR171_BOARD

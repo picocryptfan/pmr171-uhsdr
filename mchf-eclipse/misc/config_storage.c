@@ -40,12 +40,14 @@ void ConfigStorage_CopyFlash2RAMCache()
     }
     ts.configstore_in_use = CONFIGSTORE_IN_USE_RAMCACHE;
 }
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 // copy data from flash storage to serial EEPROM
 void ConfigStorage_CopyFlash2Serial(void)
 {
     ConfigStorage_CopyFlash2RAMCache();
     ConfigStorage_CopyRAMCache2Serial();
 }
+#endif // !PMR171_BOARD
 
 // copy data from serial to virtual EEPROM
 void ConfigStorage_CopySerial2Flash(void)
@@ -140,12 +142,15 @@ uint16_t ConfigStorage_ReadVariable(uint16_t addr, uint16_t *value)
 uint16_t ConfigStorage_WriteVariable(uint16_t addr, uint16_t value)
 {
     HAL_StatusTypeDef status = HAL_ERROR;
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
     if(ts.configstore_in_use == CONFIGSTORE_IN_USE_I2C)
     {
         SerialEEPROM_UpdateVariable(addr, value);
         status = HAL_OK;
     }
-    else if(ts.configstore_in_use == CONFIGSTORE_IN_USE_FLASH)
+    else
+#endif // !PMR171_BOARD
+    if(ts.configstore_in_use == CONFIGSTORE_IN_USE_FLASH)
     {
         status = (Flash_UpdateVariable(addr, value));
     }
@@ -187,6 +192,11 @@ void ConfigStorage_Init()
     ts.configstore_in_use = ts.ee_init_stat == HAL_OK? CONFIGSTORE_IN_USE_FLASH: CONFIGSTORE_IN_USE_ERROR;
     // at this point, we have a working flash config storage (or not)
 
+#ifdef PMR171_BOARD
+    // no detection on the PMR-171: upstream's probe writes test bytes into the chip,
+    // which holds the stock's calibration. The config store stays in flash.
+    ts.ser_eeprom_type = EEPROM_SER_NONE;
+#else
     ts.ser_eeprom_type = SerialEEPROM_Detect();
 
     // incompatible EEPROMs, no EEPROM at all, EEPROM to small
@@ -224,6 +234,7 @@ void ConfigStorage_Init()
             }
         }
     }
+#endif // PMR171_BOARD
 }
 
 
@@ -237,6 +248,7 @@ void ConfigStorage_CopySerial2RAMCache()
     ts.configstore_in_use = CONFIGSTORE_IN_USE_RAMCACHE;
 }
 
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 uint16_t ConfigStorage_CopyRAMCache2Serial()
 {
     // we start behind the signature, which we don't want to change
@@ -261,6 +273,7 @@ uint16_t ConfigStorage_CopyArray2Serial(uint32_t Addr, const uint8_t *buffer, ui
 }
 
 //read array directly from serial EEPROM
+#endif // !PMR171_BOARD
 void ConfigStorage_CopySerial2Array(uint32_t Addr, uint8_t *buffer, uint16_t length)
 {
     if(ts.configstore_in_use == CONFIGSTORE_IN_USE_I2C)

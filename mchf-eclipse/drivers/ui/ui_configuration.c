@@ -1038,6 +1038,7 @@ uint16_t UiConfiguration_SaveEepromValues(void)
             retval = UiWriteSettingEEPROM_Filter();
         }
 
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
         if(retval == HAL_OK && ts.configstore_in_use == CONFIGSTORE_IN_USE_RAMCACHE)
         {
             retval = ConfigStorage_CopyRAMCache2Serial();
@@ -1045,6 +1046,9 @@ uint16_t UiConfiguration_SaveEepromValues(void)
         }
 
         retval = ConfigStorage_CopyArray2Serial(EEPROM_KEYER_MEMORY_ADDRESS, (uint8_t *)ts.keyer_mode.macro, sizeof(ts.keyer_mode.macro));
+#else
+        retval = HAL_OK; // as upstream off I2C, where the keyer copy's HAL_OK replaced it
+#endif // !PMR171_BOARD
 
     }
     return retval;
