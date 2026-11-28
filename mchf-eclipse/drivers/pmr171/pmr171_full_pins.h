@@ -1,0 +1,81 @@
+/*  PMR-171 full firmware (-DPMR171_BOARD): the only GPIO pins the image may set up
+ *  or write.
+ *
+ *  tools/check-pmr171-pins.py --full (pmr171-open-source) reads the PMR171_FULL_*_PORT
+ *  and PMR171_FULL_*_PIN pairs below and fails the image if any other pin is set up
+ *  or written, if PH7/PH8 (the expander bus) appear at all, if a pin from
+ *  docs/pin-map.md's TX-side list is touched outside RadioManagement_SwitchTxRx (and
+ *  only a PMR171_FULL_TX_* entry may be touched there), or if a *_SEL pin is ever
+ *  written low.  The OVI40 start-up writers for every other pin are left out under
+ *  PMR171_BOARD.  Add a pin here only with its docs/pin-map.md row, in the job that
+ *  brings its driver; a TX-side pin only once an SWD read of the stock firmware
+ *  confirms its role.
+ *
+ *  Licence: GNU GPLv3
+ */
+#ifndef PMR171_FULL_PINS_H
+#define PMR171_FULL_PINS_H
+
+/* PC13 out-pp, pull-up: power hold, high while running, cleared by Board_Powerdown,
+ * as the stock does (pin-map row PC13; board-chips).  Replaces the OVI40 POWER_DOWN
+ * (PC8). */
+#define PMR171_FULL_POWER_HOLD_PORT   GPIOC
+#define PMR171_FULL_POWER_HOLD_PIN    GPIO_PIN_13
+
+/* The display, as the boot test (pmr171_boot_pins.h): SPI2 on PI1-PI3, select PD7,
+ * data/command PI8, backlight PD2. */
+#define PMR171_FULL_SPI2_SCK_PORT     GPIOI
+#define PMR171_FULL_SPI2_SCK_PIN      GPIO_PIN_1
+#define PMR171_FULL_SPI2_MISO_PORT    GPIOI
+#define PMR171_FULL_SPI2_MISO_PIN     GPIO_PIN_2
+#define PMR171_FULL_SPI2_MOSI_PORT    GPIOI
+#define PMR171_FULL_SPI2_MOSI_PIN     GPIO_PIN_3
+#define PMR171_FULL_LCD_CS_PORT       GPIOD
+#define PMR171_FULL_LCD_CS_PIN        GPIO_PIN_7
+#define PMR171_FULL_LCD_DC_PORT       GPIOI
+#define PMR171_FULL_LCD_DC_PIN        GPIO_PIN_8
+#define PMR171_FULL_LCD_BL_PORT       GPIOD
+#define PMR171_FULL_LCD_BL_PIN        GPIO_PIN_2
+
+/* The other SPI2 devices' selects, held high, never written low (pin-map rows PB13,
+ * PG3, PD6, PG7; board-chips, board-io). */
+#define PMR171_FULL_BK4819_SEL_PORT   GPIOB
+#define PMR171_FULL_BK4819_SEL_PIN    GPIO_PIN_13
+#define PMR171_FULL_FLASH_SEL_PORT    GPIOG
+#define PMR171_FULL_FLASH_SEL_PIN     GPIO_PIN_3
+#define PMR171_FULL_SPI2_DEV4_SEL_PORT GPIOD
+#define PMR171_FULL_SPI2_DEV4_SEL_PIN  GPIO_PIN_6
+#define PMR171_FULL_TOUCH_SEL_PORT    GPIOG
+#define PMR171_FULL_TOUCH_SEL_PIN     GPIO_PIN_7
+
+/* PB9 green LED, PB12 red LED (lit on TX): OVI40 GREEN_LED and RED_LED, same setup
+ * in the stock image (pin-map rows PB9, PB12). */
+#define PMR171_FULL_GREEN_LED_PORT    GPIOB
+#define PMR171_FULL_GREEN_LED_PIN     GPIO_PIN_9
+#define PMR171_FULL_RED_LED_PORT      GPIOB
+#define PMR171_FULL_RED_LED_PIN       GPIO_PIN_12
+
+/* USB: OTG_FS on PA11/PA12 and OTG_HS (internal full-speed PHY) on PB14/PB15, AF10
+ * and AF12, as OVI40 and the stock image (pin-map rows PA11, PA12, PB14, PB15). */
+#define PMR171_FULL_USB_FS_DM_PORT    GPIOA
+#define PMR171_FULL_USB_FS_DM_PIN     GPIO_PIN_11
+#define PMR171_FULL_USB_FS_DP_PORT    GPIOA
+#define PMR171_FULL_USB_FS_DP_PIN     GPIO_PIN_12
+#define PMR171_FULL_USB_HS_DM_PORT    GPIOB
+#define PMR171_FULL_USB_HS_DM_PIN     GPIO_PIN_14
+#define PMR171_FULL_USB_HS_DP_PORT    GPIOB
+#define PMR171_FULL_USB_HS_DP_PIN     GPIO_PIN_15
+
+/* PA6 analog: ADC1 input 3, battery voltage, as UHSDR's ADC1 supply reading (pin-map
+ * row PA6). */
+#define PMR171_FULL_BATTERY_ADC_PORT  GPIOA
+#define PMR171_FULL_BATTERY_ADC_PIN   GPIO_PIN_6
+
+/* Not here on purpose: every pin of docs/pin-map.md's TX-side list (PB1 TX/RX, PA9,
+ * the DAC on PA4/PA5, PF0-PF2 and the rest): the OVI40 TX switching
+ * (Board_EnableTXSignalPath) is cut off from them until an SWD read confirms the
+ * roles.  PD3 (never written by the stock image), PH7/PH8 (the expander bus), the
+ * OVI40 keys, encoders, band and filter lines, codec, I2C, SAI, SPI3, SPI6 and FMC
+ * pins: their drivers land in later jobs, which widen this list. */
+
+#endif

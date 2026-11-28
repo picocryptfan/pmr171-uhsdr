@@ -246,7 +246,11 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef* adcHandle)
     GPIO_InitStruct.Pin = GPIO_PIN_3|GPIO_PIN_6;
     GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
   /* USER CODE BEGIN ADC2_MspInit 1 */
 
@@ -266,7 +270,11 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef* adcHandle)
     GPIO_InitStruct.Pin = GPIO_PIN_3;
     GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOF, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
   /* USER CODE BEGIN ADC3_MspInit 1 */
 

@@ -112,7 +112,11 @@ void HAL_DAC_MspInit(DAC_HandleTypeDef* dacHandle)
     GPIO_InitStruct.Pin = GPIO_PIN_4|GPIO_PIN_5;
     GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
   /* USER CODE BEGIN DAC1_MspInit 1 */
 

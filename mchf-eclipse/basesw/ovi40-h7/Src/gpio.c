@@ -82,6 +82,7 @@ void MX_GPIO_Init(void)
   __HAL_RCC_GPIOG_CLK_ENABLE();
   __HAL_RCC_GPIOD_CLK_ENABLE();
 
+#ifndef PMR171_BOARD
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOF, opt_FRAM_CS_Pin|opt_FLASH_CS_Pin|LED_BLUE_Pin, GPIO_PIN_RESET);
 
@@ -228,6 +229,12 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
+
+#else
+  // PMR-171: none of the OVI40 pins above is set up; they do other things on this
+  // board (docs/pin-map.md), the PMR-171 drivers set up their own
+  (void)GPIO_InitStruct;
+#endif
 
   /* EXTI interrupt init*/
   HAL_NVIC_SetPriority(EXTI0_IRQn, 14, 0);

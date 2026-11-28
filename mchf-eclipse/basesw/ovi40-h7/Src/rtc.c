@@ -69,7 +69,11 @@ void MX_RTC_Init(void)
   hrtc.Init.HourFormat = RTC_HOURFORMAT_24;
   hrtc.Init.AsynchPrediv = 127;
   hrtc.Init.SynchPrediv = 255;
+#ifdef PMR171_BOARD // RTC_OUT is PC13, the PMR-171's power hold
+  hrtc.Init.OutPut = RTC_OUTPUT_DISABLE;
+#else
   hrtc.Init.OutPut = RTC_OUTPUT_ALARMA;
+#endif
   hrtc.Init.OutPutPolarity = RTC_OUTPUT_POLARITY_HIGH;
   hrtc.Init.OutPutType = RTC_OUTPUT_TYPE_OPENDRAIN;
   hrtc.Init.OutPutRemap = RTC_OUTPUT_REMAP_NONE;

@@ -146,7 +146,11 @@ static void HAL_FMC_MspInit(void){
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
   GPIO_InitStruct.Alternate = GPIO_AF12_FMC;
 
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
   HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
   /* GPIO_InitStruct */
   GPIO_InitStruct.Pin = GPIO_PIN_8|GPIO_PIN_9|GPIO_PIN_10|GPIO_PIN_14 
@@ -157,7 +161,11 @@ static void HAL_FMC_MspInit(void){
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
   GPIO_InitStruct.Alternate = GPIO_AF12_FMC;
 
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
   HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
   /* GPIO_InitStruct */
   GPIO_InitStruct.Pin = GPIO_PIN_3;
@@ -166,7 +174,11 @@ static void HAL_FMC_MspInit(void){
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
   GPIO_InitStruct.Alternate = GPIO_AF12_FMC;
 
+#ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
   HAL_GPIO_Init(GPIOG, &GPIO_InitStruct);
+#else
+    (void)GPIO_InitStruct;
+#endif
 
   /* USER CODE BEGIN FMC_MspInit 1 */
 
