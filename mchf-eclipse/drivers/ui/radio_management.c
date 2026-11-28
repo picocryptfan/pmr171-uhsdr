@@ -51,6 +51,9 @@
 #include "uhsdr_digi_buffer.h"
 
 #include "audio_nr.h"
+#ifdef PMR171_BOARD
+#include "pmr171_txpolicy_glue.h"
+#endif
 
 #define SWR_SAMPLES_SKP             1   //5000
 #define SWR_SAMPLES_CNT             5//10
@@ -770,13 +773,20 @@ void RadioManagement_MuteTemporarilyRxAudio()
 
 Oscillator_ResultCodes_t RadioManagement_ValidateFrequencyForTX(uint32_t dial_freq)
 {
+#ifdef PMR171_BOARD
+    // PMR-171: the band table and UHSDR's out-of-band TX setting are replaced by
+    // the TX policy module: hardware bound (always), TX lock, region lock.
+    bool band_ok = Pmr171TxPolicy_Check(dial_freq, ts.dmod_mode) == TXP_OK;
+#else
     // get bandinfo to check if this is rx_only
     const BandInfo* bi = RadioManagement_GetBand(dial_freq);
+    bool band_ok = bi != NULL && bi->rx_only == false;
+#endif
 
     // we also check if our PA is able to support this frequency
     bool pa_ok = dial_freq >= mchf_pa.min_freq && dial_freq <= mchf_pa.max_freq;
 
-    Oscillator_ResultCodes_t retval = (pa_ok && bi != NULL && bi->rx_only == false)? OSC_OK : OSC_TUNE_IMPOSSIBLE;
+    Oscillator_ResultCodes_t retval = (pa_ok && band_ok)? OSC_OK : OSC_TUNE_IMPOSSIBLE;
 
     if (retval == OSC_OK)
     {
@@ -965,6 +975,15 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
                 tx_ok = false;
             }
         }
+
+#ifdef PMR171_BOARD
+        // PMR-171: no TX unless the TX policy allows it, whatever path got here.
+        // Under TX lock this also ends UHSDR's sidetone-only CW "TX".
+        if (Pmr171TxPolicy_Check(tune_new, ts.dmod_mode) != TXP_OK)
+        {
+            tx_ok = false;
+        }
+#endif
 
         if (is_demod_psk())
         {

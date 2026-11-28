@@ -106,6 +106,9 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 
 // CW generation
 #include "cw_gen.h"
+#ifdef PMR171_BOARD
+#include "pmr171_txpolicy_glue.h"
+#endif
 
 
 // returns true if the value was changed in its value!
@@ -2516,9 +2519,43 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
     }
         break;
+#ifdef PMR171_BOARD
+    case CONFIG_PMR171_REGION_LOCK: // TX only inside the selected region's amateur bands; off by default
+    {
+        uint8_t want = pmr171_region_lock;
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &want, 0, options, &clr);
+        if (var_change)
+        {
+            txp_result_t r = Pmr171TxPolicy_SetRegionLock(want != 0);
+            if (r != TXP_OK)
+            {
+                snprintf(options, 32, "%s", txp_reason(r));   // e.g. no region picked
+                clr = Red;
+            }
+        }
+    }
+        break;
+    case CONFIG_PMR171_REGION:      // band plan for the region lock; none by default
+    {
+        uint8_t want = pmr171_region;
+        txp_result_t r = TXP_OK;
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &want, 0, TXP_REGION_COUNT - 1, TXP_REGION_NONE, 1);
+        if (var_change)
+        {
+            r = Pmr171TxPolicy_SetRegion(want);
+        }
+        snprintf(options, 32, "%s", r == TXP_OK ? txp_region_name(pmr171_region) : txp_reason(r));
+        if (r != TXP_OK)
+        {
+            clr = Red;
+        }
+    }
+        break;
+#else
     case CONFIG_TX_OUT_ENABLE:      // Enable transmitting outside HAM bands
         var_change = UiDriverMenuItemChangeEnableOnOffFlag(var, mode, &ts.flags1,0,options,&clr, FLAGS1_TX_OUTSIDE_BANDS);
         break;
+#endif
     case CONFIG_AUDIO_MAIN_SCREEN_MENU_SWITCH:  // AFG/(STG/CMP) and RIT/(WPM/MIC/LIN) are to change automatically with TX/RX
         var_change = UiDriverMenuItemChangeEnableOnOffFlag(var, mode, &ts.flags1,0,options,&clr, FLAGS1_TX_AUTOSWITCH_UI_DISABLE);
         break;
