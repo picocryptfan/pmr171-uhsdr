@@ -4,8 +4,10 @@
  * PH7 and PH8 are touched only by the six Pmr171I2c_* functions below, each one
  * set, reset or read with constant pins, so tools/check-pmr171-pins.py --full can hold them
  * to it. They stay out of line (noinline) for the same reason. Nothing else gets
- * the bus: the softi2c handle is static here and only the expander driver has it.
+ * the bus: the softi2c handle is static here, and only the expander driver and the
+ * two Si5351 calls below (fixed to its address) use it.
  */
+#include <string.h>
 #include "uhsdr_board.h"
 #include "pmr171_full_pins.h"
 #include "softi2c.h"
@@ -101,6 +103,24 @@ void Pmr171Expander_Init(void)
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
     Pmr171I2c_PinsInit();
     pmr171_expanders_failed = expander_start(&pmr171_expanders, &pmr171_i2c);
+}
+
+/* The Si5351 shares the bus: the stock writes it at 0xC0 (7-bit 0x60) through the
+ * same bit-banged routines as the expanders. */
+#define PMR171_SI5351_ADDR7 0x60u
+
+int Pmr171Si5351_Write(uint8_t reg, const uint8_t *val, size_t len)
+{
+    uint8_t buf[SOFTI2C_MAX_LEN];
+    if (!val || len == 0 || len >= SOFTI2C_MAX_LEN) return -1;
+    buf[0] = reg;
+    memcpy(buf + 1, val, len);
+    return softi2c_write(&pmr171_i2c, PMR171_SI5351_ADDR7, buf, len + 1) == SOFTI2C_OK ? 0 : -1;
+}
+
+int Pmr171Si5351_Ready(void)
+{
+    return softi2c_write(&pmr171_i2c, PMR171_SI5351_ADDR7, NULL, 0) == SOFTI2C_OK ? 0 : -1;
 }
 
 void Pmr171Expander_PanelReset(void)
