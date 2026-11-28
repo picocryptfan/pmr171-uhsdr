@@ -76,7 +76,12 @@
 #define CODEC_IQ_I2C                (&hi2c4)
 #define CODEC_IQ_SAI                SAI2
 
+#ifdef PMR171_BOARD
+// PMR-171: one stereo stream on SAI2 carries IQ in and audio or IQ out, as on the mcHF
+#define CODEC_NUM               1
+#else
 #define CODEC_NUM               2
+#endif
 
 #define SERIALEEPROM_I2C            (&hi2c2)
 

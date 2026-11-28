@@ -79,11 +79,26 @@
 #define PMR171_FULL_I2C_SDA_PORT      GPIOH
 #define PMR171_FULL_I2C_SDA_PIN       GPIO_PIN_8
 
+/* SAI2, the stock's one stereo stream (IQ in, audio or IQ out; docs/pin-map.md rows
+ * PI4-PI7, PA0): block A master transmitter on PI4-PI7, block B slave receiver on PA0,
+ * all AF10. Only Pmr171Sai_MspInit (pmr171_sai.c) may set them up, and nothing may
+ * write them; the pin check holds them to that. */
+#define PMR171_FULL_SAI2_MCLK_A_PORT  GPIOI
+#define PMR171_FULL_SAI2_MCLK_A_PIN   GPIO_PIN_4
+#define PMR171_FULL_SAI2_SCK_A_PORT   GPIOI
+#define PMR171_FULL_SAI2_SCK_A_PIN    GPIO_PIN_5
+#define PMR171_FULL_SAI2_SD_A_PORT    GPIOI
+#define PMR171_FULL_SAI2_SD_A_PIN     GPIO_PIN_6
+#define PMR171_FULL_SAI2_FS_A_PORT    GPIOI
+#define PMR171_FULL_SAI2_FS_A_PIN     GPIO_PIN_7
+#define PMR171_FULL_SAI2_SD_B_PORT    GPIOA
+#define PMR171_FULL_SAI2_SD_B_PIN     GPIO_PIN_0
+
 /* Not here on purpose: every pin of docs/pin-map.md's TX-side list (PB1 TX/RX, PA9,
  * the DAC on PA4/PA5, PF0-PF2 and the rest): the OVI40 TX switching
  * (Board_EnableTXSignalPath) is cut off from them until an SWD read confirms the
  * roles.  PD3 (never written by the stock image), PH7/PH8 (the expander bus), the
- * OVI40 keys, encoders, band and filter lines, codec, I2C, SAI, SPI3, SPI6 and FMC
+ * OVI40 keys, encoders, band and filter lines, codec, I2C, the OVI40 SAI1 and SAI2 pins, SPI3, SPI6 and FMC
  * pins: their drivers land in later jobs, which widen this list. */
 
 #endif
