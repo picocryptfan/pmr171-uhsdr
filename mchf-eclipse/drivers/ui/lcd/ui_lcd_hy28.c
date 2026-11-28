@@ -746,8 +746,10 @@ void UiLcdHy28_GpioInit(mchf_display_types_t display_type)
     else
 #endif
     {
+#ifndef PMR171_BOARD // PD3 is not the panel reset on the PMR-171
         GPIO_InitStructure.Pin = LCD_RESET;
         HAL_GPIO_Init(LCD_RESET_PIO, &GPIO_InitStructure);
+#endif
     }
 
     // TODO: Function Gets Display Type (!) not controller as parameter
@@ -839,6 +841,11 @@ static void UiLcdHy28_ParallelDeInit()
 
 static void UiLcdHy28_Reset()
 {
+#ifdef PMR171_BOARD
+    // PD3 is not the panel reset on the PMR-171 (the expander bus carries it): the
+    // same wait, no pin
+    HAL_Delay(302);
+#else
     // Reset
     GPIO_SetBits(LCD_RESET_PIO, LCD_RESET);
     HAL_Delay(1);
@@ -848,6 +855,7 @@ static void UiLcdHy28_Reset()
 
     GPIO_SetBits(LCD_RESET_PIO, LCD_RESET);
     HAL_Delay(300);
+#endif
 }
 
 static inline void UiLcdHy28_SpiSendByte(uint8_t byte)
@@ -2784,13 +2792,17 @@ static inline void UiLcdHy28_TouchscreenStartSpiTransfer()
         UiLcdHy28_FinishWaitBulkWrite();
     }
     UiLcdHy28_SetSpiPrescaler(SPI_PRESCALE_TS_DEFAULT);
+#ifndef PMR171_BOARD // PMR-171: not this pin's role here (docs/pin-map.md)
     GPIO_ResetBits(TP_CS_PIO, TP_CS);
+#endif
 }
 
 static inline void UiLcdHy28_TouchscreenFinishSpiTransfer()
 {
     UiLcdHy28_SpiFinishTransfer();
+#ifndef PMR171_BOARD // PMR-171: not this pin's role here (docs/pin-map.md)
     GPIO_SetBits(TP_CS_PIO, TP_CS);
+#endif
     // we only have to care about other transfers if the SPI is
     // use by the display as well
     if (UiLcdHy28_SpiDisplayUsed())

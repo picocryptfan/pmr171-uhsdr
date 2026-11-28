@@ -71,11 +71,15 @@ static void hmc1023_ll_cs(bool on)
 {
     if (on)
     {
+#ifndef PMR171_BOARD // PMR-171: not this pin's role here (docs/pin-map.md)
         GPIO_ResetBits(HMC1023_CS_PORT,HMC1023_CS_PIN);
+#endif
     }
     else
     {
+#ifndef PMR171_BOARD // PMR-171: not this pin's role here (docs/pin-map.md)
         GPIO_SetBits(HMC1023_CS_PORT,HMC1023_CS_PIN);
+#endif
     }
 }
 
@@ -263,7 +267,9 @@ void hmc1023_init()
 
     // TODO: Move to HAL Config
     /*Configure GPIO pin Output Level */
+#ifndef PMR171_BOARD // PMR-171: not this pin's role here (docs/pin-map.md)
     HAL_GPIO_WritePin(HMC1023_CS_PORT, HMC1023_CS_PIN, GPIO_PIN_SET);
+#endif
 
     GPIO_InitTypeDef GPIO_InitStruct;
     /*Configure GPIO pins : PFPin PFPin PFPin */
@@ -271,7 +277,9 @@ void hmc1023_init()
     GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+#ifndef PMR171_BOARD // PMR-171: not this pin's role here (docs/pin-map.md)
     HAL_GPIO_Init(HMC1023_CS_PORT, &GPIO_InitStruct);
+#endif
 
     // setup SPI with correct data
     hspiHmc1023.Init.Mode = SPI_MODE_MASTER;

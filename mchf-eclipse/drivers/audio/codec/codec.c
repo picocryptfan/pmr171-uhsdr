@@ -131,6 +131,11 @@ static void AudioPA_Volume(uint8_t vol)
  */
 static void AudioPA_Enable(bool enable)
 {
+#ifdef PMR171_BOARD
+    // PMR-171: PG5 is not an audio PA enable here
+    (void)enable;
+    return;
+#endif
     if (enable)
     {
         GPIO_SetBits(AUDIO_PA_EN_PIO,AUDIO_PA_EN);

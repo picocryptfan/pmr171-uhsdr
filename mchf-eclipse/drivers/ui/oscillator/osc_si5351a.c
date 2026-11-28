@@ -332,7 +332,7 @@ static bool Si5351a_ApplyConfig(Si5351a_Config_t* config)
 	    {
 	        Si5351a_WriteRegister(SI5351_CLK1_PHASE_OFFSET, config->multisynth_divider);
 	    }
-#ifdef IQ_CLOCK_DIV4_SIG
+#if defined(IQ_CLOCK_DIV4_SIG) && !defined(PMR171_BOARD) // PC9 is not this signal on the PMR-171
 	    if (config->phasedOutput)
 	    {
             GPIO_ResetBits(IQ_CLOCK_DIV4_SIG_PIO,IQ_CLOCK_DIV4_SIG);
