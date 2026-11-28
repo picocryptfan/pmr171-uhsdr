@@ -14,7 +14,6 @@
 #ifndef PMR171_TXPOLICY_GLUE_H
 #define PMR171_TXPOLICY_GLUE_H
 
-#include <stdbool.h>
 #include <stdint.h>
 #include "txpolicy.h"
 
@@ -30,7 +29,7 @@ txp_result_t Pmr171TxPolicy_Check(uint32_t dial_freq, uint8_t dmod_mode);
 
 /* Setters for the menu: TXP_OK when applied, otherwise nothing changes and
  * txp_reason() gives the text to show. */
-txp_result_t Pmr171TxPolicy_SetRegionLock(bool on);
+txp_result_t Pmr171TxPolicy_SetRegionLock(_Bool on);
 txp_result_t Pmr171TxPolicy_SetRegion(uint8_t region);
 
 #endif /* PMR171_TXPOLICY_GLUE_H */

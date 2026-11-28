@@ -37,7 +37,7 @@ txp_result_t Pmr171TxPolicy_Check(uint32_t dial_freq, uint8_t dmod_mode)
     return txp_check(&s, dial_freq, Pmr171TxPolicy_Mode(dmod_mode));
 }
 
-txp_result_t Pmr171TxPolicy_SetRegionLock(bool on)
+txp_result_t Pmr171TxPolicy_SetRegionLock(_Bool on)
 {
     txp_settings_t s;
     Pmr171TxPolicy_GetSettings(&s);
