@@ -53,6 +53,7 @@
 #include "audio_nr.h"
 #ifdef PMR171_BOARD
 #include "pmr171_txpolicy_glue.h"
+#include "pmr171_rfpath_glue.h"
 #endif
 
 #define SWR_SAMPLES_SKP             1   //5000
@@ -1166,8 +1167,20 @@ const int BAND_FILTER_NUM = sizeof(mchf_rf_bandFilters)/sizeof(BandFilterDescrip
  *
  * @warning  If the frequency given in @p freq is too high for any of the filters, no filter change is executed.
  */
+#ifdef PMR171_BOARD
+uint8_t pmr171_rfpath_model = PMR171_RFPATH_MODEL_UNSET;
+int (*pmr171_rfpath_switch)(uint32_t hz);
+#endif
+
 static void RadioManagement_SetHWFiltersForFrequency(uint32_t freq)
 {
+#ifdef PMR171_BOARD
+    if (pmr171_rfpath_switch != NULL && pmr171_rfpath_switch(freq))   // the PMR-171's filters are on the expanders (firmware/rfpath)
+    {
+        nr_params.first_time = 1; // a filter changed: restart the NR routine, as below
+    }
+    return;
+#endif
     for (int idx = 0; idx < BAND_FILTER_NUM; idx++)
     {
         if(freq < mchf_rf_bandFilters[idx].upper)       // are we low enough if frequency for this band filter?

@@ -16,6 +16,7 @@
 #ifdef PMR171_BOARD
 #include "pmr171_full_pins.h"
 #include "pmr171_expander_glue.h"
+#include "pmr171_rfpath_glue.h"
 #endif
 #include "ui_configuration.h"
 #include "ui_lcd_hy28.h"
@@ -262,6 +263,7 @@ void Board_InitMinimal()
     // state, every TX-side bit at its receive level; then the panel reset on
     // expander 0 bit 5, before the display driver sends its first command
     Pmr171Expander_Init();
+    Pmr171RfPath_Init();
     Pmr171Expander_PanelReset();
 #endif
 

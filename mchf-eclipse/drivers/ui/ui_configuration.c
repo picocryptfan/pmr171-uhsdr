@@ -20,6 +20,7 @@
 #include "audio_driver.h"
 #ifdef PMR171_BOARD
 #include "pmr171_txpolicy_glue.h"
+#include "pmr171_rfpath_glue.h"
 #endif
 #include "audio_agc.h"
 #include "cw_decoder.h"
@@ -282,6 +283,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
 #ifdef PMR171_BOARD
     { ConfigEntry_UInt8, EEPROM_PMR171_REGION_LOCK, &pmr171_region_lock, 0, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_REGION, &pmr171_region, TXP_REGION_NONE, 0, TXP_REGION_COUNT - 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_UNSET, 0, PMR171_RFPATH_MODEL_UNSET},
 #endif
 	
     // the entry below MUST be the last entry, and only at the last position Stop is allowed

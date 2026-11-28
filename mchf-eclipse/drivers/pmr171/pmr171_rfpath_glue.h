@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * PMR-171 open firmware: receive filter switching on the expanders (firmware/rfpath),
+ * called from UHSDR's filter selection on each frequency change.
+ *
+ * The variant: A is read once, like the stock, from expander 6 port 0 bits 6-7 after
+ * the expander start-up. B, the stock's model identity, is the saved setting
+ * pmr171_rfpath_model (EEPROM_PMR171_RFPATH_MODEL) with no default: until it is set
+ * to 0-7, nothing is switched and the filters stay as the start-up left them.
+ */
+#ifndef PMR171_RFPATH_GLUE_H
+#define PMR171_RFPATH_GLUE_H
+
+#include <stdint.h>
+
+#define PMR171_RFPATH_MODEL_UNSET 0xFFu
+
+/* Both defined in radio_management.c, which tools/panelsim compiles without the
+ * expanders: the setting, and the switch Pmr171RfPath_Init installs (NULL before). */
+extern uint8_t pmr171_rfpath_model; /* 0-7, or PMR171_RFPATH_MODEL_UNSET */
+extern int (*pmr171_rfpath_switch)(uint32_t hz);
+
+/* Installs Pmr171RfPath_SetFrequency as the switch. Run after Pmr171Expander_Init. */
+void Pmr171RfPath_Init(void);
+
+/* Switches the receive filters for hz. Returns 1 when a filter moved. */
+int Pmr171RfPath_SetFrequency(uint32_t hz);
+
+/* For the TX bound check: the low-pass setting the relays hold, 0-7, or
+ * RFP_LPF_UNKNOWN (rfpath.h) when nothing was pulsed or a pulse failed. This header
+ * leaves rfpath.h out, so the config and menu code (and tools/panelsim) need only it. */
+uint8_t Pmr171RfPath_LowPass(void);
+
+#endif
