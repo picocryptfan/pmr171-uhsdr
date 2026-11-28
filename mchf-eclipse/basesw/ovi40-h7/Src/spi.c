@@ -170,7 +170,17 @@ void HAL_SPI_MspInit(SPI_HandleTypeDef* spiHandle)
   /* USER CODE END SPI2_MspInit 0 */
     /* SPI2 clock enable */
     __HAL_RCC_SPI2_CLK_ENABLE();
-  
+#ifdef PMR171_BOARD
+    /* PMR-171: SPI2 on PI1 (SCK), PI2 (MISO), PI3 (MOSI); PB13 is the BK4819 select
+       there, held high by the display set-up (ui_lcd_hy28.c) */
+    __HAL_RCC_GPIOI_CLK_ENABLE();
+    GPIO_InitStruct.Pin = GPIO_PIN_1|GPIO_PIN_2|GPIO_PIN_3;
+    GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
+    GPIO_InitStruct.Pull = GPIO_NOPULL;
+    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+    GPIO_InitStruct.Alternate = GPIO_AF5_SPI2;
+    HAL_GPIO_Init(GPIOI, &GPIO_InitStruct);
+#else
     /**SPI2 GPIO Configuration    
     PC2_C     ------> SPI2_MISO
     PC3_C     ------> SPI2_MOSI
@@ -189,6 +199,7 @@ void HAL_SPI_MspInit(SPI_HandleTypeDef* spiHandle)
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF5_SPI2;
     HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+#endif
 
     /* SPI2 DMA Init */
     /* SPI2_TX Init */
@@ -285,9 +296,13 @@ void HAL_SPI_MspDeInit(SPI_HandleTypeDef* spiHandle)
     PC3_C     ------> SPI2_MOSI
     PB13     ------> SPI2_SCK 
     */
+#ifdef PMR171_BOARD
+    HAL_GPIO_DeInit(GPIOI, GPIO_PIN_1|GPIO_PIN_2|GPIO_PIN_3);
+#else
     HAL_GPIO_DeInit(GPIOC, GPIO_PIN_2|GPIO_PIN_3);
 
     HAL_GPIO_DeInit(GPIOB, GPIO_PIN_13);
+#endif
 
     /* SPI2 DMA DeInit */
     HAL_DMA_DeInit(spiHandle->hdmatx);

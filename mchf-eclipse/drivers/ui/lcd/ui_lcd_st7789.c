@@ -70,13 +70,17 @@ void St7789_Init(const St7789_Bus* bus)
 }
 
 /* landscape window: x on the column address (0x2A), y on the row address (0x2B) */
-static void st7789_window(const St7789_Bus* bus, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+void St7789_SetWindow(const St7789_Bus* bus, uint16_t x0, uint16_t x1, uint16_t y0, uint16_t y1)
 {
-    const uint16_t x1 = x + w - 1, y1 = y + h - 1;
-    const uint8_t ca[4] = { x >> 8, x & 0xFF, x1 >> 8, x1 & 0xFF };
-    const uint8_t ra[4] = { y >> 8, y & 0xFF, y1 >> 8, y1 & 0xFF };
+    const uint8_t ca[4] = { x0 >> 8, x0 & 0xFF, x1 >> 8, x1 & 0xFF };
+    const uint8_t ra[4] = { y0 >> 8, y0 & 0xFF, y1 >> 8, y1 & 0xFF };
     st7789_cmd(bus, 0x2A, ca, 4);
     st7789_cmd(bus, 0x2B, ra, 4);
+}
+
+static void st7789_window(const St7789_Bus* bus, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+{
+    St7789_SetWindow(bus, x, x + w - 1, y, y + h - 1);
     st7789_cmd(bus, 0x2C, NULL, 0);             /* memory write: pixel data follows */
 }
 
