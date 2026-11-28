@@ -2976,5 +2976,12 @@ void UiLcdHy28_TouchscreenInit(uint8_t mirror)
 
     mchf_touchscreen.hr_x = 0x7FFF;                        // invalid position
     mchf_touchscreen.hr_y = 0x7FFF;                        // invalid position
+#ifdef PMR171_BOARD
+    // no touch controller is fitted, and the probe would drive the OVI40's TP_CS pin
+    // and send its read over SPI2 into an open panel write: no probe, never present
+    mchf_touchscreen.state = TP_DATASETS_PROCESSED;
+    mchf_touchscreen.present = false;
+#else
     mchf_touchscreen.present = UiLcdHy28_TouchscreenPresenceDetection();
+#endif
 }
