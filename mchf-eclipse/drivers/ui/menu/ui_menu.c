@@ -2438,7 +2438,9 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
           	  break;
       		case 10:
           	  UiMenu_DisplayValue("    Working",Red,pos);
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
               ConfigStorage_CopyFlash2Serial();
+#endif // !PMR171_BOARD
               Board_Reboot();
           	  break;
       	  }
@@ -3569,6 +3571,14 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
         break;
 #endif
+#ifdef PMR171_BOARD
+        // the serial EEPROM holds the stock's calibration: this image never writes it
+        case CONFIG_RESET_SER_EEPROM:
+        case CONFIG_RESET_SER_EEPROM_SIGNATURE:
+            txt_ptr = "   n/a";
+            clr = Red;
+            break;
+#else
         case CONFIG_RESET_SER_EEPROM:
         if(SerialEEPROM_24xx_Exists() == false)
         {
@@ -3632,6 +3642,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
       		}
         }
         break;
+#endif // PMR171_BOARD
     case    MENU_FP_CW_01:
     case    MENU_FP_CW_02:
     case    MENU_FP_CW_03:

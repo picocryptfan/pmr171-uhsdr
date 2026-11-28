@@ -40,19 +40,29 @@ extern const SerialEEPROM_EEPROMTypeDescriptor SerialEEPROM_eepromTypeDescs[SERI
 
 // low level interface
 bool     SerialEEPROM_24xx_Exists();
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 uint16_t SerialEEPROM_24Cxx_Write(uint32_t, uint8_t, uint8_t);
+#endif // !PMR171_BOARD
 uint16_t SerialEEPROM_24Cxx_Read(uint32_t, uint8_t);
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 uint16_t SerialEEPROM_24Cxx_WriteBulk(uint32_t, const uint8_t*, uint16_t, uint8_t);
+#endif // !PMR171_BOARD
 uint16_t SerialEEPROM_24Cxx_ReadBulk(uint32_t, uint8_t*, uint16_t, uint8_t);
 
 uint16_t SerialEEPROM_ReadVariable(uint16_t addr, uint16_t *value);
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 uint16_t SerialEEPROM_WriteVariable(uint16_t addr, uint16_t value);
 uint16_t SerialEEPROM_UpdateVariable(uint16_t addr, uint16_t value);
+#endif // !PMR171_BOARD
 
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 uint8_t  SerialEEPROM_Detect();
 uint16_t SerialEEPROM_Set_UseStateInSignature(uint8_t state);
+#endif // !PMR171_BOARD
 uint16_t SerialEEPROM_Get_UseStateInSignature();
+#ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
 void     SerialEEPROM_Clear_Signature();
 void     SerialEEPROM_Clear_AllVariables();
+#endif // !PMR171_BOARD
 
 #endif
