@@ -230,6 +230,7 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
   endif
   PMR171_FW ?= ../../firmware
   SRC += drivers/pmr171/pmr171_txpolicy_glue.c \
+	drivers/ui/lcd/ui_lcd_st7789.c \
 	$(PMR171_FW)/txpolicy/txpolicy.c \
 	$(PMR171_FW)/txpolicy/txpolicy_plans.c
   INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/txpolicy

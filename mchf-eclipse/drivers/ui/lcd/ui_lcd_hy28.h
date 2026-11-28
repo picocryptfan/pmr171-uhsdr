@@ -82,6 +82,9 @@ typedef enum
     DISPLAY_ILI9486_PARALLEL,
     DISPLAY_RPI_SPI,
     DISPLAY_HY32D_PARALLEL_SSD1289,
+#ifdef PMR171_BOARD
+    DISPLAY_ST7789V_SPI,            // the PMR-171's panel, the only one on that board
+#endif
 
 	// keep this always at the end of the enum
 	DISPLAY_NUM

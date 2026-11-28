@@ -17,9 +17,8 @@
 
 #include "stm32h7xx_hal.h"
 #include "pmr171_boot_pins.h"
-#include "ui_lcd_st7789.h"
+#include "pmr171_boot_screen.h"
 
-extern const sFONT GL_Font16x24, GL_Font8x12;
 
 /* ---- heartbeat: read over SWD at 0x20000000 (DTCM, not cleared by the start-up code) */
 typedef struct
@@ -151,7 +150,9 @@ static void boot_pin(GPIO_TypeDef* port, uint32_t pin, uint32_t mode, uint32_t p
     HAL_GPIO_Init(port, &g);
 }
 
-static void boot_pins(void)
+/* not inlined: inside main the compiler kept pin numbers in registers set long
+ * before the stores, which tools/pinmap's forward pass does not follow */
+static void __attribute__((noinline)) boot_pins(void)
 {
     __HAL_RCC_GPIOB_CLK_ENABLE();
     __HAL_RCC_GPIOD_CLK_ENABLE();
@@ -241,16 +242,6 @@ static void lcd_delay(uint32_t ms)
 
 static const St7789_Bus boot_lcd = { lcd_write, lcd_delay };
 
-static char* put_u32(char* p, uint32_t v)
-{
-    char tmp[10];
-    int n = 0;
-    do { tmp[n++] = '0' + v % 10; v /= 10; } while (v);
-    while (n) { *p++ = tmp[--n]; }
-    *p = 0;
-    return p;
-}
-
 int main(void)
 {
     /* power hold first: level before mode, so the pin never drives low */
@@ -288,13 +279,8 @@ int main(void)
     boot_spi2();
     pmr171_hb.stage = PMR171_STAGE_SPI2;
 
-    St7789_Init(&boot_lcd);
+    Pmr171_BootScreen_Draw(&boot_lcd);   /* the panel start-up, then the text */
     pmr171_hb.stage = PMR171_STAGE_PANEL;
-
-    const uint16_t fg = ST7789_RGB565(255, 255, 255), bg = 0x0000, dim = ST7789_RGB565(160, 160, 160);
-    St7789_DrawText(&boot_lcd, 8, 8, "PMR-171 open firmware", fg, bg, &GL_Font16x24);
-    St7789_DrawText(&boot_lcd, 8, 40, "boot test, TX compiled out", dim, bg, &GL_Font8x12);
-    St7789_DrawText(&boot_lcd, 8, 56, "built " __DATE__ " " __TIME__, dim, bg, &GL_Font8x12);
     HAL_GPIO_WritePin(PMR171_BOOT_LCD_BL_PORT, PMR171_BOOT_LCD_BL_PIN, GPIO_PIN_SET);
     pmr171_hb.stage = PMR171_STAGE_LOOP;
 
@@ -305,10 +291,7 @@ int main(void)
         pmr171_hb.tick_ms = HAL_GetTick();
         if (pmr171_hb.tick_ms - last >= 250)
         {
-            char line[24] = "loop ";
-            put_u32(line + 5, pmr171_hb.loops);
-            const uint16_t x = St7789_DrawText(&boot_lcd, 8, 88, line, fg, bg, &GL_Font16x24);
-            St7789_FillRect(&boot_lcd, x, 88, ST7789_WIDTH - x, 24, bg);
+            Pmr171_BootScreen_Loop(&boot_lcd, pmr171_hb.loops);
             last = pmr171_hb.tick_ms;
         }
     }

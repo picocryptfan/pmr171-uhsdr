@@ -44,6 +44,12 @@
 
 #include "spi.h"
 
+#ifdef PMR171_BOARD
+    // the PMR-171's ST7789V: its start-up and window commands, and its pins
+    #include "ui_lcd_st7789.h"
+    #include "pmr171_boot_pins.h"
+#endif
+
 #ifdef USE_DISPLAY_PAR
 
     #ifdef UI_BRD_OVI40
@@ -90,7 +96,9 @@ extern const uhsdr_display_info_t display_infos[];
 const uhsdr_display_info_t* UiLcdHy28_DisplayInfoGet(mchf_display_types_t display_type)
 {
     const uhsdr_display_info_t* retval = NULL;
-    for (int i=DISPLAY_NUM-1; i && retval == NULL; i--)
+    // walk up to the end marker: the table holds only the types this build supports,
+    // so it can be shorter than DISPLAY_NUM entries
+    for (int i=1; display_infos[i].display_type != DISPLAY_NUM && retval == NULL; i++)
     {
         if (display_type == display_infos[i].display_type)
         {
@@ -670,6 +678,20 @@ void UiLcdHy28_SpiInit(bool hispeed, mchf_display_types_t display_type)
     }
 #endif
 
+#ifdef PMR171_BOARD
+    if (display_type == DISPLAY_ST7789V_SPI)
+    {
+        // mode 0, as the stock firmware drives the panel
+        hspiDisplay.Init.CLKPolarity = SPI_POLARITY_LOW;
+        hspiDisplay.Init.CLKPhase = SPI_PHASE_1EDGE;
+        hspiDisplay.Init.NSS = SPI_NSS_SOFT;
+        hspiDisplay.Init.BaudRatePrescaler = lcd_spi_prescaler;
+        if (HAL_SPI_Init(&hspiDisplay) != HAL_OK)
+        {
+            Error_Handler();
+        }
+    }
+#endif
     // Enable the SPI periph
     // the main init is already done earlier, we need this if we want to use our own code to access SPI
     __HAL_SPI_ENABLE(&hspiDisplay);
@@ -695,8 +717,38 @@ void UiLcdHy28_GpioInit(mchf_display_types_t display_type)
         GPIO_SetBits(mchf_display.lcd_cs_pio, mchf_display.lcd_cs);
     }
     // Configure GPIO PIN for Reset
-    GPIO_InitStructure.Pin = LCD_RESET;
-    HAL_GPIO_Init(LCD_RESET_PIO, &GPIO_InitStructure);
+#ifdef PMR171_BOARD
+    if (display_type == DISPLAY_ST7789V_SPI)
+    {
+        // the other SPI2 devices' selects: high first, then outputs, so they never
+        // see the display traffic; no LCD_RESET (PD3 is not the panel reset here,
+        // the panel gets a software reset); data/command on PI8
+        __HAL_RCC_GPIOB_CLK_ENABLE();
+        __HAL_RCC_GPIOD_CLK_ENABLE();
+        __HAL_RCC_GPIOG_CLK_ENABLE();
+        __HAL_RCC_GPIOI_CLK_ENABLE();
+        GPIO_SetBits(PMR171_BOOT_BK4819_SEL_PORT, PMR171_BOOT_BK4819_SEL_PIN);
+        GPIO_InitStructure.Pin = PMR171_BOOT_BK4819_SEL_PIN;
+        HAL_GPIO_Init(PMR171_BOOT_BK4819_SEL_PORT, &GPIO_InitStructure);
+        GPIO_SetBits(PMR171_BOOT_FLASH_SEL_PORT, PMR171_BOOT_FLASH_SEL_PIN);
+        GPIO_InitStructure.Pin = PMR171_BOOT_FLASH_SEL_PIN;
+        HAL_GPIO_Init(PMR171_BOOT_FLASH_SEL_PORT, &GPIO_InitStructure);
+        GPIO_SetBits(PMR171_BOOT_SPI2_DEV4_SEL_PORT, PMR171_BOOT_SPI2_DEV4_SEL_PIN);
+        GPIO_InitStructure.Pin = PMR171_BOOT_SPI2_DEV4_SEL_PIN;
+        HAL_GPIO_Init(PMR171_BOOT_SPI2_DEV4_SEL_PORT, &GPIO_InitStructure);
+        GPIO_SetBits(PMR171_BOOT_TOUCH_SEL_PORT, PMR171_BOOT_TOUCH_SEL_PIN);
+        GPIO_InitStructure.Pin = PMR171_BOOT_TOUCH_SEL_PIN;
+        HAL_GPIO_Init(PMR171_BOOT_TOUCH_SEL_PORT, &GPIO_InitStructure);
+        GPIO_SetBits(PMR171_BOOT_LCD_DC_PORT, PMR171_BOOT_LCD_DC_PIN);
+        GPIO_InitStructure.Pin = PMR171_BOOT_LCD_DC_PIN;
+        HAL_GPIO_Init(PMR171_BOOT_LCD_DC_PORT, &GPIO_InitStructure);
+    }
+    else
+#endif
+    {
+        GPIO_InitStructure.Pin = LCD_RESET;
+        HAL_GPIO_Init(LCD_RESET_PIO, &GPIO_InitStructure);
+    }
 
     // TODO: Function Gets Display Type (!) not controller as parameter
 #ifdef USE_GFX_ILI9486
@@ -2255,10 +2307,107 @@ static void UiLcdHy28_SetCursorA_SSD1289( unsigned short Xpos, unsigned short Yp
 // When one is set, the other has to be cleared.
 //
 
+#ifdef PMR171_BOARD
+/* ST7789V on SPI2 (PMR-171): 8-bit commands and parameters, each command sent as
+ * 0x00 then the command byte with data/command low; pixels as two bytes, MSB first,
+ * which UHSDR's generic SPI path (WriteDataOnly) already does. */
+static void UiLcdHy28_St7789_BusWrite(bool is_data, const uint8_t* bytes, uint32_t len)
+{
+    UiLcdHy28_SpiLcdCsEnable();
+    if (is_data)
+    {
+        mchf_display.WriteDataSpiStart_Prepare();
+    }
+    else
+    {
+        mchf_display.WriteIndexSpi_Prepare();
+    }
+    for (uint32_t i = 0; i < len; i++)
+    {
+        UiLcdHy28_SpiSendByte(bytes[i]);
+    }
+    UiLcdHy28_LcdSpiFinishTransfer();
+}
+
+static void UiLcdHy28_St7789_BusDelay(uint32_t ms)
+{
+    HAL_Delay(ms);
+}
+
+static const St7789_Bus st7789_bus = { UiLcdHy28_St7789_BusWrite, UiLcdHy28_St7789_BusDelay };
+
+// the panel is not read back (the stock firmware does not either): start it and
+// report its code, so this entry is picked without probing
+static uint16_t UiLcdHy28_ReadDisplayId_ST7789(void)
+{
+    St7789_Init(&st7789_bus);
+    return 0x7789;
+}
+
+static void UiLcdHy28_WriteDataSpiStart_Prepare_ST7789(void)
+{
+    GPIO_SetBits(PMR171_BOOT_LCD_DC_PORT, PMR171_BOOT_LCD_DC_PIN);
+}
+
+static void UiLcdHy28_WriteIndexSpi_Prepare_ST7789(void)
+{
+    GPIO_ResetBits(PMR171_BOOT_LCD_DC_PORT, PMR171_BOOT_LCD_DC_PIN);
+}
+
+static void UiLcdHy28_SetCursorA_ST7789(unsigned short Xpos, unsigned short Ypos)
+{
+    // the window's start is the cursor
+}
+
+static void UiLcdHy28_WriteRAM_Prepare_ST7789(void)
+{
+    UiLcdHy28_WriteRAM_Prepare_Index(0x2c);
+}
+
+static void UiLcdHy28_SetActiveWindow_ST7789(uint16_t XLeft, uint16_t XRight, uint16_t YTop, uint16_t YBottom)
+{
+    St7789_SetWindow(&st7789_bus, XLeft, XRight, YTop, YBottom);
+}
+
+// one command with one 8-bit parameter
+static void UiLcdHy28_WriteReg_ST7789(unsigned short LCD_Reg, unsigned short LCD_RegValue)
+{
+    const uint8_t c[2] = { 0x00, LCD_Reg };
+    const uint8_t d = LCD_RegValue;
+    UiLcdHy28_St7789_BusWrite(false, c, 2);
+    UiLcdHy28_St7789_BusWrite(true, &d, 1);
+}
+
+static uint16_t UiLcdHy28_ReadReg_ST7789(uint16_t LCD_Reg)
+{
+    return 0;   // MISO is not read on this board
+}
+#endif
+
 const uhsdr_display_info_t display_infos[] = {
         {
                 DISPLAY_NONE,  "No Display", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, 0
         },
+#ifdef PMR171_BOARD
+        // the PMR-171 has this one panel: it is the only entry, so nothing else is probed
+        {       DISPLAY_ST7789V_SPI, "ST7789V SPI",
+                .ReadDisplayId = UiLcdHy28_ReadDisplayId_ST7789,
+                .SetActiveWindow = UiLcdHy28_SetActiveWindow_ST7789,
+                .SetCursorA = UiLcdHy28_SetCursorA_ST7789,
+                .WriteRAM_Prepare = UiLcdHy28_WriteRAM_Prepare_ST7789,
+                .WriteDataSpiStart_Prepare = UiLcdHy28_WriteDataSpiStart_Prepare_ST7789,
+                .WriteIndexSpi_Prepare = UiLcdHy28_WriteIndexSpi_Prepare_ST7789,
+                .WriteReg = UiLcdHy28_WriteReg_ST7789,
+                .ReadReg = UiLcdHy28_ReadReg_ST7789,
+                .DrawStraightLine = UiLcdHy28_DrawStraightLine_ILI,
+                .DrawFullRect = UiLcdHy28_DrawFullRect_ILI,
+                .DrawColorPoint = UiLcdHy28_DrawColorPoint_ILI,
+                .spi_cs_port = PMR171_BOOT_LCD_CS_PORT,
+                .spi_cs_pin = PMR171_BOOT_LCD_CS_PIN,
+                .is_spi = true,
+                .spi_speed = false
+        },
+#else
 #ifdef USE_DISPLAY_PAR
 #ifdef USE_GFX_ILI9486
         {
@@ -2399,6 +2548,7 @@ const uhsdr_display_info_t display_infos[] = {
         // RPI_SPI NEEDS TO BE LAST IN LIST!!!
 #endif
 #endif
+#endif // PMR171_BOARD
 
         {
                 DISPLAY_NUM, "Unknown", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, 0
@@ -2444,7 +2594,13 @@ static uint16_t UiLcdHy28_DetectController(const uhsdr_display_info_t* disp_info
 #endif
         }
 
-        UiLcdHy28_Reset();
+#ifdef PMR171_BOARD
+        // the ST7789V's reset is on the expander: its start-up sends a software reset
+        if (disp_info_ptr->display_type != DISPLAY_ST7789V_SPI)
+#endif
+        {
+            UiLcdHy28_Reset();
+        }
 
         // if we have an identifier function, call it
         // WITHOUT function the display will never be used!
