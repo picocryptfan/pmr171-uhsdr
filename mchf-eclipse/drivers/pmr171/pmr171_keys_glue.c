@@ -2,14 +2,15 @@
  * PMR-171 front panel keys: the six-line matrix and two direct keys, through
  * firmware/keys. Lines idle as inputs with pull-ups; only km_drive_low and
  * km_release change a line's direction, with constant ports and pins so the pin
- * check can resolve every store. The encoder is not wired (its A line, PD4, is on
- * the TX-side list until that list is settled).
+ * check can resolve every store. The main tuning encoder is at the end: it stands
+ * in for the timer UHSDR reads its dial from (drivers/ui/encoder/ui_rotary.c).
  */
 #include "uhsdr_board.h"
 #include "uhsdr_keypad.h"
 #include "pmr171_full_pins.h"
 #include "pmr171_keys_glue.h"
 #include "keys.h"
+#include "ui_rotary.h"
 
 #define MODER_MASK(n)  (3ul << (2u * (n)))
 #define MODER_OUT(n)   (1ul << (2u * (n)))
@@ -121,4 +122,56 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     if (raw)
         *raw = stable;
     return buttons;
+}
+
+/* The encoder: the stock counts at each A edge, +1 when A equals B, -1 when not; sign +1
+ * keeps that. Edges per detent is a guess (one full cycle per detent) until the SWD read. */
+#define ENC_EDGES_PER_DETENT  2u
+#define ENC_SIGN              1
+static keys_quad_t km_enc;
+static uint32_t km_enc_count;
+
+/* The only place PD4 is set up (tools/check-pmr171-pins.py); kept out of line so the
+ * check sees it here. */
+__attribute__((noinline)) void Pmr171Keys_EncoderInit(void)
+{
+    GPIO_InitTypeDef g = { 0 };
+    g.Pull = GPIO_PULLUP;
+    g.Speed = GPIO_SPEED_FREQ_LOW;
+    g.Mode = GPIO_MODE_INPUT;
+    g.Pin = PMR171_FULL_ENC_B_PIN;
+    HAL_GPIO_Init(PMR171_FULL_ENC_B_PORT, &g);
+#ifdef PMR171_FULL_PINS_NEGTEST
+    g.Mode = GPIO_MODE_OUTPUT_PP;   /* the negative test: the pin check must catch this */
+#else
+    g.Mode = GPIO_MODE_IT_RISING_FALLING;
+#endif
+    g.Pin = PMR171_FULL_ENC_A_PIN;
+    HAL_GPIO_Init(PMR171_FULL_ENC_A_PORT, &g);
+    keys_quad_init(&km_enc, (PMR171_FULL_ENC_A_PORT->IDR & PMR171_FULL_ENC_A_PIN) != 0,
+                   ENC_EDGES_PER_DETENT, ENC_SIGN);
+    HAL_NVIC_SetPriority(EXTI4_IRQn, 14, 0);
+    HAL_NVIC_EnableIRQ(EXTI4_IRQn);
+}
+
+/* From EXTI4_IRQHandler, at each A edge. */
+__attribute__((noinline)) void Pmr171Keys_EncoderEdge(void)
+{
+    int a = (PMR171_FULL_ENC_A_PORT->IDR & PMR171_FULL_ENC_A_PIN) != 0;
+    int b = (PMR171_FULL_ENC_B_PORT->IDR & PMR171_FULL_ENC_B_PIN) != 0;
+    keys_quad_edge(&km_enc, a, b);
+}
+
+/* A running count as UHSDR's encoder timer gives it: USE_DETENTED_VALUE counts per
+ * detent, wrapping at ENCODER_RANGE. */
+uint32_t Pmr171Keys_EncoderCount(void)
+{
+    if (km_enc.per_detent == 0)
+        return 0;
+    uint32_t pm = __get_PRIMASK();
+    __disable_irq();
+    int32_t d = keys_quad_take(&km_enc);
+    __set_PRIMASK(pm);
+    km_enc_count += (uint32_t)(d * USE_DETENTED_VALUE);
+    return km_enc_count & ENCODER_RANGE;
 }

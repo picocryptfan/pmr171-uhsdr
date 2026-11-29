@@ -123,4 +123,12 @@
 #define PMR171_FULL_KEY_MENU_PORT     GPIOG
 #define PMR171_FULL_KEY_MENU_PIN      GPIO_PIN_9
 
+/* The main tuning encoder (job encoder): A on PD4, input with pull-up on EXTI 4 (both
+ * edges), B on PD5, input with pull-up, as the stock. PD4 is TX-side: the pin check lets
+ * only Pmr171Keys_EncoderInit set it up, only that way, and only the encoder read it. */
+#define PMR171_FULL_ENC_A_PORT        GPIOD
+#define PMR171_FULL_ENC_A_PIN         GPIO_PIN_4
+#define PMR171_FULL_ENC_B_PORT        GPIOD
+#define PMR171_FULL_ENC_B_PIN         GPIO_PIN_5
+
 #endif
