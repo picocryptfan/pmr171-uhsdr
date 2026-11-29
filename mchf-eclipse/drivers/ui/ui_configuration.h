@@ -619,7 +619,8 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_CALIB_IMPORTED                435     // PMR-171: the stock's calibration imported from the serial EEPROM, unset by default
 #define EEPROM_PMR171_USB_SDR                       436     // PMR-171 USB/SDR: receive audio (0, the default) or I/Q (1) to the PC over USB
 #define EEPROM_PMR171_TOT_TIMER                     437     // PMR-171 TX protection: TOT-TIMER 40-60 s, 61 off (60 by default)
-#define EEPROM_FIRST_UNUSED                         438		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_RS232                         438     // PMR-171 RS-232 CAT on UART7: 0 off, 1 the stock baud (9600, the default), 2-7 4800-115200
+#define EEPROM_FIRST_UNUSED                         439		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif
