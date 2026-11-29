@@ -368,7 +368,11 @@ typedef struct TransceiverState
     uint32_t cw_sidetone_freq;
 #define CW_SIDETONE_FREQ_DEFAULT    750 // Default CW Audio Sidetone and TX offset frequency in Hz
 #define CW_SIDETONE_FREQ_MIN        400
+#ifdef PMR171_BOARD
+#define CW_SIDETONE_FREQ_MAX        2000 // the stock's CW_SET panel goes to 2000 Hz
+#else
 #define CW_SIDETONE_FREQ_MAX        1000
+#endif
 
     uint32_t	audio_spkr_unmute_delay_count;
 

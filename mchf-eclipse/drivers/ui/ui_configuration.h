@@ -627,7 +627,8 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_RFG                           486     // PMR-171 RF panel RFG 0-100, the SPI4 gain word (40 by default, the stock's)
 #define EEPROM_PMR171_AB                            487     // PMR-171 RF panel A/B: 0 A (the default), 1 B (RFG 0-48)
 #define EEPROM_PMR171_HVOL                          488     // PMR-171 AF panel HVOL 50-80 (73 by default), stored only: its target is untraced
-#define EEPROM_FIRST_UNUSED                         489		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_CW_PRACTICE                   489     // PMR-171 CW_SET panel TRAINING (practice) 0 off (the default), 1 on, stored only: its meaning is untraced
+#define EEPROM_FIRST_UNUSED                         490		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

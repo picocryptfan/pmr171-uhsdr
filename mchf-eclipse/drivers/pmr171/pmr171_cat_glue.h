@@ -42,6 +42,8 @@ void Pmr171Cat_UsbReceive(const uint8_t *buf, uint32_t len);
 #define PMR171_HVOL_MAX     80u
 extern uint8_t pmr171_rfg;   /* sent as the SPI4 gain word (pmr171_pll_glue) */
 extern uint8_t pmr171_ab;    /* saved; narrows RFG; drives no pin yet */
+extern uint8_t pmr171_cw_practice; /* the CW_SET panel's TRAINING: saved and
+                                    * reported only, its meaning untraced  */
 extern uint8_t pmr171_hvol;  /* stored and kept in range only: the stock applies it
                               * through a routine whose target is untraced */
 
