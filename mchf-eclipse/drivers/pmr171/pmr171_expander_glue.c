@@ -117,11 +117,11 @@ static void Pmr171Codec_IrqRestore(uint32_t s)
     __set_PRIMASK(s);
 }
 
-static wm8731_softi2c_t pmr171_codec_bus = {
+static wm8731_bus_t pmr171_codec_bus = {
     &pmr171_i2c, &pmr171_i2c_hold, Pmr171Codec_IrqOff, Pmr171Codec_IrqRestore
 };
 
-wm8731_t pmr171_codec = { .write = wm8731_softi2c_write, .ctx = &pmr171_codec_bus };
+wm8731_t pmr171_codec = { .write = wm8731_bus_write, .ctx = &pmr171_codec_bus };
 
 wm8731_status_t Pmr171Codec_Write(uint8_t reg, uint16_t val)
 {
