@@ -616,7 +616,8 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_REGION_LOCK                   432     // PMR-171 TX policy: region lock on/off (off by default)
 #define EEPROM_PMR171_REGION                        433     // PMR-171 TX policy: selected region, txp_region_t (none by default)
 #define EEPROM_PMR171_RFPATH_MODEL                  434     // PMR-171 receive filters: the stock's model identity 0-7, not set by default
-#define EEPROM_FIRST_UNUSED                         435		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_CALIB_IMPORTED                435     // PMR-171: the stock's calibration imported from the serial EEPROM, unset by default
+#define EEPROM_FIRST_UNUSED                         436		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

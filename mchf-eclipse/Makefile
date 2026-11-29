@@ -224,7 +224,8 @@ endif
 # sectors 10-13 (misc/v_eprom/uhsdr_flash.h). Check with tools/check-pmr171-layout.sh.
 # It links the TX policy module (firmware/txpolicy: hardware bound, TX lock,
 # region lock) from PMR171_FW, compiled in place as the CAT modules are, and the
-# expander bus (firmware/softi2c, firmware/expander) the same way.
+# expander bus (firmware/softi2c, firmware/expander) and the calibration import
+# (firmware/eepromcal) the same way.
 ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
   ifneq ($(BUILDFOR),H7)
     $(error PMR171_BOARD needs BUILDFOR=H7)
@@ -236,6 +237,7 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 	drivers/pmr171/pmr171_sai.c \
 	drivers/pmr171/pmr171_keys_glue.c \
 	drivers/pmr171/pmr171_pll_glue.c \
+	drivers/pmr171/pmr171_eepromcal_glue.c \
 	drivers/ui/lcd/ui_lcd_st7789.c \
 	$(PMR171_FW)/txpolicy/txpolicy.c \
 	$(PMR171_FW)/txpolicy/txpolicy_plans.c \
@@ -245,10 +247,11 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 	$(PMR171_FW)/si5351/si5351_plan.c \
 	$(PMR171_FW)/keys/keys.c \
 	$(PMR171_FW)/keys/keys_map.c \
-	$(PMR171_FW)/spipll/spipll.c
+	$(PMR171_FW)/spipll/spipll.c \
+	$(PMR171_FW)/eepromcal/eepromcal.c
   INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/txpolicy \
 	-I$(PMR171_FW)/softi2c -I$(PMR171_FW)/expander -I$(PMR171_FW)/rfpath \
-	-I$(PMR171_FW)/si5351 -I$(PMR171_FW)/keys -I$(PMR171_FW)/spipll
+	-I$(PMR171_FW)/si5351 -I$(PMR171_FW)/keys -I$(PMR171_FW)/spipll -I$(PMR171_FW)/eepromcal
 $(FIRMWARE).elf : LDFLAGS = ${LDFLAGS_H7} -T$(LINKERLOC)/arm-gcc-link_h7_pmr171.ld
 endif
 
