@@ -53,6 +53,7 @@
 #include "audio_nr.h"
 #ifdef PMR171_BOARD
 #include "pmr171_txpolicy_glue.h"
+#include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_pll_glue.h"
 #include "pmr171_tune_glue.h"
@@ -996,7 +997,11 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 #ifdef PMR171_BOARD
         // PMR-171: no TX unless the TX policy allows it, whatever path got here.
         // Under TX lock this also ends UHSDR's sidetone-only CW "TX".
-        if (Pmr171TxPolicy_Check(tune_new, ts.dmod_mode) != TXP_OK)
+        // The TX protection (SWR, PA temperature, battery, TX timer) is part of the
+        // hardware-bound stage: after the bound, before TX lock and region lock.
+        const txp_result_t txp = Pmr171TxPolicy_Check(tune_new, ts.dmod_mode);
+        if (txp == TXP_REFUSED_HW_BOUND || txp == TXP_REFUSED_BAD_MODE
+                || Pmr171TxProtect_KeyUp() != 0 || txp != TXP_OK)
         {
             tx_ok = false;
         }

@@ -108,6 +108,7 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 #include "cw_gen.h"
 #ifdef PMR171_BOARD
 #include "pmr171_txpolicy_glue.h"
+#include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_usb_glue.h"
 #include "pmr171_expander_glue.h"
@@ -2584,6 +2585,18 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
                 PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ, PMR171_USB_SDR_AUDIO, 1);
         snprintf(options, 32, "%s", pmr171_usb_sdr == PMR171_USB_SDR_IQ ? "SDR (I/Q)" : "USB (audio)");
         break;
+    case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tot_timer,
+                40, 61, PMR171_TOT_DEFAULT, 1);
+        if (pmr171_tot_timer > 60)
+        {
+            txt_ptr = "OFF";
+        }
+        else
+        {
+            snprintf(options, 32, "%3u s", pmr171_tot_timer);
+        }
+        break;
 #else
     case CONFIG_TX_OUT_ENABLE:      // Enable transmitting outside HAM bands
         var_change = UiDriverMenuItemChangeEnableOnOffFlag(var, mode, &ts.flags1,0,options,&clr, FLAGS1_TX_OUTSIDE_BANDS);
@@ -2874,7 +2887,11 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.vswr_protection_threshold,
                     1,
                    10,
+#ifdef PMR171_BOARD
+                    3, // ours: covered from the first key-up
+#else
                     1,
+#endif
                     1);
             if (ts.vswr_protection_threshold < 2)
             {

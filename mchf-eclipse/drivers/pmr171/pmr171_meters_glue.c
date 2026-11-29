@@ -7,6 +7,7 @@
 #include "radio_management.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_meters_glue.h"
+#include "pmr171_txprotect_glue.h"
 #include "meters.h"
 
 static meters_t meters;
@@ -70,7 +71,8 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     swrm.fwd_dbm = m->pwr.fwd_dbm;
     swrm.rev_dbm = m->pwr.rev_dbm;
     swrm.vswr = m->pwr.swr;
-    return true;      /* no SWR protection yet */
+    Pmr171TxProtect_SwrResult(swrm.vswr);   /* the SWR trip counts results */
+    return true;
 }
 
 int Pmr171Meters_PaTempC(int16_t *deg_c)
