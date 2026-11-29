@@ -8,10 +8,31 @@
 #include "eepromcal.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_eepromcal_glue.h"
+#include "pmr171_txpolicy_glue.h"
+#include "pmr171_rfpath_glue.h"
 
 volatile uint8_t pmr171_eepromcal_result = PMR171_EEPROMCAL_NOT_RUN;
 volatile uint8_t pmr171_eepromcal_flagged;
 static uint8_t pmr171_eepromcal_img[EEPROMCAL_IMAGE_LEN];
+
+uint8_t Pmr171EepromCal_Plan(void)
+{
+    switch (pmr171_region)
+    {
+    case TXP_REGION_ITU1: return EEPROMCAL_PLAN_ITU1;
+    case TXP_REGION_ITU3: return EEPROMCAL_PLAN_ITU3;
+    case TXP_REGION_ITU2:
+    case TXP_REGION_CANADA:
+    case TXP_REGION_US: return EEPROMCAL_PLAN_ITU2;
+    default: return EEPROMCAL_PLAN_ALL;
+    }
+}
+
+uint8_t Pmr171EepromCal_BandIndex(uint32_t freq_hz)
+{
+    uint8_t model = pmr171_rfpath_model == PMR171_RFPATH_MODEL_UNSET ? EEPROMCAL_MODEL_PMR171 : pmr171_rfpath_model;
+    return eepromcal_band_index(model, EEPROMCAL_ANY_VARIANT, Pmr171EepromCal_Plan(), freq_hz);
+}
 
 void __attribute__((noinline)) Pmr171EepromCal_Import(void)
 {
@@ -30,8 +51,11 @@ void __attribute__((noinline)) Pmr171EepromCal_Import(void)
     eepromcal_value_t v[EEPROMCAL_COUNT];
     unsigned flagged = EEPROMCAL_COUNT;
     eepromcal_status_t st = eepromcal_extract(pmr171_eepromcal_img, got, v, &flagged);
+    eepromcal_bands_t bands;
+    unsigned band_flagged = EEPROMCAL_BAND_IDS;
+    eepromcal_extract_bands(pmr171_eepromcal_img, got, &bands, &band_flagged);
     memset(pmr171_eepromcal_img, 0, sizeof pmr171_eepromcal_img);
-    pmr171_eepromcal_flagged = (uint8_t)flagged;
+    pmr171_eepromcal_flagged = (uint8_t)(flagged + band_flagged);
     if (st != EEPROMCAL_OK)
     {
         pmr171_eepromcal_result = (uint8_t)(PMR171_EEPROMCAL_CHECK + st);
@@ -41,6 +65,28 @@ void __attribute__((noinline)) Pmr171EepromCal_Import(void)
     for (unsigned i = 0; i < EEPROMCAL_COUNT; i++)
     {
         if (v[i].ok && ConfigStorage_WriteVariable(v[i].id, v[i].raw) != 0)
+        {
+            failed++;
+        }
+    }
+    // a slot left at its default (out of range, or x1) is not written: the descriptor's default is the same
+    for (unsigned k = 0; k < EEPROMCAL_FWD_SLOTS; k++)
+    {
+        if (bands.fwd[k] != EEPROMCAL_TRIM_X1 && ConfigStorage_WriteVariable(EEPROM_PMR171_FWD_TRIM + k, bands.fwd[k]) != 0)
+        {
+            failed++;
+        }
+    }
+    for (unsigned k = 0; k < EEPROMCAL_SWR_SLOTS; k++)
+    {
+        if (bands.swr[k] != EEPROMCAL_TRIM_X1 && ConfigStorage_WriteVariable(EEPROM_PMR171_SWR_TRIM + k, bands.swr[k]) != 0)
+        {
+            failed++;
+        }
+    }
+    for (unsigned k = 0; k < EEPROMCAL_BIAS_SLOTS; k++)
+    {
+        if (bands.bias[k] <= EEPROMCAL_BIAS_MAX && ConfigStorage_WriteVariable(EEPROM_PMR171_TX_LEVEL + k, bands.bias[k]) != 0)
         {
             failed++;
         }

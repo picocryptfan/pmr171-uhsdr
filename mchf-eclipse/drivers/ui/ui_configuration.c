@@ -31,6 +31,7 @@
 uint8_t pmr171_calib_imported; // EEPROM_PMR171_CALIB_IMPORTED: set once the stock's calibration is in our store
 uint8_t pmr171_usb_sdr = PMR171_USB_SDR_AUDIO; // EEPROM_PMR171_USB_SDR: what the USB audio stream carries in receive
 uint8_t pmr171_swr_step; // EEPROM_PMR171_SWR_STEP: the one-time VSWR-THRESHOLD step done
+eepromcal_bands_t pmr171_cal_bands; // EEPROM_PMR171_FWD_TRIM, _SWR_TRIM, _TX_LEVEL: the stock's per-band trims and TX level
 uint8_t pmr171_rs232 = PMR171_RS232_STOCK; // EEPROM_PMR171_RS232: the RS-232 CAT link, on at the stock baud by default
 #endif
 #include "audio_agc.h"
@@ -305,6 +306,53 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_USB_SDR, &pmr171_usb_sdr, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ},
     { ConfigEntry_UInt8, EEPROM_PMR171_RS232, &pmr171_rs232, PMR171_RS232_STOCK, PMR171_RS232_OFF, PMR171_RS232_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_SWR_STEP, &pmr171_swr_step, 0, 0, 1},
+    // the stock's per-band trims and TX level, written once by Pmr171EepromCal_Import
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 0, &pmr171_cal_bands.fwd[0], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 1, &pmr171_cal_bands.fwd[1], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 2, &pmr171_cal_bands.fwd[2], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 3, &pmr171_cal_bands.fwd[3], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 4, &pmr171_cal_bands.fwd[4], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 5, &pmr171_cal_bands.fwd[5], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 6, &pmr171_cal_bands.fwd[6], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 7, &pmr171_cal_bands.fwd[7], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 8, &pmr171_cal_bands.fwd[8], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 9, &pmr171_cal_bands.fwd[9], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 10, &pmr171_cal_bands.fwd[10], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 11, &pmr171_cal_bands.fwd[11], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 12, &pmr171_cal_bands.fwd[12], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 13, &pmr171_cal_bands.fwd[13], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 14, &pmr171_cal_bands.fwd[14], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 15, &pmr171_cal_bands.fwd[15], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 0, &pmr171_cal_bands.swr[0], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 1, &pmr171_cal_bands.swr[1], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 2, &pmr171_cal_bands.swr[2], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 3, &pmr171_cal_bands.swr[3], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 4, &pmr171_cal_bands.swr[4], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 5, &pmr171_cal_bands.swr[5], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 6, &pmr171_cal_bands.swr[6], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 7, &pmr171_cal_bands.swr[7], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 8, &pmr171_cal_bands.swr[8], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 9, &pmr171_cal_bands.swr[9], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 10, &pmr171_cal_bands.swr[10], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 11, &pmr171_cal_bands.swr[11], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 12, &pmr171_cal_bands.swr[12], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_SWR_TRIM + 13, &pmr171_cal_bands.swr[13], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 0, &pmr171_cal_bands.bias[0], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 1, &pmr171_cal_bands.bias[1], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 2, &pmr171_cal_bands.bias[2], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 3, &pmr171_cal_bands.bias[3], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 4, &pmr171_cal_bands.bias[4], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 5, &pmr171_cal_bands.bias[5], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 6, &pmr171_cal_bands.bias[6], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 7, &pmr171_cal_bands.bias[7], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 8, &pmr171_cal_bands.bias[8], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 9, &pmr171_cal_bands.bias[9], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 10, &pmr171_cal_bands.bias[10], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 11, &pmr171_cal_bands.bias[11], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 12, &pmr171_cal_bands.bias[12], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 13, &pmr171_cal_bands.bias[13], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 14, &pmr171_cal_bands.bias[14], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
+    { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_TX_LEVEL + 15, &pmr171_cal_bands.bias[15], EEPROMCAL_BIAS_UNSET, 0, EEPROMCAL_BIAS_UNSET},
 #endif
 	
     // the entry below MUST be the last entry, and only at the last position Stop is allowed

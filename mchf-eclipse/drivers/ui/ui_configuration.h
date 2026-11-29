@@ -621,7 +621,10 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_TOT_TIMER                     437     // PMR-171 TX protection: TOT-TIMER 40-60 s, 61 off (60 by default)
 #define EEPROM_PMR171_RS232                         438     // PMR-171 RS-232 CAT on UART7: 0 off, 1 the stock baud (9600, the default), 2-7 4800-115200
 #define EEPROM_PMR171_SWR_STEP                      439     // PMR-171: VSWR-THRESHOLD's one-time step from 1 (OFF) to 3 done (0 not yet)
-#define EEPROM_FIRST_UNUSED                         440		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_FWD_TRIM                      440     // PMR-171: 440-455, the stock's forward trim per band index 0-15 (100 = x1 by default)
+#define EEPROM_PMR171_SWR_TRIM                      456     // PMR-171: 456-469, the stock's SWR trim per band index 0-13 (100 = x1 by default)
+#define EEPROM_PMR171_TX_LEVEL                      470     // PMR-171: 470-485, the stock's TX level (likely PA bias) per band index 0-15 (101 = unset by default)
+#define EEPROM_FIRST_UNUSED                         486		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

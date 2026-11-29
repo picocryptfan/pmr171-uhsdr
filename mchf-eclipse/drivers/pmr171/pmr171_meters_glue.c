@@ -8,6 +8,7 @@
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_meters_glue.h"
 #include "pmr171_txprotect_glue.h"
+#include "pmr171_eepromcal_glue.h"
 #include "meters.h"
 
 static meters_t meters;
@@ -63,14 +64,19 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     meters_t *m = Pmr171Meters_State();
     uint16_t fwd = Pmr171Meters_Read(m->b->in.fwd_adc, m->b->in.fwd_ch);
     uint16_t rev = Pmr171Meters_Read(m->b->in.rev_adc, m->b->in.rev_ch);
-    /* forward scale per band: the stock's setting is not traced, so x1 */
-    if (!meters_feed_pwr(m, fwd, rev, swrm.sensor_null, swrm.coupling_calc[ts.coupling_band], 100))
+    /* the stock's trims for its band index (x1 when never imported or in no band) */
+    uint8_t band = Pmr171EepromCal_BandIndex(RadioManagement_GetTXDialFrequency());
+    if (!meters_feed_pwr(m, fwd, rev, swrm.sensor_null, swrm.coupling_calc[ts.coupling_band],
+                         eepromcal_fwd_trim(&pmr171_cal_bands, band)))
         return false;
     swrm.fwd_pwr = m->pwr.fwd_w;
     swrm.rev_pwr = m->pwr.rev_w;
     swrm.fwd_dbm = m->pwr.fwd_dbm;
     swrm.rev_dbm = m->pwr.rev_dbm;
-    swrm.vswr = m->pwr.swr >= 1.0f ? m->pwr.swr : 1.0f;   /* clamped only for the bar and UHSDR's uses */
+    /* the meter shows the trimmed SWR (the stock's rule, which only lowers it; its
+     * gate flag ts+0x143 is not traced); the trip keeps the untrimmed one, the larger */
+    float shown = eepromcal_swr_trimmed(m->pwr.swr, eepromcal_swr_trim(&pmr171_cal_bands, band), band);
+    swrm.vswr = shown >= 1.0f ? shown : 1.0f;   /* clamped only for the bar and UHSDR's uses */
     Pmr171TxProtect_SwrResult(m->pwr.swr);  /* the SWR trip counts results; NaN counts as over */
     return true;
 }
