@@ -55,6 +55,7 @@
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_pll_glue.h"
+#include "pmr171_tune_glue.h"
 #include "pmr171_bk4819_glue.h"
 #endif
 
@@ -684,6 +685,9 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
     // uint32_t    tune_freq;
     bool lo_change_pending = false;
 
+#ifdef PMR171_BOARD
+    dial_freq = Pmr171Tune_Clamp(dial_freq); // never past the board's receive limits
+#endif
     // Calculate actual tune frequency
     ts.tune_freq_req = RadioManagement_Dial2TuneFrequency(dial_freq, txrx_mode);
 

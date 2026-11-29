@@ -251,6 +251,7 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 	$(PMR171_FW)/spipll/spipll.c \
 	$(PMR171_FW)/eepromcal/eepromcal.c \
 	$(PMR171_FW)/rfpath/rfp_exp4.c \
+	$(PMR171_FW)/rfpath/rfp_tune.c \
 	$(PMR171_FW)/bk4819/bk4819.c
   INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/txpolicy \
 	-I$(PMR171_FW)/softi2c -I$(PMR171_FW)/expander -I$(PMR171_FW)/rfpath \
