@@ -7443,6 +7443,7 @@ void UiDriver_TaskHandler_MainTasks()
 		        UiDriver_ShowTxProtect(txt);
 		    }
 		}
+		Codec_RestartI2S_Retry();
 #endif
 		if (ts.twinpeaks_tested == TWINPEAKS_CODEC_RESTART)
 		{

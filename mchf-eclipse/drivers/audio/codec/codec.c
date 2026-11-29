@@ -301,6 +301,48 @@ uint32_t Codec_Reset(uint32_t AudioFreq)
 /**
  * @brief Call this if the twin peaks happen, this restarts the I2S audio stream and it may fix the issue
  */
+#ifdef PMR171_BOARD
+// PMR-171: a write is dropped (BUSY, nothing sent) while another transaction holds the
+// soft bus. A dropped restart is owed and tried again from the main loop's 10 ms block
+// (Codec_RestartI2S_Retry), at most CODEC_RESTART_TRIES times, so a dropped write of 1
+// does not leave the codec inactive.
+#define CODEC_RESTART_TRIES 100u // 10 ms passes: 1 s
+static uint8_t codec_restart_owed;   // 0 none, 1 the whole restart, 2 only the write of 1
+static uint8_t codec_restart_tries;  // tries left
+
+static void Codec_RestartI2S_Try(void)
+{
+    if (codec_restart_owed == 1)
+    {
+        if (Pmr171Codec_Write(W8731_ACTIVE_CNTR, 0x0000) == WM8731_BUSY)
+        {
+            return; // nothing sent, the codec is still active
+        }
+        non_os_delay();
+        codec_restart_owed = 2;
+    }
+    if (Pmr171Codec_Write(W8731_ACTIVE_CNTR, 0x0001) != WM8731_BUSY)
+    {
+        codec_restart_owed = 0;
+    }
+}
+
+void Codec_RestartI2S()
+{
+    codec_restart_owed = 1;
+    codec_restart_tries = CODEC_RESTART_TRIES;
+    Codec_RestartI2S_Try();
+}
+
+void Codec_RestartI2S_Retry(void)
+{
+    if (codec_restart_owed != 0 && codec_restart_tries != 0)
+    {
+        codec_restart_tries--;
+        Codec_RestartI2S_Try();
+    }
+}
+#else
 void Codec_RestartI2S()
 {
     // Reg 09: Active Control
@@ -309,6 +351,7 @@ void Codec_RestartI2S()
     // Reg 09: Active Control
     Codec_WriteRegister(CODEC_IQ_I2C, W8731_ACTIVE_CNTR,0x0001);
 }
+#endif
 
 /**
  * @brief This enables the microphone if in TX and sets gain, does nothing in RX or if audio_source is not microphone
