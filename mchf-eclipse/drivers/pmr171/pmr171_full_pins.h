@@ -101,4 +101,26 @@
  * OVI40 keys, encoders, band and filter lines, codec, I2C, the OVI40 SAI1 and SAI2 pins, SPI3, SPI6 and FMC
  * pins: their drivers land in later jobs, which widen this list. */
 
+/* Front panel keys (stock, docs/hardware-reference.md "Keys"): six matrix lines,
+ * idle as inputs with pull-ups; the keys glue's scan hooks alone drive one at a time
+ * low as an output. PB2 (BAND) and PG9 (MENU) are direct inputs, pull-up, low =
+ * pressed. PC8 (a power-button candidate) and the encoder (PD4/PD5: PD4 is on the
+ * TX-side list) are not set up here. */
+#define PMR171_FULL_KEY_L0_PORT       GPIOD
+#define PMR171_FULL_KEY_L0_PIN        GPIO_PIN_13
+#define PMR171_FULL_KEY_L1_PORT       GPIOH
+#define PMR171_FULL_KEY_L1_PIN        GPIO_PIN_6
+#define PMR171_FULL_KEY_L2_PORT       GPIOB
+#define PMR171_FULL_KEY_L2_PIN        GPIO_PIN_4
+#define PMR171_FULL_KEY_L3_PORT       GPIOB
+#define PMR171_FULL_KEY_L3_PIN        GPIO_PIN_3
+#define PMR171_FULL_KEY_L4_PORT       GPIOE
+#define PMR171_FULL_KEY_L4_PIN        GPIO_PIN_5
+#define PMR171_FULL_KEY_L5_PORT       GPIOE
+#define PMR171_FULL_KEY_L5_PIN        GPIO_PIN_4
+#define PMR171_FULL_KEY_BAND_PORT     GPIOB
+#define PMR171_FULL_KEY_BAND_PIN      GPIO_PIN_2
+#define PMR171_FULL_KEY_MENU_PORT     GPIOG
+#define PMR171_FULL_KEY_MENU_PIN      GPIO_PIN_9
+
 #endif

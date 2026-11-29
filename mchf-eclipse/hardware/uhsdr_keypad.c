@@ -12,6 +12,9 @@
 
 #include "uhsdr_board_config.h"
 #include "uhsdr_keypad.h"
+#ifdef PMR171_BOARD
+#include "pmr171_keys_glue.h"
+#endif
 #include "gpio.h"
 
 // Key map structure
@@ -194,8 +197,8 @@ uint32_t Keypad_ButtonStates()
 void Keypad_KeypadInit()
 {
 #ifdef PMR171_BOARD
-    // PMR-171: the OVI40 key pins do other things here (several are outputs in the stock
-    // image): no key set-up until a PMR-171 keys driver lands
+    // PMR-171: the OVI40 key pins do other things here; the panel has its own driver
+    Pmr171Keys_Init();
     return;
 #endif
     UhsdrHwKey_t* keyMap = &hwKeys;
@@ -234,6 +237,10 @@ static bool Keypad_GetKeyGPIOState(const Keypad_KeyPhys_t* key)
  */
 void Keypad_Scan()
 {
+#ifdef PMR171_BOARD
+    buttonStates = Pmr171Keys_Scan(&keyStates);
+    return;
+#endif
     for (uint32_t key_num = 0; key_num < hwKeys.num; key_num++)
     {
         if (Keypad_GetKeyGPIOState(&hwKeys.map[key_num]))
