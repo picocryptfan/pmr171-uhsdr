@@ -54,6 +54,7 @@
 #ifdef PMR171_BOARD
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_pll_glue.h"
 #endif
 
 #define SWR_SAMPLES_SKP             1   //5000
