@@ -2751,6 +2751,7 @@ mchf_touchscreen_t mchf_touchscreen;
  */
 void UiLcdHy28_TouchscreenDetectPress()
 {
+#ifndef PMR171_BOARD // PMR-171: no touch panel; PG4 is a stock input of another role (docs/pin-map.md)
     if (mchf_touchscreen.present)
     {
         if(!HAL_GPIO_ReadPin(TP_IRQ_PIO,TP_IRQ) && mchf_touchscreen.state != TP_DATASETS_PROCESSED)    // fetch touchscreen data if not already processed
@@ -2763,6 +2764,7 @@ void UiLcdHy28_TouchscreenDetectPress()
             mchf_touchscreen.hr_x = mchf_touchscreen.hr_y = 0x7fff;
         }
     }
+#endif
 }
 /*
  * @brief tells you that touchscreen coordinates are ready for processing and marks them as processed
@@ -2859,6 +2861,7 @@ static void UiLcdHy28_TouchscreenReadData(uint16_t* x_p,uint16_t* y_p)
 
 void UiLcdHy28_TouchscreenReadCoordinates()
 {
+#ifndef PMR171_BOARD // PMR-171: no touch panel, so no XPT2046 read on SPI2 (callers then see no coordinates)
 
     /*
     statemachine stati:
@@ -2961,7 +2964,7 @@ void UiLcdHy28_TouchscreenReadCoordinates()
         	mchf_touchscreen.state = TP_DATASETS_WAIT;		// restart machine
         }
     }
-
+#endif
 }
 
 bool UiLcdHy28_TouchscreenPresenceDetection()
