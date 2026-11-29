@@ -71,6 +71,19 @@
 #define PMR171_FULL_BATTERY_ADC_PORT  GPIOA
 #define PMR171_FULL_BATTERY_ADC_PIN   GPIO_PIN_6
 
+/* The rest of the stock's ADC set-up, analog only (pmr171_meters_glue.c, adc.c):
+ * PB0 ADC1 input 9, the PA temperature NTC; PF9 ADC3 input 2, reflected power;
+ * PF8 ADC3 input 7 and PC0 ADC3 input 10, the hand mic's keys (not read yet).
+ * ADC3 input 1, forward power, is the analog-only pad PC3_C: no GPIO set-up. */
+#define PMR171_FULL_PA_TEMP_ADC_PORT  GPIOB
+#define PMR171_FULL_PA_TEMP_ADC_PIN   GPIO_PIN_0
+#define PMR171_FULL_REV_ADC_PORT      GPIOF
+#define PMR171_FULL_REV_ADC_PIN       GPIO_PIN_9
+#define PMR171_FULL_MIC_ADC_A_PORT    GPIOF
+#define PMR171_FULL_MIC_ADC_A_PIN     GPIO_PIN_8
+#define PMR171_FULL_MIC_ADC_B_PORT    GPIOC
+#define PMR171_FULL_MIC_ADC_B_PIN     GPIO_PIN_0
+
 /* PH7 SCL, PH8 SDA: the soft I2C bus of the eight expanders and the serial EEPROM
  * (open drain, pull-up). Only the Pmr171I2c_* functions of pmr171_expander_glue.c
  * may touch them; the pin check holds them to that. */
