@@ -20,6 +20,9 @@
 
 #include "ui_configuration.h"
 #include "config_storage.h"
+#ifdef PMR171_BOARD
+#include "pmr171_eepromcal_glue.h"
+#endif
 
 // serial EEPROM driver
 #include "uhsdr_hw_i2c.h"
@@ -371,6 +374,9 @@ int mchfMain(void)
     Board_InitFull();
 
     ConfigStorage_Init();
+#ifdef PMR171_BOARD
+    Pmr171EepromCal_Import(); // the stock's calibration, read once from the serial EEPROM, never written
+#endif
 
     // init mchf_touchscreen to see if it is present
     // we don't care about the screen being reverse or not

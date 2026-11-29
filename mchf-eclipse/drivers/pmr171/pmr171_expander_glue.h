@@ -23,6 +23,9 @@ void Pmr171Expander_PanelReset(void);
  * 31; and a probe (address only). Both return 0 when every byte was acknowledged.
  * Main loop only: nothing guards the bus against an interrupt. */
 int Pmr171Si5351_Write(uint8_t reg, const uint8_t *val, size_t len);
+/* The serial EEPROM (7-bit 0x54): len bytes from address 0, read only, in
+ * write-then-read chunks (firmware/eepromcal). Returns the bytes read. Boot only. */
+size_t Pmr171I2c_EepromRead(uint8_t *img, size_t len);
 int Pmr171Si5351_Ready(void);
 
 #endif

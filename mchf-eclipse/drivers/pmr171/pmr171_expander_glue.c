@@ -11,6 +11,7 @@
 #include "uhsdr_board.h"
 #include "pmr171_full_pins.h"
 #include "softi2c.h"
+#include "eepromcal.h"
 #include "pmr171_expander_glue.h"
 
 #define PMR171_I2C_HALF_US 5u /* half a bit period: at most 100 kHz, as the stock's 4 us */
@@ -116,6 +117,11 @@ int Pmr171Si5351_Write(uint8_t reg, const uint8_t *val, size_t len)
     buf[0] = reg;
     memcpy(buf + 1, val, len);
     return softi2c_write(&pmr171_i2c, PMR171_SI5351_ADDR7, buf, len + 1) == SOFTI2C_OK ? 0 : -1;
+}
+
+size_t __attribute__((noinline)) Pmr171I2c_EepromRead(uint8_t *img, size_t len)
+{
+    return eepromcal_read(&pmr171_i2c, img, len);
 }
 
 int Pmr171Si5351_Ready(void)
