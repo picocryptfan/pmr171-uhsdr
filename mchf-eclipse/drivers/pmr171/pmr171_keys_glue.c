@@ -13,7 +13,7 @@
 
 #define MODER_MASK(n)  (3ul << (2u * (n)))
 #define MODER_OUT(n)   (1ul << (2u * (n)))
-#define LINE_LOW(port, n)  do { (port)->BSRR = (1ul << ((n) + 16u)); \
+#define LINE_LOW(port, n)  do { (port)->BSRRH = (uint16_t)(1u << (n)); \
         (port)->MODER = ((port)->MODER & ~MODER_MASK(n)) | MODER_OUT(n); } while (0)
 #define LINE_IN(port, n)   do { (port)->MODER &= ~MODER_MASK(n); } while (0)
 
