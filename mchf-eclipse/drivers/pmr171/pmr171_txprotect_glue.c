@@ -10,6 +10,7 @@
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "txprotect.h"
+#include "cw_gen.h"
 
 uint8_t pmr171_tot_timer = PMR171_TOT_DEFAULT;
 
@@ -18,11 +19,11 @@ static uint8_t prot_model = 0xff;      /* the model prot was set up for */
 static _Bool  prot_ready;
 static _Bool  swr_new;
 static float  swr_last = 1.0f;
-static uint32_t last_clock;
+static uint32_t last_ms;               /* HAL_GetTick() at the last tick */
+static _Bool  req_seen;                /* a refused key-up since the last tick */
 static txpr_reason_t pending;          /* to show at the next tick */
 static _Bool  shown;                   /* one text per PTT press */
-static _Bool  stepped;                 /* power stepped down in this transmission */
-static uint8_t saved_level;
+static txpr_step_t step;               /* the step-down while hot, held */
 
 static txpr_t *Pmr171TxProtect_State(void)
 {
@@ -39,9 +40,13 @@ int Pmr171TxProtect_KeyUp(void)
 {
     txpr_t *p = Pmr171TxProtect_State();
     txpr_reason_t r = ts.txrx_mode == TRX_MODE_TX ? p->latch : txpr_keyup(p);
-    if (r != TXPR_OK && !shown)
+    if (r != TXPR_OK)
     {
-        pending = r;
+        req_seen = 1;                  // a key request: it keeps a trip's latch
+        if (!shown)
+        {
+            pending = r;
+        }
     }
     return (int)r;
 }
@@ -74,22 +79,18 @@ static void Pmr171TxProtect_Unkey(void)
     // else: tried again at the next tick; the PA path is already off on an SWR trip
 }
 
-const char *Pmr171TxProtect_Tick(void)
+const char *Pmr171TxProtect_Tick(uint32_t ms)
 {
     txpr_t *p = Pmr171TxProtect_State();
-    const uint32_t now = ts.sysclock;   // 10 ms units
-    uint32_t dt = (now - last_clock) * 10u;
-    last_clock = now;
-    if (dt > 1000u)
-    {
-        dt = 1000u;
-    }
+    const uint32_t dt = ms - last_ms;   // SysTick, not the audio clock; a stall counts in full
+    last_ms = ms;
 
     int16_t temp_c = 0;
     const uint32_t freq = RadioManagement_GetTXDialFrequency();
     txpr_in_t in = {
         .keyed = ts.txrx_mode == TRX_MODE_TX,
-        .ptt_held = Board_PttDahLinePressed() || CatDriver_CatPttActive(),
+        .key_req = req_seen || ts.ptt_req || ts.tune || CatDriver_CatPttActive()
+                   || Board_PttDahLinePressed() || CwGen_SenderBusy(),
         .swr_new = swr_new,
         .swr = swr_last,
         .swr_scan = 0,                  // the VSWR scan job sets this
@@ -100,9 +101,11 @@ const char *Pmr171TxProtect_Tick(void)
         .freq_hz = freq,
         .swr_threshold = ts.vswr_protection_threshold,
         .tot_s = pmr171_tot_timer,
-        .dt_ms = (uint16_t)dt,
+        .clock = ts.sysclock,           // must move while keyed
+        .dt_ms = dt,
     };
     swr_new = 0;
+    req_seen = 0;
 
     txpr_out_t out;
     txpr_tick(p, &in, &out);
@@ -111,27 +114,29 @@ const char *Pmr171TxProtect_Tick(void)
     {
         Pmr171TxProtect_PaOff();
     }
-    if (out.power_min && !stepped)
+    if (out.tripped != TXPR_OK || (p->latch != TXPR_OK && in.key_req))
     {
-        saved_level = ts.power_level;
-        (void)RadioManagement_SetPowerLevel(RadioManagement_GetBand(freq), PA_LEVEL_MINIMAL);
-        stepped = 1;
+        CwGen_AbortSending();           // the CW text and the digital modes' TX buffer: no re-key
+    }
+    {
+        // the user's level: before tune when tune set its own (RadioManagement_Tune)
+        const uint8_t user = (ts.tune && ts.tune_power_level != PA_LEVEL_TUNE_KEEP_CURRENT) ? ts.power_temp : ts.power_level;
+        const uint8_t lvl = txpr_step(&step, out.power_min, in.keyed, ts.power_level, user, PA_LEVEL_MINIMAL);
+        if (lvl != TXPR_LEVEL_KEEP)
+        {
+            (void)RadioManagement_SetPowerLevel(RadioManagement_GetBand(freq), lvl);
+        }
     }
     if (out.unkey)
     {
         Pmr171TxProtect_Unkey();
-    }
-    if (!in.keyed && stepped)
-    {
-        RadioManagement_SetPowerLevel(RadioManagement_GetBand(freq), saved_level);
-        stepped = 0;
     }
     if (out.tripped != TXPR_OK)
     {
         pending = out.tripped;
         shown = 0;
     }
-    if (!in.keyed && !in.ptt_held && pending == TXPR_OK)
+    if (!in.keyed && !in.key_req && pending == TXPR_OK)
     {
         shown = 0;
     }

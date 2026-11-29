@@ -309,6 +309,7 @@ uint32_t Codec_Reset(uint32_t AudioFreq)
 #define CODEC_RESTART_TRIES 100u // 10 ms passes: 1 s
 static uint8_t codec_restart_owed;   // 0 none, 1 the whole restart, 2 only the write of 1
 static uint8_t codec_restart_tries;  // tries left
+uint32_t pmr171_codec_restarts_lost;  // restarts given up after CODEC_RESTART_TRIES (shown in the codec's info line)
 
 static void Codec_RestartI2S_Try(void)
 {
@@ -340,6 +341,11 @@ void Codec_RestartI2S_Retry(void)
     {
         codec_restart_tries--;
         Codec_RestartI2S_Try();
+    }
+    else if (codec_restart_owed != 0)
+    {
+        pmr171_codec_restarts_lost++;   // every try dropped: the codec may be left inactive
+        codec_restart_owed = 0;
     }
 }
 #else

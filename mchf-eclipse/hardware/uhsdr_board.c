@@ -726,6 +726,12 @@ const char* Board_BootloaderVersion()
  */
 void Board_SetPaBiasValue(uint16_t bias)
 {
+#ifdef PMR171_BOARD
+    if (hdac.Instance == NULL)
+    {
+        return; // DAC1 not set up yet (the TX-drive job starts it): no write through a NULL handle
+    }
+#endif
     // Set DAC Channel 1 DHR12L register
     // DAC_SetChannel2Data(DAC_Align_8b_R,bias);
     HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_8B_R, bias);

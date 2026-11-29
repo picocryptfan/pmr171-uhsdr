@@ -70,8 +70,8 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     swrm.rev_pwr = m->pwr.rev_w;
     swrm.fwd_dbm = m->pwr.fwd_dbm;
     swrm.rev_dbm = m->pwr.rev_dbm;
-    swrm.vswr = m->pwr.swr;
-    Pmr171TxProtect_SwrResult(swrm.vswr);   /* the SWR trip counts results */
+    swrm.vswr = m->pwr.swr >= 1.0f ? m->pwr.swr : 1.0f;   /* clamped only for the bar and UHSDR's uses */
+    Pmr171TxProtect_SwrResult(m->pwr.swr);  /* the SWR trip counts results; NaN counts as over */
     return true;
 }
 

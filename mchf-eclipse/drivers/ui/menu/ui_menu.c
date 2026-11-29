@@ -656,13 +656,14 @@ const char* UiMenu_GetSystemInfo(uint32_t* m_clr_ptr, int info_item)
     case INFO_CODEC:
     {
 #ifdef PMR171_BOARD
-        if (pmr171_i2c_stalls != 0)
+        int n = snprintf(out,32, "%s %lu NAK", ts.codec_present?"Yes":"N/A", (unsigned long)pmr171_codec.nacks);
+        if (pmr171_i2c_stalls != 0 && n >= 0 && n < 32)
         {
-            snprintf(out,32, "%s %lu NAK %lu stall", ts.codec_present?"Yes":"N/A", (unsigned long)pmr171_codec.nacks, (unsigned long)pmr171_i2c_stalls);
+            n += snprintf(out + n, 32 - n, " %lu stall", (unsigned long)pmr171_i2c_stalls);
         }
-        else
+        if (pmr171_codec_restarts_lost != 0 && n >= 0 && n < 32)
         {
-            snprintf(out,32, "%s %lu NAK", ts.codec_present?"Yes":"N/A", (unsigned long)pmr171_codec.nacks);
+            snprintf(out + n, 32 - n, " %lu lost", (unsigned long)pmr171_codec_restarts_lost);
         }
 #else
         snprintf(out,32, "%s", ts.codec_present?"Yes":"N/A");
