@@ -25,11 +25,11 @@ static void Pmr171Pll_DelayUs(uint32_t us)
 static void Pmr171Pll_Word(uint32_t w)
 {
     uint8_t b[3] = { (uint8_t)(w >> 16), (uint8_t)(w >> 8), (uint8_t)w };
-    GPIOB->BSRR = (uint32_t)GPIO_PIN_10 << 16; /* select low */
+    GPIO_ResetBits(GPIOB, GPIO_PIN_10);        /* select low */
     Pmr171Pll_DelayUs(1);
     HAL_SPI_Transmit(&pmr171_hspi4, b, sizeof b, 100);
     Pmr171Pll_DelayUs(1);
-    GPIOB->BSRR = GPIO_PIN_10;                 /* select high */
+    GPIO_SetBits(GPIOB, GPIO_PIN_10);          /* select high */
     Pmr171Pll_DelayUs(10);
 }
 
@@ -55,7 +55,7 @@ void Pmr171Pll_Init(void)
     __HAL_RCC_GPIOE_CLK_ENABLE();
     __HAL_RCC_SPI4_CLK_ENABLE();
 
-    GPIOB->BSRR = GPIO_PIN_10;                 /* select high before it drives */
+    GPIO_SetBits(GPIOB, GPIO_PIN_10);          /* select high before it drives */
     g.Pin = GPIO_PIN_10;
     g.Mode = GPIO_MODE_OUTPUT_PP;
     g.Pull = GPIO_PULLUP;
