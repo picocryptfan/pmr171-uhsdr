@@ -27,9 +27,6 @@
 #include "audio_nr.h"
 #include "psk.h"
 #include "uhsdr_math.h"
-#ifdef PMR171_BOARD
-#include "cat_dispatch.h"
-#endif
 /*
 #if defined(USE_DISP_480_320) || defined(USE_EXPERIMENTAL_MULTIRES)
 #define USE_DISP_480_320_SPEC
@@ -1262,41 +1259,27 @@ static void UiSpectrum_DrawWaterfall()
 /* The scope's own scale (UiSpectrum_ScaleFFTValue: the sliding offset plus
  * log10 of the averaged bin times dB/division, in scope pixels), per bin:
  * db_scale carries the downscale's gain (scope width / FFT bins), taken back
- * out here.  Display order as UiSpectrum_ScaleFFT.  At magnify 0 the 48 kHz
- * span is rotated so the carrier sits in the middle and the DC bin (the LO,
- * off the carrier while the IF is translated) is filled: no offset, no spike.
- * Points other than 512 are picked from the 512. */
-bool UiSpectrum_Pmr171Read(uint8_t *out, uint16_t points)
+ * out here.  Display order as UiSpectrum_ScaleFFT.  No cat_dispatch.h here:
+ * its stdbool.h would retype this file's bool. */
+uint16_t UiSpectrum_Pmr171Bins(uint8_t out[PMR171_SPEC_BINS])
 {
-    static uint8_t v[CAT_SPEC_POINTS];
     const uint16_t n = sd.spec_len;
-    if (n < 2 || n > SPEC_BUFF_LEN || points == 0 || points > CAT_SPEC_POINTS
-        || sd.FFT_AVGData[0] == 0)
+    if (n < 2 || n > SPEC_BUFF_LEN || sd.FFT_AVGData[0] == 0)
     {
-        return false;
+        return 0;
     }
     const float32_t gain = (n != slayout.scope.w && slayout.scope.w)
         ? (float32_t)n / (float32_t)slayout.scope.w : 1.0f;
-    for (uint32_t k = 0; k < CAT_SPEC_POINTS; k++)
+    for (uint32_t k = 0; k < PMR171_SPEC_BINS; k++)
     {
-        const uint32_t j = k * n / CAT_SPEC_POINTS;          /* display index */
+        const uint32_t j = k * n / PMR171_SPEC_BINS;          /* display index */
         const uint32_t i = n - 1 - j;
         const uint32_t src = i < n / 2 ? i + n / 2 : i - n / 2;
         const float32_t avg = sd.FFT_AVGData[src];
-        float32_t px = (sd.display_offset + Math_log10f_fast(avg > 1 ? avg : 1) * sd.db_scale) * gain;
-        v[k] = !(px > 0) ? 0 : px > 255 ? 255 : (uint8_t)(px + 0.5f);
+        const float32_t px = (sd.display_offset + Math_log10f_fast(avg > 1 ? avg : 1) * sd.db_scale) * gain;
+        out[k] = !(px > 0) ? 0 : px > 255 ? 255 : (uint8_t)(px + 0.5f);
     }
-    const int32_t t = AudioDriver_GetTranslateFreq();
-    if (sd.magnify == 0 && t != 0)
-    {
-        cat_spectrum_centre(v, (int32_t)CAT_SPEC_POINTS / 2 - t * (int32_t)CAT_SPEC_POINTS / IQ_SAMPLE_RATE,
-                            (int32_t)CAT_SPEC_POINTS / 2 - 1);
-    }
-    for (uint32_t k = 0; k < points; k++)
-    {
-        out[k] = v[k * CAT_SPEC_POINTS / points];
-    }
-    return true;
+    return PMR171_SPEC_BINS;
 }
 #endif
 

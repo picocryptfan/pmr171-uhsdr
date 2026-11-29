@@ -396,10 +396,35 @@ static void glue_cal_set(uint8_t id, int32_t v)
  * rest without a line here have no UHSDR mapping yet and are ignored, the way the
  * dispatcher ignores an unsupported command. 0x0F (mic) and 0x10 stay as before;
  * 0x23 and 0x24 (fields not traced) and 0x2A (UHSDR has no XIT) set nothing. */
-/* 0x39: the current frame, never waiting for a new one */
+/* The spectrum source, for CAT 0x39 and the open protocol's push (any rate:
+ * it copies the current frame, never waits for a new one).  At magnify 0 the
+ * 48 kHz span is rotated so the carrier sits in the middle and the DC bin (the
+ * LO, off the carrier while the IF is translated) is filled: no offset, no
+ * spike.  `points` (1-512) are picked from the 512. */
+uint16_t Pmr171Spectrum_Read(uint8_t *out, uint16_t points)
+{
+    static uint8_t v[CAT_SPEC_POINTS];
+    if (points == 0 || points > CAT_SPEC_POINTS
+        || UiSpectrum_Pmr171Bins(v) != CAT_SPEC_POINTS)
+    {
+        return 0;
+    }
+    const int32_t t = AudioDriver_GetTranslateFreq();
+    if (sd.magnify == 0 && t != 0)
+    {
+        cat_spectrum_centre(v, (int32_t)CAT_SPEC_POINTS / 2 - t * (int32_t)CAT_SPEC_POINTS / IQ_SAMPLE_RATE,
+                            (int32_t)CAT_SPEC_POINTS / 2 - 1);
+    }
+    for (uint32_t k = 0; k < points; k++)
+    {
+        out[k] = v[k * CAT_SPEC_POINTS / points];
+    }
+    return points;
+}
+
 static bool glue_spectrum_read(uint8_t out[CAT_SPEC_POINTS])
 {
-    return UiSpectrum_Pmr171Read(out, CAT_SPEC_POINTS);
+    return Pmr171Spectrum_Read(out, CAT_SPEC_POINTS) != 0;
 }
 
 static void glue_set_level(uint8_t cmd, int32_t v)
