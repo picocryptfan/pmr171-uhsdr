@@ -245,6 +245,16 @@ static void Board_Touchscreen_Init()
  * Get us to a state where display and touch (and some other stuff) works, we have an idea about the
  * rf hardware connected to us and then let the application do their thing
  */
+#ifdef PMR171_FULL_PINS_NEGTEST
+/* the negative test: a PB13 low write in a leaf function called only through a pointer
+ * the compiler cannot see through, so the pin check must follow the pointer to catch it */
+static void __attribute__((noinline)) Pmr171NegTest_PtrLow(void)
+{
+    GPIO_ResetBits(GPIOB, GPIO_PIN_13);
+}
+static void (* const volatile pmr171_negtest_hook)(void) = Pmr171NegTest_PtrLow;
+#endif
+
 void Board_InitMinimal()
 {
     // Enable clock on all ports
@@ -270,6 +280,7 @@ void Board_InitMinimal()
     Pmr171Bk_Init();      // the BK4819 on SPI2: start-up and receive-on at the first receive change
 #ifdef PMR171_FULL_PINS_NEGTEST
     GPIO_ResetBits(GPIOB, GPIO_PIN_13); // the negative test: PB13 low outside the BK4819 driver
+    pmr171_negtest_hook();              // and again, in a function reached only through a pointer
 #endif
     Pmr171Expander_PanelReset();
 #endif
