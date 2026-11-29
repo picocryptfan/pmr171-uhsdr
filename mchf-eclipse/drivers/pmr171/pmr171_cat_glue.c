@@ -12,6 +12,7 @@
 #include "radio_management.h"
 #include "ui_driver.h"
 #include "ui_configuration.h"
+#include "ui_spectrum.h"
 #include "audio_nr.h"
 #include "audio_agc.h"
 #include "pmr171_pll_glue.h"
@@ -395,6 +396,12 @@ static void glue_cal_set(uint8_t id, int32_t v)
  * rest without a line here have no UHSDR mapping yet and are ignored, the way the
  * dispatcher ignores an unsupported command. 0x0F (mic) and 0x10 stay as before;
  * 0x23 and 0x24 (fields not traced) and 0x2A (UHSDR has no XIT) set nothing. */
+/* 0x39: the current frame, never waiting for a new one */
+static bool glue_spectrum_read(uint8_t out[CAT_SPEC_POINTS])
+{
+    return UiSpectrum_Pmr171Read(out, CAT_SPEC_POINTS);
+}
+
 static void glue_set_level(uint8_t cmd, int32_t v)
 {
     rxp_ctl_t c;
@@ -422,6 +429,14 @@ static void glue_set_level(uint8_t cmd, int32_t v)
                              * UHSDR's five levels: never past UHSDR's own FULL */
         RadioManagement_SetPowerLevel(ts.band, percent_to_level(cat_power_percent(
             pmr171_pwr_range, cat_power_scale(pmr171_pwr_range, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v)))));
+        break;
+    case CAT_SPAN:          /* 0x22: code c spans 48 kHz >> c (cat_span_hz, the
+                             * stock's order), UHSDR's magnify c, as its menu */
+        if (v >= MAGNIFY_MIN && v <= MAGNIFY_MAX && sd.magnify != (uint8_t)v)
+        {
+            sd.magnify = (uint8_t)v;
+            UiDriver_SpectrumChangeLayoutParameters();
+        }
         break;
     case CAT_HPOWER:        /* 0x2C: d0 equal to the range steps it, wrapping */
         pmr171_pwr_range = cat_power_range_step(pmr171_pwr_range, (uint8_t)v, PMR171_PWR_RANGES);
@@ -529,7 +544,8 @@ static const struct cat_radio_ops glue_ops = {
     .fill_status = glue_fill_status,
     .fill_params = glue_fill_params,
     .fill_meter  = NULL,  /* 0x2D: no reply */
-    .spectrum_enable = NULL,
+    .spectrum_read = glue_spectrum_read,
+    .chan_summary  = chan_summary_wire,  /* 0x44 */
     .power_off   = NULL,  /* UHSDR's power-down path is static to ui_driver.c */
     .in_tx       = glue_in_tx,
     .tick        = glue_tick,

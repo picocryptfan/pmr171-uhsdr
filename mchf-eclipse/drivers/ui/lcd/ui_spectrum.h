@@ -40,6 +40,12 @@ void UiSpectrum_DisplayFilterBW(void);
 
 void UiSpectrum_InitCwSnapDisplay (bool visible);
 void UiSpectrum_ResetSpectrum(void);
+#ifdef PMR171_BOARD
+/* The current display spectrum as `points` bytes (1-512), low frequency
+ * first, copied from the averaged FFT without waiting: CAT 0x39's source and
+ * the open protocol's.  False before the first FFT. */
+bool UiSpectrum_Pmr171Read(uint8_t *out, uint16_t points);
+#endif
 uint16_t UiSprectrum_CheckNewGraticulePos(uint16_t new_y);
 
 // Settings for dB/division for spectrum display
