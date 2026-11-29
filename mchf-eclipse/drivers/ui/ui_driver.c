@@ -7192,7 +7192,7 @@ void UiDriver_TaskHandler_HighPrioTasks()
         }
 #endif
     }
-#ifdef USE_HIGH_PRIO_PTT
+#if defined(USE_HIGH_PRIO_PTT) && !defined(PMR171_BOARD)
     if (RadioManagement_SwitchTxRx_Possible())
     {
         RadioManagement_HandlePttOnOff();
@@ -7405,7 +7405,7 @@ void UiDriver_TaskHandler_MainTasks()
 #endif
 
     // START CALLED AS OFTEN AS POSSIBLE
-#ifndef USE_HIGH_PRIO_PTT
+#if !defined(USE_HIGH_PRIO_PTT) || defined(PMR171_BOARD) // PMR-171: PTT from the main loop only
 	if (ts.tx_stop_req == true  || ts.ptt_req == true)
 	{
 		RadioManagement_HandlePttOnOff();
@@ -7430,7 +7430,7 @@ void UiDriver_TaskHandler_MainTasks()
 		UiDriver_CheckEncoderThree();
 		UiDriver_CheckFrequencyEncoder();
 		UiDriver_KeyboardProcessOldClicks();
-#ifndef USE_HIGH_PRIO_PTT
+#if !defined(USE_HIGH_PRIO_PTT) || defined(PMR171_BOARD) // PMR-171: PTT from the main loop only
 		RadioManagement_HandlePttOnOff();
 #endif
 		RadioManagement_UpdatePowerAndVSWR();
