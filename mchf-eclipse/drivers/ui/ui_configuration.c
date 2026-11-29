@@ -26,9 +26,13 @@
 #include "pmr171_txprotect_glue.h"
 #include "txprotect.h"
 #include "pmr171_uart_glue.h"
+#include "pmr171_cat_glue.h"
 #endif
 #ifdef PMR171_BOARD
 uint8_t pmr171_calib_imported; // EEPROM_PMR171_CALIB_IMPORTED: set once the stock's calibration is in our store
+uint8_t pmr171_rfg  = PMR171_RFG_DEFAULT;  // EEPROM_PMR171_RFG: the RF panel's RFG, the SPI4 gain word
+uint8_t pmr171_ab   = PMR171_AB_A;         // EEPROM_PMR171_AB: the RF panel's A/B
+uint8_t pmr171_hvol = PMR171_HVOL_DEFAULT; // EEPROM_PMR171_HVOL: the AF panel's HVOL
 uint8_t pmr171_usb_sdr = PMR171_USB_SDR_AUDIO; // EEPROM_PMR171_USB_SDR: what the USB audio stream carries in receive
 uint8_t pmr171_swr_step; // EEPROM_PMR171_SWR_STEP: the one-time VSWR-THRESHOLD step done
 eepromcal_bands_t pmr171_cal_bands; // EEPROM_PMR171_FWD_TRIM, _SWR_TRIM, _TX_LEVEL: the stock's per-band trims and TX level
@@ -306,6 +310,9 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_USB_SDR, &pmr171_usb_sdr, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ},
     { ConfigEntry_UInt8, EEPROM_PMR171_RS232, &pmr171_rs232, PMR171_RS232_STOCK, PMR171_RS232_OFF, PMR171_RS232_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_SWR_STEP, &pmr171_swr_step, 0, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_RFG, &pmr171_rfg, PMR171_RFG_DEFAULT, 0, PMR171_RFG_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_AB, &pmr171_ab, PMR171_AB_A, PMR171_AB_A, PMR171_AB_B},
+    { ConfigEntry_UInt8, EEPROM_PMR171_HVOL, &pmr171_hvol, PMR171_HVOL_DEFAULT, PMR171_HVOL_MIN, PMR171_HVOL_MAX},
     // the stock's per-band trims and TX level, written once by Pmr171EepromCal_Import
     { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 0, &pmr171_cal_bands.fwd[0], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
     { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 1, &pmr171_cal_bands.fwd[1], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
