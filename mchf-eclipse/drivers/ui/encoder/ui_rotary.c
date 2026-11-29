@@ -17,6 +17,9 @@
 #include "ui_driver.h"
 #include "stdlib.h"
 #include "ui_rotary.h"
+#ifdef PMR171_BOARD
+#include "pmr171_keys_glue.h"
+#endif
 #include "tim.h"
 // ------------------------------------------------
 // Encoder 1-4 Array
@@ -128,6 +131,9 @@ void UiRotaryFreqEncoderInit(void)
 {
     ///RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM8, ENABLE);
     UiRotaryEncoderInit(ENCFREQ);
+#ifdef PMR171_BOARD
+    Pmr171Keys_EncoderInit(); // PMR-171: the dial is on EXTI 4, not on TIM8's pins
+#endif
 }
 
 //*----------------------------------------------------------------------------
@@ -178,7 +184,12 @@ int UiDriverEncoderRead(const uint32_t encId)
 
     if (encId < ENC_MAX)
     {
+#ifdef PMR171_BOARD
+        // PMR-171: the dial's count comes from its edge interrupt (drivers/pmr171/pmr171_keys_glue.c)
+        encSel[encId].value_new = encId == ENCFREQ ? Pmr171Keys_EncoderCount() : encSel[encId].tim->CNT;
+#else
         encSel[encId].value_new = encSel[encId].tim->CNT;
+#endif
 
         if (encSel[encId].value_old != encSel[encId].value_new)
         {

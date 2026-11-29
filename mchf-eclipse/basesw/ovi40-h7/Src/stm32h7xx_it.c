@@ -336,3 +336,12 @@ void OTG_FS_IRQHandler(void)
 
 /* USER CODE END 1 */
 /************************ (C) COPYRIGHT STMicroelectronics *****END OF FILE****/
+
+#ifdef PMR171_BOARD // EXTI 4 is the PMR-171's main encoder, A on PD4 (drivers/pmr171/pmr171_keys_glue.c)
+#include "pmr171_keys_glue.h"
+void EXTI4_IRQHandler(void)
+{
+    __HAL_GPIO_EXTI_CLEAR_IT(GPIO_PIN_4);
+    Pmr171Keys_EncoderEdge();
+}
+#endif
