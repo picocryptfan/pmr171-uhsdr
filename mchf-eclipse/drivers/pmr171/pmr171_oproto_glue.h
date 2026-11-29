@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * PMR-171 open firmware: the open protocol (../../firmware/oproto, docs/protocol.md
+ * in pmr171-open-source) on the USB serial port, beside the stock CAT and UHSDR's
+ * FT-817 driver.  Built with -DPMR171_CAT and -DPMR171_BOARD.
+ *
+ * The CDC interrupt offers each OUT packet to Pmr171Oproto_UsbReceive first: a
+ * packet starting C3 5A, or any packet while one of our frames is open, goes to a
+ * ring the main loop drains into the link.  The line-state request goes through the
+ * RTS rule (../../firmware/rtsrule), and UHSDR's virtual RTS PTT reads the rule's
+ * answer (Pmr171Oproto_RtsLines).  PTT from the link only once the operator
+ * accepts the client on the radio, through RadioManagement_Request_TxOn and the
+ * TX check.  Ints, not bool: UHSDR's bool differs from <stdbool.h>'s.
+ */
+#ifndef PMR171_OPROTO_GLUE_H
+#define PMR171_OPROTO_GLUE_H
+#include <stdint.h>
+#include "usbd_cdc_if.h"
+/* USB interrupt: 1 when the packet is ours (and taken). */
+int  Pmr171Oproto_UsbReceive(const uint8_t *buf, uint32_t len);
+/* USB interrupt: a SET_CONTROL_LINE_STATE request's wValue. */
+void Pmr171Oproto_UsbLines(uint16_t wValue);
+/* The lines as UHSDR's FT-817 driver sees them: DTR as sent, RTS as the rule keys. */
+CdcVcp_CtrlLines_t *Pmr171Oproto_RtsLines(void);
+/* Main loop, from CatDriver_HandleProtocol: connected is the USB device state. */
+void Pmr171Oproto_Poll(int connected);
+/* The link holds a key request (counted as CAT PTT, as the watchdogs expect). */
+int  Pmr171Oproto_PttActive(void);
+/* A HELLO came since DTR rose: the port is ours, so DTR is no CW key and RTS no PTT. */
+int  Pmr171Oproto_PortClaimed(void);
+/* The keyboard: 1 when the accept prompt took this UHSDR button. */
+int  Pmr171Oproto_Key(uint32_t button);
+#endif

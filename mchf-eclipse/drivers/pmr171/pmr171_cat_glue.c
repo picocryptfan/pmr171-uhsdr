@@ -41,6 +41,8 @@ uhsdr_bool Ft817Cat_CatPttActive(void);
 #include "channel_manager.h"
 #ifdef PMR171_BOARD
 #include "pmr171_uart_glue.h"
+#include "pmr171_oproto_glue.h"
+uhsdr_bool Ft817Cat_Cloning(void);
 #endif
 
 /* ---- USB receive ring: written by the CDC interrupt, read by the main loop */
@@ -93,6 +95,12 @@ void Pmr171Cat_UsbReceive(const uint8_t *buf, uint32_t len)
 {
     if (len == 0)
         return;
+#ifdef PMR171_BOARD
+    /* the open protocol first (C3 5A, or one of its frames open); never during
+     * FT-817 clone mode, whose raw image bytes may start a packet with C3 5A */
+    if (!pmr_open && !Ft817Cat_Cloning() && Pmr171Oproto_UsbReceive(buf, len))
+        return;
+#endif
     if (pmr_open || (len >= 2 && buf[0] == 0xA5 && buf[1] == 0xA5)) {
         pmr_open = true;
         for (uint32_t i = 0; i < len; i++)
@@ -635,11 +643,19 @@ void Pmr171Cat_Init(void)
 /* ---- the rest of the cat_driver.h exports -------------------------------- */
 uhsdr_bool CatDriver_CatPttActive(void)
 {
+#ifdef PMR171_BOARD
+    if (Pmr171Oproto_PttActive())
+        return true;
+#endif
     return cat_ptt_active || Ft817Cat_CatPttActive();
 }
 
 uhsdr_bool CatDriver_CWKeyPressed(void)
 {
+#ifdef PMR171_BOARD
+    if (Pmr171Oproto_PortClaimed())
+        return false;          /* our apps key CW with text, never with DTR */
+#endif
     return cdcvcp_ctrllines.dtr != 0;
 }
 
@@ -777,6 +793,7 @@ void CatDriver_HandleProtocol(void)
     /* FT-817 commands and clone mode, and UHSDR's PTT over virtual RTS, which
      * the FT-817 driver's loop runs (through RadioManagement_Request_TxOn, as before). */
 #ifdef PMR171_BOARD
+    Pmr171Oproto_Poll(CatDriver_GetInterfaceState() == CAT_CONNECTED);
     rs232_poll();
 #endif
     pmr171_ft817_link.dev_state = ft817_port == CAT_IF_RS232 ? USBD_STATE_CONFIGURED

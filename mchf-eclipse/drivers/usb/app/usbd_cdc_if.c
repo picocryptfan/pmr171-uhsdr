@@ -46,6 +46,9 @@
 #include "cat_driver.h"
 #ifdef PMR171_CAT
 #include "pmr171_cat_glue.h"
+#ifdef PMR171_BOARD
+#include "pmr171_oproto_glue.h"
+#endif
 #endif
 #include "usb_device.h"
 #include "usbd_composite.h"
@@ -275,6 +278,9 @@ static int8_t CDC_Control_FS  (uint8_t cmd, uint8_t* pbuf, uint16_t length)
       uint16_t wValue = *(uint16_t*)&(pbuf[0]);
       cdcvcp_ctrllines.dtr = (wValue & 0x01)?1:0;
       cdcvcp_ctrllines.rts = (wValue & 0x02)?1:0;
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+      Pmr171Oproto_UsbLines(wValue); /* the RTS rule: pmr171_oproto_glue.h */
+#endif
       break;
   }
 
@@ -335,6 +341,18 @@ static int8_t CDC_Receive_FS (uint8_t* Buf, uint32_t *Len)
   * @param  Len: Number of data to be send (in bytes)
   * @retval Result of the operation: USBD_OK if all operations are OK else USBD_FAIL or USBD_BUSY
   */
+#ifdef PMR171_CAT
+/* The ring's free bytes, less one IN packet: the one in flight sits behind
+ * CDC_Tx_PtrOut and must not be overwritten. */
+uint32_t CDC_Tx_Free(void)
+{
+    const uint32_t in = CDC_Tx_PtrIn, out = CDC_Tx_PtrOut;
+    const uint32_t used = (in + APP_TX_DATA_SIZE - out) % APP_TX_DATA_SIZE;
+    const uint32_t room = APP_TX_DATA_SIZE - 1u - used;
+    return room > CDC_DATA_FS_IN_PACKET_SIZE ? room - CDC_DATA_FS_IN_PACKET_SIZE : 0;
+}
+#endif
+
 uint8_t CDC_Transmit_FS(uint8_t* Buf, uint16_t Len)
 {
   uint8_t result = USBD_OK;
