@@ -8,13 +8,13 @@
  * power-off, or in RX when a save can't wait for it; a save that meets TX
  * waits here and is written once TX ends or at power-off.
  */
+#include "uhsdr_board.h"     /* first: UHSDR's own bool, as every other unit sees ts */
+#include "uhsdr_flash.h"
 #include "pmr171_chan_glue.h"
 #include "channel_manager.h"
 #include "chanstore.h"
 #include "chanimport.h"
 #include "calib.h"
-#include "uhsdr_board.h"
-#include "uhsdr_flash.h"
 #include <string.h>
 
 _Static_assert(sizeof(chan_record_t) == 116, "the stock record is the store's record");
