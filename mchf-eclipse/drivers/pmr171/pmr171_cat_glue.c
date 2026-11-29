@@ -19,6 +19,13 @@
  * exports below keep UHSDR's type. */
 typedef bool uhsdr_bool;
 
+/* UHSDR's FT-817 driver, built beside this glue under its own prefix (pmr171_ft817.c). */
+int        Ft817Cat_InterfaceBufferAddData(uint8_t c);
+void       Ft817Cat_HandleProtocol(void);
+uhsdr_bool Ft817Cat_CloneOutStart(void);
+uhsdr_bool Ft817Cat_CloneInStart(void);
+uhsdr_bool Ft817Cat_CatPttActive(void);
+
 #include "cat_dispatch.h"
 #include "cat_status.h"
 #include "channel_manager.h"
@@ -31,13 +38,23 @@ static volatile uint32_t rx_head, rx_tail;
 static struct cat_ctx ctx;
 static bool inited, was_connected, cat_ptt_active;
 
+/* A PMR-171 frame is open: set by the USB interrupt on an A5 A5 packet, cleared by
+ * the main loop once the ring is drained and the parser holds no partial frame
+ * (the frame ended, or the parser dropped it).  While it is open every packet goes
+ * to firmware/cat, so a frame split across packets is kept whole.  Better than the
+ * stock, which sorts each packet on its own first two bytes and so sends a split
+ * frame's tail to its other CAT path. */
+static volatile bool pmr_open;
+static uint32_t pmr_last_ms;           /* main loop: when the open frame last grew */
+#define PMR171_FRAME_IDLE_MS 500u      /* a partial frame idle this long is dropped */
+
 CatInterfaceState CatDriver_GetInterfaceState(void)
 {
     return hUsbDeviceFS.dev_state == USBD_STATE_CONFIGURED ? CAT_CONNECTED : CAT_DISCONNECTED;
 }
 
-/* Called from the USB interrupt.  No room left returns 0 (byte dropped). */
-int CatDriver_InterfaceBufferAddData(uint8_t c)
+/* USB interrupt.  No room left returns 0 (byte dropped). */
+static int pmr_ring_put(uint8_t c)
 {
     uint32_t next = (rx_head + 1) % PMR171_RX_SIZE;
     if (next == rx_tail)
@@ -45,6 +62,31 @@ int CatDriver_InterfaceBufferAddData(uint8_t c)
     rx_buf[rx_head] = c;
     rx_head = next;
     return 1;
+}
+
+/* USB interrupt: one CDC OUT packet, sorted by its first two bytes as the stock
+ * does.  The stock's "--" packets (a text path not traced yet) go to the FT-817
+ * driver with every other packet. */
+void Pmr171Cat_UsbReceive(const uint8_t *buf, uint32_t len)
+{
+    if (len == 0)
+        return;
+    if (pmr_open || (len >= 2 && buf[0] == 0xA5 && buf[1] == 0xA5)) {
+        pmr_open = true;
+        for (uint32_t i = 0; i < len; i++)
+            (void)pmr_ring_put(buf[i]);
+    } else {
+        for (uint32_t i = 0; i < len; i++)
+            (void)Ft817Cat_InterfaceBufferAddData(buf[i]);
+    }
+}
+
+/* One byte, as a one-byte packet. */
+int CatDriver_InterfaceBufferAddData(uint8_t c)
+{
+    if (pmr_open)
+        return pmr_ring_put(c);
+    return Ft817Cat_InterfaceBufferAddData(c);
 }
 
 static void glue_send(enum cat_iface iface, const uint8_t *frame, size_t len)
@@ -300,7 +342,7 @@ void Pmr171Cat_Init(void)
 /* ---- the rest of the cat_driver.h exports -------------------------------- */
 uhsdr_bool CatDriver_CatPttActive(void)
 {
-    return cat_ptt_active;
+    return cat_ptt_active || Ft817Cat_CatPttActive();
 }
 
 uhsdr_bool CatDriver_CWKeyPressed(void)
@@ -308,29 +350,36 @@ uhsdr_bool CatDriver_CWKeyPressed(void)
     return cdcvcp_ctrllines.dtr != 0;
 }
 
-/* FT-817 clone mode does not exist in the PMR-171 protocol. */
+/* FT-817 clone mode (the menu): the FT-817 driver's own. */
 uhsdr_bool CatDriver_CloneOutStart(void)
 {
-    return false;
+    return Ft817Cat_CloneOutStart();
 }
 
 uhsdr_bool CatDriver_CloneInStart(void)
 {
-    return false;
+    return Ft817Cat_CloneInStart();
 }
 
-/* Emulated serial PTT on RTS, as in the FT-817 driver. */
-static void rts_ptt_poll(void)
+/* Main loop: close the open frame once the ring is drained and the parser is
+ * between frames; drop a partial frame left idle, so FT-817 packets are not held
+ * behind it for good. */
+static void pmr_frame_poll(bool grew)
 {
-    static bool last;
-    const bool now = ts.enable_ptt_rts ? (cdcvcp_ctrllines.rts != 0) : false;
-    if (now == last)
+    if (!pmr_open)
         return;
-    last = now;
-    if (now && !cat_ptt_active)
-        glue_set_ptt(true);
-    else if (!now && cat_ptt_active)
-        glue_set_ptt(false);
+    const uint32_t now = HAL_GetTick();
+    if (grew)
+        pmr_last_ms = now;
+    else if (ctx.parser.len != 0 && now - pmr_last_ms >= PMR171_FRAME_IDLE_MS)
+        cat_parser_init(&ctx.parser);
+    if (ctx.parser.len == 0) {
+        const uint32_t primask = __get_PRIMASK();
+        __disable_irq();
+        if (rx_tail == rx_head)
+            pmr_open = false;
+        __set_PRIMASK(primask);
+    }
 }
 
 /* Main loop (ui_driver.c), never the USB interrupt. */
@@ -342,11 +391,13 @@ void CatDriver_HandleProtocol(void)
         if (was_connected) {
             rx_tail = rx_head;
             cat_parser_init(&ctx.parser);
+            pmr_open = false;
             was_connected = false;
         }
     } else {
         uint8_t chunk[64];
         size_t n = 0;
+        const bool grew = rx_tail != rx_head;
         was_connected = true;
         while (rx_tail != rx_head) {
             chunk[n++] = rx_buf[rx_tail];
@@ -358,7 +409,10 @@ void CatDriver_HandleProtocol(void)
         }
         if (n)
             cat_rx(&ctx, CAT_IF_USB, chunk, n);
+        pmr_frame_poll(grew);
     }
 
-    rts_ptt_poll();
+    /* FT-817 commands and clone mode, and UHSDR's PTT over virtual RTS, which
+     * the FT-817 driver's loop runs (through RadioManagement_Request_TxOn, as before). */
+    Ft817Cat_HandleProtocol();
 }
