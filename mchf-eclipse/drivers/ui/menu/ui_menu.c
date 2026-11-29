@@ -108,6 +108,9 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 #include "cw_gen.h"
 #ifdef PMR171_BOARD
 #include "pmr171_txpolicy_glue.h"
+#ifdef PMR171_CAT
+#include "pmr171_chan_glue.h"
+#endif
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_usb_glue.h"
@@ -2615,6 +2618,20 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         txt_ptr = rs232_names[pmr171_rs232 <= PMR171_RS232_MAX ? pmr171_rs232 : 0];
     }
         break;
+#ifdef PMR171_CAT
+    case CONFIG_PMR171_CHAN_IMPORT: // the stock's channels again, replacing ours: DEFLT asks for it
+    {
+        uint8_t go = 0;
+        UiDriverMenuItemChangeUInt8(var, mode, &go, 0, 0, 10, 1);
+        txt_ptr = "press DEFLT";
+        if (go == 10)
+        {
+            UiMenu_DisplayValue("    Working", Red, pos);
+            txt_ptr = Pmr171Chan_ImportStock() ? "Done" : "Failed";
+        }
+    }
+        break;
+#endif
 #else
     case CONFIG_TX_OUT_ENABLE:      // Enable transmitting outside HAM bands
         var_change = UiDriverMenuItemChangeEnableOnOffFlag(var, mode, &ts.flags1,0,options,&clr, FLAGS1_TX_OUTSIDE_BANDS);
