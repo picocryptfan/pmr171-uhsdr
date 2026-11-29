@@ -22,6 +22,7 @@
 #ifdef PMR171_BOARD
 #include "pmr171_expander_glue.h" // the Si5351 sits on the PH7/PH8 soft bus
 #include "si5351_plan.h"         // its fixed receive state (firmware/si5351)
+#include "pmr171_tune_glue.h"     // the board's receive tuning limits (firmware/rfpath/rfp_tune)
 #endif
 
 #ifdef USE_OSC_SI5351A
@@ -450,11 +451,18 @@ bool Si5351a_ReadyForIrqCall()
 
 static uint32_t Si5351a_getMinFrequency()
 {
+#ifdef PMR171_BOARD
+    // The Si5351 is not the LO here (never retuned): the limits are the board's
+    return Pmr171Tune_Limits().lo_hz;
+#endif
     return SI5351_MIN_PLL / (SI5351_MAX_DIVIDER / 4);
 }
 
 static uint32_t Si5351a_getMaxFrequency()
 {
+#ifdef PMR171_BOARD
+    return Pmr171Tune_Limits().hi_hz;
+#endif
     // this is an experimental value
     // outside the spec sheet but still
     // most if not all Si5351a can do it.

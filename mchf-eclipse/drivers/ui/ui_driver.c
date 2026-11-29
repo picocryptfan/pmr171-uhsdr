@@ -55,6 +55,9 @@
 #include "uhsdr_digi_buffer.h"
 
 #include "radio_management.h"
+#ifdef PMR171_BOARD
+#include "pmr171_tune_glue.h"
+#endif
 #include "soft_tcxo.h"
 
 #include "rtty.h"
@@ -2331,6 +2334,9 @@ void UiDriver_InitBandSet()
         const BandInfo* bi = RadioManagement_GetBandInfo(i);
         band_enabled[i] = ((bi->tune >= min_osc) && ((bi->size + bi->tune) <= max_osc));
     }
+#ifdef PMR171_BOARD
+    band_enabled[BAND_MODE_GEN] = true; // general coverage: the whole receive range
+#endif
 
     switch (ts.rf_board)
     {
@@ -2477,6 +2483,9 @@ void UiDriver_UpdateFrequency(bool force_update, enum UpdateFrequencyMode_t mode
 	}
 	else
 	{
+#ifdef PMR171_BOARD
+		df.tune_new = Pmr171Tune_Clamp(df.tune_new); // dial, band keys, CAT and memories alike
+#endif
 		dial_freq = df.tune_new;
 
 		lo_change_not_pending =  RadioManagement_ChangeFrequency(force_update, dial_freq, ts.txrx_mode);
@@ -3459,6 +3468,10 @@ static bool UiDriver_CheckFrequencyEncoder()
 
 		// Finally convert to frequency incr/decr
 
+#ifdef PMR171_BOARD
+		// stops at the receive limits instead of wrapping below 0
+		df.tune_new = Pmr171Tune_Step(df.tune_new, pot_diff > 0, df.tuning_step * enc_multiplier);
+#else
 		if(pot_diff>0)
 		{
 			df.tune_new += (df.tuning_step * enc_multiplier);
@@ -3470,6 +3483,7 @@ static bool UiDriver_CheckFrequencyEncoder()
 		{
 			df.tune_new -= (df.tuning_step * enc_multiplier);
 		}
+#endif
 
 		if (enc_multiplier != 1)
 		{
