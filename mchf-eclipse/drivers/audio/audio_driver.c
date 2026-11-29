@@ -2617,6 +2617,7 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
 #ifdef PMR171_BOARD
     // PMR-171 USB/SDR setting: I/Q or receive audio to the PC, whatever the TX audio source
     const bool usb_rx_iq = pmr171_usb_sdr == PMR171_USB_SDR_IQ;
+    (void)tx_audio_source; // only the asserts read it here
 #else
     const bool usb_rx_iq = tx_audio_source == TX_AUDIO_DIGIQ;
 #endif
