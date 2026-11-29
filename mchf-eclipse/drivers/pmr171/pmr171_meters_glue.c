@@ -45,7 +45,7 @@ uint16_t Pmr171Meters_Read(uint8_t adc, uint8_t ch)
     return (uint16_t)HAL_ADC_GetValue(h);
 }
 
-bool Pmr171Meters_HandleVoltage(void)
+int Pmr171Meters_HandleVoltage(void)
 {
     meters_t *m = Pmr171Meters_State();
     uint16_t bat = Pmr171Meters_Read(m->b->in.battery_adc, m->b->in.battery_ch);
@@ -57,7 +57,7 @@ bool Pmr171Meters_HandleVoltage(void)
     return changed;   /* the low-battery setting does not act yet */
 }
 
-bool Pmr171Meters_UpdatePowerAndVSWR(void)
+int Pmr171Meters_UpdatePowerAndVSWR(void)
 {
     meters_t *m = Pmr171Meters_State();
     uint16_t fwd = Pmr171Meters_Read(m->b->in.fwd_adc, m->b->in.fwd_ch);
@@ -73,7 +73,7 @@ bool Pmr171Meters_UpdatePowerAndVSWR(void)
     return true;      /* no SWR protection yet */
 }
 
-bool Pmr171Meters_PaTempC(int16_t *deg_c)
+int Pmr171Meters_PaTempC(int16_t *deg_c)
 {
     return meters_pa_temp_c(Pmr171Meters_State(), deg_c);
 }
