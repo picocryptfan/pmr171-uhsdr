@@ -30,4 +30,8 @@ int Pmr171RfPath_SetFrequency(uint32_t hz);
  * leaves rfpath.h out, so the config and menu code (and tools/panelsim) need only it. */
 uint8_t Pmr171RfPath_LowPass(void);
 
+/* Expander 4's receive bits for hz (pins 7, 9-12; firmware/rfpath/rfp_exp4), through
+ * expander_set. Nothing on an unknown variant. Receive only. */
+void Pmr171RfPath_Exp4Rx(uint32_t hz);
+
 #endif
