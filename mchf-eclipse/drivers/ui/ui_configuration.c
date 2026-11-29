@@ -22,9 +22,11 @@
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_eepromcal_glue.h"
+#include "pmr171_usb_glue.h"
 #endif
 #ifdef PMR171_BOARD
 uint8_t pmr171_calib_imported; // EEPROM_PMR171_CALIB_IMPORTED: set once the stock's calibration is in our store
+uint8_t pmr171_usb_sdr = PMR171_USB_SDR_AUDIO; // EEPROM_PMR171_USB_SDR: what the USB audio stream carries in receive
 #endif
 #include "audio_agc.h"
 #include "cw_decoder.h"
@@ -289,6 +291,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_REGION, &pmr171_region, TXP_REGION_NONE, 0, TXP_REGION_COUNT - 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_UNSET, 0, PMR171_RFPATH_MODEL_UNSET},
     { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_CALIB_IMPORTED, &pmr171_calib_imported, 0, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_USB_SDR, &pmr171_usb_sdr, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ},
 #endif
 	
     // the entry below MUST be the last entry, and only at the last position Stop is allowed

@@ -49,6 +49,9 @@
 #include "fm_subaudible_tone_table.h" // hm.
 #include "uhsdr_math.h"
 #include "tx_processor.h"
+#ifdef PMR171_BOARD
+#include "pmr171_usb_glue.h"
+#endif
 
 // SSB filters - now handled in ui_driver to allow I/Q phase adjustment
 
@@ -2611,6 +2614,12 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
     // shaved off a few bytes of code
     const uint8_t dmod_mode = ts.dmod_mode;
     const uint8_t tx_audio_source = ts.tx_audio_source;
+#ifdef PMR171_BOARD
+    // PMR-171 USB/SDR setting: I/Q or receive audio to the PC, whatever the TX audio source
+    const bool usb_rx_iq = pmr171_usb_sdr == PMR171_USB_SDR_IQ;
+#else
+    const bool usb_rx_iq = tx_audio_source == TX_AUDIO_DIGIQ;
+#endif
     const uint8_t rx_iq_source = ts.rx_iq_source;
 
     const int32_t iq_freq_mode = ts.iq_freq_mode;
@@ -2637,7 +2646,7 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
         UsbdAudio_FillTxBuffer((AudioSample_t*)srcUSB,blockSize);
     }
 
-    if (tx_audio_source == TX_AUDIO_DIGIQ)
+    if (usb_rx_iq)
     {
         for(uint32_t i = 0; i < blockSize; i++)
         {
@@ -2924,7 +2933,7 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
         }
 
         // Unless this is DIGITAL I/Q Mode, we sent processed audio
-        if (tx_audio_source != TX_AUDIO_DIGIQ)
+        if (!usb_rx_iq)
         {
         	int16_t vals[2];
 

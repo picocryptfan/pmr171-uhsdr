@@ -109,6 +109,7 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 #ifdef PMR171_BOARD
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_usb_glue.h"
 #endif
 
 
@@ -2572,6 +2573,11 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             snprintf(options, 32, "%u", pmr171_rfpath_model);
         }
     }
+        break;
+    case CONFIG_PMR171_USB_SDR: // receive audio (USB, the default) or I/Q (SDR) to the PC
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_usb_sdr,
+                PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ, PMR171_USB_SDR_AUDIO, 1);
+        snprintf(options, 32, "%s", pmr171_usb_sdr == PMR171_USB_SDR_IQ ? "SDR (I/Q)" : "USB (audio)");
         break;
 #else
     case CONFIG_TX_OUT_ENABLE:      // Enable transmitting outside HAM bands
