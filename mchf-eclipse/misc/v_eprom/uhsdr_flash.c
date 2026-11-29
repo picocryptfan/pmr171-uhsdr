@@ -87,6 +87,7 @@
 /* Private macro -------------------------------------------------------------*/
 /* Private variables ---------------------------------------------------------*/
 
+#if !defined(PMR171_BOARD)
 /* Global variable used to store variable value in read sequence */
 static uint16_t DataVar = 0;
 
@@ -98,6 +99,7 @@ static HAL_StatusTypeDef Flash_Format();
 static uint16_t Flash_FindPage(uint8_t Operation);
 static uint16_t Flash_WriteVariableToPage(uint16_t VirtAddress, uint16_t Data, uint8_t pageType);
 static uint16_t Flash_PageTransfer(uint16_t VirtAddress);
+#endif
 
 
 #if defined(PMR171_BOARD)
@@ -154,6 +156,389 @@ return HAL_FLASHEx_Erase(&flashEraseOp, &sectorError);
 uint16_t Flash_GetVirtAddrForId(uint16_t id) {
     return VAR_ADDR_START + id;
 }
+
+#if defined(PMR171_BOARD)
+/* The PMR-171 store (STM32H743). The H7 programs flash 32 bytes at a time (a
+ * flash word, with its own ECC) and a flash word that is not erased can't be
+ * programmed again, so here every flash word is programmed once between
+ * erases, always whole and aligned. Each page (sector 10 or 11) holds:
+ *   flash word 0     the receive mark, programmed when the page starts to fill
+ *   flash word 1     the valid mark, programmed once the page holds the store
+ *   flash word 2..   one variable each: word 0 = virtaddr << 16 | value,
+ *                    word 1 = its complement, words 2-7 = 0
+ * A page is receiving only if flash word 0 is exactly the receive mark and
+ * flash word 1 is blank, and valid only if both marks are exact (a receive
+ * mark with anything else in flash word 1 is a finished copy whose valid mark
+ * was torn by a power loss, and is copied again); anything else
+ * (stock code left by a stick install, a torn erase) is formatted. A transfer
+ * fills the new page, erases the old one and only then marks the new one
+ * valid, so a power loss at any step leaves one complete copy. */
+#define PMR171_FW_BYTES     32u
+#define PMR171_FW_WORDS     8u
+#define PMR171_SLOT_FIRST   2u
+#define PMR171_SLOTS        (PAGE_SIZE / PMR171_FW_BYTES)   /* 4096 a page, 4094 for variables */
+
+static const uint32_t pmr171_mark_receive[PMR171_FW_WORDS] =
+{
+    0x31373150, 0x726F7473, 0x76636572, 0x00000001,     /* "P171" "stor" "recv", layout 1 */
+    0xCEC8CEAF, 0x8D908B8C, 0x899C9A8D, 0xFFFFFFFE
+};
+static const uint32_t pmr171_mark_valid[PMR171_FW_WORDS] =
+{
+    0x31373150, 0x726F7473, 0x64696C61, 0x00000001,     /* "P171" "stor" "alid", layout 1 */
+    0xCEC8CEAF, 0x8D908B8C, 0x9B96939E, 0xFFFFFFFE
+};
+
+/* in order of trust; DONE: copy complete, the valid mark torn by a power loss */
+typedef enum { PMR171_PG_ERASED, PMR171_PG_OTHER, PMR171_PG_RECEIVE, PMR171_PG_DONE, PMR171_PG_VALID } pmr171_page_state_t;
+
+static inline uint32_t pmr171_page_base(uint8_t page)
+{
+    return page == PAGE0 ? PAGE0_BASE_ADDRESS : PAGE1_BASE_ADDRESS;
+}
+
+static inline uint32_t pmr171_slot_addr(uint8_t page, uint32_t slot)
+{
+    return pmr171_page_base(page) + slot * PMR171_FW_BYTES;
+}
+
+static inline const volatile uint32_t* pmr171_flash_ptr(uint32_t addr)
+{
+    return (const volatile uint32_t*)(uintptr_t)addr;
+}
+
+static bool pmr171_fw_equals(uint32_t addr, const uint32_t* words)
+{
+    const volatile uint32_t* p = pmr171_flash_ptr(addr);
+    for (uint32_t i = 0; i < PMR171_FW_WORDS; i++)
+    {
+        if (p[i] != words[i])
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool pmr171_fw_blank(uint32_t addr)
+{
+    const volatile uint32_t* p = pmr171_flash_ptr(addr);
+    for (uint32_t i = 0; i < PMR171_FW_WORDS; i++)
+    {
+        if (p[i] != 0xFFFFFFFF)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* programs one whole, aligned, still erased flash word, and reads it back */
+static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words)
+{
+    static uint32_t buf[PMR171_FW_WORDS] __attribute__((aligned(32)));
+    HAL_StatusTypeDef retval = HAL_ERROR;
+
+    if ((toAddress % PMR171_FW_BYTES) == 0
+        && pmr171_flash_writable(toAddress, PMR171_FW_BYTES)
+        && pmr171_fw_blank(toAddress))
+    {
+        for (uint32_t i = 0; i < PMR171_FW_WORDS; i++)
+        {
+            buf[i] = words[i];
+        }
+        retval = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
+        if (retval == HAL_OK && !pmr171_fw_equals(toAddress, words))
+        {
+            retval = HAL_ERROR;
+        }
+    }
+    return retval;
+}
+
+static HAL_StatusTypeDef pmr171_erase_page(uint8_t page)
+{
+    HAL_StatusTypeDef retval = Flash_Erase(page == PAGE0 ? PAGE0_ID : PAGE1_ID);
+#if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+    /* the D-cache may still hold the page as it was before the erase */
+    SCB_InvalidateDCache_by_Addr((uint32_t*)pmr171_page_base(page), PAGE_SIZE);
+#endif
+    return retval;
+}
+
+static bool Flash_PageIsErased(uint8_t page)
+{
+    const volatile uint32_t* p = pmr171_flash_ptr(pmr171_page_base(page));
+    for (uint32_t idx = 0; idx < PAGE_SIZE / sizeof(uint32_t); idx++)
+    {
+        if (p[idx] != 0xFFFFFFFF)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+HAL_StatusTypeDef Flash_Check_And_EraseIfNeeded(uint8_t page)
+{
+    return Flash_PageIsErased(page) ? HAL_OK : pmr171_erase_page(page);
+}
+
+/* ERASED means only that both marks are blank: the page is erased before use */
+static pmr171_page_state_t pmr171_page_state(uint8_t page)
+{
+    uint32_t base = pmr171_page_base(page);
+    pmr171_page_state_t state = PMR171_PG_OTHER;
+
+    if (pmr171_fw_blank(base) && pmr171_fw_blank(base + PMR171_FW_BYTES))
+    {
+        state = PMR171_PG_ERASED;
+    }
+    else if (pmr171_fw_equals(base, pmr171_mark_receive))
+    {
+        if (pmr171_fw_blank(base + PMR171_FW_BYTES))
+        {
+            state = PMR171_PG_RECEIVE;
+        }
+        else
+        {
+            state = pmr171_fw_equals(base + PMR171_FW_BYTES, pmr171_mark_valid) ? PMR171_PG_VALID : PMR171_PG_DONE;
+        }
+    }
+    return state;
+}
+
+static uint16_t pmr171_valid_page(void)
+{
+    uint16_t retval = NO_VALID_PAGE;
+    if (pmr171_page_state(PAGE0) == PMR171_PG_VALID)
+    {
+        retval = PAGE0;
+    }
+    else if (pmr171_page_state(PAGE1) == PMR171_PG_VALID)
+    {
+        retval = PAGE1;
+    }
+    return retval;
+}
+
+/* slots fill in order, so the blank ones are the tail of the page */
+static uint32_t pmr171_next_free_slot(uint8_t page)
+{
+    uint32_t lo = PMR171_SLOT_FIRST, hi = PMR171_SLOTS;
+    while (lo < hi)
+    {
+        uint32_t mid = lo + (hi - lo) / 2;
+        if (pmr171_fw_blank(pmr171_slot_addr(page, mid)))
+        {
+            hi = mid;
+        }
+        else
+        {
+            lo = mid + 1;
+        }
+    }
+    return lo;
+}
+
+/* the last good copy of a variable in a page; a torn slot never matches */
+static bool pmr171_find(uint8_t page, uint16_t virtAddress, uint16_t* value)
+{
+    for (uint32_t slot = pmr171_next_free_slot(page); slot > PMR171_SLOT_FIRST; slot--)
+    {
+        const volatile uint32_t* p = pmr171_flash_ptr(pmr171_slot_addr(page, slot - 1));
+        uint32_t w0 = p[0];
+        if ((w0 >> 16) == virtAddress && p[1] == ~w0)
+        {
+            *value = (uint16_t)w0;
+            return true;
+        }
+    }
+    return false;
+}
+
+static uint16_t pmr171_write_to_page(uint8_t page, uint16_t virtAddress, uint16_t value)
+{
+    uint32_t slot = pmr171_next_free_slot(page);
+    uint16_t retval = PAGE_FULL;
+    if (slot < PMR171_SLOTS)
+    {
+        uint32_t words[PMR171_FW_WORDS] = { 0 };
+        words[0] = ((uint32_t)virtAddress << 16) | value;
+        words[1] = ~words[0];
+        retval = Flash_Program(pmr171_slot_addr(page, slot), words);
+    }
+    return retval;
+}
+
+/* copies each variable the new page lacks, erases the old page, marks the new one valid */
+static uint16_t pmr171_finish_transfer(uint8_t fromPage, uint8_t toPage)
+{
+    uint16_t retval = HAL_OK;
+    for (uint16_t id = 0; retval == HAL_OK && id < NB_OF_VAR; id++)
+    {
+        uint16_t virtAddress = Flash_GetVirtAddrForId(id);
+        uint16_t value;
+        if (!pmr171_find(toPage, virtAddress, &value) && pmr171_find(fromPage, virtAddress, &value))
+        {
+            retval = pmr171_write_to_page(toPage, virtAddress, value);
+        }
+    }
+    if (retval == HAL_OK)
+    {
+        retval = pmr171_erase_page(fromPage);
+    }
+    if (retval == HAL_OK)
+    {
+        retval = Flash_Program(pmr171_page_base(toPage) + PMR171_FW_BYTES, pmr171_mark_valid);
+    }
+    return retval;
+}
+
+/* makes the page an empty valid one (the other page is left for the caller) */
+static uint16_t pmr171_mark_page_valid(uint8_t page)
+{
+    uint16_t retval = Flash_Program(pmr171_page_base(page), pmr171_mark_receive);
+    if (retval == HAL_OK)
+    {
+        retval = Flash_Program(pmr171_page_base(page) + PMR171_FW_BYTES, pmr171_mark_valid);
+    }
+    return retval;
+}
+
+static HAL_StatusTypeDef Flash_Format(void)
+{
+    HAL_StatusTypeDef retval = Flash_Check_And_EraseIfNeeded(PAGE0);
+    if (retval == HAL_OK)
+    {
+        retval = Flash_Check_And_EraseIfNeeded(PAGE1);
+    }
+    if (retval == HAL_OK)
+    {
+        retval = pmr171_mark_page_valid(PAGE0);
+    }
+    return retval;
+}
+
+uint16_t Flash_InitA(void)
+{
+    pmr171_page_state_t s0 = pmr171_page_state(PAGE0);
+    pmr171_page_state_t s1 = pmr171_page_state(PAGE1);
+    uint8_t best = s0 >= s1 ? PAGE0 : PAGE1;
+    uint8_t other = best == PAGE0 ? PAGE1 : PAGE0;
+    pmr171_page_state_t sb = best == PAGE0 ? s0 : s1;
+    pmr171_page_state_t so = best == PAGE0 ? s1 : s0;
+    uint16_t retval;
+
+    if (sb < PMR171_PG_RECEIVE || sb == so)
+    {
+        retval = Flash_Format();        /* blank, stock leftovers, or a pair this store never leaves */
+    }
+    else if (sb == PMR171_PG_VALID)
+    {
+        retval = so == PMR171_PG_RECEIVE
+            ? pmr171_finish_transfer(best, other)       /* power lost while copying */
+            : Flash_Check_And_EraseIfNeeded(other);
+    }
+    else if (sb == PMR171_PG_DONE)
+    {
+        /* power lost while marking the copy valid: copy it again to the other page */
+        retval = HAL_OK;
+        if (so != PMR171_PG_RECEIVE)
+        {
+            retval = Flash_Check_And_EraseIfNeeded(other);
+            if (retval == HAL_OK)
+            {
+                retval = Flash_Program(pmr171_page_base(other), pmr171_mark_receive);
+            }
+        }
+        if (retval == HAL_OK)
+        {
+            retval = pmr171_finish_transfer(best, other);
+        }
+    }
+    else
+    {
+        /* receiving, the other page erased or torn: power lost after the copy,
+         * in or after the old page's erase */
+        retval = Flash_Check_And_EraseIfNeeded(other);
+        if (retval == HAL_OK)
+        {
+            retval = Flash_Program(pmr171_page_base(best) + PMR171_FW_BYTES, pmr171_mark_valid);
+        }
+    }
+    return retval;
+}
+
+uint16_t Flash_Init(void)
+{
+    uint16_t res;
+    HAL_FLASH_Unlock();
+    res = Flash_InitA();
+    HAL_FLASH_Lock();
+    return res;
+}
+
+uint16_t Flash_ReadVariable(uint16_t addr, uint16_t* value)
+{
+    uint16_t page = pmr171_valid_page();
+    uint16_t retval = NO_VALID_PAGE;
+    if (page != NO_VALID_PAGE)
+    {
+        retval = pmr171_find(page, Flash_GetVirtAddrForId(addr), value) ? 0 : 1;
+    }
+    return retval;
+}
+
+uint16_t Flash_UpdateVariable(uint16_t addr, uint16_t value)
+{
+    uint16_t DataRead = 0;
+    uint16_t Status = Flash_ReadVariable(addr, &DataRead);
+    if (Status == 0 && DataRead == value)
+    {
+        Status = HAL_OK;
+    }
+    else
+    {
+        Status = Flash_WriteVariable(addr, value);
+    }
+    return Status;
+}
+
+uint16_t Flash_WriteVariable(uint16_t addr, uint16_t value)
+{
+    uint16_t virtAddress = Flash_GetVirtAddrForId(addr);
+    uint16_t page = pmr171_valid_page();
+    uint16_t retval = NO_VALID_PAGE;
+
+    HAL_FLASH_Unlock();
+    if (page != NO_VALID_PAGE)
+    {
+        retval = pmr171_write_to_page(page, virtAddress, value);
+        if (retval == PAGE_FULL)
+        {
+            /* the new value goes first into the new page, then the rest follows */
+            uint8_t other = page == PAGE0 ? PAGE1 : PAGE0;
+            retval = Flash_Check_And_EraseIfNeeded(other);
+            if (retval == HAL_OK)
+            {
+                retval = Flash_Program(pmr171_page_base(other), pmr171_mark_receive);
+            }
+            if (retval == HAL_OK)
+            {
+                retval = pmr171_write_to_page(other, virtAddress, value);
+            }
+            if (retval == HAL_OK)
+            {
+                retval = pmr171_finish_transfer(page, other);
+            }
+        }
+    }
+    HAL_FLASH_Lock();
+    return retval;
+}
+
+#else /* upstream: every board but the PMR-171 */
 
 static HAL_StatusTypeDef Flash_Program(uint32_t toAddress,uint16_t value, uint16_t virtaddr)
 {
@@ -729,6 +1114,8 @@ static uint16_t Flash_PageTransfer(uint16_t VirtAddress)
     /* Return last operation flash status */
     return retval;
 }
+
+#endif /* PMR171_BOARD */
 
 /**
   * @}
