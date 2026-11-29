@@ -6,6 +6,7 @@
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "rfpath.h"
+#include "rfp_exp4.h"
 
 static rfp_state_t pmr171_rfpath;
 
@@ -47,6 +48,16 @@ int Pmr171RfPath_SetFrequency(uint32_t hz)
     }
     rfp_apply(&pmr171_rfpath, &t);
     return pmr171_rfpath.changed;
+}
+
+void Pmr171RfPath_Exp4Rx(uint32_t hz)
+{
+    rfp_variant_t v;
+    uint16_t mask, value;
+    if (Pmr171RfPath_Variant(&v) && rfp_exp4_rx(hz, &v, &mask, &value) == RFP_OK)
+    {
+        expander_set(&pmr171_expanders, 4, mask, value);
+    }
 }
 
 void Pmr171RfPath_Init(void)

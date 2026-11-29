@@ -18,6 +18,7 @@
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_pll_glue.h"
+#include "pmr171_bk4819_glue.h"
 #endif
 #include "ui_configuration.h"
 #include "ui_lcd_hy28.h"
@@ -266,6 +267,10 @@ void Board_InitMinimal()
     Pmr171Expander_Init();
     Pmr171RfPath_Init();
     Pmr171Pll_Init();     // the receive LO on SPI4: set-up and start-up words
+    Pmr171Bk_Init();      // the BK4819 on SPI2: start-up and receive-on at the first receive change
+#ifdef PMR171_FULL_PINS_NEGTEST
+    GPIO_ResetBits(GPIOB, GPIO_PIN_13); // the negative test: PB13 low outside the BK4819 driver
+#endif
     Pmr171Expander_PanelReset();
 #endif
 

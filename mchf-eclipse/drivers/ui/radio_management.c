@@ -55,6 +55,7 @@
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_pll_glue.h"
+#include "pmr171_bk4819_glue.h"
 #endif
 
 #define SWR_SAMPLES_SKP             1   //5000
@@ -750,6 +751,10 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
             if (txrx_mode == TRX_MODE_RX && pmr171_pll_tune != NULL)
             {
                 pmr171_pll_tune(tune_freq_real); // the receive LO, never in transmit
+                if (pmr171_rx_after_lo != NULL)
+                {
+                    pmr171_rx_after_lo(tune_freq_real); // expander 4 receive bits, then the BK4819 receive-on
+                }
             }
 #endif
             AudioManagement_CalcIqPhaseGainAdjust(tune_freq_real);
@@ -1178,6 +1183,7 @@ const int BAND_FILTER_NUM = sizeof(mchf_rf_bandFilters)/sizeof(BandFilterDescrip
 uint8_t pmr171_rfpath_model = PMR171_RFPATH_MODEL_UNSET;
 int (*pmr171_rfpath_switch)(uint32_t hz);
 void (*pmr171_pll_tune)(uint32_t hz); // the receive LO on SPI4 (pmr171_pll_glue.c)
+void (*pmr171_rx_after_lo)(uint32_t hz); // after it: expander 4, the BK4819 (pmr171_bk4819_glue.c)
 #endif
 
 static void RadioManagement_SetHWFiltersForFrequency(uint32_t freq)
