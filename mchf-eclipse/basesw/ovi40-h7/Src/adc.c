@@ -74,7 +74,11 @@ void MX_ADC1_Init(void)
   hadc1.Init.ScanConvMode = ADC_SCAN_DISABLE;
   hadc1.Init.EOCSelection = ADC_EOC_SEQ_CONV;
   hadc1.Init.LowPowerAutoWait = DISABLE;
+#ifndef PMR171_BOARD
   hadc1.Init.ContinuousConvMode = ENABLE;
+#else
+  hadc1.Init.ContinuousConvMode = DISABLE; // PMR-171: one read at a time, as the stock (pmr171_meters_glue.c)
+#endif
   hadc1.Init.NbrOfConversion = 1;
   hadc1.Init.DiscontinuousConvMode = DISABLE;
   hadc1.Init.NbrOfDiscConversion = 1;
@@ -168,7 +172,11 @@ void MX_ADC3_Init(void)
   hadc3.Init.ScanConvMode = ADC_SCAN_DISABLE;
   hadc3.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
   hadc3.Init.LowPowerAutoWait = DISABLE;
+#ifndef PMR171_BOARD
   hadc3.Init.ContinuousConvMode = ENABLE;
+#else
+  hadc3.Init.ContinuousConvMode = DISABLE; // PMR-171: one read at a time, as the stock (pmr171_meters_glue.c)
+#endif
   hadc3.Init.NbrOfConversion = 1;
   hadc3.Init.DiscontinuousConvMode = DISABLE;
   hadc3.Init.NbrOfDiscConversion = 1;
@@ -186,7 +194,11 @@ void MX_ADC3_Init(void)
 
     /**Configure Regular Channel 
     */
+#ifndef PMR171_BOARD
   sConfig.Channel = ADC_CHANNEL_5;
+#else
+  sConfig.Channel = ADC_CHANNEL_1; // PMR-171: forward power, as the stock
+#endif
   sConfig.Rank = ADC_REGULAR_RANK_1;
   sConfig.SamplingTime = ADC_SAMPLETIME_1CYCLE_5;
   sConfig.SingleDiff = ADC_SINGLE_ENDED;
@@ -223,6 +235,10 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef* adcHandle)
     GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+#ifdef PMR171_BOARD
+    GPIO_InitStruct.Pin = GPIO_PIN_0; // PB0: ADC1 input 9, the PA temperature NTC
+    HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+#endif
 
   /* USER CODE BEGIN ADC1_MspInit 1 */
 
@@ -273,7 +289,12 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef* adcHandle)
 #ifndef PMR171_BOARD // PMR-171: these OVI40 pins do other things here (docs/pin-map.md)
     HAL_GPIO_Init(GPIOF, &GPIO_InitStruct);
 #else
-    (void)GPIO_InitStruct;
+    // PMR-171, as the stock: PF9 input 2 (reflected), PF8 input 7 and PC0 input 10 (the
+    // hand mic's keys); input 1 (forward) is the analog-only pad PC3_C
+    GPIO_InitStruct.Pin = GPIO_PIN_8|GPIO_PIN_9;
+    HAL_GPIO_Init(GPIOF, &GPIO_InitStruct);
+    GPIO_InitStruct.Pin = GPIO_PIN_0;
+    HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
 #endif
 
   /* USER CODE BEGIN ADC3_MspInit 1 */

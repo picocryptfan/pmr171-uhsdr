@@ -1749,8 +1749,15 @@ static void RadioManagement_PowerFromADCValue(float inval, float sensor_null, fl
  * @brief Measures and calculates TX Power Output and SWR, has to be called regularly
  * @returns true if new values have been calculated
  */
+#ifdef PMR171_BOARD
+#include "pmr171_meters_glue.h"
+#endif
 bool RadioManagement_UpdatePowerAndVSWR()
 {
+#ifdef PMR171_BOARD
+    (void)RadioManagement_PowerFromADCValue; // UHSDR's curve, for the other boards
+    return Pmr171Meters_UpdatePowerAndVSWR(); // read only (pmr171_meters_glue.c)
+#else
 
     uint16_t  val_p,val_s = 0;
     float sensor_null, coupling_calc;
@@ -1817,6 +1824,7 @@ bool RadioManagement_UpdatePowerAndVSWR()
         retval = true;
     }
     return retval;
+#endif
 }
 
 /**

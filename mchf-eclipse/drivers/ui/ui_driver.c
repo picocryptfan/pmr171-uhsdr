@@ -4975,8 +4975,14 @@ static void UiDriver_DisplayVoltage()
  * @brief Measures Voltage and controls undervoltage detection
  * @returns true if display update is required, false if not
  */
+#ifdef PMR171_BOARD
+#include "pmr171_meters_glue.h"
+#endif
 static bool UiDriver_HandleVoltage()
 {
+#ifdef PMR171_BOARD
+    return Pmr171Meters_HandleVoltage(); // read only (pmr171_meters_glue.c)
+#else
 	bool retval = false;
 	// if this is set to true, we should update the display because something relevant for the user happened.
 
@@ -5039,6 +5045,7 @@ static bool UiDriver_HandleVoltage()
 	}
 
 	return retval;
+#endif
 }
 
 #if 0

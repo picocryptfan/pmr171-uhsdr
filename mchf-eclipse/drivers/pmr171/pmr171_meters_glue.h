@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * PMR-171 board: the meters' ADC reads (firmware/meters), set up as the stock's:
+ * ADC1 inputs 3 (PA6, battery) and 9 (PB0, PA temperature NTC), ADC3 inputs 1
+ * (forward) and 2 (PF9, reflected), one software-started conversion per read.
+ * Read only: no threshold acts here (low battery, temperature and SWR limits are
+ * the TX protection job's).
+ * Returns are int (0 or 1): UHSDR's bool is an int, not C99's.
+ */
+#ifndef PMR171_METERS_GLUE_H
+#define PMR171_METERS_GLUE_H
+
+#include <stdint.h>
+
+/* One read of ADC 1 or 3, input ch, as the stock: rank 1, 1.5 cycles, poll 10 ms. */
+uint16_t Pmr171Meters_Read(uint8_t adc, uint8_t ch);
+/* UiDriver_HandleVoltage on this board: pwmt.voltage in 10 mV; true when it changed. */
+int Pmr171Meters_HandleVoltage(void);
+/* RadioManagement_UpdatePowerAndVSWR on this board: the swrm readings. */
+int Pmr171Meters_UpdatePowerAndVSWR(void);
+/* The PA temperature in degC; false: unknown (no reading yet, or out of range).
+ * The fan rule takes this. */
+int Pmr171Meters_PaTempC(int16_t *deg_c);
+
+#endif

@@ -1,0 +1,79 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * PMR-171 board: the meters' ADC reads (pmr171_meters_glue.h).
+ */
+#include "uhsdr_board.h"
+#include "adc.h"
+#include "ui_driver.h"
+#include "radio_management.h"
+#include "pmr171_rfpath_glue.h"
+#include "pmr171_meters_glue.h"
+#include "meters.h"
+
+static meters_t meters;
+static bool meters_ready;
+
+static meters_t *Pmr171Meters_State(void)
+{
+    if (!meters_ready) {
+        meters_init(&meters, pmr171_rfpath_model, METERS_ANY_VARIANT);
+        meters_ready = true;
+    }
+    return &meters;
+}
+
+static const uint32_t adc_channel[] = {
+    ADC_CHANNEL_0, ADC_CHANNEL_1, ADC_CHANNEL_2, ADC_CHANNEL_3, ADC_CHANNEL_4, ADC_CHANNEL_5,
+    ADC_CHANNEL_6, ADC_CHANNEL_7, ADC_CHANNEL_8, ADC_CHANNEL_9, ADC_CHANNEL_10,
+};
+
+uint16_t Pmr171Meters_Read(uint8_t adc, uint8_t ch)
+{
+    ADC_HandleTypeDef *h = adc == 1 ? &hadc1 : adc == 3 ? &hadc3 : NULL;
+    if (h == NULL || ch >= sizeof adc_channel / sizeof adc_channel[0])
+        return 0;
+    ADC_ChannelConfTypeDef c = {
+        .Channel = adc_channel[ch],
+        .Rank = ADC_REGULAR_RANK_1,
+        .SamplingTime = ADC_SAMPLETIME_1CYCLE_5,
+        .SingleDiff = ADC_SINGLE_ENDED,
+        .OffsetNumber = ADC_OFFSET_NONE,
+        .Offset = 0,
+    };
+    if (HAL_ADC_ConfigChannel(h, &c) != HAL_OK || HAL_ADC_Start(h) != HAL_OK
+        || HAL_ADC_PollForConversion(h, 10) != HAL_OK)
+        return 0;
+    return (uint16_t)HAL_ADC_GetValue(h);
+}
+
+int Pmr171Meters_HandleVoltage(void)
+{
+    meters_t *m = Pmr171Meters_State();
+    uint16_t bat = Pmr171Meters_Read(m->b->in.battery_adc, m->b->in.battery_ch);
+    uint16_t ntc = Pmr171Meters_Read(m->b->in.temp_adc, m->b->in.temp_ch);
+    if (!meters_feed_adc1(m, bat, ntc, (uint16_t)ts.voltmeter_calibrate))
+        return false;
+    bool changed = pwmt.voltage != m->battery_10mv;
+    pwmt.voltage = m->battery_10mv;
+    return changed;   /* the low-battery setting does not act yet */
+}
+
+int Pmr171Meters_UpdatePowerAndVSWR(void)
+{
+    meters_t *m = Pmr171Meters_State();
+    uint16_t fwd = Pmr171Meters_Read(m->b->in.fwd_adc, m->b->in.fwd_ch);
+    uint16_t rev = Pmr171Meters_Read(m->b->in.rev_adc, m->b->in.rev_ch);
+    /* forward scale per band: the stock's setting is not traced, so x1 */
+    if (!meters_feed_pwr(m, fwd, rev, swrm.sensor_null, swrm.coupling_calc[ts.coupling_band], 100))
+        return false;
+    swrm.fwd_pwr = m->pwr.fwd_w;
+    swrm.rev_pwr = m->pwr.rev_w;
+    swrm.fwd_dbm = m->pwr.fwd_dbm;
+    swrm.rev_dbm = m->pwr.rev_dbm;
+    swrm.vswr = m->pwr.swr;
+    return true;      /* no SWR protection yet */
+}
+
+int Pmr171Meters_PaTempC(int16_t *deg_c)
+{
+    return meters_pa_temp_c(Pmr171Meters_State(), deg_c);
+}
