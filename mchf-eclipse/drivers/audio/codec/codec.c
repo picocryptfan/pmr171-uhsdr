@@ -21,6 +21,9 @@
 
 #include "uhsdr_hw_i2c.h"
 #include "codec.h"
+#ifdef PMR171_BOARD
+#include "pmr171_expander_glue.h"
+#endif
 
 // I2C addresses
 #define W8731_ADDR_0                    0x1A        // CS = 0, MODE to GND
@@ -116,20 +119,18 @@ __IO mchf_codec_t mchf_codecs[CODEC_NUM];
 
 #ifdef UI_BRD_OVI40
 #include "dac.h"
+#ifndef PMR171_BOARD
+// PMR-171: not used, the speaker volume is the codec's own (Codec_VolumeSpkr); the DAC (PA4/PA5) is the PA bias, TX-side
 /**
  * @brief controls volume on "external" PA via DAC
  * @param vol volume in range of 0 to CODEC_SPEAKER_MAX_VOLUME
  */
 static void AudioPA_Volume(uint8_t vol)
 {
-#ifdef PMR171_BOARD
-    // PMR-171: the DAC (PA4/PA5) is the PA bias, TX-side, and is never set up here
-    (void)vol;
-    return;
-#endif
     uint32_t lv = vol>CODEC_SPEAKER_MAX_VOLUME?CODEC_SPEAKER_MAX_VOLUME:vol;
     HAL_DAC_SetValue(&hdac,DAC_CHANNEL_1,DAC_ALIGN_12B_R, (lv * 4095)/CODEC_SPEAKER_MAX_VOLUME);
 }
+#endif
 /**
  * @brief controls sound delivery on "external" PA via DAC
  * @param enable  true == amplification, false == powerdown
@@ -159,9 +160,10 @@ static uint32_t Codec_WriteRegister(I2C_HandleTypeDef* hi2c, uint8_t RegisterAdd
 {
     // Assemble 2-byte data in WM8731 format
 #ifdef PMR171_BOARD
-    // PMR-171: no codec control bus, the codec is set by its pins (docs/hardware-reference.md)
-    (void)hi2c; (void)RegisterAddr; (void)RegisterValue;
-    return HAL_OK;
+    // PMR-171: the codec is on the expander bus (PH7/PH8) at 7-bit 0x1A, through the
+    // glue's softi2c handle, so softi2c's EEPROM rule covers every write
+    (void)hi2c;
+    return Pmr171Codec_Write(RegisterAddr, RegisterValue) == WM8731_OK ? HAL_OK : HAL_ERROR;
 #endif
     uint8_t Byte1 = ((RegisterAddr<<1)&0xFE) | ((RegisterValue>>8)&0x01);
     uint8_t Byte2 = RegisterValue&0xFF;
@@ -267,9 +269,9 @@ uint32_t Codec_Reset(uint32_t AudioFreq)
 
     uint32_t retval;
 #if defined(PMR171_BOARD)
-    // PMR-171: a pin-set codec, nothing to start over a bus
-    (void)AudioFreq;
-    retval = HAL_OK;
+    // PMR-171: one codec carries IQ and audio (CODEC_NUM 1), started with UHSDR's
+    // mcHF sequence: I2S, 32-bit words (USE_32_IQ_BITS), slave, 256 fs (SAI2 set-up)
+    retval = Codec_ResetCodec(CODEC_IQ_I2C, AudioFreq, IQ_WORD_SIZE);
 #elif defined(UI_BRD_MCHF)
     retval = Codec_ResetCodec(CODEC_I2C, AudioFreq, IQ_WORD_SIZE);
 #else
@@ -505,7 +507,7 @@ void Codec_TxSidetoneSetgain(uint8_t txrx_mode)
 
 void Codec_VolumeSpkr(uint8_t vol)
 {
-#ifdef UI_BRD_MCHF
+#if defined(UI_BRD_MCHF) || defined(PMR171_BOARD) // PMR-171: left output, the speaker
     uint32_t lv = vol*5>W8731_VOL_MAX?W8731_VOL_MAX:vol*5;
     // limit max value to 80
 
@@ -533,7 +535,7 @@ void Codec_VolumeLineOut(uint8_t txrx_mode)
     uint16_t lov =  ts.lineout_gain + 0x2F;
     // Selectively mute "Right Headphone" output (LINE OUT) depending on transceiver configuration
 
-#ifdef UI_BRD_MCHF
+#if defined(UI_BRD_MCHF) || defined(PMR171_BOARD) // PMR-171: right output, the handset
     // only needed if we have MCHF_UI which shares IQ and Audio on same codec
     // we can only "listen to the transmit output if we are send
     if (
@@ -612,7 +614,7 @@ void Codec_IQInGainAdj(uint8_t gain)
 bool Codec_ReadyForIrqCall()
 {
 #ifdef PMR171_BOARD
-    return true; // no codec bus to wait for
+    return Pmr171Codec_BusFree(); // no expander, Si5351 or EEPROM transaction under way
 #endif
     return (CODEC_ANA_I2C->Lock == HAL_UNLOCKED) && (CODEC_IQ_I2C->Lock == HAL_UNLOCKED);
 }

@@ -110,6 +110,7 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_usb_glue.h"
+#include "pmr171_expander_glue.h"
 #endif
 
 
@@ -652,7 +653,11 @@ const char* UiMenu_GetSystemInfo(uint32_t* m_clr_ptr, int info_item)
     break;
     case INFO_CODEC:
     {
+#ifdef PMR171_BOARD
+        snprintf(out,32, "%s %lu NAK", ts.codec_present?"Yes":"N/A", (unsigned long)pmr171_codec.nacks);
+#else
         snprintf(out,32, "%s", ts.codec_present?"Yes":"N/A");
+#endif
     }
     break;
     case INFO_CODEC_TWINPEAKS:
