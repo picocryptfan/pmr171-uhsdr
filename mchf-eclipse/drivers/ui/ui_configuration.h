@@ -624,7 +624,10 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_FWD_TRIM                      440     // PMR-171: 440-455, the stock's forward trim per band index 0-15 (100 = x1 by default)
 #define EEPROM_PMR171_SWR_TRIM                      456     // PMR-171: 456-469, the stock's SWR trim per band index 0-13 (100 = x1 by default)
 #define EEPROM_PMR171_TX_LEVEL                      470     // PMR-171: 470-485, the stock's TX level (likely PA bias) per band index 0-15 (101 = unset by default)
-#define EEPROM_FIRST_UNUSED                         486		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_RFG                           486     // PMR-171 RF panel RFG 0-100, the SPI4 gain word (40 by default, the stock's)
+#define EEPROM_PMR171_AB                            487     // PMR-171 RF panel A/B: 0 A (the default), 1 B (RFG 0-48)
+#define EEPROM_PMR171_HVOL                          488     // PMR-171 AF panel HVOL 50-80 (73 by default), stored only: its target is untraced
+#define EEPROM_FIRST_UNUSED                         489		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

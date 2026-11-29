@@ -31,4 +31,18 @@ uint8_t Pmr171Cat_Ft817Send(uint8_t *buf, uint16_t len);
 /* The USB CDC receive interrupt (usbd_cdc_if.c): one OUT packet. */
 void Pmr171Cat_UsbReceive(const uint8_t *buf, uint32_t len);
 
+/* The receive panel settings with no UHSDR field (docs/reports/rx-panels.md),
+ * defined in ui_configuration.c; ranges and steps from firmware/rxpanel. */
+#define PMR171_RFG_DEFAULT  40u   /* the stock's code default */
+#define PMR171_RFG_MAX      100u  /* 48 with B */
+#define PMR171_AB_A         0u
+#define PMR171_AB_B         1u
+#define PMR171_HVOL_DEFAULT 73u
+#define PMR171_HVOL_MIN     50u
+#define PMR171_HVOL_MAX     80u
+extern uint8_t pmr171_rfg;   /* sent as the SPI4 gain word (pmr171_pll_glue) */
+extern uint8_t pmr171_ab;    /* saved; narrows RFG; drives no pin yet */
+extern uint8_t pmr171_hvol;  /* stored and kept in range only: the stock applies it
+                              * through a routine whose target is untraced */
+
 #endif /* PMR171_CAT_GLUE_H */

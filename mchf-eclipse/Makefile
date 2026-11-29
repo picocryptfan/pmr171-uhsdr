@@ -217,8 +217,9 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
 	$(PMR171_FW)/cat/cat_dispatch.c \
 	$(PMR171_FW)/cat/cat_status.c \
 	$(PMR171_FW)/cat/cat_ports.c \
+	$(PMR171_FW)/rxpanel/rxpanel.c \
 	$(PMR171_FW)/channel/channel_manager.c
-  INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/cat -I$(PMR171_FW)/channel
+  INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/cat -I$(PMR171_FW)/rxpanel -I$(PMR171_FW)/channel
   ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_uart_glue.c   # CAT on the RS-232 jack, UART7
   endif

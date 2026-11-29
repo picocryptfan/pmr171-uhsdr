@@ -18,5 +18,11 @@ void Pmr171Pll_Init(void);
 
 /* Tunes the LO for the receive tune frequency hz; outside the plan, sends nothing. */
 void Pmr171Pll_Tune(uint32_t hz);
+/* RFG (0-100, pmr171_rfg) changed: the next six words carry its gain word. Sent at
+ * once in receive (a retune at the last frequency), never in TX: held until
+ * Pmr171Pll_Poll sees receive again. */
+void Pmr171Pll_SetGain(uint8_t g);
+/* Main loop: sends a held gain change once back in receive. */
+void Pmr171Pll_Poll(void);
 
 #endif

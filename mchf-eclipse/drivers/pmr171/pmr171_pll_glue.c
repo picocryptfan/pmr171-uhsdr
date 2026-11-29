@@ -4,9 +4,11 @@
 #include "uhsdr_board.h"
 #include "pmr171_pll_glue.h"
 #include "spipll.h"
+#include "pmr171_cat_glue.h"
 
 static SPI_HandleTypeDef pmr171_hspi4;
-static uint8_t pll_ready;
+static uint8_t pll_ready, gain_held;
+static uint32_t last_hz;
 
 /* Busy wait on SysTick, as the stock's microsecond delay does. */
 static void Pmr171Pll_DelayUs(uint32_t us)
@@ -36,10 +38,12 @@ static void Pmr171Pll_Word(uint32_t w)
 void Pmr171Pll_Tune(uint32_t hz)
 {
     spipll_words_t w;
-    if (!pll_ready || spipll_tune(&spipll_plan_pmr171, hz, SPIPLL_GAIN_MAX, &w) != SPIPLL_OK)
+    if (!pll_ready || spipll_tune(&spipll_plan_pmr171, hz, pmr171_rfg, &w) != SPIPLL_OK)
     {
         return;
     }
+    last_hz = hz;
+    gain_held = 0;
     for (unsigned i = 0; i < w.n; i++)
     {
         Pmr171Pll_DelayUs(10);
@@ -102,13 +106,29 @@ void Pmr171Pll_Init(void)
         return; /* left untuned: no hook */
     }
 
-    /* the stock's start-up: the base gain word 14 times, 10 ms apart; the first tune
+    /* the stock's start-up: the gain word 14 times, 10 ms apart (RFG's, where the fixed
+     * base word 0x014001 went before; path code 0, as the stock's start-up); the first tune
      * comes with UHSDR's first frequency change */
     for (unsigned n = 0; n < SPIPLL_START_R1_COUNT; n++)
     {
-        Pmr171Pll_Word(SPIPLL_R1_BASE);
+        Pmr171Pll_Word(spipll_r1(pmr171_rfg, 0));
         HAL_Delay(10);
     }
     pll_ready = 1;
     pmr171_pll_tune = Pmr171Pll_Tune;
+}
+
+void Pmr171Pll_SetGain(uint8_t g)
+{
+    pmr171_rfg = g > PMR171_RFG_MAX ? PMR171_RFG_MAX : g;
+    gain_held = 1;
+    Pmr171Pll_Poll();
+}
+
+void Pmr171Pll_Poll(void)
+{
+    if (gain_held && pll_ready && last_hz != 0 && ts.txrx_mode != TRX_MODE_TX)
+    {
+        Pmr171Pll_Tune(last_hz);
+    }
 }

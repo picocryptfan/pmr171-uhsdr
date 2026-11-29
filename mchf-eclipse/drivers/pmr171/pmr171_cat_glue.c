@@ -12,6 +12,11 @@
 #include "radio_management.h"
 #include "ui_driver.h"
 #include "ui_configuration.h"
+#include "audio_nr.h"
+#include "audio_agc.h"
+#include "pmr171_pll_glue.h"
+#include "pmr171_rfpath_glue.h"
+#include "rxpanel.h"
 #include <string.h>
 
 /* UHSDR's bool is an int typedef (uhsdr_types.h); the portable modules use
@@ -239,13 +244,68 @@ static power_level_t percent_to_level(int32_t pct)
     return PA_LEVEL_MINIMAL;
 }
 
-/* Levels without a line here have no UHSDR mapping yet and are ignored, the
- * way the dispatcher ignores an unsupported command (no reply). */
+static const rxp_row_t *rx_row(void)
+{
+    return rxp_row(pmr171_rfpath_model, RXP_ANY);
+}
+
+/* A receive panel control's value (firmware/rxpanel, already in its range) on the
+ * UHSDR field rx-panels names, applied as UHSDR's own menu or encoder applies it.
+ * UHSDR's menus keep their own ranges. */
+static void glue_rx_ctl(rxp_ctl_t c, int32_t f)
+{
+    switch (c) {
+    case RXP_RFG:  Pmr171Pll_SetGain((uint8_t)f); break;
+    case RXP_AMP:  /* B narrows RFG to 0-48: clip it, then resend the gain word */
+        pmr171_ab = (uint8_t)f;
+        Pmr171Pll_SetGain((uint8_t)rxp_clamp(rx_row(), RXP_RFG, pmr171_ab, pmr171_rfg));
+        break;
+    case RXP_IFG:  /* ui_menu's AGC threshold: set, then AudioDriver_AgcWdsp_Set */
+        agc_wdsp_conf.thresh = (int)f;
+        AudioDriver_AgcWdsp_Set();
+        break;
+    case RXP_AGC:  /* ui_menu's AGC mode: switch_mode, so AGC_prep really switches */
+        agc_wdsp_conf.mode = (uint8_t)f;
+        agc_wdsp_conf.switch_mode = 1;
+        AudioDriver_AgcWdsp_Set();
+        break;
+    case RXP_SQL:  ts.fm_sql_threshold = (uint8_t)f; break;
+    case RXP_NR:   /* ui_menu's NR strength: the alpha only, while NR is on */
+        ts.dsp.nr_strength = (uint8_t)f;
+        if (ts.dsp.active & DSP_NR_ENABLE)
+            nr_params.alpha = 0.799 + ((float32_t)ts.dsp.nr_strength / 1000.0);
+        break;
+    case RXP_NB:   /* read by the blanker each block, as the encoder sets it */
+        ts.dsp.nb_setting = (uint8_t)f;
+        break;
+    case RXP_PEAK: ts.dsp.peak_frequency = f; AudioDriver_SetProcessingChain(ts.dmod_mode, false); break;
+    case RXP_BAS:  ts.dsp.bass_gain = (int)f; AudioDriver_SetProcessingChain(ts.dmod_mode, false); break;
+    case RXP_TRB:  ts.dsp.treble_gain = (int)f; AudioDriver_SetProcessingChain(ts.dmod_mode, false); break;
+    case RXP_SVOL:
+        ts.rx_gain[RX_AUDIO_SPKR].value = (uint8_t)(f > AUDIO_GAIN_MAX ? AUDIO_GAIN_MAX : f);
+        break;
+    case RXP_HVOL: pmr171_hvol = (uint8_t)f; break;  /* stored only: target untraced */
+    default: break;
+    }
+}
+
+/* Receive panel levels go through firmware/rxpanel (offsets, clamps, A/B); the
+ * rest without a line here have no UHSDR mapping yet and are ignored, the way the
+ * dispatcher ignores an unsupported command. 0x0F (mic) and 0x10 stay as before;
+ * 0x23 and 0x24 (fields not traced) and 0x2A (UHSDR has no XIT) set nothing. */
 static void glue_set_level(uint8_t cmd, int32_t v)
 {
+    rxp_ctl_t c;
+    int32_t f;
+    if (v >= 0 && v <= 255 && rxp_from_cat(rx_row(), cmd, (uint8_t)v, pmr171_ab, &c, &f))
+    {
+        glue_rx_ctl(c, f);
+        return;
+    }
     switch (cmd) {
-    case CAT_SPK_VOL:       /* 0..30, same range as UHSDR's volume */
-        ts.rx_gain[RX_AUDIO_SPKR].value = (uint8_t)(v > AUDIO_GAIN_MAX ? AUDIO_GAIN_MAX : v);
+    case CAT_RIT:           /* d0 - 60 on UHSDR's RIT, on while nonzero */
+        ts.rit_value = (int16_t)(v < MIN_RIT_VALUE ? MIN_RIT_VALUE : v > MAX_RIT_VALUE ? MAX_RIT_VALUE : v);
+        ts.dial_moved = 1;
         break;
     case CAT_MIC_GAIN:      /* 0..100 -> 0..99, applied at the next TX switch */
         ts.tx_gain[TX_AUDIO_MIC] = (uint8_t)(v > MIC_GAIN_MAX ? MIC_GAIN_MAX : v);
@@ -291,13 +351,32 @@ static uint8_t glue_fill_status(uint8_t out[27])
     return cat_status_encode(&s, out);
 }
 
+/* Stock band index (0 160 m, 1-12 80 m ... 2 m, 13 70 cm; cat_band_from_wire) to
+ * UHSDR's band ids, which run 80 m ... 70 cm from 0 with 160 m at 16. */
+static void glue_set_band(uint8_t b)
+{
+    if (b > 13 || ts.txrx_mode == TRX_MODE_TX)
+        return;
+    UiDriver_SelectBandMemory(get_active_vfo(), b == 0 ? BAND_MODE_160 : (uint8_t)(b - 1));
+}
+
+static bool glue_in_tx(void)
+{
+    return ts.txrx_mode == TRX_MODE_TX;
+}
+
+static uint32_t glue_tick(void)
+{
+    return HAL_GetTick();
+}
+
 static const struct cat_radio_ops glue_ops = {
     .set_freq    = glue_set_freq,
     .set_mode    = glue_set_mode,
     .set_ptt     = glue_set_ptt,
     .select_vfo  = glue_select_vfo,
     .set_split   = glue_set_split,
-    .set_band    = NULL,  /* PMR-171 band numbers 1..13 not mapped yet */
+    .set_band    = glue_set_band,
     .set_level   = glue_set_level,
     .chan_read   = glue_chan_read,
     .chan_write  = glue_chan_write,
@@ -306,6 +385,8 @@ static const struct cat_radio_ops glue_ops = {
     .fill_meter  = NULL,  /* 0x2D: no reply */
     .spectrum_enable = NULL,
     .power_off   = NULL,  /* UHSDR's power-down path is static to ui_driver.c */
+    .in_tx       = glue_in_tx,
+    .tick        = glue_tick,
 };
 
 /* ---- channel storage: RAM only for now ---------------------------------- */
@@ -356,6 +437,9 @@ void Pmr171Cat_Init(void)
         return;
     chan_init(&chan_be);
     cat_ctx_init(&ctx, &glue_ops, glue_send);
+    /* the board's model; the identity byte from the saved model, else the default */
+    cat_ctx_set_model(&ctx, CAT_MODEL_PMR171, pmr171_rfpath_model <= 7 ? pmr171_rfpath_model
+                                                                    : CAT_MODEL_ID_DEFAULT);
     inited = true;
 }
 
@@ -473,6 +557,7 @@ uint8_t Pmr171Cat_Ft817Send(uint8_t *buf, uint16_t len)
 /* Main loop (ui_driver.c), never the USB interrupt. */
 void CatDriver_HandleProtocol(void)
 {
+    Pmr171Pll_Poll();      /* a gain change held through TX */
     Pmr171Cat_Init();
 
     if (CatDriver_GetInterfaceState() == CAT_DISCONNECTED) {
