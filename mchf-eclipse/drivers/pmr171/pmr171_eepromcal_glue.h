@@ -14,6 +14,7 @@
 #ifndef PMR171_EEPROMCAL_GLUE_H
 #define PMR171_EEPROMCAL_GLUE_H
 #include <stdint.h>
+#include "eepromcal.h"
 
 /* pmr171_eepromcal_result, for an SWD read */
 #define PMR171_EEPROMCAL_NOT_RUN      0x00
@@ -29,4 +30,15 @@ extern volatile uint8_t pmr171_eepromcal_result;  /* one of the above */
 extern volatile uint8_t pmr171_eepromcal_flagged; /* ids out of range: UHSDR's default kept */
 
 void Pmr171EepromCal_Import(void);
+/* The stock's per-band trims and TX level (EEPROM_PMR171_FWD_TRIM, _SWR_TRIM,
+ * _TX_LEVEL; descriptors in ui_configuration.c): written to the store once, by the
+ * import above under the same setting, then loaded like any setting. Never
+ * imported, the trims are x1 and the level unset. The level is held for the job
+ * that drives TX (eepromcal_bias_dac); nothing here writes the DAC. */
+extern eepromcal_bands_t pmr171_cal_bands;
+/* The stock's band list for our region setting: none -> ALL, ITU 1 and 3 as
+ * they are, ITU 2, Canada and US -> ITU 2. */
+uint8_t Pmr171EepromCal_Plan(void);
+/* The stock's band index for freq_hz on this board (unset model: the PMR-171). */
+uint8_t Pmr171EepromCal_BandIndex(uint32_t freq_hz);
 #endif
