@@ -910,7 +910,13 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
     UiConfiguration_ReadConfigEntries(load_eeprom_defaults, UiConfiguration_NeedsDefaultIndex());
 #ifdef PMR171_BOARD
     // a store saved by an earlier image holds VSWR-THRESHOLD 1 (OFF): 3 once, then never again
-    (void)txpr_swr_step(&ts.vswr_protection_threshold, &pmr171_swr_step);
+    {
+        uint8_t thr = ts.vswr_protection_threshold;
+        if (txpr_swr_step(&thr, &pmr171_swr_step))
+        {
+            ts.vswr_protection_threshold = thr;
+        }
+    }
 #endif
 
     // ------------------------------------------------------------------------------------
