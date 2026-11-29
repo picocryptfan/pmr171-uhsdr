@@ -7411,6 +7411,24 @@ void UiDriver_TaskHandler_MainTasks()
 		RadioManagement_HandlePttOnOff();
 	}
 #endif
+#ifdef PMR171_BOARD
+	// PMR-171: the PTT release timer and the TX protection run on SysTick, every 10 ms,
+	// so a stopped audio DMA (ts.sysclock) can't stop them (tx-review finding 2)
+	{
+	    static uint32_t prot_ms;
+	    const uint32_t ms = HAL_GetTick();
+	    if (ms - prot_ms >= 10u)
+	    {
+	        prot_ms = ms;
+	        RadioManagement_HandlePttOnOff();
+	        const char *txt = Pmr171TxProtect_Tick(ms); // SWR, PA temperature, battery, TX timer, watchdogs
+	        if (txt != NULL)
+	        {
+	            UiDriver_ShowTxProtect(txt);
+	        }
+	    }
+	}
+#endif
 	// END CALLED AS OFTEN AS POSSIBLE
 
 #ifdef USE_USBHOST
@@ -7430,19 +7448,12 @@ void UiDriver_TaskHandler_MainTasks()
 		UiDriver_CheckEncoderThree();
 		UiDriver_CheckFrequencyEncoder();
 		UiDriver_KeyboardProcessOldClicks();
-#if !defined(USE_HIGH_PRIO_PTT) || defined(PMR171_BOARD) // PMR-171: PTT from the main loop only
+#if !defined(USE_HIGH_PRIO_PTT) && !defined(PMR171_BOARD) // PMR-171: in the SysTick tick above
 		RadioManagement_HandlePttOnOff();
 #endif
 		RadioManagement_UpdatePowerAndVSWR();
 		RadioManagement_TxRxSwitching_Enable();
 #ifdef PMR171_BOARD
-		{
-		    const char *txt = Pmr171TxProtect_Tick(); // SWR, PA temperature, battery, TX timer
-		    if (txt != NULL)
-		    {
-		        UiDriver_ShowTxProtect(txt);
-		    }
-		}
 		Codec_RestartI2S_Retry();
 #endif
 		if (ts.twinpeaks_tested == TWINPEAKS_CODEC_RESTART)

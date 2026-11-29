@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * PMR-171 open firmware: TX protection glue (firmware/txprotect).
  *
- * Fed from the main loop's 10 ms tick with firmware/meters' readings; its key-up
+ * Fed every 10 ms of SysTick from the main loop's as-often-as-possible part, not the
+ * audio clock, with firmware/meters' readings; its key-up
  * answer is part of the TX check's hardware-bound stage (RadioManagement_SwitchTxRx),
  * so PTT, CAT, tune and every later key source get it.  Trip actions: PA bias 0,
  * UHSDR's TX enable off, expander 2 bits 3 and 4 low (their receive level), unkey;
- * power to the lowest level while keyed once the PA runs hot.
+ * power to the lowest level while keyed once the PA runs hot, held.  A trip also
+ * flushes the CW text and the digital modes' TX buffer, and holds until 500 ms pass
+ * with no key request.
  */
 #ifndef PMR171_TXPROTECT_GLUE_H
 #define PMR171_TXPROTECT_GLUE_H
@@ -21,8 +24,8 @@ extern uint8_t pmr171_tot_timer;
 int         Pmr171TxProtect_KeyUp(void);
 /* A new SWR result (from the meters glue). */
 void        Pmr171TxProtect_SwrResult(float swr);
-/* The 10 ms tick: feeds the module and does the trip actions.  Returns a status
- * text to show in the TX status area, or NULL. */
-const char *Pmr171TxProtect_Tick(void);
+/* The tick, every 10 ms of HAL_GetTick() (ms): feeds the module and does the trip
+ * actions.  Returns a status text to show in the TX status area, or NULL. */
+const char *Pmr171TxProtect_Tick(uint32_t ms);
 
 #endif

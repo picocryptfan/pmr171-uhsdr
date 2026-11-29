@@ -1049,6 +1049,25 @@ static void CwGen_TestFirstPaddle()
 	}
 }
 
+#ifdef PMR171_BOARD
+// PMR-171 TX protection: at a trip, nothing queued may key again (pmr171_txprotect_glue.c).
+// From the main loop; the sender runs in the audio interrupt, so with interrupts off.
+void CwGen_AbortSending(void)
+{
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    DigiModes_TxBufferReset();
+    ps.sending_char = 0;
+    ps.port_state &= ~(CW_DIT_L | CW_DAH_L);
+    __set_PRIMASK(primask);
+}
+
+bool CwGen_SenderBusy(void)
+{
+    return ps.sending_char != 0 || DigiModes_TxBufferHasDataFor(CW) != 0;
+}
+#endif
+
 void CwGen_ResetBufferSending()
 {
 	if (!ts.cw_text_entry && ts.dmod_mode == DEMOD_CW)

@@ -24,11 +24,13 @@
 #include "pmr171_eepromcal_glue.h"
 #include "pmr171_usb_glue.h"
 #include "pmr171_txprotect_glue.h"
+#include "txprotect.h"
 #include "pmr171_uart_glue.h"
 #endif
 #ifdef PMR171_BOARD
 uint8_t pmr171_calib_imported; // EEPROM_PMR171_CALIB_IMPORTED: set once the stock's calibration is in our store
 uint8_t pmr171_usb_sdr = PMR171_USB_SDR_AUDIO; // EEPROM_PMR171_USB_SDR: what the USB audio stream carries in receive
+uint8_t pmr171_swr_step; // EEPROM_PMR171_SWR_STEP: the one-time VSWR-THRESHOLD step done
 uint8_t pmr171_rs232 = PMR171_RS232_STOCK; // EEPROM_PMR171_RS232: the RS-232 CAT link, on at the stock baud by default
 #endif
 #include "audio_agc.h"
@@ -302,6 +304,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_TOT_TIMER, &pmr171_tot_timer, PMR171_TOT_DEFAULT, 40, 61},
     { ConfigEntry_UInt8, EEPROM_PMR171_USB_SDR, &pmr171_usb_sdr, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ},
     { ConfigEntry_UInt8, EEPROM_PMR171_RS232, &pmr171_rs232, PMR171_RS232_STOCK, PMR171_RS232_OFF, PMR171_RS232_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_SWR_STEP, &pmr171_swr_step, 0, 0, 1},
 #endif
 	
     // the entry below MUST be the last entry, and only at the last position Stop is allowed
@@ -905,6 +908,10 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
 
 
     UiConfiguration_ReadConfigEntries(load_eeprom_defaults, UiConfiguration_NeedsDefaultIndex());
+#ifdef PMR171_BOARD
+    // a store saved by an earlier image holds VSWR-THRESHOLD 1 (OFF): 3 once, then never again
+    (void)txpr_swr_step(&ts.vswr_protection_threshold, &pmr171_swr_step);
+#endif
 
     // ------------------------------------------------------------------------------------
     // Try to read Band and Mode saved values, but read freq-limit-settings before

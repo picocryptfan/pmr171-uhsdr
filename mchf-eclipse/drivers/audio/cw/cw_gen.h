@@ -29,5 +29,9 @@ void    CwGen_DahIRQ(void);
 void    CwGen_DitIRQ(void);
 
 uint8_t CwGen_CharacterIdFunc( uint32_t );
+#ifdef PMR171_BOARD
+void    CwGen_AbortSending(void);   // flush the CW text and the digital modes' TX buffer
+bool    CwGen_SenderBusy(void);     // a character sending or queued
+#endif
 
 #endif

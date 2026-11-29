@@ -944,6 +944,12 @@ bool RadioManagement_SwitchTxRx_Possible()
 
 void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 {
+#ifdef PMR171_BOARD
+    if (__get_IPSR() != 0)
+    {
+        return; // never from an interrupt: the soft I2C bus has no lock against one
+    }
+#endif
     radioManagement_SwitchTxRx_running = true;
     uint32_t tune_new;
     bool tx_ok = false;
@@ -1481,6 +1487,11 @@ const int32_t ptt_debounce_time = 3; // n*10ms, delay for debouncing manually st
 void RadioManagement_HandlePttOnOff()
 {
     static int64_t ptt_break_timer = PTT_BREAK_IDLE;
+#ifdef PMR171_BOARD
+    const int64_t ptt_clock = HAL_GetTick() / 10u; // 10 ms units, off SysTick, not the audio clock
+#else
+    const int64_t ptt_clock = ts.sysclock;
+#endif
 
     // not when tuning, in this case we are TXing already anyway until tune is being stopped
     if(ts.tune == false)
@@ -1521,7 +1532,7 @@ void RadioManagement_HandlePttOnOff()
                         // ... we start the break timer if not started already!
                         if (ptt_break_timer == PTT_BREAK_IDLE)
                         {
-                            ptt_break_timer = ts.sysclock + ptt_debounce_time;
+                            ptt_break_timer = ptt_clock + ptt_debounce_time;
                         }
                     }
                     else
@@ -1531,7 +1542,7 @@ void RadioManagement_HandlePttOnOff()
                     }
 
                     // ... if break time is over or we are forced to leave TX immediately ...
-                    if((ptt_break_timer < ts.sysclock && ptt_break_timer != PTT_BREAK_IDLE) || ts.tx_stop_req == true) {
+                    if((ptt_break_timer < ptt_clock && ptt_break_timer != PTT_BREAK_IDLE) || ts.tx_stop_req == true) {
                         // ... go back to RX and ...
                         RadioManagement_SwitchTxRx(TRX_MODE_RX,false);
                         // ... stop the timer
