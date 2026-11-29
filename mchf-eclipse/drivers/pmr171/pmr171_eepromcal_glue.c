@@ -14,7 +14,6 @@
 volatile uint8_t pmr171_eepromcal_result = PMR171_EEPROMCAL_NOT_RUN;
 volatile uint8_t pmr171_eepromcal_flagged;
 static uint8_t pmr171_eepromcal_img[EEPROMCAL_IMAGE_LEN];
-eepromcal_bands_t pmr171_cal_bands;
 
 uint8_t Pmr171EepromCal_Plan(void)
 {

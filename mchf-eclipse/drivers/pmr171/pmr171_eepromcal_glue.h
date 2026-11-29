@@ -35,7 +35,7 @@ void Pmr171EepromCal_Import(void);
  * import above under the same setting, then loaded like any setting. Never
  * imported, the trims are x1 and the level unset. The level is held for the job
  * that drives TX (eepromcal_bias_dac); nothing here writes the DAC. */
-extern eepromcal_bands_t pmr171_cal_bands;
+extern eepromcal_bands_t pmr171_cal_bands; /* kept with its descriptors in ui_configuration.c */
 /* The stock's band list for our region setting: none -> ALL, ITU 1 and 3 as
  * they are, ITU 2, Canada and US -> ITU 2. */
 uint8_t Pmr171EepromCal_Plan(void);
