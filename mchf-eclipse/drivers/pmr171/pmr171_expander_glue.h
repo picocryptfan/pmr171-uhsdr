@@ -6,6 +6,7 @@
 #define PMR171_EXPANDER_GLUE_H
 
 #include "expander.h"
+#include "wm8731.h"
 
 extern expander_t pmr171_expanders;
 extern uint8_t pmr171_expanders_failed; /* bit n: expander n did not answer at start-up */
@@ -27,5 +28,13 @@ int Pmr171Si5351_Write(uint8_t reg, const uint8_t *val, size_t len);
  * write-then-read chunks (firmware/eepromcal). Returns the bytes read. Boot only. */
 size_t Pmr171I2c_EepromRead(uint8_t *img, size_t len);
 int Pmr171Si5351_Ready(void);
+
+/* The WM8731-class codec on the same bus (7-bit 0x1A, firmware/codec): one register
+ * write, no retry. BUSY, with nothing sent, while another transaction holds the bus.
+ * pmr171_codec holds the shadow and the counts (nacks, busy, refused). */
+extern wm8731_t pmr171_codec;
+wm8731_status_t Pmr171Codec_Write(uint8_t reg, uint16_t val);
+/* 1 when no transaction holds the bus (Codec_ReadyForIrqCall). */
+int Pmr171Codec_BusFree(void);
 
 #endif

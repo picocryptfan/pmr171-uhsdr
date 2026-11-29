@@ -4,14 +4,17 @@
  * PH7 and PH8 are touched only by the six Pmr171I2c_* functions below, each one
  * set, reset or read with constant pins, so tools/check-pmr171-pins.py --full can hold them
  * to it. They stay out of line (noinline) for the same reason. Nothing else gets
- * the bus: the softi2c handle is static here, and only the expander driver and the
- * two Si5351 calls below (fixed to its address) use it.
+ * the bus: the softi2c handle is static here, and only the expander driver, the
+ * two Si5351 calls below (fixed to its address), the EEPROM read and the codec write
+ * (7-bit 0x1A only, firmware/codec) use it. The hooks report every line change to
+ * pmr171_i2c_hold, so an interrupt can tell when the bus is mid-transaction.
  */
 #include <string.h>
 #include "uhsdr_board.h"
 #include "pmr171_full_pins.h"
 #include "softi2c.h"
 #include "eepromcal.h"
+#include "codec_bus.h"
 #include "pmr171_expander_glue.h"
 
 #define PMR171_I2C_HALF_US 5u /* half a bit period: at most 100 kHz, as the stock's 4 us */
@@ -67,16 +70,21 @@ void __attribute__((noinline)) Pmr171I2c_PinsInit(void)
     HAL_GPIO_Init(PMR171_FULL_I2C_SCL_PORT, &g);
 }
 
+static i2c_hold_t pmr171_i2c_hold = { 1, 1, 0 };
+
 static void Pmr171I2c_Scl(void *ctx, int high)
 {
     (void)ctx;
+    i2c_hold_scl(&pmr171_i2c_hold, high);
     if (high) Pmr171I2c_SclHigh(); else Pmr171I2c_SclLow();
 }
 
 static void Pmr171I2c_Sda(void *ctx, int high)
 {
     (void)ctx;
+    i2c_hold_sda_before(&pmr171_i2c_hold, high);
     if (high) Pmr171I2c_SdaHigh(); else Pmr171I2c_SdaLow();
+    i2c_hold_sda_after(&pmr171_i2c_hold, high);
 }
 
 static int Pmr171I2c_Read(void *ctx)
@@ -96,6 +104,34 @@ static void Pmr171I2c_Delay(void *ctx)
 static const softi2c_bus_t pmr171_i2c = {
     Pmr171I2c_Scl, Pmr171I2c_Sda, Pmr171I2c_Read, Pmr171I2c_Delay, NULL
 };
+
+static uint32_t Pmr171Codec_IrqOff(void)
+{
+    const uint32_t s = __get_PRIMASK();
+    __disable_irq();
+    return s;
+}
+
+static void Pmr171Codec_IrqRestore(uint32_t s)
+{
+    __set_PRIMASK(s);
+}
+
+static wm8731_bus_t pmr171_codec_bus = {
+    &pmr171_i2c, &pmr171_i2c_hold, Pmr171Codec_IrqOff, Pmr171Codec_IrqRestore
+};
+
+wm8731_t pmr171_codec = { .write = wm8731_bus_write, .ctx = &pmr171_codec_bus };
+
+wm8731_status_t Pmr171Codec_Write(uint8_t reg, uint16_t val)
+{
+    return wm8731_write(&pmr171_codec, reg, val);
+}
+
+int Pmr171Codec_BusFree(void)
+{
+    return !i2c_hold_held(&pmr171_i2c_hold);
+}
 
 void Pmr171Expander_Init(void)
 {

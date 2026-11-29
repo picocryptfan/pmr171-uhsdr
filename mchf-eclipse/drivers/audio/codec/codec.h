@@ -23,7 +23,7 @@ typedef enum
 } CodecSampleWidth_t;
 
 #include "ui_configuration.h"
-#ifdef UI_BRD_MCHF
+#if defined(UI_BRD_MCHF) || defined(PMR171_BOARD) // PMR-171: the codec sets the volume
 #define CODEC_SPEAKER_MAX_VOLUME    16
 #else
 #define CODEC_SPEAKER_MAX_VOLUME AUDIO_GAIN_MAX
