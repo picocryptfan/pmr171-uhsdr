@@ -27,6 +27,8 @@ void Pmr171Oproto_Poll(int connected);
 int  Pmr171Oproto_PttActive(void);
 /* A HELLO came since DTR rose: the port is ours, so DTR is no CW key and RTS no PTT. */
 int  Pmr171Oproto_PortClaimed(void);
+/* TX left the TX policy's bound after the key-up (RadioManagement_ChangeFrequency): the link's key-up ends. */
+void Pmr171Oproto_TxRefused(uint8_t txcheck);
 /* The keyboard: 1 when the accept prompt took this UHSDR button. */
 int  Pmr171Oproto_Key(uint32_t button);
 #endif

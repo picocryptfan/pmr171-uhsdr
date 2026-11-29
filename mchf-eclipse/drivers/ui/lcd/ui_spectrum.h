@@ -46,6 +46,8 @@ void UiSpectrum_ResetSpectrum(void);
  * Pmr171Spectrum_Read).  Returns 512, or 0 before the first FFT. */
 #define PMR171_SPEC_BINS 512u
 uint16_t UiSpectrum_Pmr171Bins(uint8_t out[PMR171_SPEC_BINS]);
+/* The bins' scale: point value 0 in 0.1 dB re a bin magnitude of 1 (relative, not dBm), and dB per step x 10. */
+void UiSpectrum_Pmr171Scale(int16_t *floor_x10, uint8_t *step_x10);
 #endif
 uint16_t UiSprectrum_CheckNewGraticulePos(uint16_t new_y);
 

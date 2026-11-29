@@ -17,14 +17,14 @@
 #include "pmr171_meters_glue.h"
 #include "oproto.h"
 #include "rtsrule.h"
+#include "opctl.h"
 #include "memmap.h"
 #include "pmr171_tune_glue.h"
 #include <string.h>
 
 #define OP_RING        2048u      /* two whole frames */
 #define OP_RESERVE     256u       /* CDC room a stream frame leaves for replies */
-#define OP_TX_WAIT_MS  500u       /* a key-up not seen by then was refused by the TX check */
-#define OP_PROMPT_MS   60000u     /* an unanswered prompt refuses */
+#define OP_NOTICE_MS   3000u      /* how long "control taken back" stays up */
 #define OP_CAPS        0x4Fu      /* state, meters, PTT, spectrum; bit 6 memories */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
 #define OP_KEY_REFUSE  BUTTON_STEPM_PRESSED   /* LEFT */
@@ -35,12 +35,16 @@ static volatile bool     op_open;          /* one of our frames is open: every p
 static struct oproto_link link;
 static struct rtsrule     rts;              /* fed by the USB interrupt; HELLO and close with it masked */
 static CdcVcp_CtrlLines_t rts_view;
-static bool inited, was_connected, port_was_open;
-
-static bool     ptt, ptt_saw_tx;            /* the link's key request, and TX seen since */
-static uint32_t ptt_ms;
-static bool     prompt, prompt_drawn;
-static uint32_t prompt_ms, prompt_draw_ms;
+static bool inited, was_connected;
+static volatile uint32_t op_lines;          /* DTR changes, counted where the line state arrives */
+static volatile uint32_t op_rx_ms;          /* when the last packet of ours arrived */
+static bool     op_dtr;                     /* the last request's DTR (interrupt) */
+static struct opctl ctl;                    /* access, the prompt and PTT (firmware/opctl) */
+static uint8_t  shown_what;                 /* on the panel: 0 nothing, 1 the prompt, 2 the notice */
+static bool     notice;
+static uint32_t panel_ms, notice_ms;
+static bool     key_down, ptt_line;         /* a key held and the radio's PTT, as the last pass saw them */
+static uint32_t key_down_ms;                /* when the last key press began */
 static char     client[OPROTO_NAME_MAX + 1];
 
 static struct { uint8_t rate; uint16_t points; uint32_t last_ms; } sub[OPS_SPECTRUM + 1];
@@ -56,7 +60,8 @@ int Pmr171Oproto_UsbReceive(const uint8_t *buf, uint32_t len)
         return 0;
     /* While no frame of ours is open the main loop doesn't touch the decoder,
      * so its idle state is safe to read here. */
-    if (!op_open && !oproto_link_wants(&link, buf, len, HAL_GetTick()))
+    /* Once a HELLO claimed the port, every packet is ours until DTR falls (protocol.md 1). */
+    if (!op_open && !rts.hello && !oproto_link_wants(&link, buf, len, HAL_GetTick()))
         return 0;
     op_open = true;
     for (uint32_t i = 0; i < len; i++) {
@@ -66,12 +71,18 @@ int Pmr171Oproto_UsbReceive(const uint8_t *buf, uint32_t len)
         op_buf[op_head] = buf[i];
         op_head = next;
     }
+    op_rx_ms = HAL_GetTick();               /* the keep-alive and the idle timeout count from here */
     return 1;
 }
 
 void Pmr171Oproto_UsbLines(uint16_t wValue)
 {
-    (void)rtsrule_lines(&rts, (wValue & 1u) != 0, (wValue & 2u) != 0, HAL_GetTick());
+    const bool dtr = (wValue & 1u) != 0;
+    if (dtr != op_dtr) {                    /* a close and reopen between two passes still counts */
+        op_dtr = dtr;
+        op_lines++;
+    }
+    (void)rtsrule_lines(&rts, dtr, (wValue & 2u) != 0, HAL_GetTick());
 }
 
 CdcVcp_CtrlLines_t *Pmr171Oproto_RtsLines(void)
@@ -81,7 +92,7 @@ CdcVcp_CtrlLines_t *Pmr171Oproto_RtsLines(void)
     return &rts_view;
 }
 
-int Pmr171Oproto_PttActive(void)    { return ptt; }
+int Pmr171Oproto_PttActive(void)    { return ctl.ptt; }
 int Pmr171Oproto_PortClaimed(void)  { return rts.hello; }
 
 /* ---- sending: never waits ---------------------------------------------- */
@@ -159,10 +170,71 @@ static void send_state(int seq)
     oproto_link_send(&link, &m, seq);
 }
 
-static void set_state(const struct oproto_msg *m)
+/* ---- the radio's side of opctl --------------------------------------------- */
+static uint8_t tx_policy(void *ctx, uint32_t hz)
+{
+    (void)ctx;
+    return (uint8_t)Pmr171TxPolicy_Check(hz, ts.dmod_mode);
+}
+
+static uint8_t tx_protect(void *ctx)
+{
+    (void)ctx;
+    return (uint8_t)Pmr171TxProtect_KeyUp();
+}
+
+static void radio(struct opctl_radio *r)
+{
+    r->tx = ts.txrx_mode == TRX_MODE_TX;
+    r->tx_req = ts.ptt_req;
+    r->tx_disabled = RadioManagement_IsTxDisabled();
+    r->split = is_splitmode();
+    r->rx_hz = df.tune_new;
+    r->tx_hz = other_vfo()->dial_value;
+    r->policy = tx_policy;
+    r->protect = tx_protect;
+    r->ctx = NULL;
+}
+
+static void run(uint8_t tx)
+{
+    if (tx == OPCTL_TX_ON)
+        RadioManagement_Request_TxOn();      /* the TX check again, in RadioManagement_SwitchTxRx */
+    else if (tx == OPCTL_TX_OFF)
+        RadioManagement_Request_TxOff();
+}
+
+/* The nearest of UHSDR's filter paths for the mode, as the encoder would select it. */
+static void set_filter(uint32_t hz)
+{
+    const uint16_t fmode = AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode);
+    uint8_t best = 0;
+    uint32_t best_d = UINT32_MAX;
+    for (uint8_t p = 1; p < AUDIO_FILTER_PATH_NUM; p++) {   /* 0 is "none" in the path memory */
+        if (!AudioFilter_IsApplicableFilterPath(PATH_ALL_APPLICABLE, fmode, p))
+            continue;
+        const uint32_t w = FilterInfo[FilterPathInfo[p].filter_select_id].width;
+        const uint32_t d = w > hz ? w - hz : hz - w;
+        if (d < best_d) { best_d = d; best = p; }
+    }
+    if (best == 0 || best == ts.filter_path)
+        return;
+    ts.filter_path_mem[fmode][0] = best;    /* the path the chain takes as last used */
+    AudioDriver_SetProcessingChain(ts.dmod_mode, false);
+    UiDriver_UpdateDisplayAfterParamChange();
+}
+
+/* false: refused with an ERROR, nothing changed */
+static bool set_state(const struct oproto_msg *m, uint8_t seq)
 {
     const uint8_t mask = m->u.state_set.mask;
     const struct oproto_state *v = &m->u.state_set.v;
+    struct opctl_radio r;
+    radio(&r);
+    if ((mask & (OPROTO_SET_RX | OPROTO_SET_TX)) && !opctl_may_retune(&ctl, &r)) {
+        send_error(OPE_BUSY, m->type, seq);  /* never while keyed: TX would move past the key-up's check */
+        return false;
+    }
     if ((mask & OPROTO_SET_RX) && v->rx_hz > freq_delta())
         df.tune_new = v->rx_hz - freq_delta();          /* applied by the main loop */
     if ((mask & OPROTO_SET_TX) && is_splitmode())
@@ -179,7 +251,8 @@ static void set_state(const struct oproto_msg *m)
             UiDriver_UpdateDisplayAfterParamChange();
         }
     }
-    /* OPROTO_SET_FILTER: not applied yet; STATE answers with the filter in use. */
+    if ((mask & OPROTO_SET_FILTER) && ts.txrx_mode != TRX_MODE_TX)
+        set_filter(v->filter_hz);           /* STATE answers with the path's own width */
     if (mask & OPROTO_SET_POWER) {
         uint32_t best = 0;
         int32_t best_d = INT32_MAX;
@@ -190,115 +263,84 @@ static void set_state(const struct oproto_msg *m)
         }
         RadioManagement_SetPowerLevel(ts.band, (power_level_t)best);
     }
+    return true;
 }
 
-/* ---- PTT ----------------------------------------------------------------- */
-static void ptt_release(void)
-{
-    if (ptt) {
-        ptt = false;
-        RadioManagement_Request_TxOff();
-    }
-}
-
-static void ptt_ask(int seq, bool on, uint32_t now)
-{
-    if (!on) {
-        ptt_release();
-        oproto_link_ptt_result(&link, seq, false, OPP_OK, 0, now);
-        return;
-    }
-    if (ts.txrx_mode == TRX_MODE_TX && !ptt) {
-        oproto_link_ptt_result(&link, seq, false, OPP_OTHER_SOURCE, 0, now);
-        return;
-    }
-    const txp_result_t txp = Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode);
-    const int why = Pmr171TxProtect_KeyUp();
-    if (RadioManagement_IsTxDisabled() || txp != TXP_OK || why != 0) {
-        oproto_link_ptt_result(&link, seq, false, OPP_TX_CHECK,
-                               (uint8_t)(txp != TXP_OK ? txp : why != 0 ? why : 0xFF), now);
-        return;
-    }
-    RadioManagement_Request_TxOn();          /* the TX check again, in RadioManagement_SwitchTxRx */
-    ptt = true;
-    ptt_saw_tx = false;
-    ptt_ms = now;
-    oproto_link_ptt_result(&link, seq, true, OPP_OK, 0, now);
-}
-
-/* A key-up the TX check refused, or TX ended by something else (the operator, a trip). */
-static void ptt_watch(uint32_t now)
-{
-    if (!ptt)
-        return;
-    if (ts.txrx_mode == TRX_MODE_TX) {
-        ptt_saw_tx = true;
-        return;
-    }
-    if (ptt_saw_tx || now - ptt_ms >= OP_TX_WAIT_MS) {
-        const uint8_t reason = ptt_saw_tx ? OPP_OPERATOR : OPP_TX_CHECK;
-        ptt_release();
-        oproto_link_ptt_result(&link, -1, false, reason, 0, now);
-    }
-}
-
-static void on_ptt_drop(void *ctx, struct oproto_link *l, uint8_t reason)
-{
-    (void)ctx; (void)l; (void)reason;
-    ptt_release();
-}
-
-/* ---- the accept prompt ---------------------------------------------------- */
-static void prompt_draw(bool show)
+/* ---- the operator's panel: the prompt, and the notice when control is taken back ---- */
+static void panel_draw(uint8_t what, bool show)
 {
     char line[OPROTO_NAME_MAX + 24];
     const uint16_t x = sd.Slayout->full.x, y = sd.Slayout->full.y + 4, w = sd.Slayout->full.w;
     const uint32_t fg = show ? Yellow : Black;
-    strcpy(line, "Allow ");
-    strcat(line, client[0] ? client : "a client");
-    strcat(line, " on USB");
-    UiLcdHy28_PrintTextCentered(x, y, w, line, fg, Black, 0);
-    UiLcdHy28_PrintTextCentered(x, y + 14, w, "to control and transmit?", fg, Black, 0);
-    UiLcdHy28_PrintTextCentered(x, y + 28, w, "RIGHT: allow   LEFT: refuse", show ? White : Black, Black, 0);
-}
-
-static void prompt_end(void)
-{
-    if (prompt) {
-        prompt = false;
-        if (prompt_drawn)
-            prompt_draw(false);
-        prompt_drawn = false;
+    if (what == 1) {
+        strcpy(line, "Allow ");
+        strcat(line, client[0] ? client : "a client");
+        strcat(line, " on USB");
+        UiLcdHy28_PrintTextCentered(x, y, w, line, fg, Black, 0);
+        UiLcdHy28_PrintTextCentered(x, y + 14, w, "to control and transmit?", fg, Black, 0);
+        UiLcdHy28_PrintTextCentered(x, y + 28, w, "RIGHT: allow   LEFT: refuse", show ? White : Black, Black, 0);
+    } else {
+        UiLcdHy28_PrintTextCentered(x, y, w, "USB control taken back", fg, Black, 0);
+        UiLcdHy28_PrintTextCentered(x, y + 14, w, "the link is listen-only", show ? White : Black, Black, 0);
     }
 }
 
-static void prompt_answer(bool allow)
+static void panel_poll(uint32_t now)
 {
-    prompt_end();
-    oproto_link_set_access(&link, allow ? OPA_CONTROL : OPA_LISTEN, allow ? 1 : 2);
+    if (notice && now - notice_ms >= OP_NOTICE_MS)
+        notice = false;
+    const uint8_t want = ctl.prompt != OPCTL_PROMPT_NONE ? 1 : notice ? 2 : 0;
+    if (shown_what && shown_what != want) {
+        panel_draw(shown_what, false);
+        shown_what = 0;
+    }
+    if (want && (shown_what != want || now - panel_ms >= 250u)) {   /* the scope draws over it */
+        panel_draw(want, true);
+        shown_what = want;
+        panel_ms = now;
+        if (want == 1)
+            opctl_shown(&ctl, now);         /* a key press must begin after this (opctl.h) */
+    }
+}
+
+/* A key for opctl; the panel says so when the operator took control back. */
+static bool key_in(uint8_t key, uint32_t press_ms, bool hold, uint32_t now)
+{
+    bool used;
+    const uint8_t was = ctl.access;
+    run(opctl_key(&ctl, &link, key, press_ms, hold, now, &used));
+    if (was == OPA_CONTROL && ctl.access == OPA_LISTEN) {
+        notice = true;
+        notice_ms = now;
+    }
+    return used;
 }
 
 int Pmr171Oproto_Key(uint32_t button)
 {
-    if (!prompt || (button != OP_KEY_ALLOW && button != OP_KEY_REFUSE))
+    const uint8_t k = button == OP_KEY_ALLOW ? OPCTL_KEY_ALLOW : button == OP_KEY_REFUSE ? OPCTL_KEY_REFUSE : 0;
+    if (!inited || k == 0)
         return 0;
-    prompt_answer(button == OP_KEY_ALLOW);
-    return 1;
+    return key_in(k, key_down_ms, ks.press_hold, HAL_GetTick()) ? 1 : 0;
 }
 
-static void prompt_poll(uint32_t now)
+void Pmr171Oproto_TxRefused(uint8_t txcheck)
 {
-    if (!prompt)
-        return;
-    if (now - prompt_ms >= OP_PROMPT_MS) {
-        prompt_answer(false);
-        return;
-    }
-    if (!prompt_drawn || now - prompt_draw_ms >= 250u) {   /* the scope draws over it */
-        prompt_draw(true);
-        prompt_drawn = true;
-        prompt_draw_ms = now;
-    }
+    if (inited)
+        run(opctl_refused(&ctl, &link, txcheck, HAL_GetTick()));
+}
+
+static void on_ptt_drop(void *ctx, struct oproto_link *l, uint8_t reason)
+{
+    (void)ctx; (void)l;
+    run(opctl_drop(&ctl, reason));
+}
+
+static void ctl_msg(struct oproto_link *l, uint8_t seq, const struct oproto_msg *m, uint32_t now)
+{
+    struct opctl_radio r;
+    radio(&r);
+    run(opctl_msg(&ctl, l, seq, m, &r, now));
 }
 
 /* ---- messages -------------------------------------------------------------- */
@@ -324,31 +366,22 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         }
         client[n] = 0;
         streams_off();
+        ctl_msg(l, seq, m, now);            /* listen-only, the prompt and any key-up gone */
         break;
     }
     case OP_BYE:
-        prompt_end();
         streams_off();
+        ctl_msg(l, seq, m, now);
         break;
     case OP_CONTROL:
-        if (!m->u.control.want) {
-            prompt_end();
-            oproto_link_set_access(l, OPA_LISTEN, 5);
-        } else if (l->access == OPA_LISTEN) {
-            oproto_link_set_access(l, OPA_WAITING, 0);
-            prompt = true;
-            prompt_drawn = false;
-            prompt_ms = now;
-        } else {
-            oproto_link_set_access(l, l->access, 0);   /* already waiting or in control */
-        }
+        ctl_msg(l, seq, m, now);
         break;
     case OP_STATE_GET:
         send_state(seq);
         break;
     case OP_STATE_SET:
-        set_state(m);
-        send_state(seq);
+        if (set_state(m, seq))
+            send_state(seq);
         break;
     case OP_SUBSCRIBE: {
         struct oproto_msg r = { .type = OP_SUBSCRIBED };
@@ -368,7 +401,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         break;
     }
     case OP_PTT:
-        ptt_ask(seq, m->u.ptt.on != 0, now);
+        ctl_msg(l, seq, m, now);
         break;
     case OP_MEM_GET: {                      /* the channel store, through memmap */
         struct oproto_msg a;
@@ -441,8 +474,7 @@ static void streams_poll(uint32_t now)
         m.u.spectrum.frame = spec_frame++;
         m.u.spectrum.centre_hz = df.tune_new + freq_delta();
         m.u.spectrum.span_hz = IQ_SAMPLE_RATE >> sd.magnify;
-        m.u.spectrum.floor_dbm_x10 = 0;     /* the scope's own pixel scale, not dBm yet */
-        m.u.spectrum.step_x10 = 0;
+        UiSpectrum_Pmr171Scale(&m.u.spectrum.floor_dbm_x10, &m.u.spectrum.step_x10);   /* dB re full scale, not dBm */
         m.u.spectrum.count = n;
         m.u.spectrum.points = spec_out;
         oproto_link_send(&link, &m, -1);
@@ -450,12 +482,11 @@ static void streams_poll(uint32_t now)
 }
 
 /* ---- the main loop --------------------------------------------------------------- */
+/* The port closed (and perhaps opened again): the session ends, a new HELLO is needed. */
 static void link_closed(void)
 {
-    prompt_end();
     streams_off();
-    oproto_link_close(&link);               /* drops a keyed PTT through on_ptt_drop */
-    ptt_release();
+    run(opctl_lines(&ctl, &link, op_lines));   /* drops a keyed PTT, closes the link */
 }
 
 void Pmr171Oproto_Poll(int connected)
@@ -464,6 +495,7 @@ void Pmr171Oproto_Poll(int connected)
     if (!inited) {
         oproto_link_init(&link, OPL_USB, pmr171_rfpath_model, 0, OP_CAPS, &handlers, NULL);
         rtsrule_init(&rts);
+        opctl_init(&ctl);
         inited = true;
     }
     if (!connected) {
@@ -473,41 +505,53 @@ void Pmr171Oproto_Poll(int connected)
             op_tail = op_head;
             op_open = false;
             rtsrule_close(&rts);
+            op_dtr = false;
+            op_lines++;                     /* gone: as DTR falling */
             __set_PRIMASK(primask);
             link_closed();
-            was_connected = port_was_open = false;
+            was_connected = false;
         }
         return;
     }
     was_connected = true;
+    if (op_lines != ctl.lines)
+        link_closed();                      /* DTR moved since the last pass: before this pass's bytes */
 
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    const uint32_t head = op_head, rx_ms = op_rx_ms;   /* the bytes and their packet's time together */
+    __set_PRIMASK(primask);
     uint8_t chunk[64];
     size_t n = 0;
-    while (op_tail != op_head) {
+    while (op_tail != head) {
         chunk[n++] = op_buf[op_tail];
         op_tail = (op_tail + 1u) % OP_RING;
         if (n == sizeof chunk) {
-            oproto_link_rx(&link, chunk, n, now);
+            oproto_link_rx(&link, chunk, n, rx_ms);
             n = 0;
         }
     }
     if (n)
-        oproto_link_rx(&link, chunk, n, now);
+        oproto_link_rx(&link, chunk, n, rx_ms);
     if (op_open && !oproto_dec_busy(&link.dec, now)) {
-        const uint32_t primask = __get_PRIMASK();
+        primask = __get_PRIMASK();
         __disable_irq();
         if (op_tail == op_head)
             op_open = false;
         __set_PRIMASK(primask);
     }
 
-    const bool open = rtsrule_open(&rts);
-    if (port_was_open && !open)
-        link_closed();                      /* DTR fell: the port closed */
-    port_was_open = open;
+    const bool line = Board_PttDahLinePressed() != 0;
+    if (line && !ptt_line)
+        (void)key_in(OPCTL_KEY_PTT, now, false, now);   /* the radio's PTT ends a link's key-up */
+    ptt_line = line;
+    if (ks.button_pressed && !key_down)
+        key_down_ms = now;                  /* the keypad's press began */
+    key_down = ks.button_pressed;
 
-    oproto_link_tick(&link, now);           /* the keep-alive */
-    ptt_watch(now);
-    prompt_poll(now);
+    struct opctl_radio r;
+    radio(&r);
+    run(opctl_poll(&ctl, &link, &r, now));  /* the keep-alive, a refused or ended key-up, the prompt's timeout */
+    panel_poll(now);
     streams_poll(now);
 }
