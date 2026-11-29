@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * PMR-171 open firmware: TX protection glue (firmware/txprotect).
+ *
+ * Fed from the main loop's 10 ms tick with firmware/meters' readings; its key-up
+ * answer is part of the TX check's hardware-bound stage (RadioManagement_SwitchTxRx),
+ * so PTT, CAT, tune and every later key source get it.  Trip actions: PA bias 0,
+ * UHSDR's TX enable off, expander 2 bits 3 and 4 low (their receive level), unkey;
+ * power to the lowest level while keyed once the PA runs hot.
+ */
+#ifndef PMR171_TXPROTECT_GLUE_H
+#define PMR171_TXPROTECT_GLUE_H
+
+#include <stdint.h>
+
+/* EEPROM_PMR171_TOT_TIMER: TOT-TIMER, 40-60 s, 61 off; 60 by default */
+extern uint8_t pmr171_tot_timer;
+#define PMR171_TOT_DEFAULT 60u
+
+/* 0: a key-up is allowed; else the refusal's reason (txpr_reason_t), its text shown
+ * once by the next tick.  While keyed only a trip refuses. */
+int         Pmr171TxProtect_KeyUp(void);
+/* A new SWR result (from the meters glue). */
+void        Pmr171TxProtect_SwrResult(float swr);
+/* The 10 ms tick: feeds the module and does the trip actions.  Returns a status
+ * text to show in the TX status area, or NULL. */
+const char *Pmr171TxProtect_Tick(void);
+
+#endif

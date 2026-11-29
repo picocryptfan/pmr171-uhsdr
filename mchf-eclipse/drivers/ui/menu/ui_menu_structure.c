@@ -121,6 +121,7 @@ const MenuDescriptor confGroup[] =
     { MENU_CONF, MENU_ITEM, CONFIG_TX_DISABLE, NULL, "TX Lock", UiMenuDesc("Off by default. When on, the radio does not transmit at all.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_REGION_LOCK, NULL, "Region Lock", UiMenuDesc("Off by default. When on, the radio transmits only inside the amateur bands of the selected region. Pick a region first.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_REGION, NULL, "Region", UiMenuDesc("Band plan Region Lock uses: None, ITU Region 1, 2 or 3, Canada or United States. TX always stays inside what the filters and PA cover.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_TOT_TIMER, NULL, "TOT-TIMER", UiMenuDesc("TX timer: 40-60 s or OFF, 60 s by default. TX ends at the limit at every power level; release PTT to key again.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RFPATH_MODEL, NULL, "RX Filter Model", UiMenuDesc("The stock firmware's model setting, 0-7, which picks the receive filter wiring. Not set by default: the receive filters are not switched until it is set.") },
 #else
     { MENU_CONF, MENU_ITEM, CONFIG_TX_OUT_ENABLE, NULL, "TX on Out-Of-Band Freq.", UiMenuDesc("Permit low power transmission even if the frequency is out of the official ham bands. DO NOT USE WITH CONNECTED ANTENNA! Use a dummy load!") },
@@ -335,7 +336,11 @@ const MenuDescriptor powGroup[] =
     { MENU_POW, MENU_ITEM, CONFIG_CW_PA_BIAS, NULL, "CW PA Bias (If >0 )", UiMenuDesc("If set to a value above 0, this BIAS is used during CW transmission; otherwise normal BIAS is used during CW") },
     { MENU_POW, MENU_ITEM, CONFIG_REDUCE_POWER_ON_LOW_BANDS, NULL, "Reduce Power on Low Bands", UiMenuDesc("If set (recommended!)  frequencies below 8Mhz (40m or lower) require higher power adjust values (four times). This permits better control of generated power on these frequencies.") },
     { MENU_POW, MENU_ITEM, CONFIG_REDUCE_POWER_ON_HIGH_BANDS, NULL, "Reduce Power on High Bands", UiMenuDesc("If set frequencies above 8Mhz (30m or higher) require higher power adjust values (four times). This permits better control of generated power on these frequencies.") },
-    { MENU_POW, MENU_ITEM, CONFIG_VSWR_PROTECTION_THRESHOLD, NULL, "VSWR Protect.threshold", UiMenuDesc("If not OFF, on TX/tune the bias of PA will be down to 0 etc when exceeding the specified value of VSWR") }, 
+#ifdef PMR171_BOARD
+    { MENU_POW, MENU_ITEM, CONFIG_VSWR_PROTECTION_THRESHOLD, NULL, "VSWR-THRESHOLD", UiMenuDesc("OFF or 2-10. 3 by default, so the PA is covered from the first key-up (the stock firmware's default is OFF). Above it for 25 readings in a row, the PA is switched off, TX ends and VSWR-HIGH is shown; release PTT to key again.") },
+#else
+    { MENU_POW, MENU_ITEM, CONFIG_VSWR_PROTECTION_THRESHOLD, NULL, "VSWR Protect.threshold", UiMenuDesc("If not OFF, on TX/tune the bias of PA will be down to 0 etc when exceeding the specified value of VSWR") },
+#endif 
     { MENU_POW, MENU_ITEM, CONFIG_PA_BIAS, NULL, "PA Bias", UiMenuDesc("Defines the BIAS value of the PA. See Adjustment and Calibration for more information.") },
     { MENU_POW, MENU_ITEM, CONFIG_2200M_5W_ADJUST,&band_enabled[BAND_MODE_2200],"2200m 5W PWR Adjust", UiMenuDesc("Defines the internal power adjustment factor to achieve 5W power on this band. See Adjustment and Calibration for more information.") },
     { MENU_POW, MENU_ITEM, CONFIG_630M_5W_ADJUST,&band_enabled[BAND_MODE_630],"630m  5W PWR Adjust", UiMenuDesc("Defines the internal power adjustment factor to achieve 5W power on this band. See Adjustment and Calibration for more information.") },

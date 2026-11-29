@@ -2752,6 +2752,20 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 
 }
 
+#ifdef PMR171_BOARD
+#include "pmr171_txprotect_glue.h"
+// PMR-171: the TX protection's status text (VSWR-HIGH, HIGH_TEMP, LOW_VOLTAGE,
+// HIGH_VOLTAGE, TOT-TIMER, NO TX: ...), shown as UHSDR shows its TX errors.
+static void UiDriver_ShowTxProtect(const char *txt)
+{
+    UiDriver_DisplayMessageStart();
+    const uint16_t scope_middle_y = sd.Slayout->full.h/2+sd.Slayout->full.y;
+    UiLcdHy28_PrintTextCentered(sd.Slayout->full.x, scope_middle_y-6, sd.Slayout->full.w,txt,Red,Black,0);
+    HAL_Delay(1000);
+    UiDriver_DisplayMessageStop();
+}
+#endif
+
 static void UiDriver_ShowTxErrorMessages()
 {
     // if there is no power factor ( == no output power)
@@ -7421,6 +7435,15 @@ void UiDriver_TaskHandler_MainTasks()
 #endif
 		RadioManagement_UpdatePowerAndVSWR();
 		RadioManagement_TxRxSwitching_Enable();
+#ifdef PMR171_BOARD
+		{
+		    const char *txt = Pmr171TxProtect_Tick(); // SWR, PA temperature, battery, TX timer
+		    if (txt != NULL)
+		    {
+		        UiDriver_ShowTxProtect(txt);
+		    }
+		}
+#endif
 		if (ts.twinpeaks_tested == TWINPEAKS_CODEC_RESTART)
 		{
 		    Codec_RestartI2S();
