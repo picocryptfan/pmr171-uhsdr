@@ -46,6 +46,9 @@ void 	 Codec_MuteDAC(bool state);
 
 uint32_t Codec_Reset(uint32_t AudioFreq);
 void     Codec_RestartI2S(void);
+#ifdef PMR171_BOARD
+void     Codec_RestartI2S_Retry(void); // main loop, every 10 ms: a restart a busy bus dropped
+#endif
 void     Codec_TxSidetoneSetgain(uint8_t mode);
 void     Codec_SwitchMicTxRxMode(uint8_t mode);
 void     Codec_PrepareTx(uint8_t current_txrx_mode);

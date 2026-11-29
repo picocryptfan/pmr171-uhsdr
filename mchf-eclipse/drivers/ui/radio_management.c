@@ -927,6 +927,17 @@ static __IO bool  radioManagement_SwitchTxRx_running;
  */
 bool RadioManagement_SwitchTxRx_Possible()
 {
+#ifdef PMR171_BOARD
+    // PMR-171: switching writes the expanders and the codec on the soft I2C bus, which
+    // has no lock against an interrupt (pmr171_expander_glue.h). Never from an interrupt,
+    // whatever oscillator was found (the dummy one says it is ready). From the main loop,
+    // the only bus user, the oscillator needs no check: the Si5351's always says no.
+    if (__get_IPSR() != 0)
+    {
+        return false;
+    }
+    return RadioManagement_TxRxSwitching_IsEnabled() && Codec_ReadyForIrqCall() && radioManagement_SwitchTxRx_running == false;
+#endif
     // we check all resources which may be locked by a user mode (non-interrupt activity)
     return RadioManagement_TxRxSwitching_IsEnabled() && osc->readyForIrqCall() && Codec_ReadyForIrqCall() && radioManagement_SwitchTxRx_running == false;
 }

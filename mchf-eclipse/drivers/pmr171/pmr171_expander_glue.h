@@ -8,6 +8,10 @@
 #include "expander.h"
 #include "wm8731.h"
 
+/* Rule: interrupt code reaches this bus only through a claim (the codec write's,
+ * Pmr171Codec_Write). Everything else here is main loop only; TX/RX switching, which
+ * writes the expanders, is kept out of interrupts (RadioManagement_SwitchTxRx_Possible). */
+
 extern expander_t pmr171_expanders;
 extern uint8_t pmr171_expanders_failed; /* bit n: expander n did not answer at start-up */
 
@@ -33,6 +37,8 @@ int Pmr171Si5351_Ready(void);
  * write, no retry. BUSY, with nothing sent, while another transaction holds the bus.
  * pmr171_codec holds the shadow and the counts (nacks, busy, refused). */
 extern wm8731_t pmr171_codec;
+/* Half-bit waits ended by the delay loop's cap, not the cycle counter (it stopped). */
+extern uint32_t pmr171_i2c_stalls;
 wm8731_status_t Pmr171Codec_Write(uint8_t reg, uint16_t val);
 /* 1 when no transaction holds the bus (Codec_ReadyForIrqCall). */
 int Pmr171Codec_BusFree(void);

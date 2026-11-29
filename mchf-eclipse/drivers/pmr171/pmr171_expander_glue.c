@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * PMR-171 open firmware: expander bus glue (see pmr171_expander_glue.h).
  *
- * PH7 and PH8 are touched only by the six Pmr171I2c_* functions below, each one
+ * PH7 and PH8 are touched only by the six static Pmr171I2c_* functions below, each one
  * set, reset or read with constant pins, so tools/check-pmr171-pins.py --full can hold them
  * to it. They stay out of line (noinline) for the same reason. Nothing else gets
  * the bus: the softi2c handle is static here, and only the expander driver, the
@@ -20,6 +20,7 @@
 #define PMR171_I2C_HALF_US 5u /* half a bit period: at most 100 kHz, as the stock's 4 us */
 
 expander_t pmr171_expanders;
+uint32_t pmr171_i2c_stalls;
 uint8_t pmr171_expanders_failed;
 
 /* 'SI2r', then the refused range and the most address bytes a read may send:
@@ -30,34 +31,34 @@ const uint32_t pmr171_softi2c_guard[2] __attribute__((used, section(".pmr171_lay
     SOFTI2C_EEPROM_FIRST | SOFTI2C_EEPROM_LAST << 8 | SOFTI2C_EEPROM_MAX_ADDR_BYTES << 16
 };
 
-void __attribute__((noinline)) Pmr171I2c_SclHigh(void)
+static void __attribute__((noinline)) Pmr171I2c_SclHigh(void)
 {
     GPIO_SetBits(PMR171_FULL_I2C_SCL_PORT, PMR171_FULL_I2C_SCL_PIN);
 }
 
-void __attribute__((noinline)) Pmr171I2c_SclLow(void)
+static void __attribute__((noinline)) Pmr171I2c_SclLow(void)
 {
     GPIO_ResetBits(PMR171_FULL_I2C_SCL_PORT, PMR171_FULL_I2C_SCL_PIN);
 }
 
-void __attribute__((noinline)) Pmr171I2c_SdaHigh(void)
+static void __attribute__((noinline)) Pmr171I2c_SdaHigh(void)
 {
     GPIO_SetBits(PMR171_FULL_I2C_SDA_PORT, PMR171_FULL_I2C_SDA_PIN);
 }
 
-void __attribute__((noinline)) Pmr171I2c_SdaLow(void)
+static void __attribute__((noinline)) Pmr171I2c_SdaLow(void)
 {
     GPIO_ResetBits(PMR171_FULL_I2C_SDA_PORT, PMR171_FULL_I2C_SDA_PIN);
 }
 
-int __attribute__((noinline)) Pmr171I2c_SdaRead(void)
+static int __attribute__((noinline)) Pmr171I2c_SdaRead(void)
 {
     return (PMR171_FULL_I2C_SDA_PORT->IDR & PMR171_FULL_I2C_SDA_PIN) != 0;
 }
 
 /* Both lines released before they become outputs: open drain with the pull-up
  * on, so they idle high as the stock's lines do. */
-void __attribute__((noinline)) Pmr171I2c_PinsInit(void)
+static void __attribute__((noinline)) Pmr171I2c_PinsInit(void)
 {
     __HAL_RCC_GPIOH_CLK_ENABLE();
     GPIO_SetBits(PMR171_FULL_I2C_SCL_PORT, PMR171_FULL_I2C_SCL_PIN | PMR171_FULL_I2C_SDA_PIN);
@@ -98,7 +99,16 @@ static void Pmr171I2c_Delay(void *ctx)
     (void)ctx;
     const uint32_t n = SystemCoreClock / 1000000u * PMR171_I2C_HALF_US;
     const uint32_t t0 = DWT->CYCCNT;
-    while (DWT->CYCCNT - t0 < n) {}
+    /* Each pass reads the counter, a cycle at least, so a running counter ends the wait
+     * within n passes. The cap, 4 n passes, ends it when the counter has stopped. */
+    for (uint32_t i = 0; DWT->CYCCNT - t0 < n; i++)
+    {
+        if (i >= 4u * n)
+        {
+            pmr171_i2c_stalls++;
+            break;
+        }
+    }
 }
 
 static const softi2c_bus_t pmr171_i2c = {
