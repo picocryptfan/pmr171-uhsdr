@@ -20,4 +20,16 @@
 #include "pmr171_cat_glue.h"
 #define CDC_Transmit_FS                  Pmr171Cat_Ft817Send
 #define hUsbDeviceFS                     pmr171_ft817_link
+#ifdef PMR171_BOARD
+/* the virtual RTS PTT reads RTS as the RTS rule keys it (pmr171_oproto_glue.h) */
+#include "pmr171_oproto_glue.h"
+#define cdcvcp_ctrllines                 (*Pmr171Oproto_RtsLines())
+#endif
 #include "../cat/cat_driver.c"
+#ifdef PMR171_BOARD
+/* clone mode takes raw bytes: the USB split leaves them all to this driver */
+bool Ft817Cat_Cloning(void)
+{
+    return ft817.state == CAT_CLONEOUT || ft817.state == CAT_CLONEIN;
+}
+#endif

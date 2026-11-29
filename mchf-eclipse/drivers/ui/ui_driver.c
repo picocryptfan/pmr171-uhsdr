@@ -2754,6 +2754,9 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 
 #ifdef PMR171_BOARD
 #include "pmr171_txprotect_glue.h"
+#ifdef PMR171_CAT
+#include "pmr171_oproto_glue.h"
+#endif
 // PMR-171: the TX protection's status text (VSWR-HIGH, HIGH_TEMP, LOW_VOLTAGE,
 // HIGH_VOLTAGE, TOT-TIMER, NO TX: ...), shown as UHSDR shows its TX errors.
 static void UiDriver_ShowTxProtect(const char *txt)
@@ -7070,7 +7073,10 @@ static void UiDriver_HandleKeyboard()
 		AudioManagement_KeyBeep();  // make keyboard beep, if enabled
 
 		bool keyIsProcessed = false;
-		if (ts.keyer_mode.active == true)
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+		keyIsProcessed = Pmr171Oproto_Key(ks.button_id) != 0; // the open protocol's accept prompt
+#endif
+		if (keyIsProcessed == false && ts.keyer_mode.active == true)
 		{
 			keyIsProcessed = UiDriver_ProcessKeyActions(&key_sets[2]);
 		}

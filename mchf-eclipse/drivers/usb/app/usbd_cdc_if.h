@@ -83,6 +83,10 @@
  } CdcVcp_CtrlLines_t;
 
 extern __IO CdcVcp_CtrlLines_t  cdcvcp_ctrllines;
+#ifdef PMR171_CAT
+/* Bytes CDC_Transmit_FS can take now without overwriting what is queued. */
+uint32_t CDC_Tx_Free(void);
+#endif
 /* USER CODE END EXPORTED_TYPES */
 
 /**
