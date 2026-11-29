@@ -111,6 +111,7 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_usb_glue.h"
+#include "pmr171_uart_glue.h"
 #include "pmr171_expander_glue.h"
 #endif
 
@@ -2603,6 +2604,15 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         {
             snprintf(options, 32, "%3u s", pmr171_tot_timer);
         }
+        break;
+    case CONFIG_PMR171_RS232:       // RS-232 CAT: OFF, STOCK (9600, the default) or a baud
+    {
+        static const char *const rs232_names[PMR171_RS232_MAX + 1] = {
+            "OFF", "STOCK", "4800", "9600", "19200", "38400", "57600", "115200" };
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_rs232,
+                PMR171_RS232_OFF, PMR171_RS232_MAX, PMR171_RS232_STOCK, 1);
+        txt_ptr = rs232_names[pmr171_rs232 <= PMR171_RS232_MAX ? pmr171_rs232 : 0];
+    }
         break;
 #else
     case CONFIG_TX_OUT_ENABLE:      // Enable transmitting outside HAM bands

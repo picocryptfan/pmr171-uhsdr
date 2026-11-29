@@ -24,10 +24,12 @@
 #include "pmr171_eepromcal_glue.h"
 #include "pmr171_usb_glue.h"
 #include "pmr171_txprotect_glue.h"
+#include "pmr171_uart_glue.h"
 #endif
 #ifdef PMR171_BOARD
 uint8_t pmr171_calib_imported; // EEPROM_PMR171_CALIB_IMPORTED: set once the stock's calibration is in our store
 uint8_t pmr171_usb_sdr = PMR171_USB_SDR_AUDIO; // EEPROM_PMR171_USB_SDR: what the USB audio stream carries in receive
+uint8_t pmr171_rs232 = PMR171_RS232_STOCK; // EEPROM_PMR171_RS232: the RS-232 CAT link, on at the stock baud by default
 #endif
 #include "audio_agc.h"
 #include "cw_decoder.h"
@@ -299,6 +301,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_CALIB_IMPORTED, &pmr171_calib_imported, 0, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_TOT_TIMER, &pmr171_tot_timer, PMR171_TOT_DEFAULT, 40, 61},
     { ConfigEntry_UInt8, EEPROM_PMR171_USB_SDR, &pmr171_usb_sdr, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ},
+    { ConfigEntry_UInt8, EEPROM_PMR171_RS232, &pmr171_rs232, PMR171_RS232_STOCK, PMR171_RS232_OFF, PMR171_RS232_MAX},
 #endif
 	
     // the entry below MUST be the last entry, and only at the last position Stop is allowed

@@ -145,6 +145,7 @@ const MenuDescriptor confGroup[] =
     { MENU_CONF, MENU_ITEM, CONFIG_CAT_PTT_RTS, NULL, "PTT via virtual RTS", UiMenuDesc("The virtual serial port signal RTS can be used to switch to TX. Use with care, many CAT-able programs also set RTS to aktiv and make the TRX go to TX mode.") },
 #ifdef PMR171_BOARD
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_USB_SDR, NULL, "USB/SDR", UiMenuDesc("What the radio sends the PC over USB audio in receive: USB sends the receive audio (the default), SDR sends I/Q. Independent of the TX audio source. The stock firmware has it on a long press of RF.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RS232, NULL, "RS-232 CAT", UiMenuDesc("CAT on the RS-232 jack, the same commands as over USB, 8N1. STOCK is the stock firmware's 9600 baud, the default. OFF frees the port.") },
 #endif
 
     // Transverter Configuration

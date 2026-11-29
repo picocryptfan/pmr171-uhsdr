@@ -13,4 +13,11 @@
 #define CatDriver_CloneInStart           Ft817Cat_CloneInStart
 #define CatDriver_CWKeyPressed           Ft817Cat_CWKeyPressed
 #define CatDriver_CatPttActive           Ft817Cat_CatPttActive
+/* Replies go to the link the FT-817 bytes came from (pmr171_cat_glue.h): the
+ * real CDC and USB declarations first, then the names the driver uses. */
+#include "usb_device.h"
+#include "usbd_cdc_if.h"
+#include "pmr171_cat_glue.h"
+#define CDC_Transmit_FS                  Pmr171Cat_Ft817Send
+#define hUsbDeviceFS                     pmr171_ft817_link
 #include "../cat/cat_driver.c"

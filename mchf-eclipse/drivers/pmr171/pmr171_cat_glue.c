@@ -29,6 +29,9 @@ uhsdr_bool Ft817Cat_CatPttActive(void);
 #include "cat_dispatch.h"
 #include "cat_status.h"
 #include "channel_manager.h"
+#ifdef PMR171_BOARD
+#include "pmr171_uart_glue.h"
+#endif
 
 /* ---- USB receive ring: written by the CDC interrupt, read by the main loop */
 #define PMR171_RX_SIZE 512u
@@ -45,6 +48,15 @@ static bool inited, was_connected, cat_ptt_active;
  * stock, which sorts each packet on its own first two bytes and so sends a split
  * frame's tail to its other CAT path. */
 static volatile bool pmr_open;
+
+/* The link UHSDR's FT-817 driver last took bytes from: its replies go there. */
+static volatile uint8_t ft817_port = CAT_IF_USB;
+struct pmr171_ft817_link pmr171_ft817_link;
+static int ft817_put(enum cat_iface port, uint8_t c)
+{
+    ft817_port = (uint8_t)port;
+    return Ft817Cat_InterfaceBufferAddData(c);
+}
 static uint32_t pmr_last_ms;           /* main loop: when the open frame last grew */
 #define PMR171_FRAME_IDLE_MS 500u      /* a partial frame idle this long is dropped */
 
@@ -77,7 +89,7 @@ void Pmr171Cat_UsbReceive(const uint8_t *buf, uint32_t len)
             (void)pmr_ring_put(buf[i]);
     } else {
         for (uint32_t i = 0; i < len; i++)
-            (void)Ft817Cat_InterfaceBufferAddData(buf[i]);
+            (void)ft817_put(CAT_IF_USB, buf[i]);
     }
 }
 
@@ -86,13 +98,20 @@ int CatDriver_InterfaceBufferAddData(uint8_t c)
 {
     if (pmr_open)
         return pmr_ring_put(c);
-    return Ft817Cat_InterfaceBufferAddData(c);
+    return ft817_put(CAT_IF_USB, c);
 }
 
 static void glue_send(enum cat_iface iface, const uint8_t *frame, size_t len)
 {
-    /* Only USB CDC exists on this target so far. */
-    if (iface != CAT_IF_USB || len == 0 || len > 0xFFFFu)
+    if (len == 0 || len > 0xFFFFu)
+        return;
+#ifdef PMR171_BOARD
+    if (iface == CAT_IF_RS232) {
+        (void)Pmr171Uart_Send(frame, (uint32_t)len);   /* queued, never waits */
+        return;
+    }
+#endif
+    if (iface != CAT_IF_USB)
         return;
     if (CatDriver_GetInterfaceState() == CAT_CONNECTED)
         CDC_Transmit_FS((uint8_t *)frame, (uint16_t)len);
@@ -265,6 +284,7 @@ static uint8_t glue_fill_status(uint8_t out[27])
     s.freq_b = on_b ? act_f : oth_f;
     s.rit    = (int8_t)(ts.rit_value < MIN_RIT_VALUE ? MIN_RIT_VALUE
                       : ts.rit_value > MAX_RIT_VALUE ? MAX_RIT_VALUE : ts.rit_value);
+    s.vfo_b  = on_b;                  /* d11: the VFO, 0 A, 1 B, as the stock */
     s.high_power = ts.power_level == PA_LEVEL_FULL;
     /* bt, gps, lora, ecompass: no such hardware support in UHSDR, reported off.
      * voltage, UTC, meters, filter, span: not wired yet, reported 0. */
@@ -371,15 +391,83 @@ static void pmr_frame_poll(bool grew)
     const uint32_t now = HAL_GetTick();
     if (grew)
         pmr_last_ms = now;
-    else if (ctx.parser.len != 0 && now - pmr_last_ms >= PMR171_FRAME_IDLE_MS)
-        cat_parser_init(&ctx.parser);
-    if (ctx.parser.len == 0) {
+    else if (ctx.parser[CAT_IF_USB].len != 0 && now - pmr_last_ms >= PMR171_FRAME_IDLE_MS)
+        cat_parser_init(&ctx.parser[CAT_IF_USB]);
+    if (ctx.parser[CAT_IF_USB].len == 0) {
         const uint32_t primask = __get_PRIMASK();
         __disable_irq();
         if (rx_tail == rx_head)
             pmr_open = false;
         __set_PRIMASK(primask);
     }
+}
+
+#ifdef PMR171_BOARD
+/* RS-232 (UART7), a byte stream with no packets: A5 A5 opens a PMR-171 frame,
+ * which goes to firmware/cat on its own parser until that parser is between
+ * frames again; every other byte goes to the FT-817 driver.  Told apart by the
+ * sync, never by burst length (the stock's length test takes an A5 frame of
+ * LEN 5, 10 or 15 for FT-817 commands: uart-trace).  A lone A5 is held until
+ * the next byte, or for PMR171_RS232_HOLD_MS. */
+#define PMR171_RS232_HOLD_MS 20u
+static bool rs232_frame, rs232_held;
+static uint32_t rs232_last_ms;
+
+static void rs232_byte(uint8_t b)
+{
+    if (rs232_frame) {
+        cat_rx(&ctx, CAT_IF_RS232, &b, 1);
+        if (ctx.parser[CAT_IF_RS232].len == 0)
+            rs232_frame = false;
+        return;
+    }
+    if (rs232_held) {
+        rs232_held = false;
+        if (b == CAT_SYNC0) {
+            static const uint8_t sync2[2] = { CAT_SYNC0, CAT_SYNC0 };
+            rs232_frame = true;
+            cat_rx(&ctx, CAT_IF_RS232, sync2, 2);
+            return;
+        }
+        (void)ft817_put(CAT_IF_RS232, CAT_SYNC0);
+    }
+    if (b == CAT_SYNC0)
+        rs232_held = true;
+    else
+        (void)ft817_put(CAT_IF_RS232, b);
+}
+
+/* Main loop: drain UART7; a held A5 or a partial frame left idle is let go. */
+static void rs232_poll(void)
+{
+    uint8_t chunk[64];
+    uint32_t n;
+    bool grew = false;
+    while ((n = Pmr171Uart_Poll(chunk, sizeof chunk)) != 0) {
+        grew = true;
+        for (uint32_t i = 0; i < n; i++)
+            rs232_byte(chunk[i]);
+    }
+    const uint32_t now = HAL_GetTick();
+    if (grew) {
+        rs232_last_ms = now;
+    } else if (rs232_held && now - rs232_last_ms >= PMR171_RS232_HOLD_MS) {
+        rs232_held = false;
+        (void)ft817_put(CAT_IF_RS232, CAT_SYNC0);
+    } else if (rs232_frame && now - rs232_last_ms >= PMR171_FRAME_IDLE_MS) {
+        cat_parser_init(&ctx.parser[CAT_IF_RS232]);
+        rs232_frame = false;
+    }
+}
+#endif
+
+uint8_t Pmr171Cat_Ft817Send(uint8_t *buf, uint16_t len)
+{
+#ifdef PMR171_BOARD
+    if (ft817_port == CAT_IF_RS232)
+        return Pmr171Uart_Send(buf, len) ? USBD_OK : USBD_FAIL;
+#endif
+    return CDC_Transmit_FS(buf, len);
 }
 
 /* Main loop (ui_driver.c), never the USB interrupt. */
@@ -390,7 +478,7 @@ void CatDriver_HandleProtocol(void)
     if (CatDriver_GetInterfaceState() == CAT_DISCONNECTED) {
         if (was_connected) {
             rx_tail = rx_head;
-            cat_parser_init(&ctx.parser);
+            cat_parser_init(&ctx.parser[CAT_IF_USB]);
             pmr_open = false;
             was_connected = false;
         }
@@ -414,5 +502,10 @@ void CatDriver_HandleProtocol(void)
 
     /* FT-817 commands and clone mode, and UHSDR's PTT over virtual RTS, which
      * the FT-817 driver's loop runs (through RadioManagement_Request_TxOn, as before). */
+#ifdef PMR171_BOARD
+    rs232_poll();
+#endif
+    pmr171_ft817_link.dev_state = ft817_port == CAT_IF_RS232 ? USBD_STATE_CONFIGURED
+                                                             : hUsbDeviceFS.dev_state;
     Ft817Cat_HandleProtocol();
 }

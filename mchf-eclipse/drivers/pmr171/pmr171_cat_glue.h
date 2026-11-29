@@ -20,6 +20,14 @@
  * CatDriver_HandleProtocol(); safe to call again. */
 void Pmr171Cat_Init(void);
 
+/* UHSDR's FT-817 driver (pmr171_ft817.c) is one instance for every link: its
+ * replies go to the link that last gave it bytes (USB or RS-232), through
+ * Pmr171Cat_Ft817Send, and pmr171_ft817_link stands in for the USB handle it
+ * tests before each reply (configured while that link is RS-232). */
+struct pmr171_ft817_link { uint8_t dev_state; };
+extern struct pmr171_ft817_link pmr171_ft817_link;
+uint8_t Pmr171Cat_Ft817Send(uint8_t *buf, uint16_t len);
+
 /* The USB CDC receive interrupt (usbd_cdc_if.c): one OUT packet. */
 void Pmr171Cat_UsbReceive(const uint8_t *buf, uint32_t len);
 

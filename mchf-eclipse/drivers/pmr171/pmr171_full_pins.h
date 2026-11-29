@@ -154,4 +154,12 @@
 #define PMR171_FULL_PLL_CS_PORT       GPIOB
 #define PMR171_FULL_PLL_CS_PIN        GPIO_PIN_10
 
+/* UART7, CAT on the RS-232 jack (pmr171_uart_glue.c; docs/pin-map.md rows PF6, PF7):
+ * AF7 with pull-up, set up in Pmr171Uart_PinsInit only, never written as GPIO.  The
+ * OVI40 base's SAI1 set-up of PF6-PF9 is compiled out here (basesw/ovi40-h7 sai.c). */
+#define PMR171_FULL_UART7_RX_PORT     GPIOF
+#define PMR171_FULL_UART7_RX_PIN      GPIO_PIN_6
+#define PMR171_FULL_UART7_TX_PORT     GPIOF
+#define PMR171_FULL_UART7_TX_PIN      GPIO_PIN_7
+
 #endif
