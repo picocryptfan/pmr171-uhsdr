@@ -136,7 +136,7 @@ const char *Pmr171TxProtect_Tick(uint32_t ms)
         pending = out.tripped;
         shown = 0;
     }
-    if (!in.keyed && !in.ptt_held && pending == TXPR_OK)
+    if (!in.keyed && !in.key_req && pending == TXPR_OK)
     {
         shown = 0;
     }
