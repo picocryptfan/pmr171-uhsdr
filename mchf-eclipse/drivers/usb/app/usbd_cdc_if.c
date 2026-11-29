@@ -44,6 +44,9 @@
 /* Includes ------------------------------------------------------------------*/
 #include "usbd_cdc_if.h"
 #include "cat_driver.h"
+#ifdef PMR171_CAT
+#include "pmr171_cat_glue.h"
+#endif
 #include "usb_device.h"
 #include "usbd_composite.h"
 #include "usbd_composite_desc.h"
@@ -306,10 +309,14 @@ static int8_t CDC_Control_FS  (uint8_t cmd, uint8_t* pbuf, uint16_t length)
 static int8_t CDC_Receive_FS (uint8_t* Buf, uint32_t *Len)
 {
   /* USER CODE BEGIN 6 */
+#ifdef PMR171_CAT
+    Pmr171Cat_UsbReceive(Buf, *Len); /* sorted per packet, as the stock: pmr171_cat_glue.c */
+#else
     for (uint32_t i = 0; i < *Len; i++)
     {
         CatDriver_InterfaceBufferAddData(Buf[i]);
     }
+#endif
 
   USBD_CDC_SetRxBuffer(&hUsbDeviceFS, &Buf[0]);
   USBD_CDC_ReceivePacket(&hUsbDeviceFS);

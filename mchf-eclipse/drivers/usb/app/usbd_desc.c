@@ -77,6 +77,23 @@
 #define USBD_CONFIGURATION_STRING_FS    (uint8_t*)"AUDIO/COM Config"
 #define USBD_INTERFACE_STRING_FS        (uint8_t*)TRX_ID" Audio Com"
 
+#ifdef PMR171_BOARD
+/* PMR-171: the stock's ids and strings (firmware/usbid), keyed by the saved model
+ * identity; unset gives the PMR-171 row.  Board variant A is kept only in the
+ * filter glue, so the any-A row is used, as the tune limits do.  The getters read
+ * the row on each request, so a model loaded after USB starts is seen at the next
+ * enumeration. */
+#include "usb_ident.h"
+#include "pmr171_rfpath_glue.h"
+#define PMR171_USB_ROW()                (usb_ident(pmr171_rfpath_model, USB_IDENT_ANY_A))
+#undef  USBD_MANUFACTURER_STRING
+#undef  USBD_PRODUCT_STRING_FS
+#undef  USBD_INTERFACE_STRING_FS
+#define USBD_MANUFACTURER_STRING        (uint8_t*)PMR171_USB_ROW()->manufacturer
+#define USBD_PRODUCT_STRING_FS          (uint8_t*)PMR171_USB_ROW()->product
+#define USBD_INTERFACE_STRING_FS        (uint8_t*)PMR171_USB_ROW()->interface
+#endif
+
 #define USB_SIZ_BOS_DESC            0x0C
 
 /* USER CODE BEGIN 0 */
@@ -227,6 +244,13 @@ __ALIGN_BEGIN uint8_t USBD_StrDesc[USBD_MAX_STR_DESC_SIZ] __ALIGN_END;
 uint8_t *  USBD_FS_DeviceDescriptor( USBD_SpeedTypeDef speed , uint16_t *length)
 {
   *length = sizeof(USBD_FS_DeviceDesc);
+#ifdef PMR171_BOARD
+  const usb_ident_row_t *row = PMR171_USB_ROW();
+  USBD_FS_DeviceDesc[8]  = LOBYTE(row->vid);  /* idVendor */
+  USBD_FS_DeviceDesc[9]  = HIBYTE(row->vid);
+  USBD_FS_DeviceDesc[10] = LOBYTE(row->pid);  /* idProduct */
+  USBD_FS_DeviceDesc[11] = HIBYTE(row->pid);
+#endif
   return USBD_FS_DeviceDesc;
 }
 
