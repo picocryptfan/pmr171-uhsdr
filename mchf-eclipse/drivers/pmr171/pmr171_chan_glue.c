@@ -9,6 +9,7 @@
  * waits here and is written once TX ends or at power-off.
  */
 #include "pmr171_chan_glue.h"
+#include "channel_manager.h"
 #include "chanstore.h"
 #include "chanimport.h"
 #include "calib.h"
@@ -75,12 +76,12 @@ void Pmr171Chan_Init(void)
     (void)chanstore_service(&cs, may_erase());   /* boot: an erase left from the last session */
 }
 
-bool Pmr171Chan_ImportStock(void)
+int Pmr171Chan_ImportStock(void)
 {
     if (!cs_open || !may_erase())
-        return false;
+        return 0;
     n_waiting = 0;
-    return import_stock();
+    return import_stock() ? 1 : 0;
 }
 
 static void c_load(uint16_t idx, chan_record_t *r)

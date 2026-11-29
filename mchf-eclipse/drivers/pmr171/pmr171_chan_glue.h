@@ -3,8 +3,8 @@
 #ifndef PMR171_CHAN_GLUE_H
 #define PMR171_CHAN_GLUE_H
 
-#include <stdbool.h>
-#include "channel_manager.h"
+/* No includes: ui_menu.c has its own bool, which <stdbool.h> would change. */
+struct chan_backend;
 
 /* Opens the store; on a blank store with a stock block in sector 14, imports it once. */
 void Pmr171Chan_Init(void);
@@ -13,7 +13,7 @@ const struct chan_backend *Pmr171Chan_Backend(void);
 void Pmr171Chan_Poll(void);
 /* Power-off path: writes what waits and runs a waiting erase. */
 void Pmr171Chan_PowerOff(void);
-/* The menu's import, asked first: replaces every channel with sector 14's. */
-bool Pmr171Chan_ImportStock(void);
+/* The menu's import, asked first: replaces every channel with sector 14's. 1 done, 0 not. */
+int Pmr171Chan_ImportStock(void);
 
 #endif
