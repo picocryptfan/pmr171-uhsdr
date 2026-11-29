@@ -17,6 +17,7 @@
 #include "pmr171_full_pins.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_pll_glue.h"
 #endif
 #include "ui_configuration.h"
 #include "ui_lcd_hy28.h"
@@ -264,6 +265,7 @@ void Board_InitMinimal()
     // expander 0 bit 5, before the display driver sends its first command
     Pmr171Expander_Init();
     Pmr171RfPath_Init();
+    Pmr171Pll_Init();     // the receive LO on SPI4: set-up and start-up words
     Pmr171Expander_PanelReset();
 #endif
 

@@ -131,4 +131,14 @@
 #define PMR171_FULL_ENC_B_PORT        GPIOD
 #define PMR171_FULL_ENC_B_PIN         GPIO_PIN_5
 
+/* The receive LO on SPI4 (job spi4-pll, pmr171_pll_glue.c): PE2 SCK and PE6 MOSI on
+ * AF5, PB10 its select, low around each word (so not a *_SEL entry, which the check
+ * holds high). */
+#define PMR171_FULL_PLL_SCK_PORT      GPIOE
+#define PMR171_FULL_PLL_SCK_PIN       GPIO_PIN_2
+#define PMR171_FULL_PLL_MOSI_PORT     GPIOE
+#define PMR171_FULL_PLL_MOSI_PIN      GPIO_PIN_6
+#define PMR171_FULL_PLL_CS_PORT       GPIOB
+#define PMR171_FULL_PLL_CS_PIN        GPIO_PIN_10
+
 #endif
