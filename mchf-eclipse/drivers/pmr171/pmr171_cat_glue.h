@@ -30,6 +30,11 @@ uint8_t Pmr171Cat_Ft817Send(uint8_t *buf, uint16_t len);
 
 /* The USB CDC receive interrupt (usbd_cdc_if.c): one OUT packet. */
 void Pmr171Cat_UsbReceive(const uint8_t *buf, uint32_t len);
+/* The current display spectrum, `points` (1-512) bytes picked from UHSDR's
+ * 512, low frequency first, the full span centred; any rate, never waits.
+ * Returns points, or 0 before the first FFT.  CAT 0x39's and the open
+ * protocol's source. */
+uint16_t Pmr171Spectrum_Read(uint8_t *out, uint16_t points);
 
 /* The receive panel settings with no UHSDR field (docs/reports/rx-panels.md),
  * defined in ui_configuration.c; ranges and steps from firmware/rxpanel. */

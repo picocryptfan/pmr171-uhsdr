@@ -1255,6 +1255,34 @@ static void UiSpectrum_DrawWaterfall()
 
 }
 
+#ifdef PMR171_BOARD
+/* The scope's own scale (UiSpectrum_ScaleFFTValue: the sliding offset plus
+ * log10 of the averaged bin times dB/division, in scope pixels), per bin:
+ * db_scale carries the downscale's gain (scope width / FFT bins), taken back
+ * out here.  Display order as UiSpectrum_ScaleFFT.  No cat_dispatch.h here:
+ * its stdbool.h would retype this file's bool. */
+uint16_t UiSpectrum_Pmr171Bins(uint8_t out[PMR171_SPEC_BINS])
+{
+    const uint16_t n = sd.spec_len;
+    if (n < 2 || n > SPEC_BUFF_LEN || sd.FFT_AVGData[0] == 0)
+    {
+        return 0;
+    }
+    const float32_t gain = (n != slayout.scope.w && slayout.scope.w)
+        ? (float32_t)n / (float32_t)slayout.scope.w : 1.0f;
+    for (uint32_t k = 0; k < PMR171_SPEC_BINS; k++)
+    {
+        const uint32_t j = k * n / PMR171_SPEC_BINS;          /* display index */
+        const uint32_t i = n - 1 - j;
+        const uint32_t src = i < n / 2 ? i + n / 2 : i - n / 2;
+        const float32_t avg = sd.FFT_AVGData[src];
+        const float32_t px = (sd.display_offset + Math_log10f_fast(avg > 1 ? avg : 1) * sd.db_scale) * gain;
+        out[k] = !(px > 0) ? 0 : px > 255 ? 255 : (uint8_t)(px + 0.5f);
+    }
+    return PMR171_SPEC_BINS;
+}
+#endif
+
 static float32_t  UiSpectrum_ScaleFFTValue(const float32_t value, float32_t* min_p)
 {
     float32_t sig = sd.display_offset + Math_log10f_fast(value) * sd.db_scale;     // take FFT data, do a log10 and multiply it to scale 10dB (fixed)

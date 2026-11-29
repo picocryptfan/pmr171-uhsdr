@@ -40,6 +40,13 @@ void UiSpectrum_DisplayFilterBW(void);
 
 void UiSpectrum_InitCwSnapDisplay (bool visible);
 void UiSpectrum_ResetSpectrum(void);
+#ifdef PMR171_BOARD
+/* The current display spectrum as 512 bytes, low frequency first, on the
+ * scope's scale, copied from the averaged FFT without waiting (for
+ * Pmr171Spectrum_Read).  Returns 512, or 0 before the first FFT. */
+#define PMR171_SPEC_BINS 512u
+uint16_t UiSpectrum_Pmr171Bins(uint8_t out[PMR171_SPEC_BINS]);
+#endif
 uint16_t UiSprectrum_CheckNewGraticulePos(uint16_t new_y);
 
 // Settings for dB/division for spectrum display
