@@ -23,6 +23,9 @@
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_eepromcal_glue.h"
 #endif
+#ifdef PMR171_BOARD
+uint8_t pmr171_calib_imported; // EEPROM_PMR171_CALIB_IMPORTED: set once the stock's calibration is in our store
+#endif
 #include "audio_agc.h"
 #include "cw_decoder.h"
 

@@ -9,7 +9,6 @@
 #include "pmr171_expander_glue.h"
 #include "pmr171_eepromcal_glue.h"
 
-uint8_t pmr171_calib_imported;
 volatile uint8_t pmr171_eepromcal_result = PMR171_EEPROMCAL_NOT_RUN;
 volatile uint8_t pmr171_eepromcal_flagged;
 static uint8_t pmr171_eepromcal_img[EEPROMCAL_IMAGE_LEN];

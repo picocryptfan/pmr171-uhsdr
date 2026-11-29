@@ -23,7 +23,8 @@
 #define PMR171_EEPROMCAL_STORE_FAILED 0x04 /* a flash write failed: setting left unset */
 #define PMR171_EEPROMCAL_CHECK        0x10 /* + eepromcal_status_t: short, type, in use */
 
-extern uint8_t pmr171_calib_imported;             /* EEPROM_PMR171_CALIB_IMPORTED, 0 or 1 */
+extern uint8_t pmr171_calib_imported;             /* EEPROM_PMR171_CALIB_IMPORTED, 0 or 1; kept
+                                                     with its descriptor in ui_configuration.c */
 extern volatile uint8_t pmr171_eepromcal_result;  /* one of the above */
 extern volatile uint8_t pmr171_eepromcal_flagged; /* ids out of range: UHSDR's default kept */
 
