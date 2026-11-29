@@ -17,6 +17,10 @@
 #include "pmr171_pll_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "rxpanel.h"
+#include "cwpanel.h"
+#include "cw_gen.h"
+#include "cw_decoder.h"
+#include "softdds.h"
 #include <string.h>
 
 /* UHSDR's bool is an int typedef (uhsdr_types.h); the portable modules use
@@ -289,6 +293,104 @@ static void glue_rx_ctl(rxp_ctl_t c, int32_t f)
     }
 }
 
+static const cwp_row_t *cw_row(void)
+{
+    return cwp_row(pmr171_rfpath_model, RXP_ANY);
+}
+
+/* The CW_SET panel's KEY MODE on UHSDR's keyer mode and paddle reverse
+ * (bw-cat-trace § 5a item 2): AUTO-L iambic A, AUTO-R iambic A reversed, KEY
+ * straight. UHSDR's other iambic modes read as AUTO-L or AUTO-R. */
+static int32_t cw_key_mode(void)
+{
+    if (ts.cw_keyer_mode == CW_KEYER_MODE_STRAIGHT) return CWP_KEY_KEY;
+    return ts.cw_paddle_reverse ? CWP_KEY_AUTO_R : CWP_KEY_AUTO_L;
+}
+
+static uint8_t pmr171_cw33 = 1;   /* 0x33's value, 1-2: RAM only, field untraced */
+
+/* A CW panel control's value (firmware/rxpanel/cwpanel, already in its range) on
+ * UHSDR's field, applied as ui_menu applies it. */
+static void glue_cw_ctl(cwp_ctl_t c, int32_t f)
+{
+    const bool cw = ts.dmod_mode == DEMOD_CW;
+    switch (c) {
+    case CWP_KEY:
+        ts.cw_keyer_mode = f == CWP_KEY_KEY ? CW_KEYER_MODE_STRAIGHT : CW_KEYER_MODE_IAM_A;
+        ts.cw_paddle_reverse = f == CWP_KEY_AUTO_R;
+        break;
+    case CWP_STG:
+        ts.cw_sidetone_gain = (uint8_t)f;
+        if (cw) UiDriver_RefreshEncoderDisplay();
+        break;
+    case CWP_STF:
+        ts.cw_sidetone_freq = (uint32_t)f;
+        if (cw) {
+            float freq[2] = { ts.cw_sidetone_freq, 0.0 };
+            softdds_configRunIQ(freq, ts.samp_rate, 0);
+            UiDriver_FrequencyUpdateLOandDisplay(false);
+            CwDecode_Filter_Set();
+        }
+        break;
+    case CWP_DELAY:    ts.cw_rx_delay = (uint8_t)f; break;
+    case CWP_C33:      pmr171_cw33 = (uint8_t)f; break;
+    case CWP_PRACTICE: pmr171_cw_practice = (uint8_t)f; break;
+    case CWP_SPEED:
+        ts.cw_keyer_speed = (uint8_t)f;
+        if (cw) { CwGen_SetSpeed(); UiDriver_RefreshEncoderDisplay(); }
+        break;
+    case CWP_DECODE:
+        ts.cw_decoder_enable = (uint8_t)f;
+        if (cw) UiDriver_UpdateDemodSpecificDisplayAfterParamChange();
+        break;
+    case CWP_THRESH:   cw_decoder_config.thresh = (uint32_t)f * 1000u; break;
+    default: break;
+    }
+}
+
+/* The stock's power range (0x28's scale, stepped by 0x2C): RAM only, range 0 at
+ * start. Changing it moves no UHSDR setting: only the scale of the next 0x28. */
+#define PMR171_PWR_RANGES 2u
+static uint8_t pmr171_pwr_range;
+
+/* Calibration values with no UHSDR field yet (bw-cat-trace § 4: ids 2-10 are
+ * per-band or per-mode words not traced): kept per band in RAM, read back, used
+ * by nothing and never saved. */
+static int16_t pmr171_cal_ram[11][MAX_BAND_NUM];
+
+static uint32_t cal_band(void)
+{
+    const uint32_t b = ts.band ? ts.band->band_mode : 0;
+    return b < MAX_BAND_NUM ? b : 0;
+}
+
+/* Id 1 is the per-band TX power table: UHSDR's power factor for the band and
+ * the current level's table, as UiDriverMenuBandPowerAdjust reads it. */
+static int32_t glue_cal_get(uint8_t id)
+{
+    if (id == 1)
+        return ts.pwr_adj[ts.power_level == PA_LEVEL_FULL ? ADJ_FULL_POWER : ADJ_REF_PWR][cal_band()];
+    return id < 11 ? pmr171_cal_ram[id][cal_band()] : 0;
+}
+
+/* RAM only, clamped as UHSDR's calibration menu clamps; UHSDR saves pwr_adj with
+ * its other settings, from its own save path only. */
+static void glue_cal_set(uint8_t id, int32_t v)
+{
+    if (id == 1) {
+        const int32_t hi = RadioManagement_IsPowerFactorReduce(df.tune_old)
+                         ? (int32_t)TX_POWER_FACTOR_MAX : (int32_t)(TX_POWER_FACTOR_MAX / 4);
+        ts.pwr_adj[ts.power_level == PA_LEVEL_FULL ? ADJ_FULL_POWER : ADJ_REF_PWR][cal_band()] =
+            (uint8_t)(v < TX_POWER_FACTOR_MIN ? TX_POWER_FACTOR_MIN : v > hi ? hi : v);
+        RadioManagement_SetPowerLevel(ts.band, ts.power_level);   /* as the menu */
+        return;
+    }
+    if (id < 11) {
+        const int32_t lo = (id == 3 || id == 7) ? -100 : 0, hi = lo + 255;
+        pmr171_cal_ram[id][cal_band()] = (int16_t)(v < lo ? lo : v > hi ? hi : v);
+    }
+}
+
 /* Receive panel levels go through firmware/rxpanel (offsets, clamps, A/B); the
  * rest without a line here have no UHSDR mapping yet and are ignored, the way the
  * dispatcher ignores an unsupported command. 0x0F (mic) and 0x10 stay as before;
@@ -302,6 +404,12 @@ static void glue_set_level(uint8_t cmd, int32_t v)
         glue_rx_ctl(c, f);
         return;
     }
+    cwp_ctl_t w;
+    if (v >= 0 && v <= 255 && cwp_from_cat(cw_row(), cmd, (uint8_t)v, &w, &f))
+    {
+        glue_cw_ctl(w, f);
+        return;
+    }
     switch (cmd) {
     case CAT_RIT:           /* d0 - 60 on UHSDR's RIT, on while nonzero */
         ts.rit_value = (int16_t)(v < MIN_RIT_VALUE ? MIN_RIT_VALUE : v > MAX_RIT_VALUE ? MAX_RIT_VALUE : v);
@@ -310,8 +418,13 @@ static void glue_set_level(uint8_t cmd, int32_t v)
     case CAT_MIC_GAIN:      /* 0..100 -> 0..99, applied at the next TX switch */
         ts.tx_gain[TX_AUDIO_MIC] = (uint8_t)(v > MIC_GAIN_MAX ? MIC_GAIN_MAX : v);
         break;
-    case CAT_POWER_LEVEL:   /* 0..100 % -> UHSDR's five levels */
-        RadioManagement_SetPowerLevel(ts.band, percent_to_level(v));
+    case CAT_POWER_LEVEL:   /* the stock's scale for the range, as a percent, onto
+                             * UHSDR's five levels: never past UHSDR's own FULL */
+        RadioManagement_SetPowerLevel(ts.band, percent_to_level(cat_power_percent(
+            pmr171_pwr_range, cat_power_scale(pmr171_pwr_range, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v)))));
+        break;
+    case CAT_HPOWER:        /* 0x2C: d0 equal to the range steps it, wrapping */
+        pmr171_pwr_range = cat_power_range_step(pmr171_pwr_range, (uint8_t)v, PMR171_PWR_RANGES);
         break;
     default:
         break;
@@ -351,6 +464,39 @@ static uint8_t glue_fill_status(uint8_t out[27])
     return cat_status_encode(&s, out);
 }
 
+/* 0x2E: the 30 bytes in the stock's order (enum cat_param_pos), each the byte its
+ * level command takes. Bytes with no UHSDR field yet (CMP, 14-20) report 0. */
+static uint8_t glue_fill_params(uint8_t out[30])
+{
+    const rxp_row_t *r = rx_row();
+    const cwp_row_t *w = cw_row();
+    const uint8_t ab = pmr171_ab;
+    memset(out, 0, 30);
+    out[CAT_P_SVOL]   = rxp_param_byte(r, RXP_SVOL, ab, ts.rx_gain[RX_AUDIO_SPKR].value);
+    out[CAT_P_HVOL]   = rxp_param_byte(r, RXP_HVOL, ab, pmr171_hvol);
+    out[CAT_P_MIC]    = ts.tx_gain[TX_AUDIO_MIC];
+    out[CAT_P_BASS]   = rxp_param_byte(r, RXP_BAS, ab, ts.dsp.bass_gain);
+    out[CAT_P_TREBLE] = rxp_param_byte(r, RXP_TRB, ab, ts.dsp.treble_gain);
+    out[CAT_P_RFG]    = rxp_param_byte(r, RXP_RFG, ab, pmr171_rfg);
+    out[CAT_P_IFG]    = rxp_param_byte(r, RXP_IFG, ab, agc_wdsp_conf.thresh);
+    out[CAT_P_SQL]    = rxp_param_byte(r, RXP_SQL, ab, ts.fm_sql_threshold);
+    out[CAT_P_AGC]    = rxp_param_byte(r, RXP_AGC, ab, agc_wdsp_conf.mode);
+    out[CAT_P_AB]     = ab;
+    out[CAT_P_NR]     = rxp_param_byte(r, RXP_NR, ab, ts.dsp.nr_strength);
+    out[CAT_P_NB]     = rxp_param_byte(r, RXP_NB, ab, ts.dsp.nb_setting);
+    out[CAT_P_PEAK]   = rxp_param_byte(r, RXP_PEAK, ab, ts.dsp.peak_frequency);
+    out[CAT_P_KEY_MODE] = cwp_to_cat(w, CWP_KEY, cw_key_mode());
+    out[CAT_P_DELAY]    = cwp_to_cat(w, CWP_DELAY, ts.cw_rx_delay);
+    out[CAT_P_TRAINING] = cwp_to_cat(w, CWP_PRACTICE, pmr171_cw_practice);
+    out[CAT_P_STF]      = cwp_to_cat(w, CWP_STF, (int32_t)ts.cw_sidetone_freq);
+    out[CAT_P_STG]      = cwp_to_cat(w, CWP_STG, ts.cw_sidetone_gain);
+    out[CAT_P_SPEED]    = cwp_to_cat(w, CWP_SPEED, ts.cw_keyer_speed);
+    out[CAT_P_DECODE]   = cwp_to_cat(w, CWP_DECODE, ts.cw_decoder_enable);
+    out[CAT_P_THRESH]   = cwp_to_cat(w, CWP_THRESH, (int32_t)(cw_decoder_config.thresh / 1000u));
+    out[CAT_P_33]       = cwp_to_cat(w, CWP_C33, pmr171_cw33);
+    return CAT_P_COUNT;
+}
+
 /* Stock band index (0 160 m, 1-12 80 m ... 2 m, 13 70 cm; cat_band_from_wire) to
  * UHSDR's band ids, which run 80 m ... 70 cm from 0 with 160 m at 16. */
 static void glue_set_band(uint8_t b)
@@ -381,12 +527,14 @@ static const struct cat_radio_ops glue_ops = {
     .chan_read   = glue_chan_read,
     .chan_write  = glue_chan_write,
     .fill_status = glue_fill_status,
-    .fill_params = NULL,  /* 0x2E: no reply, as for an unsupported command */
+    .fill_params = glue_fill_params,
     .fill_meter  = NULL,  /* 0x2D: no reply */
     .spectrum_enable = NULL,
     .power_off   = NULL,  /* UHSDR's power-down path is static to ui_driver.c */
     .in_tx       = glue_in_tx,
     .tick        = glue_tick,
+    .cal_get     = glue_cal_get,
+    .cal_set     = glue_cal_set,
 };
 
 /* ---- channel storage: RAM only for now ---------------------------------- */
