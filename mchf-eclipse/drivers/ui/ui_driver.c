@@ -2756,6 +2756,7 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 #include "pmr171_txprotect_glue.h"
 #ifdef PMR171_CAT
 #include "pmr171_oproto_glue.h"
+#include "pmr171_chan_glue.h"
 #endif
 // PMR-171: the TX protection's status text (VSWR-HIGH, HIGH_TEMP, LOW_VOLTAGE,
 // HIGH_VOLTAGE, TOT-TIMER, NO TX: ...), shown as UHSDR shows its TX errors.
@@ -4942,6 +4943,9 @@ static void UiDriver_PowerDownCleanup(bool saveConfiguration)
 	{
 		UiConfiguration_SaveEepromValues();     // save EEPROM values
 	}
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+	Pmr171Chan_PowerOff();     // a channel save still waiting, and a waiting erase
+#endif
 
 	HAL_Delay(3000);
 }

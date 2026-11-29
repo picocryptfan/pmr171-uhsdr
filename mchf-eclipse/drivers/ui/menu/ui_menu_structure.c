@@ -146,6 +146,9 @@ const MenuDescriptor confGroup[] =
 #ifdef PMR171_BOARD
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_USB_SDR, NULL, "USB/SDR", UiMenuDesc("What the radio sends the PC over USB audio in receive: USB sends the receive audio (the default), SDR sends I/Q. Independent of the TX audio source. The stock firmware has it on a long press of RF.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RS232, NULL, "RS-232 CAT", UiMenuDesc("CAT on the RS-232 jack, the same commands as over USB, 8N1. STOCK is the stock firmware's 9600 baud, the default. OFF frees the port.") },
+#ifdef PMR171_CAT
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_IMPORT, NULL, "Import Channels", UiMenuDesc("Copies the stock firmware's channels in again, replacing every channel stored now. Press DEFLT to do it. Sector 14 is only read. Not during TX.") },
+#endif
 #endif
 
     // Transverter Configuration

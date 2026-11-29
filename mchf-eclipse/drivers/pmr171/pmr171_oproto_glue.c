@@ -17,13 +17,15 @@
 #include "pmr171_meters_glue.h"
 #include "oproto.h"
 #include "rtsrule.h"
+#include "memmap.h"
+#include "pmr171_tune_glue.h"
 #include <string.h>
 
 #define OP_RING        2048u      /* two whole frames */
 #define OP_RESERVE     256u       /* CDC room a stream frame leaves for replies */
 #define OP_TX_WAIT_MS  500u       /* a key-up not seen by then was refused by the TX check */
 #define OP_PROMPT_MS   60000u     /* an unanswered prompt refuses */
-#define OP_CAPS        0x0Fu      /* state, meters, PTT, spectrum */
+#define OP_CAPS        0x4Fu      /* state, meters, PTT, spectrum; bit 6 memories */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
 #define OP_KEY_REFUSE  BUTTON_STEPM_PRESSED   /* LEFT */
 
@@ -368,9 +370,25 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     case OP_PTT:
         ptt_ask(seq, m->u.ptt.on != 0, now);
         break;
+    case OP_MEM_GET: {                      /* the channel store, through memmap */
+        struct oproto_msg a;
+        const int e = memmap_get(m->u.mem_get.index, &a);
+        if (e) send_error((uint8_t)e, m->type, seq);
+        else oproto_link_send(l, &a, seq);
+        break;
+    }
+    case OP_MEM_SET: {                      /* the link lets it through only in control */
+        const rfp_tune_limits_t t = Pmr171Tune_Limits();
+        const struct memmap_limits lim = { t.lo_hz, t.hi_hz };
+        struct oproto_msg a;
+        const int e = memmap_set(m, &lim, &a);
+        if (e) send_error((uint8_t)e, m->type, seq);
+        else oproto_link_send(l, &a, seq);
+        break;
+    }
     case OP_PING: case OP_PONG: case OP_ERROR:
         break;
-    default:                                /* memories, log, text, audio: not listed in the caps */
+    default:                                /* log, text, audio: not listed in the caps */
         send_error(OPE_UNKNOWN_TYPE, m->type, seq);
         break;
     }

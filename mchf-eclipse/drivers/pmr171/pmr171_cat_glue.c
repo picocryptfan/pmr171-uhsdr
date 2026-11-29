@@ -586,7 +586,10 @@ static const struct cat_radio_ops glue_ops = {
     .cal_set     = glue_cal_set,
 };
 
-/* ---- channel storage: RAM only for now ---------------------------------- */
+#ifdef PMR171_BOARD
+#include "pmr171_chan_glue.h"   /* channels in flash sectors 12-13 */
+#else
+/* ---- channel storage: RAM only off the board ---------------------------- */
 /* Holds what chan_write_wire() sets; 32 bytes x 1000 channels. */
 typedef struct {
     uint32_t rx_hz, tx_hz, flags;
@@ -627,12 +630,18 @@ static const struct chan_backend chan_be = {
     .store = chan_ram_store,
     .band_from_hz = NULL,     /* PMR-171 band numbering not mapped yet */
 };
+#endif
 
 void Pmr171Cat_Init(void)
 {
     if (inited)
         return;
+#ifdef PMR171_BOARD
+    Pmr171Chan_Init();
+    chan_init(Pmr171Chan_Backend());
+#else
     chan_init(&chan_be);
+#endif
     cat_ctx_init(&ctx, &glue_ops, glue_send);
     /* the board's model; the identity byte from the saved model, else the default */
     cat_ctx_set_model(&ctx, CAT_MODEL_PMR171, pmr171_rfpath_model <= 7 ? pmr171_rfpath_model
@@ -764,6 +773,9 @@ void CatDriver_HandleProtocol(void)
 {
     Pmr171Pll_Poll();      /* a gain change held through TX */
     Pmr171Cat_Init();
+#ifdef PMR171_BOARD
+    Pmr171Chan_Poll();     /* a channel save that waited for TX to end */
+#endif
 
     if (CatDriver_GetInterfaceState() == CAT_DISCONNECTED) {
         if (was_connected) {

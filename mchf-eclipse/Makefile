@@ -224,7 +224,8 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
   ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_uart_glue.c   # CAT on the RS-232 jack, UART7
     SRC += drivers/pmr171/pmr171_oproto_glue.c $(PMR171_FW)/oproto/oproto.c $(PMR171_FW)/rtsrule/rtsrule.c   # the open protocol on USB
-    INC_DIRS += -I$(PMR171_FW)/oproto -I$(PMR171_FW)/rtsrule
+    SRC += drivers/pmr171/pmr171_chan_glue.c $(PMR171_FW)/chanstore/chanstore.c $(PMR171_FW)/chanstore/chanimport.c $(PMR171_FW)/calib/calib.c $(PMR171_FW)/memmap/memmap.c   # channels in sectors 12-13, MEM
+    INC_DIRS += -I$(PMR171_FW)/oproto -I$(PMR171_FW)/rtsrule -I$(PMR171_FW)/chanstore -I$(PMR171_FW)/calib -I$(PMR171_FW)/memmap
   endif
 endif
 

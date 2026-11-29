@@ -256,6 +256,42 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
     return retval;
 }
 
+/* The channel store (sectors 12-13, firmware/chanstore): through the same guard
+ * and the same once-per-word rule; nothing of the config store is touched. */
+#define PMR171_CHAN_START ((uint32_t)0x08180000)
+#define PMR171_CHAN_END   ((uint32_t)0x081C0000)   /* exclusive */
+
+int Pmr171Flash_ChanProgram(uint32_t addr, const uint32_t* words)
+{
+    if (addr < PMR171_CHAN_START || addr >= PMR171_CHAN_END
+        || PMR171_CHAN_END - addr < PMR171_FW_BYTES)
+    {
+        return -1;
+    }
+    HAL_FLASH_Unlock();
+    HAL_StatusTypeDef retval = Flash_Program(addr, words);
+    HAL_FLASH_Lock();
+#if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+    SCB_InvalidateDCache_by_Addr((uint32_t*)addr, PMR171_FW_BYTES);
+#endif
+    return retval == HAL_OK ? 0 : -1;
+}
+
+int Pmr171Flash_ChanErase(uint32_t sector)
+{
+    if (sector != 12 && sector != 13)
+    {
+        return -1;
+    }
+    HAL_FLASH_Unlock();
+    HAL_StatusTypeDef retval = Flash_Erase(sector);
+    HAL_FLASH_Lock();
+#if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+    SCB_InvalidateDCache_by_Addr((uint32_t*)(FLASH_BANK1_BASE + sector * FLASH_SECTOR_SIZE), FLASH_SECTOR_SIZE);
+#endif
+    return retval == HAL_OK ? 0 : -1;
+}
+
 static HAL_StatusTypeDef pmr171_erase_page(uint8_t page)
 {
     HAL_StatusTypeDef retval = Flash_Erase(page == PAGE0 ? PAGE0_ID : PAGE1_ID);
