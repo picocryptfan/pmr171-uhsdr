@@ -42,6 +42,7 @@ uhsdr_bool Ft817Cat_CatPttActive(void);
 #ifdef PMR171_BOARD
 #include "pmr171_uart_glue.h"
 #include "pmr171_oproto_glue.h"
+#include "pmr171_bt_glue.h"
 uhsdr_bool Ft817Cat_Cloning(void);
 #endif
 
@@ -126,6 +127,10 @@ static void glue_send(enum cat_iface iface, const uint8_t *frame, size_t len)
 #ifdef PMR171_BOARD
     if (iface == CAT_IF_RS232) {
         (void)Pmr171Uart_Send(frame, (uint32_t)len);   /* queued, never waits */
+        return;
+    }
+    if (iface == CAT_IF_BT) {
+        (void)Pmr171Bt_Send(frame, (uint32_t)len);     /* USART1, never waits */
         return;
     }
 #endif
@@ -654,7 +659,7 @@ void Pmr171Cat_Init(void)
 uhsdr_bool CatDriver_CatPttActive(void)
 {
 #ifdef PMR171_BOARD
-    if (Pmr171Oproto_PttActive())
+    if (Pmr171Oproto_PttActive() || Pmr171Bt_PttActive())
         return true;
 #endif
     return cat_ptt_active || Ft817Cat_CatPttActive();
@@ -767,6 +772,15 @@ static void rs232_poll(void)
 }
 #endif
 
+#ifdef PMR171_BOARD
+/* USART1 from firmware/btmod's split: an A5 frame on its own parser. */
+int Pmr171Cat_BtFeed(uint8_t b)
+{
+    cat_rx(&ctx, CAT_IF_BT, &b, 1);
+    return ctx.parser[CAT_IF_BT].len != 0;
+}
+#endif
+
 uint8_t Pmr171Cat_Ft817Send(uint8_t *buf, uint16_t len)
 {
 #ifdef PMR171_BOARD
@@ -783,6 +797,7 @@ void CatDriver_HandleProtocol(void)
     Pmr171Cat_Init();
 #ifdef PMR171_BOARD
     Pmr171Chan_Poll();     /* a channel save that waited for TX to end */
+    Pmr171Bt_Poll();       /* the Bluetooth module: probe, set-up, USART1 stream */
 #endif
 
     if (CatDriver_GetInterfaceState() == CAT_DISCONNECTED) {

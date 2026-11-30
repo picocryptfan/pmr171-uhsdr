@@ -630,7 +630,10 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_CW_PRACTICE                   489     // PMR-171 CW_SET panel TRAINING (practice) 0 off (the default), 1 on, stored only: its meaning is untraced
 #define EEPROM_PMR171_TX_RANGE                      490     // PMR-171 TX policy: TX range, txp_range_choice_t (0 Filters by default, 1 Regional, 2 Wide open)
 #define EEPROM_PMR171_SCAN_SLEVEL                   491     // PMR-171 scan: the S-meter level a signal must reach to stop a scan in SSB, CW and AM (S5 by default)
-#define EEPROM_FIRST_UNUSED                         492		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_BT_VOL                        492     // PMR-171 Bluetooth: the module's volume 0-15 (5 by default; A: AT+CA x 2, B: AT+VOLUME)
+#define EEPROM_PMR171_BT_MIC                        493     // PMR-171 Bluetooth: the module's mic level 0-15 (5 by default; B: AT+MICVL, none known on A)
+#define EEPROM_PMR171_BT_MUSIC_VOL                  494     // PMR-171 Bluetooth: the volume while MUSIC is open 0-15 (15 by default)
+#define EEPROM_FIRST_UNUSED                         495		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif
