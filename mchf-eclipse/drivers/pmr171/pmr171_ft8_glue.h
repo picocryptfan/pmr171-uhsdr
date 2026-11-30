@@ -19,7 +19,12 @@ int  Pmr171Ft8_SetStation(const uint8_t *t, uint16_t n);           /* the link's
 int  Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const uint8_t *t, uint16_t n);  /* FT8_SEND: 0 or a code */
 int  Pmr171Ft8_TxMsg(struct oproto_msg *m);                         /* FT8_TX now; false on a receive-only image */
 void Pmr171Ft8_StateMsg(struct oproto_msg *m);                      /* FT8_STATE now */
-void Pmr171Ft8_Tick(void);                                          /* the main loop, each pass */
+void Pmr171Ft8_Tick(void);
+#ifdef PMR171_RX_ONLY
+#define Pmr171Ft8_Holding() ((_Bool)0)
+#else
+_Bool Pmr171Ft8_Holding(void);                                      /* a send keyed: the PTT handler holds TX on */
+#endif                                          /* the main loop, each pass */
 void Pmr171Ft8_AudioTap(const float *x, uint16_t n, uint32_t rate); /* the audio interrupt, USB RX: a copy only */
 void Pmr171Ft8_SetMode(uint8_t mode);                               /* the link's FT8_CTL */
 void Pmr171Ft8_SetUtc(uint32_t utc_ms_of_day);                      /* the link's FT8_CLOCK */
