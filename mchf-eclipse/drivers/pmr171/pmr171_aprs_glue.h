@@ -18,7 +18,8 @@
 
 /* why the last send ended */
 enum { APRS_S_NONE = 0, APRS_S_STOP, APRS_S_REFUSED, APRS_S_ENDED, APRS_S_OTHER, APRS_S_LINK, APRS_S_MODE,
-       APRS_S_OFF, APRS_S_DONE, APRS_S_TIME, APRS_S_FREQ, APRS_S_PATH };
+       APRS_S_OFF, APRS_S_DONE, APRS_S_TIME, APRS_S_FREQ, APRS_S_PATH,
+       APRS_S_CLOSED, APRS_S_HOLD };
 
 extern uint8_t pmr171_aprs_int, pmr171_aprs_ssid, pmr171_aprs_path, pmr171_aprs_sym, pmr171_kiss_tnc;
 
@@ -34,6 +35,8 @@ int  Pmr171Aprs_SendKiss(int port, const uint8_t *frame, uint16_t len);
 struct kiss_settings;
 /* KISS's TX delay, persistence, slot time and TX tail, held to bounds; the beacon's too; not stored */
 void Pmr171Aprs_KissAccess(const struct kiss_settings *s);
+/* The port (0 USB, 1 Bluetooth) closed: its queued KISS frame dropped, a KISS send from it ended */
+void Pmr171Aprs_KissClosed(int port);
 const char *Pmr171Aprs_PathName(uint8_t i);
 const char *Pmr171Aprs_SymbolName(uint8_t i);
 #endif

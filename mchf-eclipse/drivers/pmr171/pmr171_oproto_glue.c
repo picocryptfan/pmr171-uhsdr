@@ -45,6 +45,10 @@
 #define OP_KEY_REFUSE  BUTTON_STEPM_PRESSED   /* LEFT */
 
 static volatile uint8_t  op_buf[OP_RING];
+/* bit i: bytes were dropped at a full ring just before op_buf[i]; set by the interrupt at the free
+ * slot op_head, cleared by the main loop (interrupts off) when it reaches that slot */
+static volatile uint8_t  op_gap[OP_RING / 8u];
+static volatile uint32_t op_overflows;      /* USB packets cut at a full ring */
 static volatile uint32_t op_head, op_tail;
 static volatile bool     op_open;          /* one of our frames is open: every packet is ours */
 static struct rtsrule     rts;              /* fed by the USB interrupt; HELLO and close with it masked */
@@ -122,8 +126,11 @@ int Pmr171Oproto_UsbReceive(const uint8_t *buf, uint32_t len)
     op_open = true;
     for (uint32_t i = 0; i < len; i++) {
         const uint32_t next = (op_head + 1u) % OP_RING;
-        if (next == op_tail)
-            break;                          /* full: the decoder's CRC drops the frame */
+        if (next == op_tail) {              /* full: our decoder's CRC drops its frame; KISS has none, */
+            op_gap[op_head >> 3] |= (uint8_t)(1u << (op_head & 7u));   /* so its frame is cut at the gap */
+            op_overflows++;
+            break;
+        }
         op_buf[op_head] = buf[i];
         op_head = next;
     }
@@ -892,6 +899,7 @@ static void port_closed(struct op_port *p, uint32_t count)
     p->settings_on = false;
     p->ft8_on = false;
     kiss_port_close(&kp[p - ports]);       /* no KISS out until it sends KISS again */
+    Pmr171Aprs_KissClosed((int)(p - ports));   /* its queued KISS frame dropped, its KISS send ended */
     p->held_on = false;                     /* the old session's frame */
     if (set_port == p) {
         set_port = NULL;
@@ -992,6 +1000,14 @@ static void usb_pass(uint32_t now)
     const uint32_t head = op_head, rx_ms = op_rx_ms;   /* the bytes and their packet's time together */
     __set_PRIMASK(primask);
     while (op_tail != head && !port_hold(P)) {   /* a byte at a time: the rest waits at the cap */
+        const uint8_t gap = (uint8_t)(1u << (op_tail & 7u));
+        if (op_gap[op_tail >> 3] & gap) {   /* bytes lost before this one: the open KISS frame goes */
+            primask = __get_PRIMASK();
+            __disable_irq();
+            op_gap[op_tail >> 3] &= (uint8_t)~gap;
+            __set_PRIMASK(primask);
+            kiss_port_cut(&kp[0]);
+        }
         const uint8_t b = op_buf[op_tail];
         op_tail = (op_tail + 1u) % OP_RING;
         if (kiss_port_take(&kp[0], oproto_dec_busy(&P->link.dec, rx_ms), b, rx_ms, kiss_rx, &ports[0]) < 0)
@@ -1034,6 +1050,7 @@ void Pmr171Oproto_Poll(int connected)
             const uint32_t primask = __get_PRIMASK();
             __disable_irq();
             op_tail = op_head;
+            memset((void *)op_gap, 0, sizeof op_gap);   /* the bytes are gone, and their gaps */
             op_open = false;
             rtsrule_close(&rts);
             op_dtr = false;
