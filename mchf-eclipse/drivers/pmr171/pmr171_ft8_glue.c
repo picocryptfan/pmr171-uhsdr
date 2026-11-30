@@ -1,5 +1,6 @@
 /*
- * PMR-171: FT8 and FT4 decoding on the radio, receive only (no fx_tx_ call here).
+ * PMR-171: FT8 and FT4 on the radio: decoding, and sending from the link (fx_run) through the same
+ * TX request and TX check as CAT TX; a receive-only image (PMR171_RX_ONLY) has no send code at all.
  * The mode arena lives in SRAM1 from 32 KiB, SRAM2 and SRAM3 (0x30008000-0x30047FFF,
  * the linker's .fxarena; nothing else goes there, tools/check-pmr171-layout.sh). The
  * audio interrupt copies the 12 kHz (or 24 kHz) USB audio into a ring; each main-loop
@@ -17,6 +18,12 @@
 #include "oproto.h"
 #include "pmr171_oproto_glue.h"
 #include "pmr171_ft8_glue.h"
+#ifndef PMR171_RX_ONLY
+#include "audio_driver.h"
+#include "fx_run.h"
+#include "pmr171_keys_glue.h"
+#include "pmr171_vox_glue.h"
+#endif
 
 #define FT8_SLICE   1u          /* candidates a pass after the search: host 1.4 ms at most (test_ft8 test_sliced);
                                    the search runs FX_SEARCH_ROWS rows a pass (test_search) */
@@ -24,6 +31,19 @@
 #define FT8_PART    400u        /* FT8_LIST line bytes a frame */
 
 uint8_t pmr171_ft8_mode = FT8_MODE_DEFAULT;
+uint8_t pmr171_ft8_wd = FT8_WD_DEFAULT;
+uint16_t pmr171_ft8_station[8];
+static uint8_t pushed_mode = 0xFFu;     /* FT8_STATE pushed when the mode changes, the menu's too */
+#ifndef PMR171_RX_ONLY
+#define FT8_TX_LEVEL 16384.0f           /* the send's peak, int16 full scale -6 dB, as USB audio at -6 dBFS */
+static struct fx_run RUN;
+static int run_port = -1;               /* the link port that started it */
+static struct fx_tx *volatile tx_buf;   /* set while the samples go out (the audio interrupt reads it) */
+static volatile uint8_t tx_audio;       /* 0 off, 1 keyed for a send: silence, 2 the samples */
+static volatile uint8_t tx_done;        /* the samples are all out */
+static bool dec_busy;                   /* a slot's decode under way */
+static struct { uint8_t run, step, stop; uint16_t wd_min; char text[FX_TEXT_LEN]; } pushed_tx;
+#endif
 
 /* the mode arena: one region, one owner at a time (firmware/arena) */
 uint8_t pmr171_fx_arena[256u * 1024u] __attribute__((section(".fxarena"), aligned(32)));
@@ -101,8 +121,176 @@ uint8_t Pmr171Ft8_State(uint8_t *clock, uint32_t *utc_ms_of_day, uint32_t *slice
     return pmr171_ft8_mode;
 }
 
+void Pmr171Ft8_StationText(char *out, size_t cap)
+{
+    char st[17];
+    for (int i = 0; i < 8; i++) { st[2 * i] = (char)(pmr171_ft8_station[i] & 0xFFu); st[2 * i + 1] = (char)(pmr171_ft8_station[i] >> 8); }
+    st[11] = 0;                                     /* a callsign of up to 11 */
+    char grid[5];
+    memcpy(grid, st + 12, 4);
+    grid[4] = 0;
+    size_t n = 0;
+    for (const char *c = st; *c && n + 1 < cap; c++) out[n++] = (*c >= 0x20 && *c < 0x7F) ? *c : '?';
+    if (n && grid[0] && n + 5 < cap) { out[n++] = ' '; for (int i = 0; i < 4; i++) out[n++] = (grid[i] >= 0x20 && grid[i] < 0x7F) ? grid[i] : '?'; }
+    out[n] = 0;
+}
+
+void Pmr171Ft8_StateMsg(struct oproto_msg *m)
+{
+    m->type = OP_FT8_STATE;
+    m->u.ft8.mode = Pmr171Ft8_State(&m->u.ft8.clock, &m->u.ft8.utc_ms, &m->u.ft8.slice_cycles);
+}
+
+#ifdef PMR171_RX_ONLY
+int Pmr171Ft8_SetStation(const uint8_t *t, uint16_t n) { (void)t; (void)n; return OPE_RX_ONLY; }
+int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const uint8_t *t, uint16_t n)
+{
+    (void)port; (void)action; (void)parity; (void)hz; (void)t; (void)n;
+    return OPE_RX_ONLY;
+}
+int Pmr171Ft8_TxMsg(struct oproto_msg *m) { (void)m; return false; }
+#else
+int Pmr171Ft8_SetStation(const uint8_t *t, uint16_t n)
+{
+    char call[12] = { 0 }, grid[5] = { 0 };
+    uint16_t i = 0, k = 0;
+    while (i < n && t[i] != ' ') { if (k >= 11) return OPE_BAD_VALUE; call[k++] = (char)t[i++]; }
+    if (i < n) {
+        i++;
+        for (k = 0; i < n; i++) { if (k >= 4) return OPE_BAD_VALUE; grid[k++] = (char)t[i]; }
+    }
+    if (call[0] ? !fx_run_call_ok(call) || !fx_run_grid_ok(grid) : grid[0] != 0) return OPE_BAD_VALUE;
+    if (RUN.run != FXR_IDLE) fx_run_stop(&RUN, FXR_S_LINK);    /* a new station: what runs stops */
+    uint8_t st[16] = { 0 };
+    memcpy(st, call, 11);
+    memcpy(st + 12, grid, 4);
+    for (int j = 0; j < 8; j++) pmr171_ft8_station[j] = (uint16_t)(st[2 * j] | (st[2 * j + 1] << 8));
+    return 0;
+}
+
+int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const uint8_t *t, uint16_t n)
+{
+    if (action == OPROTO_FT8_STOP) { fx_run_stop(&RUN, FXR_S_LINK); return 0; }
+    if (!E || !open_mode || ts.dmod_mode != DEMOD_USB || ts.tx_audio_source != TX_AUDIO_DIG) return OPE_TX_REFUSED;
+    char text[FX_TEXT_LEN];
+    if (n >= sizeof text) return OPE_BAD_VALUE;
+    memcpy(text, t, n);
+    text[n] = 0;
+    struct fx_seq_cfg c;
+    memset(&c, 0, sizeof c);
+    char st[17];
+    Pmr171Ft8_StationText(st, sizeof st);
+    char *sp = strchr(st, ' ');
+    if (sp) { *sp = 0; memcpy(c.mycall, st, strlen(st)); memcpy(c.mygrid, sp + 1, 4); }
+    else memcpy(c.mycall, st, strlen(st));
+    c.retries = 3;
+    c.cq_max = 0;                                   /* the watchdog bounds it */
+    if (fx_run_start(&RUN, &c, open_mode == 2u ? FX_FT4 : FX_FT8, action, parity, hz, text, pmr171_ft8_wd, HAL_GetTick()))
+        return OPE_BAD_VALUE;
+    run_port = port;
+    return 0;
+}
+
+int Pmr171Ft8_TxMsg(struct oproto_msg *m)
+{
+    m->type = OP_FT8_TX;
+    m->u.ft8_tx.run = RUN.run;
+    m->u.ft8_tx.step = RUN.seq.state;
+    m->u.ft8_tx.stop = RUN.stop;
+    m->u.ft8_tx.parity = RUN.parity;
+    m->u.ft8_tx.hz = RUN.hz;
+    m->u.ft8_tx.wd_s = (uint16_t)fx_run_wd_left(&RUN, HAL_GetTick());
+    m->u.ft8_tx.len = (uint16_t)strlen(RUN.text);
+    m->u.ft8_tx.text = (const uint8_t *)RUN.text;
+    return true;
+}
+
+/* the audio interrupt, TX from USB audio: while a send is keyed it replaces the samples */
+void Pmr171Ft8_TxAudio(AudioSample_t *a, uint16_t n)
+{
+    if (!tx_audio) return;
+    struct fx_tx *const t = tx_buf;
+    uint16_t i = 0;
+    if (tx_audio == 2u && t && !tx_done && ts.txrx_mode == TRX_MODE_TX) {
+        float f[32];
+        while (i < n) {
+            const uint32_t k = n - i < 32u ? n - i : 32u;
+            const uint32_t got = fx_tx_fill(t, f, k);
+            for (uint32_t j = 0; j < got; j++) {
+                const float v = f[j] * FT8_TX_LEVEL;
+                a[i + j].l = a[i + j].r = (__typeof__(a->l))v;
+            }
+            i += (uint16_t)got;
+            if (got < k) { tx_done = 1; break; }
+        }
+    }
+    for (; i < n; i++) a[i].l = a[i].r = 0;
+}
+
+/* TX or a key-up not ours: a panel key, CAT, the link's PTT, VOX, tune */
+static bool other_tx(void)
+{
+    return Pmr171Keys_Physical() != 0u || CatDriver_CatPttActive() || Pmr171Oproto_PttActive() || Pmr171Vox_Holding() || ts.tune;
+}
+
+static void send_tick(uint32_t now, int64_t utc)
+{
+    if (RUN.run != FXR_IDLE && (!E || ts.dmod_mode != DEMOD_USB || ts.tx_audio_source != TX_AUDIO_DIG
+                                || RUN.mode != (open_mode == 2u ? FX_FT4 : FX_FT8)))
+        fx_run_stop(&RUN, FXR_S_MODE);
+    const struct fx_run_in in = {
+        .utc_ms = utc, .ms = now, .tx_on = ts.txrx_mode == TRX_MODE_TX, .pending = ts.ptt_req, .audio_done = tx_done,
+        .other = other_tx(), .link_up = (uint8_t)Pmr171Oproto_InControl(run_port), .decoding = dec_busy,
+    };
+    uint32_t lead = 0;
+    switch (fx_run_tick(&RUN, &in, &lead)) {
+    case FXR_KEY:
+        tx_done = 0;
+        tx_buf = NULL;
+        tx_audio = 1;                               /* silence, not the PC's audio, while keyed for a send */
+        if (!RadioManagement_IsTxDisabled())        /* as CAT TX; otherwise no TX shows and fx_run stops, refused */
+            RadioManagement_Request_TxOn();         /* the TX check again in RadioManagement_SwitchTxRx */
+        break;
+    case FXR_AUDIO: {
+        struct fx_tx *const t = E ? fx_txbuf(E) : NULL;
+        if (t && fx_tx_prepare(t, (enum fx_mode)RUN.mode, RUN.text, (float)RUN.hz, AUDIO_SAMPLE_RATE, lead) == 0) {
+            tx_buf = t;
+            __DSB();
+            tx_audio = 2;
+        } else
+            fx_run_stop(&RUN, FXR_S_DONE);          /* doesn't encode: unkeyed next pass */
+        break;
+    }
+    case FXR_UNKEY:
+        tx_audio = 0;
+        tx_buf = NULL;
+        RadioManagement_Request_TxOff();
+        break;
+    default:
+        break;
+    }
+    if (RUN.run == FXR_IDLE && in.tx_on == 0) tx_audio = 0;
+    /* FT8_TX to the links when it changes (the watchdog by the minute) */
+    const uint16_t wd_min = (uint16_t)((fx_run_wd_left(&RUN, now) + 59u) / 60u);
+    if (pushed_tx.run != RUN.run || pushed_tx.step != RUN.seq.state || pushed_tx.stop != RUN.stop
+        || pushed_tx.wd_min != wd_min || strcmp(pushed_tx.text, RUN.text) != 0) {
+        struct oproto_msg m;
+        Pmr171Ft8_TxMsg(&m);
+        if (Pmr171Oproto_PushFt8(&m) != 0) {        /* -1: no link wants it; else wait for room */
+            pushed_tx.run = RUN.run; pushed_tx.step = RUN.seq.state; pushed_tx.stop = RUN.stop; pushed_tx.wd_min = wd_min;
+            memcpy(pushed_tx.text, RUN.text, sizeof pushed_tx.text);
+        }
+    }
+}
+#endif
+
 static void ft8_close(void)
 {
+#ifndef PMR171_RX_ONLY
+    tx_audio = 0;                                   /* the interrupt leaves the arena first */
+    tx_buf = NULL;
+    __DSB();
+#endif
     tap_on = false;
     if (E) fx_close(E);
     E = NULL;
@@ -174,10 +362,18 @@ void Pmr171Ft8_Tick(void)
     if (E && (want != open_mode || rate != open_rate)) ft8_close();
     if (!want) fail_mode = 0;
     if (!E && want && !(want == fail_mode && rate == fail_rate)) ft8_open(want, rate);
-    if (!E) return;
-
+    if (pushed_mode != pmr171_ft8_mode) {          /* the menu's change too */
+        struct oproto_msg m;
+        Pmr171Ft8_StateMsg(&m);
+        if (Pmr171Oproto_PushFt8(&m) != 0) pushed_mode = pmr171_ft8_mode;
+    }
     int64_t off;
     clock_src(&off);
+#ifndef PMR171_RX_ONLY
+    if (!E) dec_busy = false;
+    send_tick(now, (int64_t)now + off);
+#endif
+    if (!E) return;
     fx_set_offset(E, off);
     /* TX on, or a key-up on its way (PTT, CAT, tune, a stop not yet done): no feed and no decode slice, so the
      * pass stays short while the PTT handler and the TX protection wait in this loop; the slot is dropped */
@@ -194,11 +390,23 @@ void Pmr171Ft8_Tick(void)
         fx_feed(E, blk, got, t);
     }
     if (!tx && (fx_poll(E, (int64_t)now, NULL) & FX_EV_DECODE)) {
+#ifndef PMR171_RX_ONLY
+        dec_busy = true;
+#endif
         const uint32_t c0 = DWT->CYCCNT;
         const int r = fx_decode_step(E, FT8_SLICE);
         const uint32_t dc = DWT->CYCCNT - c0;
         if (dc > slice_max) slice_max = dc;
-        if (r >= 0) { list_i = 0; list_pending = true; }
+        if (r >= 0) {
+            list_i = 0;
+            list_pending = true;
+#ifndef PMR171_RX_ONLY
+            dec_busy = false;
+            int n;
+            const struct fx_decode *l = fx_list(E, &n);
+            fx_run_rx(&RUN, fx_list_slot(E), l, n);    /* the sequencer takes the other side's slots */
+#endif
+        }
     }
     if (list_pending) push_part();
 }

@@ -25,6 +25,7 @@ CdcVcp_CtrlLines_t *Pmr171Oproto_RtsLines(void);
 void Pmr171Oproto_Poll(int connected);
 /* The link holds a key request (counted as CAT PTT, as the watchdogs expect). */
 int  Pmr171Oproto_PttActive(void);
+int  Pmr171Oproto_InControl(int port);   /* the port's session holds control (FT8 sends stop when it doesn't) */
 /* A HELLO came since DTR rose: the port is ours, so DTR is no CW key and RTS no PTT. */
 int  Pmr171Oproto_PortClaimed(void);
 /* TX left the TX policy's bound after the key-up (RadioManagement_ChangeFrequency): the link's key-up ends. */

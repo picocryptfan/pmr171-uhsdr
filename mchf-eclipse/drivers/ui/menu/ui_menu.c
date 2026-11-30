@@ -2696,6 +2696,17 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_ft8_mode, 0, FT8_MODE_MAX, FT8_MODE_DEFAULT, 1);
         txt_ptr = pmr171_ft8_mode == 1 ? "FT8" : pmr171_ft8_mode == 2 ? "FT4" : "OFF";
         break;
+    case CONFIG_PMR171_FT8_WD:      // FT8/FT4 TX watchdog, 6 min by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_ft8_wd, FT8_WD_MIN, FT8_WD_MAX, FT8_WD_DEFAULT, 1);
+        snprintf(options, 32, "%2u min", pmr171_ft8_wd);
+        break;
+    case CONFIG_PMR171_FT8_STATION: // read only: set from the link
+        Pmr171Ft8_StationText(options, 32);
+        if (options[0] == 0)
+        {
+            txt_ptr = "NONE";
+        }
+        break;
 #endif
     case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tot_timer,
