@@ -29,6 +29,7 @@
 #include "pmr171_usb_glue.h"
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_fm_glue.h"
+#include "pmr171_lights_glue.h"
 #include "txprotect.h"
 #include "pmr171_uart_glue.h"
 #include "pmr171_cat_glue.h"
@@ -319,6 +320,11 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_VOL, &pmr171_bt_vol, PMR171_BT_VOL_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_MIC, &pmr171_bt_mic, PMR171_BT_MIC_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_MUSIC_VOL, &pmr171_bt_music_vol, PMR171_BT_MUSIC_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_KEY_LED, &pmr171_key_led, LIGHTS_KEYLED_DEFAULT, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_LED_LEVEL, &pmr171_led_level, LIGHTS_LEVEL_DEFAULT, 0, LIGHTS_LEVEL_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_BACKLIGHT, &ts.lcd_backlight_brightness, LIGHTS_LEVEL_DEFAULT, 0, LIGHTS_LEVEL_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_FAN_TEMP, &pmr171_fan_temp, LIGHTS_FAN_TEMP_DEFAULT, LIGHTS_FAN_TEMP_MIN, LIGHTS_FAN_TEMP_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_FAN_AUTO, &pmr171_fan_auto, LIGHTS_FAN_AUTO_DEFAULT, 0, 1},
 #endif
     { ConfigEntry_UInt8, EEPROM_PMR171_REGION, &pmr171_region, TXP_REGION_NONE, 0, TXP_REGION_COUNT - 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_DEFAULT, 0, PMR171_RFPATH_MODEL_UNSET},
@@ -1003,6 +1009,9 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
             ts.vswr_protection_threshold = thr;
         }
     }
+    // KEY-VOLUME: the key beep is on whenever its volume is above 0, as the stock's
+    if (ts.beep_loudness) { ts.flags2 |= FLAGS2_KEY_BEEP_ENABLE; }
+    else { ts.flags2 &= ~FLAGS2_KEY_BEEP_ENABLE; }
 #endif
 
     // ------------------------------------------------------------------------------------

@@ -55,6 +55,11 @@
 #define PMR171_FULL_RED_LED_PORT      GPIOB
 #define PMR171_FULL_RED_LED_PIN       GPIO_PIN_12
 
+/* PG12 the fan, an output set up only by its driver (pmr171_lights_glue.c; pin-map row
+ * PG12, settings-trace). */
+#define PMR171_FULL_FAN_PORT          GPIOG
+#define PMR171_FULL_FAN_PIN           GPIO_PIN_12
+
 /* USB: OTG_FS on PA11/PA12 and OTG_HS (internal full-speed PHY) on PB14/PB15, AF10
  * and AF12, as OVI40 and the stock image (pin-map rows PA11, PA12, PB14, PB15). */
 #define PMR171_FULL_USB_FS_DM_PORT    GPIOA

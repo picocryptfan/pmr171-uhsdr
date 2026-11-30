@@ -341,6 +341,11 @@ enum
     CONFIG_PMR171_BT_VOL,       // last, so every menu number before them stays as it was
     CONFIG_PMR171_BT_MIC,
     CONFIG_PMR171_BT_MUSIC_VOL,
+    CONFIG_PMR171_KEY_LED,      // the SET menu's lights and fan, after them for the same reason
+    CONFIG_PMR171_LED_LEVEL,
+    CONFIG_PMR171_BACKLIGHT,
+    CONFIG_PMR171_FAN_TEMP,
+    CONFIG_PMR171_FAN_AUTO,
 #endif
     MAX_RADIO_CONFIG_ITEM   // Number of radio configuration menu items - This must ALWAYS remain as the LAST item!
 };

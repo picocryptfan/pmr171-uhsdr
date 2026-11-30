@@ -456,7 +456,11 @@ extern uint32_t fm_tone_burst_freq[FM_TONE_BURST_MAX+1];
 
 #define	BEEP_DURATION		2			// duration of beep in 100ths of a second
 
+#ifdef PMR171_BOARD
+#define MAX_BEEP_LOUDNESS		20		// KEY-VOLUME 0-20, as the stock's
+#else
 #define MAX_BEEP_LOUDNESS		21		// maximum setting for beep loudness
+#endif
 #define DEFAULT_BEEP_LOUDNESS	10		// default loudness for the keyboard beep
 
 // Factors used in audio compressor adjustment limits

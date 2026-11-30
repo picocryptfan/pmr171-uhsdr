@@ -47,6 +47,7 @@
 #include "pmr171_menu_glue.h"
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
 #include "pmr171_bt_glue.h"
+#include "pmr171_lights_glue.h"
 #endif   /* the open protocol reads values through the step helpers */
 #define MENU_PROBE(v, lo, hi) Pmr171Menu_Probe((int32_t)(v), (int32_t)(lo), (int32_t)(hi))
 #else
@@ -2643,6 +2644,29 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     case CONFIG_PMR171_BT_MUSIC_VOL:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_bt_music_vol, 0, PMR171_BT_LEVEL_MAX, PMR171_BT_MUSIC_DEFAULT, 1);
         break;
+    case CONFIG_PMR171_KEY_LED:     // stored only: which expander holds pin 14 is not traced
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_key_led, LIGHTS_KEYLED_DEFAULT, options, &clr);
+        break;
+    case CONFIG_PMR171_LED_LEVEL:   // stored 0 brightest, shown as the stock shows it: 5 - stored
+    case CONFIG_PMR171_BACKLIGHT:
+    {
+        volatile uint8_t *lvl = select == CONFIG_PMR171_BACKLIGHT ? &ts.lcd_backlight_brightness : &pmr171_led_level;
+        temp_var_u8 = (uint8_t)(LIGHTS_LEVEL_MAX - (*lvl > LIGHTS_LEVEL_MAX ? LIGHTS_LEVEL_MAX : *lvl));
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &temp_var_u8, 0, LIGHTS_LEVEL_MAX, LIGHTS_LEVEL_MAX - LIGHTS_LEVEL_DEFAULT, 1);
+        if (var_change)
+        {
+            *lvl = (uint8_t)(LIGHTS_LEVEL_MAX - temp_var_u8);
+        }
+        snprintf(options, 32, "%u", temp_var_u8);
+    }
+        break;
+    case CONFIG_PMR171_FAN_TEMP:
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_fan_temp, LIGHTS_FAN_TEMP_MIN, LIGHTS_FAN_TEMP_MAX, LIGHTS_FAN_TEMP_DEFAULT, 1);
+        snprintf(options, 32, "%u C", pmr171_fan_temp);
+        break;
+    case CONFIG_PMR171_FAN_AUTO:
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_fan_auto, LIGHTS_FAN_AUTO_DEFAULT, options, &clr);
+        break;
 #endif
     case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tot_timer,
@@ -2741,7 +2765,11 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
         //
         if(ts.lcd_backlight_blanking & LCD_BLANKING_ENABLE)         // timed auto-blanking enabled?
+#ifdef PMR171_BOARD   // AUTO-SLEEP: 10 s per unit, as the stock's
+            snprintf(options,32,"%3u sec",(unsigned)(ts.lcd_backlight_blanking & LCD_BLANKING_TIMEMASK) * 10u);
+#else
             snprintf(options,32,"%02d sec",ts.lcd_backlight_blanking & LCD_BLANKING_TIMEMASK);  // yes - Update screen indicator with number of seconds
+#endif
         else
             snprintf(options,32,"   OFF");                      // Or if turned off
         break;
