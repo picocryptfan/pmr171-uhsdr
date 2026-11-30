@@ -157,6 +157,13 @@ const MenuDescriptor confGroup[] =
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RS232, NULL, "RS-232 CAT", UiMenuDesc("CAT on the RS-232 jack, the same commands as over USB, 8N1. STOCK is the stock firmware's 9600 baud, the default. OFF frees the port.") },
 #ifdef PMR171_CAT
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_IMPORT, NULL, "Import Channels", UiMenuDesc("Copies the stock firmware's channels in again, replacing every channel stored now. Press DEFLT to do it. Sector 14 is only read. Not during TX.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_ON, NULL, "FM Radio", UiMenuDesc("Broadcast FM, 87.5-108 MHz, on the speaker. OFF at every start-up. While it is on, PTT, CAT and every other TX request is refused.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_FREQ, NULL, "FM Frequency", UiMenuDesc("100 kHz steps, wrapping at the band ends. 93.8 MHz by default; kept across restarts.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_SEEK, NULL, "FM Seek", UiMenuDesc("Turn right to seek up, left to seek down, to the next station; past a band end it wraps.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_VOL, NULL, "FM Volume", UiMenuDesc("The FM chip's volume, 0-15, 6 by default.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_PRESET, NULL, "FM Preset", UiMenuDesc("Turn to pick preset 1-8; a stored one is tuned at once. All empty by default.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_SAVE, NULL, "FM Save Preset", UiMenuDesc("Press DEFLT to store the FM frequency in the preset picked above.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_SIGNAL, NULL, "FM Signal", UiMenuDesc("Read only: the signal strength the chip reports and stereo or mono, as of when the line was drawn.") },
 #endif
 #endif
 

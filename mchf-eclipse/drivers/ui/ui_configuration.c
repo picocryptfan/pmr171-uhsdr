@@ -28,6 +28,7 @@
 #include "pmr171_eepromcal_glue.h"
 #include "pmr171_usb_glue.h"
 #include "pmr171_txprotect_glue.h"
+#include "pmr171_fm_glue.h"
 #include "txprotect.h"
 #include "pmr171_uart_glue.h"
 #include "pmr171_cat_glue.h"
@@ -322,6 +323,19 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_USB_SDR, &pmr171_usb_sdr, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ},
     { ConfigEntry_UInt8, EEPROM_PMR171_RS232, &pmr171_rs232, PMR171_RS232_STOCK, PMR171_RS232_OFF, PMR171_RS232_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_SWR_STEP, &pmr171_swr_step, 0, 0, 1},
+#if defined(PMR171_CAT) && defined(PMR171_BOARD) && (EEPROM_PMR171_FM_PRESET + 7 <= MAX_VAR_ADDR)
+    // broadcast FM: on/off is not a setting (start-up is always off)
+    { ConfigEntry_UInt16, EEPROM_PMR171_FM_FREQ, &pmr171_fm_freq, PMR171_FM_FREQ_DEFAULT, PMR171_FM_FREQ_MIN, PMR171_FM_FREQ_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_FM_VOL, &pmr171_fm_vol, PMR171_FM_VOL_DEFAULT, 0, PMR171_FM_VOL_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET + 0, &pmr171_fm_presets[0], 0, 0, PMR171_FM_FREQ_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET + 1, &pmr171_fm_presets[1], 0, 0, PMR171_FM_FREQ_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET + 2, &pmr171_fm_presets[2], 0, 0, PMR171_FM_FREQ_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET + 3, &pmr171_fm_presets[3], 0, 0, PMR171_FM_FREQ_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET + 4, &pmr171_fm_presets[4], 0, 0, PMR171_FM_FREQ_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET + 5, &pmr171_fm_presets[5], 0, 0, PMR171_FM_FREQ_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET + 6, &pmr171_fm_presets[6], 0, 0, PMR171_FM_FREQ_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET + 7, &pmr171_fm_presets[7], 0, 0, PMR171_FM_FREQ_MAX},
+#endif
     { ConfigEntry_UInt8, EEPROM_PMR171_RFG, &pmr171_rfg, PMR171_RFG_DEFAULT, 0, PMR171_RFG_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_AB, &pmr171_ab, PMR171_AB_A, PMR171_AB_A, PMR171_AB_B},
     { ConfigEntry_UInt8, EEPROM_PMR171_HVOL, &pmr171_hvol, PMR171_HVOL_DEFAULT, PMR171_HVOL_MIN, PMR171_HVOL_MAX},

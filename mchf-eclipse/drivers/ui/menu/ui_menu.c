@@ -125,6 +125,7 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 #endif
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_fm_glue.h"
 #include "pmr171_usb_glue.h"
 #include "pmr171_uart_glue.h"
 #include "pmr171_expander_glue.h"
@@ -2676,6 +2677,20 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             txt_ptr = Pmr171Chan_ImportStock() ? "Done" : "Failed";
         }
     }
+        break;
+    case CONFIG_PMR171_FM_ON:     // broadcast FM: the lines live in pmr171_fm_glue.c
+    case CONFIG_PMR171_FM_FREQ:
+    case CONFIG_PMR171_FM_SEEK:
+    case CONFIG_PMR171_FM_VOL:
+    case CONFIG_PMR171_FM_PRESET:
+    case CONFIG_PMR171_FM_SAVE:
+    case CONFIG_PMR171_FM_SIGNAL:
+        var_change = Pmr171Fm_MenuItem(select - CONFIG_PMR171_FM_ON, var,
+                mode == MENU_PROCESS_VALUE_SETDEFAULT ? 2u : mode == MENU_PROCESS_VALUE_CHANGE ? 1u : 0u, options, &txt_ptr);
+        if (var_change)
+        {
+            ts.menu_var_changed = 1;
+        }
         break;
 #endif
 #else

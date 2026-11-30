@@ -123,6 +123,13 @@ enum
     CONFIG_PMR171_TOT_TIMER,
     CONFIG_PMR171_RS232,
     CONFIG_PMR171_CHAN_IMPORT,
+    CONFIG_PMR171_FM_ON,        // broadcast FM: on/off, frequency, seek, volume, preset, save, signal (in this order)
+    CONFIG_PMR171_FM_FREQ,
+    CONFIG_PMR171_FM_SEEK,
+    CONFIG_PMR171_FM_VOL,
+    CONFIG_PMR171_FM_PRESET,
+    CONFIG_PMR171_FM_SAVE,
+    CONFIG_PMR171_FM_SIGNAL,
 #else
     CONFIG_TX_OUT_ENABLE,
 #endif

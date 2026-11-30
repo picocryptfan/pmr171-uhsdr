@@ -32,6 +32,13 @@ int Pmr171Si5351_Write(uint8_t reg, const uint8_t *val, size_t len);
  * write-then-read chunks (firmware/eepromcal). Returns the bytes read. Boot only. */
 size_t Pmr171I2c_EepromRead(uint8_t *img, size_t len);
 int Pmr171Si5351_Ready(void);
+/* The broadcast FM chip on the same bus, random access at 7-bit 0x11 only
+ * (firmware/fmchip): a write, and a write then read. 0 when every byte was
+ * acknowledged; -1, with nothing sent, for any other address or while another
+ * transaction holds the bus. Main loop only. */
+#define PMR171_FM_ADDR7 0x11u
+int Pmr171Fm_Write(uint8_t addr7, const uint8_t *data, size_t len);
+int Pmr171Fm_Read(uint8_t addr7, const uint8_t *wr, size_t wlen, uint8_t *rd, size_t rlen);
 
 /* The WM8731-class codec on the same bus (7-bit 0x1A, firmware/codec): one register
  * write, no retry. BUSY, with nothing sent, while another transaction holds the bus.
