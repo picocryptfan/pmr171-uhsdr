@@ -49,8 +49,6 @@
     #include "ui_lcd_st7789.h"
     #include "pmr171_boot_pins.h"
     #include "pmr171_power_glue.h"
-    #define PMR171_BOOT_SCREEN_FONTS_DECLARED
-    #include "pmr171_boot_screen.h"
 #endif
 
 #ifdef USE_DISPLAY_PAR
@@ -146,6 +144,12 @@ static sFONT *fontList[] =
 
 // we can do this here since fontList is an array variable not just a pointer!
 static const uint8_t fontCount = sizeof(fontList)/sizeof(fontList[0]);
+
+#ifdef PMR171_BOARD
+    // after the font declarations above, which the boot screen draws with
+    #define PMR171_BOOT_SCREEN_FONTS_DECLARED
+    #include "pmr171_boot_screen.h"
+#endif
 
 
 #ifdef USE_GFX_ILI932x
