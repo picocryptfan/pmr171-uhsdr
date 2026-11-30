@@ -804,7 +804,7 @@ void UiReadSettingEEPROM_Filter(bool load_default)
         // 650 Hz-3.2 kHz on the stock (docs/reports/audio-ear.md)
         for (uint16_t p = 0; p < AUDIO_FILTER_PATH_NUM; p++)
         {
-            if (FilterPathInfo[p].id == AUDIO_3P2KHZ && (FilterPathInfo[p].mode & FILTER_MASK_SSB)
+            if (FilterPathInfo[p].id == AUDIO_3P2KHZ
                     && strcmp(FilterPathInfo[p].name, "BPF") == 0)
             {
                 ts.filter_path_mem[FILTER_MODE_SSB][0] = p;
