@@ -2,6 +2,7 @@
  * PMR-171 open firmware: TX policy glue (see pmr171_txpolicy_glue.h).
  */
 #include "uhsdr_board.h"
+#include "radio_management.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_txpolicy_glue.h"
 
@@ -117,4 +118,21 @@ txp_result_t Pmr171TxPolicy_SetRegion(uint8_t region)
         pmr171_region = s.region;
     }
     return r;
+}
+
+/* each main-loop pass: TX lock, the TX range or the region changed since the last pass (the menu,
+ * CAT, a link) asks the TX check again at once while keyed (RadioManagement_Pmr171TxRecheck) */
+void Pmr171TxPolicy_Tick(void)
+{
+    static txp_settings_t last;
+    static uint8_t have;
+    txp_settings_t s;
+    Pmr171TxPolicy_GetSettings(&s);
+    const uint8_t changed = have && !txp_settings_same(&last, &s);
+    last = s;
+    have = 1;
+    if (changed)
+    {
+        RadioManagement_Pmr171TxRecheck();
+    }
 }

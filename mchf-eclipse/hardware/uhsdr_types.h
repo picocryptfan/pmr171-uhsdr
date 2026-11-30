@@ -16,6 +16,12 @@
 #define __MCHF_TYPES_H
 
 #include <stdint.h>
+#if defined(PMR171_BOARD) && defined(bool)
+/* UHSDR's bool is int (below). <stdbool.h> before this header gives this file a 1-byte bool,
+ * and UHSDR's structs and functions differ from the rest of the image: include our headers
+ * that bring <stdbool.h> after every UHSDR header (docs/working.md, Builds and tests). */
+#error "PMR-171: <stdbool.h> before uhsdr_types.h: UHSDR's bool is int here"
+#endif
 #include "arm_math.h"
 // defines float32_t
 

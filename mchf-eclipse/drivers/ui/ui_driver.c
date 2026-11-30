@@ -59,6 +59,7 @@
 #include "pmr171_tune_glue.h"
 #include "pmr171_vox_glue.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_txpolicy_glue.h"
 #include "pmr171_dec_glue.h"
 #include "pmr171_gps_glue.h"
 #endif
@@ -7437,6 +7438,9 @@ void UiDriver_TaskHandler_MainTasks()
 	{
 		RadioManagement_HandlePttOnOff();
 	}
+#endif
+#ifdef PMR171_BOARD
+	Pmr171TxPolicy_Tick();   // TX lock, the TX range or the region changed while keyed: the TX check again at once
 #endif
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 	Pmr171Ft8_Tick();   // FT8/FT4: the audio ring into the decoder, one bounded slice of a decode a pass
