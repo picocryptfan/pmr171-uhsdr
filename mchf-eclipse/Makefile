@@ -371,6 +371,18 @@ BL_HAL_OBJS := $(patsubst %.S,%.o,$(patsubst %.cpp,%.o,$(BL_HAL_SRC:.c=.o)))
 
 ALL_OBJS := $(patsubst %.S,%.o,$(patsubst %.c,%.o,$(ALL_SRC:.cpp=.o)))
 
+# this repository's firmware/ sources (PMR171_FW): objects and dependency files
+# in build-fw/, never next to the sources; clean-firmware removes the folder
+ifneq ($(PMR171_FW),)
+OBJS := $(patsubst $(PMR171_FW)/%.o,build-fw/%.o,$(OBJS))
+ALL_OBJS := $(patsubst $(PMR171_FW)/%.o,build-fw/%.o,$(ALL_OBJS))
+build-fw/%.o: $(PMR171_FW)/%.c
+	$(ECHO) "  [CC] $@"
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) -MT $@ -MMD -MP -MF $(@:.o=.d) -std=gnu11 -c ${INC_DIRS} $< -o $@
+-include $(patsubst $(PMR171_FW)/%.c,build-fw/%.d,$(filter $(PMR171_FW)/%.c,$(SRC)))
+endif
+
 ifneq ($(FTL_SRC),)
 FTL_OBJS := $(patsubst $(FTL)/%.c,build-ftl/%.o,$(FTL_SRC))
 OBJS += $(FTL_OBJS)
@@ -499,6 +511,7 @@ $(TRX_ID).version:
 clean-firmware:  
 	# remove the firmware executables, map, dmp and all object files (.o) (except libs object files)
 	$(RM) $(call FixPath,$(OBJS))	
+	$(RM) -r build-fw
 	$(RM) $(call FixPath,$(FIRMWARE).elf)
 	$(RM) $(call FixPath,$(FIRMWARE).dfu)
 	$(RM) $(call FixPath,$(FIRMWARE).bin)
