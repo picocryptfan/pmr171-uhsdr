@@ -29,6 +29,9 @@
 #include "filters.h"
 #include "uhsdr_math.h"
 #include "tx_processor.h"
+#if defined(PMR171_BOARD) && !defined(PMR171_RX_ONLY)
+void Pmr171Ft8_TxAudio(AudioSample_t *a, uint16_t n);   // pmr171_ft8_glue.c
+#endif
 #include "fm_subaudible_tone_table.h"
 
 
@@ -940,6 +943,9 @@ void TxProcessor_Run(AudioSample_t * const srcCodec, IqSample_t * const dst, Aud
         assert(tx_audio_source != TX_AUDIO_DIGIQ || IQ_SAMPLE_RATE == USBD_AUDIO_FREQ);
 
         UsbdAudio_FillTxBuffer(srcUSB,blockSize);
+#if defined(PMR171_BOARD) && !defined(PMR171_RX_ONLY)
+        Pmr171Ft8_TxAudio(srcUSB, blockSize);   // an FT8 or FT4 send replaces the USB audio
+#endif
     }
 
     if (external_mute)

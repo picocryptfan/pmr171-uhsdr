@@ -31,7 +31,11 @@
 #define OP_RING        2048u      /* two whole frames */
 #define OP_RESERVE     256u       /* CDC room a stream frame leaves for replies */
 #define OP_NOTICE_MS   3000u      /* how long "control taken back" stays up */
+#ifdef PMR171_RX_ONLY
 #define OP_CAPS        0x2E4Fu    /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8 */
+#else
+#define OP_CAPS        0x6E4Fu    /* and 14 FT8 sending */
+#endif
 #define LK_HOLD_MS     5000u      /* a link's held key is let go after this */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
 #define OP_KEY_REFUSE  BUTTON_STEPM_PRESSED   /* LEFT */
@@ -123,6 +127,7 @@ CdcVcp_CtrlLines_t *Pmr171Oproto_RtsLines(void)
 }
 
 int Pmr171Oproto_PttActive(void)    { return ports[0].ctl.ptt || ports[1].ctl.ptt; }
+int Pmr171Oproto_InControl(int port) { return inited && port >= 0 && port < OP_PORTS && ports[port].link.hello && ports[port].ctl.access == OPA_CONTROL; }
 int Pmr171Oproto_PortClaimed(void)  { return rts.hello; }
 
 /* ---- sending: never waits ---------------------------------------------- */
@@ -520,6 +525,16 @@ static void key_msg(struct oproto_link *l, uint8_t seq, const struct oproto_msg 
 }
 
 /* ---- messages -------------------------------------------------------------- */
+/* FT8_STATE and FT8_TX to the port being served, as pushes */
+static void ft8_push_state(void)
+{
+    struct oproto_msg a = { .type = OP_FT8_STATE };
+    Pmr171Ft8_StateMsg(&a);
+    oproto_link_send(&P->link, &a, -1);
+    if (Pmr171Ft8_TxMsg(&a))
+        oproto_link_send(&P->link, &a, -1);
+}
+
 static void streams_off(void)
 {
     memset(P->sub, 0, sizeof P->sub);
@@ -556,6 +571,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         P->client[n] = 0;
         streams_off();
         ctl_msg(l, seq, m, now);            /* listen-only, the prompt and any key-up gone */
+        ft8_push_state();
         break;
     }
     case OP_BYE:
@@ -564,6 +580,8 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         break;
     case OP_CONTROL:
         ctl_msg(l, seq, m, now);
+        if (P->ctl.access == OPA_CONTROL)
+            ft8_push_state();
         break;
     case OP_STATE_GET:
         send_state(seq);
@@ -682,6 +700,28 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         struct oproto_msg a = { .type = OP_FT8_STATE };
         a.u.ft8.mode = Pmr171Ft8_State(&a.u.ft8.clock, &a.u.ft8.utc_ms, &a.u.ft8.slice_cycles);
         reply_send(&a, seq);
+        break;
+    }
+    case OP_FT8_STATION: {                  /* the link lets these through only in control */
+        P->ft8_on = true;
+        const int e = Pmr171Ft8_SetStation(m->u.ft8_station.text, m->u.ft8_station.len);
+        if (e) { send_error((uint8_t)e, m->type, seq); break; }
+        char t[OPROTO_FT8_STATION_MAX + 1];
+        Pmr171Ft8_StationText(t, sizeof t);
+        struct oproto_msg a = { .type = OP_FT8_STATION };
+        a.u.ft8_station.len = (uint16_t)strlen(t);
+        a.u.ft8_station.text = (const uint8_t *)t;
+        reply_send(&a, seq);
+        break;
+    }
+    case OP_FT8_SEND: {
+        P->ft8_on = true;
+        const int e = Pmr171Ft8_Send((int)(P - ports), m->u.ft8_send.action, m->u.ft8_send.parity, m->u.ft8_send.hz,
+                                     m->u.ft8_send.text, m->u.ft8_send.len);
+        if (e) { send_error((uint8_t)e, m->type, seq); break; }
+        struct oproto_msg a = { .type = OP_FT8_TX };
+        if (Pmr171Ft8_TxMsg(&a))
+            reply_send(&a, seq);
         break;
     }
     case OP_PING: case OP_PONG: case OP_ERROR:
