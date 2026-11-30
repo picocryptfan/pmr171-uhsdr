@@ -279,6 +279,18 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 $(FIRMWARE).elf : LDFLAGS = ${LDFLAGS_H7} -T$(LINKERLOC)/arm-gcc-link_h7_pmr171.ld
 endif
 
+# PMR-171 receive-only image (CONFIGFLAGS += -DPMR171_RX_ONLY): the full image with every
+# TX request refused (drivers/pmr171/pmr171_txpolicy_glue.h). The build fails unless the
+# refusal is linked (rule at the end of this file).
+ifneq (,$(findstring -DPMR171_RX_ONLY,$(CONFIGFLAGS)))
+  ifeq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
+    $(error PMR171_RX_ONLY needs -DPMR171_BOARD)
+  endif
+  ifneq (,$(findstring -DPMR171_BOOT_TEST,$(CONFIGFLAGS)))
+    $(error PMR171_RX_ONLY is the full image, not the boot test)
+  endif
+endif
+
 # PMR-171 boot test (CONFIGFLAGS += -DPMR171_BOOT_TEST, needs -DPMR171_BOARD): a
 # minimal image for the first device run (drivers/pmr171/pmr171_boot_test.c). It
 # links only its own start-up, the ST7789V driver, the fonts and the HAL core, GPIO,
@@ -533,4 +545,14 @@ pmr171-boot-txcheck: $(FIRMWARE).elf
 	$(VPRE)if $(PREFIX)arm-none-eabi-nm $< | grep -qwE 'mchfMain|RadioManagement_SwitchTxRx'; then \
 	  echo "error: PMR171_BOOT_TEST image references mchfMain or RadioManagement_SwitchTxRx"; exit 1; fi
 	$(ECHO) "  [OK] $< has no mchfMain, no RadioManagement_SwitchTxRx"
+endif
+
+# PMR171_RX_ONLY: fails the build if the image does not hold the TX refusal.
+ifneq (,$(findstring -DPMR171_RX_ONLY,$(CONFIGFLAGS)))
+firmware: pmr171-rx-check
+.PHONY: pmr171-rx-check
+pmr171-rx-check: $(FIRMWARE).elf
+	$(VPRE)if ! $(PREFIX)arm-none-eabi-nm $< | grep -qw Pmr171TxPolicy_RxOnlyRefuse; then \
+	  echo "error: PMR171_RX_ONLY image has no Pmr171TxPolicy_RxOnlyRefuse"; exit 1; fi
+	$(ECHO) "  [OK] $< refuses TX (Pmr171TxPolicy_RxOnlyRefuse)"
 endif

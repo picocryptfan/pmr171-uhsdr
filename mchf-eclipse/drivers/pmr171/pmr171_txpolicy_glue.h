@@ -49,4 +49,14 @@ txp_result_t Pmr171TxPolicy_DmrPtt(uint32_t hz);
 txp_result_t Pmr171TxPolicy_SetTxRange(uint8_t range);
 txp_result_t Pmr171TxPolicy_SetRegion(uint8_t region);
 
+#ifdef PMR171_RX_ONLY
+/* The receive-only image: every TX request (PTT, CAT, the link, tune, CW, DMR) is
+ * refused before RadioManagement_SwitchTxRx, and every policy check gives
+ * TXP_REFUSED_RX_ONLY. Each refusal counts here, with its reason, for SWD. */
+#define PMR171_RX_ONLY_REASON "receive-only image"
+extern volatile uint32_t pmr171_tx_refusals;
+extern const char *volatile pmr171_tx_refused_why;
+void Pmr171TxPolicy_RxOnlyRefuse(void);
+#endif
+
 #endif /* PMR171_TXPOLICY_GLUE_H */

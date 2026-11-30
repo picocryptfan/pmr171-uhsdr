@@ -15,6 +15,9 @@
 // Common
 #include <assert.h>
 #include "radio_management.h"
+#ifdef PMR171_RX_ONLY
+#include "pmr171_txpolicy_glue.h"
+#endif
 #include "profiling.h"
 #include "adc.h"
 
@@ -537,6 +540,10 @@ bool RadioManagement_Tune(bool tune)
     {
         if(tune)
         {
+#ifdef PMR171_RX_ONLY
+            Pmr171TxPolicy_RxOnlyRefuse(); // tune is TX: refused here, before the TX switch
+            retval = false;
+#else
             if(ts.tune_power_level != PA_LEVEL_TUNE_KEEP_CURRENT)
             {
                 ts.power_temp  = ts.power_level;             //store tx level and set tune level
@@ -548,6 +555,7 @@ bool RadioManagement_Tune(bool tune)
             // to our temporarily changed level
 
             retval = (ts.txrx_mode == TRX_MODE_TX);
+#endif
         }
         else
         {
@@ -1000,6 +1008,13 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
     if (__get_IPSR() != 0)
     {
         return; // never from an interrupt: the soft I2C bus has no lock against one
+    }
+#endif
+#ifdef PMR171_RX_ONLY
+    if (txrx_mode != TRX_MODE_RX)
+    {
+        Pmr171TxPolicy_RxOnlyRefuse(); // never reached: every caller refuses first
+        return;
     }
 #endif
     radioManagement_SwitchTxRx_running = true;
@@ -1518,7 +1533,11 @@ uint32_t RadioManagement_SSB_AutoSideBand(uint32_t freq) {
  */
 void RadioManagement_Request_TxOn()
 {
+#ifdef PMR171_RX_ONLY
+    Pmr171TxPolicy_RxOnlyRefuse(); // PTT, CAT, the link, CW keying: no TX request is taken
+#else
     ts.ptt_req = true;
+#endif
 }
 
 /**
@@ -1554,7 +1573,12 @@ void RadioManagement_HandlePttOnOff()
         {
             if(ts.txrx_mode == TRX_MODE_RX && (RadioManagement_IsTxDisabled() == false || ts.dmod_mode == DEMOD_CW || ts.cw_text_entry)) // FIXME cw_text_entry situation is not correctly processed
             {
+#ifdef PMR171_RX_ONLY
+                Pmr171TxPolicy_RxOnlyRefuse(); // never reached: RadioManagement_Request_TxOn refuses first
+                ts.ptt_req = false;
+#else
                 RadioManagement_SwitchTxRx(TRX_MODE_TX,false);
+#endif
             }
 
             // if we have a ptt request, all stop requests are cancelled
