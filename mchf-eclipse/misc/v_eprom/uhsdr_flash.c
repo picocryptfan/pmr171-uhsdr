@@ -238,10 +238,12 @@ static inline const volatile uint32_t* pmr171_flash_ptr(uint32_t addr)
 #define PMR171_PROBE_START ((uint32_t)0x08140000)   /* sector 10 */
 #define PMR171_PROBE_END   ((uint32_t)0x081E0000)   /* exclusive: sector 14, read only, is the last */
 
-/* loads the first n words of one flash word (any load reads the whole word and its ECC) */
-static bool pmr171_fw_read(uint32_t addr, uint32_t out[PMR171_FW_WORDS], uint32_t n)
+/* loads the first per words of each of nfw flash words from addr (any load reads the
+ * whole flash word and checks its ECC) under one guard; false: one is unreadable */
+static bool pmr171_fw_read_n(uint32_t addr, uint32_t nfw, uint32_t* out, uint32_t per)
 {
-    if (addr < PMR171_PROBE_START || addr >= PMR171_PROBE_END || (addr % PMR171_FW_BYTES) != 0)
+    if (nfw == 0 || per > PMR171_FW_WORDS || addr < PMR171_PROBE_START || addr >= PMR171_PROBE_END
+        || (addr % PMR171_FW_BYTES) != 0 || nfw > (PMR171_PROBE_END - addr) / PMR171_FW_BYTES)
     {
         return false;
     }
@@ -252,9 +254,12 @@ static bool pmr171_fw_read(uint32_t addr, uint32_t out[PMR171_FW_WORDS], uint32_
     __DSB();
     __ISB();
     const volatile uint32_t* p = pmr171_flash_ptr(addr);
-    for (uint32_t i = 0; i < n && i < PMR171_FW_WORDS; i++)
+    for (uint32_t f = 0; f < nfw; f++)
     {
-        out[i] = p[i];
+        for (uint32_t i = 0; i < per; i++)
+        {
+            out[f * per + i] = p[f * PMR171_FW_WORDS + i];
+        }
     }
     __DSB();
     SCB->CCR &= ~SCB_CCR_BFHFNMIGN_Msk;
@@ -266,6 +271,13 @@ static bool pmr171_fw_read(uint32_t addr, uint32_t out[PMR171_FW_WORDS], uint32_
     __enable_fault_irq();
     return !bad;
 }
+
+static bool pmr171_fw_read(uint32_t addr, uint32_t out[PMR171_FW_WORDS], uint32_t n)
+{
+    return pmr171_fw_read_n(addr, 1, out, n);
+}
+
+#define PMR171_SCAN_FW 16u   /* flash words per guard in a scan: FAULTMASK held for a few microseconds */
 
 /* an unreadable word equals nothing and is not blank */
 static bool pmr171_fw_equals(uint32_t addr, const uint32_t* words)
@@ -404,11 +416,19 @@ static HAL_StatusTypeDef pmr171_erase_page(uint8_t page)
 
 static bool Flash_PageIsErased(uint8_t page)
 {
-    for (uint32_t off = 0; off < PAGE_SIZE; off += PMR171_FW_BYTES)
+    uint32_t w[PMR171_SCAN_FW * PMR171_FW_WORDS];
+    for (uint32_t off = 0; off < PAGE_SIZE; off += PMR171_SCAN_FW * PMR171_FW_BYTES)
     {
-        if (!pmr171_fw_blank(pmr171_page_base(page) + off))
+        if (!pmr171_fw_read_n(pmr171_page_base(page) + off, PMR171_SCAN_FW, w, PMR171_FW_WORDS))
         {
-            return false;
+            return false;                       /* unreadable: not erased */
+        }
+        for (uint32_t i = 0; i < PMR171_SCAN_FW * PMR171_FW_WORDS; i++)
+        {
+            if (w[i] != 0xFFFFFFFF)
+            {
+                return false;
+            }
         }
     }
     return true;
@@ -479,19 +499,27 @@ static uint32_t pmr171_next_free_slot(uint8_t page)
 /* the last good copy of a variable in a page; a torn slot never matches */
 static bool pmr171_find(uint8_t page, uint16_t virtAddress, uint16_t* value)
 {
-    for (uint32_t slot = pmr171_next_free_slot(page); slot > PMR171_SLOT_FIRST; slot--)
+    uint32_t w[PMR171_SCAN_FW * 2];
+    uint32_t slot = pmr171_next_free_slot(page);
+    while (slot > PMR171_SLOT_FIRST)
     {
-        uint32_t p[PMR171_FW_WORDS];
-        if (!pmr171_fw_read(pmr171_slot_addr(page, slot - 1), p, 2))
+        const uint32_t n = slot - PMR171_SLOT_FIRST < PMR171_SCAN_FW ? slot - PMR171_SLOT_FIRST : PMR171_SCAN_FW;
+        const uint32_t first = slot - n;
+        const bool ok = pmr171_fw_read_n(pmr171_slot_addr(page, first), n, w, 2);
+        for (uint32_t i = n; i > 0; i--)
         {
-            continue;                           /* unreadable: skipped, as a torn slot */
+            uint32_t* p = &w[(i - 1) * 2];
+            if (!ok && !pmr171_fw_read(pmr171_slot_addr(page, first + i - 1), p, 2))
+            {
+                continue;                       /* unreadable: skipped, as a torn slot */
+            }
+            if ((p[0] >> 16) == virtAddress && p[1] == ~p[0])
+            {
+                *value = (uint16_t)p[0];
+                return true;
+            }
         }
-        uint32_t w0 = p[0];
-        if ((w0 >> 16) == virtAddress && p[1] == ~w0)
-        {
-            *value = (uint16_t)w0;
-            return true;
-        }
+        slot = first;
     }
     return false;
 }
