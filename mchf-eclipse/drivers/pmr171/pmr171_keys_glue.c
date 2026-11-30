@@ -11,6 +11,9 @@
 #include "pmr171_keys_glue.h"
 #include "keys.h"
 #include "ui_rotary.h"
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+#include "pmr171_chanui_glue.h"
+#endif
 
 #define MODER_MASK(n)  (3ul << (2u * (n)))
 #define MODER_OUT(n)   (1ul << (2u * (n)))
@@ -114,10 +117,17 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     km_last_tick = now;
     uint32_t bits = keys_scan_raw(&km_hooks, keys_pmr171_matrix, keys_pmr171_matrix_count,
                                   keys_pmr171_direct, KEYS_DIRECT);
-    (void)keys_step(&km_state, &keys_default_timing, bits, (uint16_t)(dt > 1000u ? 1000u : dt));
-    uint32_t stable = km_state.stable, buttons = 0;
+    const keys_event_t ev = keys_step(&km_state, &keys_default_timing, bits, (uint16_t)(dt > 1000u ? 1000u : dt));
+    uint32_t stable = km_state.stable, buttons = 0, ours = 0;
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    Pmr171ChanUi_KeyEvent((uint8_t)ev.kind, ev.code);
+    if (Pmr171ChanUi_OwnsKeys())   /* channel mode has MENU, LEFT and RIGHT, not UHSDR */
+        ours = (1ul << KEY_MENU) | (1ul << KEY_LEFT) | (1ul << KEY_RIGHT);
+#else
+    (void)ev;
+#endif
     for (unsigned i = 0; i < sizeof km_buttons / sizeof km_buttons[0]; i++)
-        if (stable & (1ul << km_buttons[i].code))
+        if (stable & ~ours & (1ul << km_buttons[i].code))
             buttons |= 1ul << km_buttons[i].button;
     if (raw)
         *raw = stable;
@@ -172,6 +182,9 @@ uint32_t Pmr171Keys_EncoderCount(void)
     __disable_irq();
     int32_t d = keys_quad_take(&km_enc);
     __set_PRIMASK(pm);
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    if (d && Pmr171ChanUi_OwnsKeys()) { Pmr171ChanUi_Turn(d); d = 0; }   /* channel mode steps channels */
+#endif
     km_enc_count += (uint32_t)(d * USE_DETENTED_VALUE);
     return km_enc_count & ENCODER_RANGE;
 }
