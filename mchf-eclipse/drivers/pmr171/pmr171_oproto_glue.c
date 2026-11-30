@@ -493,7 +493,17 @@ int Pmr171Oproto_PushFt8(const struct oproto_msg *m)
 /* DECODE (0x94) and PACKET (0x98) to each session that turned on settings or FT8; -1 when none */
 int Pmr171Oproto_PushDecode(const struct oproto_msg *m)
 {
-    return Pmr171Oproto_PushFt8(m);
+    struct op_port *const was = P;
+    int sent = 0, any = 0;
+    for (int i = 0; i < OP_PORTS; i++)
+        if (ports[i].ft8_on || ports[i].settings_on) {
+            any = 1;
+            P = &ports[i];
+            /* a full link waits; a record bigger than this client takes is dropped for it (link.too_big) */
+            sent |= port_room() >= 2u * OP_RESERVE && oproto_link_offer(&P->link, m, -1) != OPL_NOT_SENT;
+        }
+    P = was;
+    return any ? sent : -1;
 }
 static int reply_send(const struct oproto_msg *m, int seq)
 {
