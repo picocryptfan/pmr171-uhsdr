@@ -22,6 +22,7 @@
 #include "gps.h"                /* after UHSDR's headers: its <stdbool.h> would change their bool */
 #include "rtsrule.h"
 #include "opctl.h"
+#include "kissport.h"
 #include "memmap.h"
 #include "pmr171_tune_glue.h"
 #include "menuwalk.h"
@@ -44,6 +45,10 @@
 #define OP_KEY_REFUSE  BUTTON_STEPM_PRESSED   /* LEFT */
 
 static volatile uint8_t  op_buf[OP_RING];
+/* bit i: bytes were dropped at a full ring just before op_buf[i]; set by the interrupt at the free
+ * slot op_head, cleared by the main loop (interrupts off) when it reaches that slot */
+static volatile uint8_t  op_gap[OP_RING / 8u];
+static volatile uint32_t op_overflows;      /* USB packets cut at a full ring */
 static volatile uint32_t op_head, op_tail;
 static volatile bool     op_open;          /* one of our frames is open: every packet is ours */
 static struct rtsrule     rts;              /* fed by the USB interrupt; HELLO and close with it masked */
@@ -89,7 +94,22 @@ static struct op_port ports[OP_PORTS];
 static const struct opctl *const port_ctl[OP_PORTS] = { &ports[0].ctl, &ports[1].ctl };
 static struct op_port *P = &ports[0];
 static struct op_port *shown_port, *notice_port = &ports[0];   /* whose prompt or notice is up */
+static struct kiss_port kp[OP_PORTS];       /* KISS on each port, split from ours and the A5 CAT (kissport.h) */
+static uint32_t kiss_refused, kiss_out_drops;
 static uint32_t bt_drops, bt_rx_ms;         /* Bluetooth's drops (as op_lines) and its last byte of ours */
+
+/* A KISS data frame from a port: to the APRS send, which the KISS TNC setting gates; KISS has no reply */
+static void kiss_rx(void *ctx, const uint8_t *f, size_t n)
+{
+    if (Pmr171Aprs_SendKiss(ctx == &ports[1] ? 1 : 0, f, n > 0xFFFFu ? 0xFFFFu : (uint16_t)n) != 0)
+        kiss_refused++;
+}
+static void kiss_access(struct kiss_port *k)
+{
+    if (!k->set_new) return;
+    k->set_new = false;
+    Pmr171Aprs_KissAccess(&k->seen);
+}
 
 /* ---- USB interrupt ---------------------------------------------------- */
 int Pmr171Oproto_UsbReceive(const uint8_t *buf, uint32_t len)
@@ -99,13 +119,18 @@ int Pmr171Oproto_UsbReceive(const uint8_t *buf, uint32_t len)
     /* While no frame of ours is open the main loop doesn't touch the decoder,
      * so its idle state is safe to read here. */
     /* Once a HELLO claimed the port, every packet is ours until DTR falls (protocol.md 1). */
-    if (!op_open && !rts.hello && !oproto_link_wants(&ports[0].link, buf, len, HAL_GetTick()))
+    /* KISS likewise: kp[0] is only changed by the main loop while op_open. */
+    if (!op_open && !rts.hello && !oproto_link_wants(&ports[0].link, buf, len, HAL_GetTick())
+        && !kiss_port_wants(&kp[0], buf, len, HAL_GetTick()))
         return 0;
     op_open = true;
     for (uint32_t i = 0; i < len; i++) {
         const uint32_t next = (op_head + 1u) % OP_RING;
-        if (next == op_tail)
-            break;                          /* full: the decoder's CRC drops the frame */
+        if (next == op_tail) {              /* full: our decoder's CRC drops its frame; KISS has none, */
+            op_gap[op_head >> 3] |= (uint8_t)(1u << (op_head & 7u));   /* so its frame is cut at the gap */
+            op_overflows++;
+            break;
+        }
         op_buf[op_head] = buf[i];
         op_head = next;
     }
@@ -873,6 +898,8 @@ static void port_closed(struct op_port *p, uint32_t count)
         link_keys_off();                    /* a held key goes at once */
     p->settings_on = false;
     p->ft8_on = false;
+    kiss_port_close(&kp[p - ports]);       /* no KISS out until it sends KISS again */
+    Pmr171Aprs_KissClosed((int)(p - ports));   /* its queued KISS frame dropped, its KISS send ended */
     p->held_on = false;                     /* the old session's frame */
     if (set_port == p) {
         set_port = NULL;
@@ -893,6 +920,29 @@ int Pmr171Oproto_BtFeed(uint8_t b)
     return oproto_dec_busy(&P->link.dec, bt_rx_ms) ? 1 : 0;
 }
 void Pmr171Oproto_BtClosed(void) { bt_drops++; }
+
+/* KISS's bytes on USART1, split by btmod at a FEND outside ours and the A5 CAT */
+int Pmr171Oproto_BtKiss(uint8_t b)
+{
+    if (!inited) return -1;
+    const int r = kiss_port_take(&kp[1], false, b, HAL_GetTick(), kiss_rx, &ports[1]);
+    kiss_access(&kp[1]);
+    return r;
+}
+
+/* A frame decoded on the air: KISS data to each port that sent KISS since it opened, whole or not at all */
+void Pmr171Oproto_KissOut(const uint8_t *f, uint16_t n)
+{
+    static uint8_t out[KISS_ENC_MAX(OPROTO_PACKET_MAX)];
+    if (!inited) return;
+    const size_t k = kiss_encode(0, KISS_DATA, f, n, out, sizeof out);
+    for (int i = 0; i < OP_PORTS; i++) {
+        if (!kp[i].heard) continue;
+        const uint32_t room = i ? Pmr171Bt_TxFree() : cdc_room();
+        if (k && room >= k) link_send(&ports[i], out, k);
+        else kiss_out_drops++;
+    }
+}
 
 static bool port_hold(const struct op_port *p)
 {
@@ -950,10 +1000,20 @@ static void usb_pass(uint32_t now)
     const uint32_t head = op_head, rx_ms = op_rx_ms;   /* the bytes and their packet's time together */
     __set_PRIMASK(primask);
     while (op_tail != head && !port_hold(P)) {   /* a byte at a time: the rest waits at the cap */
+        const uint8_t gap = (uint8_t)(1u << (op_tail & 7u));
+        if (op_gap[op_tail >> 3] & gap) {   /* bytes lost before this one: the open KISS frame goes */
+            primask = __get_PRIMASK();
+            __disable_irq();
+            op_gap[op_tail >> 3] &= (uint8_t)~gap;
+            __set_PRIMASK(primask);
+            kiss_port_cut(&kp[0]);
+        }
         const uint8_t b = op_buf[op_tail];
         op_tail = (op_tail + 1u) % OP_RING;
-        oproto_link_rx(&P->link, &b, 1, rx_ms);
+        if (kiss_port_take(&kp[0], oproto_dec_busy(&P->link.dec, rx_ms), b, rx_ms, kiss_rx, &ports[0]) < 0)
+            oproto_link_rx(&P->link, &b, 1, rx_ms);
     }
+    kiss_access(&kp[0]);
     if (rtsrule_idle(&rts, rx_ms, now)) {
         primask = __get_PRIMASK();       /* no frame for 5 s: closed, as DTR falling (HUPCL off) */
         __disable_irq();
@@ -962,7 +1022,7 @@ static void usb_pass(uint32_t now)
         __set_PRIMASK(primask);
         link_closed();
     }
-    if (op_open && !oproto_dec_busy(&P->link.dec, now)) {
+    if (op_open && !oproto_dec_busy(&P->link.dec, now) && !kiss_port_busy(&kp[0], now)) {
         primask = __get_PRIMASK();
         __disable_irq();
         if (op_tail == op_head)
@@ -979,6 +1039,7 @@ void Pmr171Oproto_Poll(int connected)
             oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS, &handlers, &ports[i]);
             opctl_init(&ports[i].ctl);
             opctl_share(&ports[i].ctl, port_ctl, OP_PORTS);
+            kiss_port_init(&kp[i]);
         }
         rtsrule_init(&rts);
         inited = true;
@@ -989,6 +1050,7 @@ void Pmr171Oproto_Poll(int connected)
             const uint32_t primask = __get_PRIMASK();
             __disable_irq();
             op_tail = op_head;
+            memset((void *)op_gap, 0, sizeof op_gap);   /* the bytes are gone, and their gaps */
             op_open = false;
             rtsrule_close(&rts);
             op_dtr = false;

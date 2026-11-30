@@ -361,6 +361,7 @@ enum
     CONFIG_PMR171_APRS_SSID,
     CONFIG_PMR171_APRS_PATH,
     CONFIG_PMR171_APRS_SYM,
+    CONFIG_PMR171_KISS_TNC,
 #endif
     MAX_RADIO_CONFIG_ITEM   // Number of radio configuration menu items - This must ALWAYS remain as the LAST item!
 };

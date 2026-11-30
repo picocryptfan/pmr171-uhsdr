@@ -33,6 +33,10 @@ void Pmr171Oproto_TxRefused(uint8_t txcheck);
 /* Bluetooth (pmr171_bt_glue.c, main loop): a byte of ours from USART1, 1 while a frame is open. */
 int  Pmr171Oproto_BtHold(void);   /* our Bluetooth link is at its pass cap: leave the bytes in the ring */
 int  Pmr171Oproto_BtFeed(uint8_t b);
+/* KISS on USART1 from btmod: 1 in a frame, 0 it ended, -1 not KISS's */
+int  Pmr171Oproto_BtKiss(uint8_t b);
+/* a frame decoded on the air, as KISS data to each port that sent KISS since it opened */
+void Pmr171Oproto_KissOut(const uint8_t *frame, uint16_t len);
 /* Bluetooth: the module's link dropped; the port's session ends as USB's does on close. */
 void Pmr171Oproto_BtClosed(void);
 /* The keyboard: 1 when the accept prompt took this UHSDR button. */

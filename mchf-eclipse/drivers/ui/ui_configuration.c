@@ -353,6 +353,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_APRS_SSID, &pmr171_aprs_ssid, APRS_SSID_DEFAULT, 0, APRS_SSID_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_APRS_PATH, &pmr171_aprs_path, APRS_PATH_DEFAULT, 0, APRS_PATH_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_APRS_SYM, &pmr171_aprs_sym, APRS_SYM_DEFAULT, 0, APRS_SYM_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_KISS_TNC, &pmr171_kiss_tnc, KISS_TNC_DEFAULT, 0, 1},
 #endif
     { ConfigEntry_UInt8, EEPROM_PMR171_REGION, &pmr171_region, TXP_REGION_NONE, 0, TXP_REGION_COUNT - 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_DEFAULT, 0, PMR171_RFPATH_MODEL_UNSET},

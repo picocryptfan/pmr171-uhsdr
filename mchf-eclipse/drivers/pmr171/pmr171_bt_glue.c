@@ -176,10 +176,11 @@ static void ptt(void *u, int on)
 /* Our protocol: the oproto glue's Bluetooth port, with its own decoder. */
 static int feed_oproto(void *u, uint8_t b) { (void)u; return Pmr171Oproto_BtFeed(b); }
 static int feed_cat(void *u, uint8_t b) { (void)u; return Pmr171Cat_BtFeed(b); }
+static int feed_kiss(void *u, uint8_t b) { (void)u; return Pmr171Oproto_BtKiss(b); }
 
 static int in_tx(void *u) { (void)u; return ts.txrx_mode == TRX_MODE_TX; }
 
-static const bt_ops_t ops = { send_cmd, set_baud, route, tx_check, ptt, feed_oproto, feed_cat, NULL, in_tx };
+static const bt_ops_t ops = { send_cmd, set_baud, route, tx_check, ptt, feed_oproto, feed_cat, NULL, in_tx, feed_kiss };
 
 void Pmr171Bt_Poll(void)
 {

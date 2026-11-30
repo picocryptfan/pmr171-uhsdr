@@ -2746,6 +2746,9 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_aprs_sym, 0, APRS_SYM_MAX, APRS_SYM_DEFAULT, 1);
         txt_ptr = Pmr171Aprs_SymbolName(pmr171_aprs_sym);
         break;
+    case CONFIG_PMR171_KISS_TNC:    // KISS frames sent on the air; off by default
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_kiss_tnc, KISS_TNC_DEFAULT, options, &clr);
+        break;
 #endif
     case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tot_timer,
