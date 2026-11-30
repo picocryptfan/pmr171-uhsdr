@@ -13,6 +13,7 @@ void Pmr171Power_HoldEarly(void)
 {
     GPIO_InitTypeDef g = { 0 };
     pmr171_diag.rcc_rsr = RCC->RSR;
+    __HAL_RCC_CLEAR_RESET_FLAGS();             /* RMVF: the next start shows only its own reset */
     __HAL_RCC_GPIOC_CLK_ENABLE();
     /* level before mode, so the pin never drives low */
     HAL_GPIO_WritePin(PMR171_FULL_POWER_HOLD_PORT, PMR171_FULL_POWER_HOLD_PIN, GPIO_PIN_SET);
