@@ -859,6 +859,52 @@ static void UiLcdHy28_Reset()
 #endif
 }
 
+#ifdef PMR171_BOARD
+volatile pmr171_lcdlog_t pmr171_lcdlog __attribute__((used));
+
+static void UiLcdHy28_Pmr171_LogCmd(uint8_t cmd, uint32_t path)
+{
+    volatile pmr171_lcdlog_t* const g = &pmr171_lcdlog;
+    const uint32_t n = g->cmds;
+    g->magic = PMR171_LCDLOG_MAGIC;
+    if (n < PMR171_LCDLOG_N)
+    {
+        g->log[n][0] = cmd | path << 8;
+        g->log[n][1] = HAL_GetTick();
+    }
+    if (n != 0xFFFFFFFFu)
+    {
+        g->cmds = n + 1u;
+    }
+    if (path == 1u && g->index_cmds != 0xFFFFFFFFu)
+    {
+        g->index_cmds++;
+    }
+    const uint16_t c = g->counts[cmd];
+    if (c != 0xFFFFu)
+    {
+        g->counts[cmd] = c + 1u;
+    }
+}
+
+// data bytes after the last command, while it is one of the first PMR171_LCDLOG_N
+static void UiLcdHy28_Pmr171_LogData(uint32_t len)
+{
+    volatile pmr171_lcdlog_t* const g = &pmr171_lcdlog;
+    const uint32_t i = g->cmds - 1u;
+    if (i < PMR171_LCDLOG_N)
+    {
+        const uint32_t e = g->log[i][0];
+        uint32_t l = (e >> 10) + len;
+        if (l > 0x3FFFFFu)
+        {
+            l = 0x3FFFFFu;
+        }
+        g->log[i][0] = (e & 0x3FFu) | l << 10;
+    }
+}
+#endif
+
 static inline void UiLcdHy28_SpiSendByte(uint8_t byte)
 {
 
@@ -867,6 +913,10 @@ static inline void UiLcdHy28_SpiSendByte(uint8_t byte)
 #ifdef PMR171_BOARD
     const HAL_StatusTypeDef st = HAL_SPI_TransmitReceive(&hspi2, &byte, &dummy,1,SPI_TIMEOUT);
     pmr171_diag.lcd_bytes++;
+    if (PMR171_BOOT_LCD_DC_PORT->ODR & PMR171_BOOT_LCD_DC_PIN)
+    {
+        UiLcdHy28_Pmr171_LogData(1u);
+    }
     if (st != HAL_OK)
     {
         const uint32_t n = (pmr171_diag.lcd_errors & 0xFFFFu) + 1u;
@@ -960,6 +1010,7 @@ void UiLcdHy28_WriteIndexSpi(unsigned char index)
     mchf_display.WriteIndexSpi_Prepare();
 #ifdef PMR171_BOARD
     pmr171_diag.lcd_cmd = index | ((pmr171_diag.lcd_cmd >> 8) + 1u) << 8;
+    UiLcdHy28_Pmr171_LogCmd(index, 1u);
 #endif
 
     UiLcdHy28_SpiSendByte(0);
@@ -2347,6 +2398,7 @@ static void UiLcdHy28_St7789_BusWrite(bool is_data, const uint8_t* bytes, uint32
         if (len)
         {
             pmr171_diag.lcd_cmd = bytes[len - 1] | ((pmr171_diag.lcd_cmd >> 8) + 1u) << 8;
+            UiLcdHy28_Pmr171_LogCmd(bytes[len - 1], 0u);
         }
     }
     UiLcdHy28_SpiLcdCsEnable();
@@ -2364,11 +2416,44 @@ static void UiLcdHy28_St7789_BusDelay(uint32_t ms)
 
 static const St7789_Bus st7789_bus = { UiLcdHy28_St7789_BusWrite, UiLcdHy28_St7789_BusDelay };
 
-// the panel is not read back (the stock firmware does not either): start it and
-// report its code, so this entry is picked without probing
+// panel-diag: one read command with the select low throughout: 0x00 and the command with
+// data/command low, then n bytes of 0x00 clocked with it high, the reply taken from MISO
+// (PI2). Reads only. 1 if SPI2 failed.
+static uint32_t UiLcdHy28_St7789_Read(uint8_t cmd, uint8_t* out, uint16_t n)
+{
+    uint8_t c[2] = { 0x00, cmd };
+    uint8_t rx[2];
+    uint8_t zero[8] = { 0 };
+    UiLcdHy28_Pmr171_LogCmd(cmd, 2u);
+    mchf_display.WriteIndexSpi_Prepare();
+    UiLcdHy28_SpiLcdCsEnable();
+    HAL_StatusTypeDef st = HAL_SPI_TransmitReceive(&hspi2, c, rx, 2, SPI_TIMEOUT);
+    mchf_display.WriteDataSpiStart_Prepare();
+    if (st == HAL_OK)
+    {
+        st = HAL_SPI_TransmitReceive(&hspi2, zero, out, n, SPI_TIMEOUT);
+    }
+    UiLcdHy28_LcdSpiFinishTransfer();
+    UiLcdHy28_Pmr171_LogData(n);
+    return st != HAL_OK;
+}
+
+// the stock firmware does not read the panel back: start it and report its code, so this
+// entry is picked without probing; then read its id, status and power mode for SWD
 static uint16_t UiLcdHy28_ReadDisplayId_ST7789(void)
 {
     St7789_Init(&st7789_bus);
+    {
+        // the 24- and 32-bit replies follow a one-clock dummy (ST7789V datasheet): 4 and 5
+        // bytes clocked, kept raw; the 8-bit RDDPM has none
+        uint8_t id[4] = { 0 }, st[5] = { 0 }, pm[2] = { 0 };
+        uint32_t f = UiLcdHy28_St7789_Read(0x04, id, sizeof(id)) << 25;
+        f |= UiLcdHy28_St7789_Read(0x09, st, sizeof(st)) << 26;
+        f |= UiLcdHy28_St7789_Read(0x0A, pm, sizeof(pm)) << 27;
+        pmr171_lcdlog.rd_id = id[0] | id[1] << 8 | id[2] << 16 | (uint32_t)id[3] << 24;
+        pmr171_lcdlog.rd_st = st[0] | st[1] << 8 | st[2] << 16 | (uint32_t)st[3] << 24;
+        pmr171_lcdlog.rd_misc = st[4] | pm[0] << 8 | pm[1] << 16 | 1u << 24 | f;
+    }
     pmr171_diag.spi2 = (SPI2->CFG1 & (SPI_CFG1_MBR | SPI_CFG1_DSIZE))
                        | (SPI2->CFG2 & (SPI_CFG2_MASTER | SPI_CFG2_CPHA | SPI_CFG2_CPOL | SPI_CFG2_SSM))
                        | (RCC->D2CCIP1R & RCC_D2CCIP1R_SPI123SEL) >> 4;
