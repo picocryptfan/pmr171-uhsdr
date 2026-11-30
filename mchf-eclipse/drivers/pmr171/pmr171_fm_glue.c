@@ -132,12 +132,12 @@ static void retune(void)
         (void)fmchip_tune(&fm, HAL_GetTick(), pmr171_fm_freq);
 }
 
-bool Pmr171Fm_MenuItem(unsigned item, int var, unsigned mode, char *o, const char **txt)
+int Pmr171Fm_MenuItem(unsigned item, int var, unsigned mode, char *o, const char **txt)
 {
     static const char *const why[] = { "OFF", "no model row", "not in TX", "no FM chip", "bus error" };
     const int step = mode == 1 ? (var > 0) - (var < 0) : 0;
     const int open = pmr171_fm_open && !closing;
-    bool changed = false;
+    int changed = 0;
     switch (item)
     {
     case 0: /* on/off, not saved */
@@ -150,7 +150,7 @@ bool Pmr171Fm_MenuItem(unsigned item, int var, unsigned mode, char *o, const cha
         {
             pmr171_fm_freq = mode == 2 ? PMR171_FM_FREQ_DEFAULT : fmchip_step(pmr171_fm_freq, step > 0);
             retune();
-            changed = true;
+            changed = 1;
         }
         show_freq(o, 0, pmr171_fm_freq);
         break;
@@ -169,7 +169,7 @@ bool Pmr171Fm_MenuItem(unsigned item, int var, unsigned mode, char *o, const cha
         {
             pmr171_fm_vol = (uint8_t)v;
             if (open) (void)fmchip_volume(&fm, pmr171_fm_vol);
-            changed = true;
+            changed = 1;
         }
         snprintf(o, 32, "%2u", (unsigned)pmr171_fm_vol);
     }
@@ -183,7 +183,7 @@ bool Pmr171Fm_MenuItem(unsigned item, int var, unsigned mode, char *o, const cha
             {
                 pmr171_fm_freq = f;
                 retune();
-                changed = true;
+                changed = 1;
             }
         }
         if (pmr171_fm_presets[preset] >= PMR171_FM_FREQ_MIN && pmr171_fm_presets[preset] <= PMR171_FM_FREQ_MAX)
@@ -195,7 +195,7 @@ bool Pmr171Fm_MenuItem(unsigned item, int var, unsigned mode, char *o, const cha
         if (mode == 2)
         {
             pmr171_fm_presets[preset] = pmr171_fm_freq;
-            changed = true;
+            changed = 1;
         }
         snprintf(o, 32, "P%u: DEFLT", preset + 1u);
         break;

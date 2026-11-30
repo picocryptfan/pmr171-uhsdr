@@ -12,7 +12,6 @@
 #ifndef PMR171_FM_GLUE_H
 #define PMR171_FM_GLUE_H
 #include <stdint.h>
-#include <stdbool.h>
 
 #define PMR171_FM_PRESETS      8u
 #define PMR171_FM_FREQ_DEFAULT 9380u  /* 10 kHz units: 93.8 MHz */
@@ -39,7 +38,7 @@ void Pmr171Fm_Close(void);
 void Pmr171Fm_Poll(void); /* main loop: the chip's start-up, STC and status polls */
 
 /* The menu's FM lines, item 0-6 (on/off, frequency, seek, volume, preset, save,
- * signal); mode 0 render, 1 an encoder step var, 2 DEFLT. True when a saved value
- * changed. */
-bool Pmr171Fm_MenuItem(unsigned item, int var, unsigned mode, char *options, const char **txt);
+ * signal); mode 0 render, 1 an encoder step var, 2 DEFLT. 1 when a saved value
+ * changed. int, not bool: UHSDR's bool is its own. */
+int Pmr171Fm_MenuItem(unsigned item, int var, unsigned mode, char *options, const char **txt);
 #endif
