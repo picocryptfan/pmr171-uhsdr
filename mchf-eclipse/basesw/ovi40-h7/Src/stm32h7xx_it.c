@@ -174,6 +174,9 @@ void PendSV_Handler(void)
 /**
 * @brief This function handles System tick timer.
 */
+#ifdef PMR171_BOARD
+void Pmr171Keys_EncoderEdge(void);
+#endif
 void SysTick_Handler(void)
 {
   /* USER CODE BEGIN SysTick_IRQn 0 */
@@ -182,6 +185,9 @@ void SysTick_Handler(void)
   HAL_IncTick();
   HAL_SYSTICK_IRQHandler();
   /* USER CODE BEGIN SysTick_IRQn 1 */
+#ifdef PMR171_BOARD
+  Pmr171Keys_EncoderEdge();   // the main encoder's 1 kHz poll (drivers/pmr171/pmr171_keys_glue.c)
+#endif
 
   /* USER CODE END SysTick_IRQn 1 */
 }
@@ -348,9 +354,8 @@ void OTG_FS_IRQHandler(void)
 
 #ifdef PMR171_BOARD // EXTI 4 is the PMR-171's main encoder, A on PD4 (drivers/pmr171/pmr171_keys_glue.c)
 #include "pmr171_keys_glue.h"
-void EXTI4_IRQHandler(void)
+void EXTI4_IRQHandler(void)   // left off: the encoder is polled from SysTick
 {
     __HAL_GPIO_EXTI_CLEAR_IT(GPIO_PIN_4);
-    Pmr171Keys_EncoderEdge();
 }
 #endif

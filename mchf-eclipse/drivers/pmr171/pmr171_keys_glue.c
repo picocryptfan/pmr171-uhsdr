@@ -124,11 +124,13 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     return buttons;
 }
 
-/* The encoder: the stock counts at each A edge, +1 when A equals B, -1 when not; sign +1
- * keeps that. Edges per detent is a guess (one full cycle per detent) until the SWD read. */
-#define ENC_EDGES_PER_DETENT  2u
-#define ENC_SIGN              1
+/* The encoder: a full-state decoder (firmware/keys), one step per detent (one whole
+ * cycle of four states, rest A=1 B=1), fed by a 1 kHz poll from SysTick. The stock counts
+ * at each A edge, +1 when A equals B, so a B-first turn counts up; sign -1 keeps that
+ * (the decoder counts A-first up). */
+#define ENC_SIGN              (-1)
 static keys_quad_t km_enc;
+static volatile uint8_t km_enc_ready;
 static uint32_t km_enc_count;
 
 /* The only place PD4 is set up (tools/check-pmr171-pins.py); kept out of line so the
@@ -149,24 +151,31 @@ __attribute__((noinline)) void Pmr171Keys_EncoderInit(void)
     g.Pin = PMR171_FULL_ENC_A_PIN;
     HAL_GPIO_Init(PMR171_FULL_ENC_A_PORT, &g);
     keys_quad_init(&km_enc, (PMR171_FULL_ENC_A_PORT->IDR & PMR171_FULL_ENC_A_PIN) != 0,
-                   ENC_EDGES_PER_DETENT, ENC_SIGN);
-    HAL_NVIC_SetPriority(EXTI4_IRQn, 14, 0);
-    HAL_NVIC_EnableIRQ(EXTI4_IRQn);
+                   (PMR171_FULL_ENC_B_PORT->IDR & PMR171_FULL_ENC_B_PIN) != 0, ENC_SIGN);
+    km_enc_ready = 1;
+    /* EXTI 4 stays set up as the stock has it (the pin check), but its interrupt is left
+     * off: the poll below is the one feed, so the decoder has one writer. */
 }
 
-/* From EXTI4_IRQHandler, at each A edge. */
+/* From SysTick_Handler, every 1 ms: both levels, read together. A state lasts 2.5 ms
+ * or more even at 10 ms a detent; bounce shorter than 1 ms is mostly never seen, and
+ * what is seen cancels in the decoder. The name is the pin check's ENC_READ. */
 __attribute__((noinline)) void Pmr171Keys_EncoderEdge(void)
 {
-    int a = (PMR171_FULL_ENC_A_PORT->IDR & PMR171_FULL_ENC_A_PIN) != 0;
-    int b = (PMR171_FULL_ENC_B_PORT->IDR & PMR171_FULL_ENC_B_PIN) != 0;
-    keys_quad_edge(&km_enc, a, b);
+    if (!km_enc_ready)
+        return;
+    uint32_t idr = PMR171_FULL_ENC_A_PORT->IDR;
+    int a = (idr & PMR171_FULL_ENC_A_PIN) != 0;
+    int b = (idr & PMR171_FULL_ENC_B_PIN) != 0;   /* same port: one read */
+    keys_quad_feed(&km_enc, a, b);
 }
 
-/* A running count as UHSDR's encoder timer gives it: USE_DETENTED_VALUE counts per
- * detent, wrapping at ENCODER_RANGE. */
+/* A running count as UHSDR's encoder timer gives it: USE_DETENTED_VALUE (4) counts per
+ * detent, wrapping at ENCODER_RANGE. UiDriverEncoderRead skips changes under 4, so each
+ * detent passes as one step; the count's sign sets the way. */
 uint32_t Pmr171Keys_EncoderCount(void)
 {
-    if (km_enc.per_detent == 0)
+    if (!km_enc_ready)
         return 0;
     uint32_t pm = __get_PRIMASK();
     __disable_irq();
