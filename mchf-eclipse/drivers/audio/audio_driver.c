@@ -2901,8 +2901,12 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
         //  0 - 16: via codec command
         // 17 - 20: soft gain after decoder
         //
-#ifdef UI_BRD_MCHF
+#if defined(UI_BRD_MCHF) || defined(PMR171_BOARD)
+#ifdef PMR171_BOARD
+        if(ts.rx_gain[RX_AUDIO_SPKR].active_value != 1.0f)    // PMR-171: the sample gain from spkvol (Codec_VolumeSpkrStep)
+#else
         if(ts.rx_gain[RX_AUDIO_SPKR].value > CODEC_SPEAKER_MAX_VOLUME)    // is volume control above highest hardware setting?
+#endif
         {
             arm_scale_f32(adb.a_buffer[1], (float32_t)ts.rx_gain[RX_AUDIO_SPKR].active_value, adb.a_buffer[1], blockSize);    // yes, do software volume control adjust on "b" buffer
         }

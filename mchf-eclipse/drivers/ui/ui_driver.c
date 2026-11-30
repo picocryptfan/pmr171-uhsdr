@@ -14,6 +14,9 @@
 
 // Common
 #include "uhsdr_board.h"
+#ifdef PMR171_BOARD
+#include "pmr171_expander_glue.h"
+#endif
 #include "profiling.h"
 #include <assert.h>
 
@@ -3117,6 +3120,11 @@ static void UiDriver_TimeScheduler()
 		{
 
 			ts.rx_gain[RX_AUDIO_SPKR].value_old = ts.rx_gain[RX_AUDIO_SPKR].value;
+#ifdef PMR171_BOARD
+			// PMR-171: one step table (firmware/codec/spkvol) for both outputs and the sample gain
+			ts.rx_gain[RX_AUDIO_SPKR].active_value = Codec_VolumeSpkrStep(ts.rx_gain[RX_AUDIO_SPKR].value);
+			Pmr171Expander_SpeakerAmp();
+#else
 			ts.rx_gain[RX_AUDIO_SPKR].active_value = 1;		// software gain not active - set to unity
 			if(ts.rx_gain[RX_AUDIO_SPKR].value <= CODEC_SPEAKER_MAX_VOLUME)  				// Note:  Gain > 16 adjusted in audio_driver.c via software
 			{
@@ -3128,6 +3136,7 @@ static void UiDriver_TimeScheduler()
 				Codec_VolumeSpkr(CODEC_SPEAKER_MAX_VOLUME);		// set to fixed "maximum" gain
 				ts.rx_gain[RX_AUDIO_SPKR].active_value = (((float32_t)ts.rx_gain[RX_AUDIO_SPKR].value)/2.5)-5.35;	// to float
 			}
+#endif
 
 			audio_spkr_volume_update_request = false;
 		}

@@ -549,6 +549,20 @@ void Codec_TxSidetoneSetgain(uint8_t txrx_mode)
 }
 
 
+#ifdef PMR171_BOARD
+#include "spkvol.h"
+
+float Codec_VolumeSpkrStep(uint8_t step)
+{
+    spkvol_t sv;
+    spkvol_map(step, &sv);
+    // Reg 02: the speaker, at zero crossing
+    Codec_WriteRegister(CODEC_ANA_I2C, W8731_LEFT_HEADPH_OUT, sv.spk_reg | W8731_HEADPH_OUT_ZCEN);
+    Codec_VolumeLineOut(ts.txrx_mode); // Reg 03 from the same step
+    return sv.soft_gain;
+}
+#endif
+
 /**
  * @brief audio volume control in TX and RX modes for speaker [left headphone]
  * @param vol speaker / headphone volume in range  [0 - CODEC_SPEAKER_MAX_VOLUME], unit is dB, 0 represents muting, one increment represents 5db
@@ -582,6 +596,14 @@ void Codec_VolumeLineOut(uint8_t txrx_mode)
 {
 
     uint16_t lov =  ts.lineout_gain + 0x2F;
+#ifdef PMR171_BOARD
+    {
+        // PMR-171: the handset follows the volume step (spkvol), top at the stock's HVOL 64
+        spkvol_t sv;
+        spkvol_map(ts.rx_gain[RX_AUDIO_SPKR].value, &sv);
+        lov = sv.line_reg;
+    }
+#endif
     // Selectively mute "Right Headphone" output (LINE OUT) depending on transceiver configuration
 
 #if defined(UI_BRD_MCHF) || defined(PMR171_BOARD) // PMR-171: right output, the handset

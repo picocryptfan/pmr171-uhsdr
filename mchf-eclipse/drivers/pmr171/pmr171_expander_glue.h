@@ -24,6 +24,9 @@ void Pmr171Expander_Init(void);
  * it from Board_InitMinimal just before UiLcdHy28_Init, so the display driver
  * (shared with tools/panelsim, which has no expanders) keeps its plain wait. */
 void Pmr171Expander_PanelReset(void);
+/* The speaker amp (expander 0 bit 3) set: the stock's mode 1. Clear (mode 2) is silent
+ * on this unit (docs/reports/audio-stock.md, test 7), so ours never clears it. */
+void Pmr171Expander_SpeakerAmp(void);
 /* The Si5351 on the same bus (7-bit 0x60): len register bytes from reg on, at most
  * 31; and a probe (address only). Both return 0 when every byte was acknowledged.
  * Main loop only: nothing guards the bus against an interrupt. */

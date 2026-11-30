@@ -294,7 +294,8 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 	$(PMR171_FW)/meters/meters.c \
 	$(PMR171_FW)/txprotect/txprotect.c \
 	$(PMR171_FW)/codec/wm8731.c \
-	$(PMR171_FW)/codec/codec_bus.c
+	$(PMR171_FW)/codec/codec_bus.c \
+	$(PMR171_FW)/codec/spkvol.c
   INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/txpolicy \
 	-I$(PMR171_FW)/softi2c -I$(PMR171_FW)/expander -I$(PMR171_FW)/rfpath \
 	-I$(PMR171_FW)/si5351 -I$(PMR171_FW)/keys -I$(PMR171_FW)/spipll -I$(PMR171_FW)/eepromcal -I$(PMR171_FW)/bk4819 \

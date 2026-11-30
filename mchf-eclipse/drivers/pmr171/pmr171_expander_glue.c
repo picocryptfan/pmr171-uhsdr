@@ -188,6 +188,13 @@ int Pmr171Fm_Read(uint8_t addr7, const uint8_t *wr, size_t wlen, uint8_t *rd, si
     return softi2c_write_read(&pmr171_i2c, PMR171_FM_ADDR7, wr, wlen, rd, rlen) == SOFTI2C_OK ? 0 : -1;
 }
 
+void Pmr171Expander_SpeakerAmp(void)
+{
+    static uint8_t on;
+    if (!on && expander_set_bit(&pmr171_expanders, 0, 3, 1) == EXP_OK)
+        on = 1;
+}
+
 void Pmr171Expander_PanelReset(void)
 {
     expander_set_bit(&pmr171_expanders, 0, 5, 1);
