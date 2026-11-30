@@ -5,7 +5,6 @@
 #ifndef PMR171_VOX_GLUE_H
 #define PMR171_VOX_GLUE_H
 #include <stdint.h>
-#include <stdbool.h>
 #include "radio_management.h"
 
 extern uint8_t pmr171_band_pull;      /* EEPROM_PMR171_BAND_PULL: 0 keep (default), 1 band start + 3 kHz */
