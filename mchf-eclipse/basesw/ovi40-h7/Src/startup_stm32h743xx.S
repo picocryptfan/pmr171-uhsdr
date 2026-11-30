@@ -125,6 +125,9 @@ LoopFillZerobss:
 */
     .section  .text.Default_Handler,"ax",%progbits
 Default_Handler:
+#if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD) && !defined(PMR171_BOOT_TEST)
+  b  Pmr171Fault_Default  /* stm32h7xx_it.c: records the fault, TX off, reset */
+#endif
 Infinite_Loop:
   b  Infinite_Loop
   .size  Default_Handler, .-Default_Handler

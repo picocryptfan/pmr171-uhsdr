@@ -321,7 +321,9 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
     HAL_StatusTypeDef retval = HAL_ERROR;
     pmr171_ecc_clear();
 
-    if ((toAddress % PMR171_FW_BYTES) == 0
+    // with the banks swapped the window would sit on bank 2's sectors: refuse, as Flash_Erase does
+    if ((FLASH->OPTCR & FLASH_OPTCR_SWAP_BANK) == 0
+        && (toAddress % PMR171_FW_BYTES) == 0
         && pmr171_flash_writable(toAddress, PMR171_FW_BYTES)
         && pmr171_fw_blank(toAddress))
     {

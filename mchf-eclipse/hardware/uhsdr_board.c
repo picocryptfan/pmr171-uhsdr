@@ -447,6 +447,7 @@ void Board_Reboot()
 // #pragma GCC optimize("O0")
 
 static volatile bool busfault_detected;
+static volatile bool busfault_probe;   // set only around is_ram_at's access
 
 #define TEST_ADDR_192 (0x20000000 + 0x0001FFFC)
 #define TEST_ADDR_256 (0x20000000 + 0x0002FFFC)
@@ -458,6 +459,10 @@ __attribute__ ((naked)) void BusFault_Handler(void) {
   /* NAKED function so we can be sure that SP is correct when we
    * run our asm code below */
 
+#if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD) && !defined(PMR171_BOOT_TEST)
+  // outside the probe window the PMR-171 fault entry records it (stm32h7xx_it.c)
+  asm("mov r3, %0\n ldrb r3, [r3]\n cbnz r3, 1f\n b Pmr171Fault_BusFault\n 1:\n" : : "l" (&busfault_probe) );
+#endif
   // DO NOT clear the busfault active flag - it causes a hard fault!
 
   /* Instead, we must increase the value of the PC, so that when we
@@ -498,11 +503,13 @@ __attribute__ ((noinline)) bool is_ram_at(volatile uint32_t* where) {
 
     uint32_t oldval;
     busfault_detected = false;
+    busfault_probe = true;
     oldval = *where;
 
     if (*where == oldval+1) {
         *where = oldval;
     }
+    busfault_probe = false;
     retval = busfault_detected == false;
     busfault_detected = false;
     return retval;

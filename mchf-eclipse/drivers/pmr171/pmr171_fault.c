@@ -2,8 +2,9 @@
  * PMR-171: the fault handlers. Before this, a fault looped at `b .` with every
  * output as it was: in TX the PA bias (DAC1) and expander 2's bits 3 and 4 stayed
  * on and the SAI DMA kept running, so the radio stayed keyed with no watchdog.
- * Now the IWDG starts first (a fault inside this path locks the core up; the
- * watchdog still resets it), the TX path drops in the TX protection's unkey order
+ * Now the IWDG starts first at about 0.5 s (a fault inside this path locks the core
+ * up; the watchdog still resets it), is stretched to about 32 s once TX is off, and
+ * the next boot refreshes it (Pmr171Fault_WdgBoot), so it can't restart the radio in a loop; the TX path drops in the TX protection's unkey order
  * (Pmr171TxProtect_FaultOff: bit-banged I2C, no tick needed), and the MCU resets.
  * Three words in the DTCM, which neither the bootloader nor this image links and
  * which is never cached, count faults before the boot is done.
@@ -17,6 +18,11 @@
 #define FAULT_MAX   99u           /* the count stops here: count_get reads 100 or more as no count */
 
 static bool boot_done;
+
+#define WDG_MAGIC 0x31474457u      /* "WDG1" in FAULT_WORDS[3]: the fault path started the IWDG */
+#define WDG_WAIT  200000u          /* cap on a register update wait (it takes about 5 LSI periods) */
+#define WDG_LONG  6u               /* prescaler /256, reload 0xFFF: about 32 s at 32 kHz */
+static bool wdg_on;
 
 #define HB_WORDS  ((volatile uint32_t *)0x20000000u)  /* the heartbeat, see pmr171_fault.h */
 #define HB_MAGIC  0x31373150u                         /* "P171" in memory order */
@@ -63,10 +69,49 @@ static uint32_t frame_word(const uint32_t *frame, unsigned i)
     return frame != NULL && (a & 3u) == 0 && ram ? guarded_read((volatile uint32_t *)a) : 0xFFFFFFFFu;
 }
 
+/* The IWDG's prescaler with the longest reload, after any update under way (capped). */
+static void wdg_set(uint32_t pr)
+{
+    for (uint32_t i = 0; i < WDG_WAIT && (IWDG1->SR & 3u) != 0; i++)
+    {
+        __NOP();
+    }
+    IWDG1->KR = 0x5555u;
+    IWDG1->PR = pr;
+    IWDG1->RLR = 0xFFFu;
+    for (uint32_t i = 0; i < WDG_WAIT && (IWDG1->SR & 3u) != 0; i++)
+    {
+        __NOP();
+    }
+    IWDG1->KR = 0xAAAAu;
+}
+
+void Pmr171Fault_WdgBoot(void)
+{
+    wdg_on = guarded_read(&FAULT_WORDS[3]) == WDG_MAGIC && (RCC->CSR & RCC_CSR_LSIRDY) != 0;
+    if (wdg_on)
+    {
+        IWDG1->KR = 0xAAAAu;              /* what is left of the fault path's timeout */
+        wdg_set(WDG_LONG);
+    }
+}
+
+void Pmr171Fault_WdgKick(void)
+{
+    if (wdg_on)
+    {
+        IWDG1->KR = 0xAAAAu;
+    }
+}
+
 void Pmr171Fault_Reset(void)
 {
 #ifndef PMR171_RX_ONLY
-    IWDG1->KR = 0xCCCCu;                  /* the watchdog first: about 0.5 s at its reset values */
+    FAULT_WORDS[3] = WDG_MAGIC;           /* the next boot finds the watchdog by this */
+    IWDG1->KR = 0x5555u;                  /* about 0.5 s, even if a boot stretched it while stopped */
+    IWDG1->PR = 0u;
+    IWDG1->RLR = 0xFFFu;
+    IWDG1->KR = 0xCCCCu;                  /* the watchdog first */
 #endif
     /* PMR171_RX_ONLY: no watchdog. Nothing can stay keyed, and a lock-up in this path
      * then waits for SWD or a power cycle instead of restarting the radio in a loop. */
@@ -76,6 +121,9 @@ void Pmr171Fault_Reset(void)
         HB_WORDS[5] = frame_word(fault_frame, 6);
         HB_WORDS[6] = frame_word(fault_frame, 5);
     }
+#ifndef PMR171_RX_ONLY
+    wdg_set(WDG_LONG);                    /* TX is off: time for the bootloader and the boot */
+#endif
     const uint32_t n = count_get();
     count_set(!boot_done ? (n < FAULT_MAX ? n + 1u : n) : n >= PMR171_FAULTS_CLOSE ? n : 0u);
     NVIC_SystemReset();
@@ -101,12 +149,7 @@ void Pmr171Fault_BootDone(void)
 /* used: only the fault entries' asm branches here, which LTO does not see */
 __attribute__((used)) void Pmr171Fault_Record(const uint32_t *frame)
 {
-    HB_WORDS[7] = SCB->CFSR;
-    HB_WORDS[8] = SCB->HFSR;
-    HB_WORDS[9] = SCB->BFAR;
-    HB_WORDS[5] = HB_WORDS[6] = 0xFFFFFFFFu;
-    HB_WORDS[4] = HB_FAULT;
-    __DSB();
+    /* the entry wrote the marker, CFSR, HFSR, BFAR and IPSR, and PC and LR as unknown */
     fault_frame = frame;
     Pmr171Fault_Reset();
 }
@@ -114,13 +157,14 @@ __attribute__((used)) void Pmr171Fault_Record(const uint32_t *frame)
 
 void Pmr171Hb_Start(void)
 {
+    Pmr171Fault_WdgBoot();
     const bool keep = guarded_read(&HB_WORDS[0]) == HB_MAGIC && guarded_read(&HB_WORDS[4]) == HB_FAULT;
-    HB_WORDS[1] = PMR171_HB_STAGE_CLOCKS;
+    HB_WORDS[1] = PMR171_HB_STAGE_HAL;
     HB_WORDS[2] = 0;
     HB_WORDS[3] = 0;
     if (!keep)
     {
-        for (unsigned i = 4; i < 10; i++)
+        for (unsigned i = 4; i < 11; i++)
         {
             HB_WORDS[i] = 0;
         }
@@ -133,11 +177,13 @@ void Pmr171Hb_Stage(uint32_t stage)
 {
     HB_WORDS[1] = stage;
     __DSB();
+    Pmr171Fault_WdgKick();
 }
 
 void Pmr171Hb_Loop(void)
 {
     HB_WORDS[2] = HB_WORDS[2] + 1u;
     HB_WORDS[3] = HAL_GetTick();
+    Pmr171Fault_WdgKick();
 }
 #endif
