@@ -2936,8 +2936,16 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
         }
         else
         {
+#ifdef PMR171_BOARD
+        	// the speaker's sample gain passes 1 above volume step 23 (spkvol): clip to the
+        	// 16-bit range here, so a loud sample saturates instead of wrapping in the shift below
+        	const float32_t l = adb.a_buffer[1][i], r = adb.a_buffer[0][i];
+        	dst[i].l = l > 32767.0f ? 32767 : (l < -32768.0f ? -32768 : (audio_data_t)l);
+        	dst[i].r = r > 32767.0f ? 32767 : (r < -32768.0f ? -32768 : (audio_data_t)r);
+#else
         	dst[i].l = adb.a_buffer[1][i];
         	dst[i].r = adb.a_buffer[0][i];
+#endif
 
         	// in case we have to scale up our values from 16 to 32 bit range. Yes, we don't use the lower bits from the float
         	// but that probably does not make a difference and this way it is faster.
