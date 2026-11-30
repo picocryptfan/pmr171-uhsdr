@@ -18,12 +18,18 @@
  * expanders: the setting, and the switch Pmr171RfPath_Init installs (NULL before). */
 extern uint8_t pmr171_rfpath_model; /* 0-7, or PMR171_RFPATH_MODEL_UNSET */
 extern int (*pmr171_rfpath_switch)(uint32_t hz);
+/* Whether pmr171_rfpath_switch(hz) would move a relay or path bit (the TX relay rule);
+ * NULL before Pmr171RfPath_Init. */
+extern int (*pmr171_rfpath_would_switch)(uint32_t hz);
 
 /* Installs Pmr171RfPath_SetFrequency as the switch. Run after Pmr171Expander_Init. */
 void Pmr171RfPath_Init(void);
 
 /* Switches the receive filters for hz. Returns 1 when a filter moved. */
 int Pmr171RfPath_SetFrequency(uint32_t hz);
+/* 1 when Pmr171RfPath_SetFrequency(hz) would move a filter; 0 on an unknown variant,
+ * where it switches nothing either. */
+int Pmr171RfPath_WouldSwitch(uint32_t hz);
 
 /* For the TX bound check: the low-pass setting the relays hold, 0-7, or
  * RFP_LPF_UNKNOWN (rfpath.h) when nothing was pulsed or a pulse failed. This header

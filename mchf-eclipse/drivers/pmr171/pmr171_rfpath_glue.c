@@ -50,6 +50,17 @@ int Pmr171RfPath_SetFrequency(uint32_t hz)
     return pmr171_rfpath.changed;
 }
 
+int Pmr171RfPath_WouldSwitch(uint32_t hz)
+{
+    rfp_variant_t v;
+    rfp_target_t t;
+    if (!Pmr171RfPath_Variant(&v) || rfp_target(hz, &v, 0, &t) != RFP_OK)
+    {
+        return 0;
+    }
+    return rfp_would_change(&pmr171_rfpath, &t);
+}
+
 void Pmr171RfPath_Exp4Rx(uint32_t hz)
 {
     rfp_variant_t v;
@@ -63,6 +74,7 @@ void Pmr171RfPath_Exp4Rx(uint32_t hz)
 void Pmr171RfPath_Init(void)
 {
     pmr171_rfpath_switch = Pmr171RfPath_SetFrequency;
+    pmr171_rfpath_would_switch = Pmr171RfPath_WouldSwitch;
 }
 
 uint8_t Pmr171RfPath_LowPass(void)

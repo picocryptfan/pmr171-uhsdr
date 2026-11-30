@@ -308,7 +308,12 @@ static bool key_in(uint8_t key, uint32_t press_ms, bool hold, uint32_t now)
 {
     bool used;
     const uint8_t was = ctl.access;
-    run(opctl_key(&ctl, &link, key, press_ms, hold, now, &used));
+    const uint8_t tx = opctl_key(&ctl, &link, key, press_ms, hold, now, &used);
+    if (tx == OPCTL_TX_OFF)
+    {
+        CatDriver_DropPtt();                /* a take-back: a CAT key-up ends with the link's */
+    }
+    run(tx);
     if (was == OPA_CONTROL && ctl.access == OPA_LISTEN) {
         notice = true;
         notice_ms = now;
@@ -533,6 +538,14 @@ void Pmr171Oproto_Poll(int connected)
     }
     if (n)
         oproto_link_rx(&link, chunk, n, rx_ms);
+    if (rtsrule_idle(&rts, rx_ms, now)) {
+        primask = __get_PRIMASK();       /* no frame for 5 s: closed, as DTR falling (HUPCL off) */
+        __disable_irq();
+        rtsrule_close(&rts);                /* bytes go to the CAT again; RTS keys after a new DTR rise */
+        op_lines++;
+        __set_PRIMASK(primask);
+        link_closed();
+    }
     if (op_open && !oproto_dec_busy(&link.dec, now)) {
         primask = __get_PRIMASK();
         __disable_irq();
