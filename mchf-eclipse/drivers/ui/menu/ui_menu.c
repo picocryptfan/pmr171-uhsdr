@@ -2966,7 +2966,11 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
 
         case CONFIG_VSWR_PROTECTION_THRESHOLD:
             var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.vswr_protection_threshold,
+#ifdef PMR171_BOARD
+                    2, // ours: never off, from the panel and the link alike (txprotect TXPR_SWR_MIN)
+#else
                     1,
+#endif
                    10,
 #ifdef PMR171_BOARD
                     3, // ours: covered from the first key-up
