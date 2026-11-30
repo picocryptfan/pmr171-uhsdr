@@ -58,6 +58,7 @@
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_fm_glue.h"
 #include "pmr171_cat_glue.h"
 #include "pmr171_pll_glue.h"
 #include "pmr171_tune_glue.h"
@@ -533,8 +534,30 @@ bool RadioManagement_SetPowerLevel(const BandInfo* band, power_level_t power_lev
     return retval;
 }
 
+#ifdef PMR171_BOARD
+volatile uint8_t pmr171_fm_open;
+volatile uint32_t pmr171_fm_tx_refusals;
+/* Broadcast FM open (pmr171_fm_glue.h): a TX request is refused and counted here,
+ * before the TX policy's key-up, and FM stays open. */
+static bool RadioManagement_FmRefuse(void)
+{
+    if (!pmr171_fm_open)
+    {
+        return false;
+    }
+    pmr171_fm_tx_refusals++;
+    return true;
+}
+#endif
+
 bool RadioManagement_Tune(bool tune)
 {
+#ifdef PMR171_BOARD
+    if (tune && RadioManagement_FmRefuse())
+    {
+        return false; // tune is TX
+    }
+#endif
     bool retval = tune;
     if(RadioManagement_IsTxDisabled() == false &&  (ts.dmod_mode != DEMOD_SAM))
     {
@@ -1008,6 +1031,10 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
     if (__get_IPSR() != 0)
     {
         return; // never from an interrupt: the soft I2C bus has no lock against one
+    }
+    if (txrx_mode != TRX_MODE_RX && RadioManagement_FmRefuse())
+    {
+        return; // broadcast FM open: whatever path asked, no TX
     }
 #endif
 #ifdef PMR171_RX_ONLY
@@ -1536,6 +1563,12 @@ void RadioManagement_Request_TxOn()
 #ifdef PMR171_RX_ONLY
     Pmr171TxPolicy_RxOnlyRefuse(); // PTT, CAT, the link, CW keying: no TX request is taken
 #else
+#ifdef PMR171_BOARD
+    if (RadioManagement_FmRefuse())
+    {
+        return; // PTT, CAT, the link, CW keying: refused while broadcast FM is open
+    }
+#endif
     ts.ptt_req = true;
 #endif
 }

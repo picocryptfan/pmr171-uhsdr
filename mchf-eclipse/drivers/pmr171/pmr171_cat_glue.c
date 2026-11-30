@@ -6,6 +6,7 @@
  */
 #include "uhsdr_board.h"
 #include "pmr171_cat_glue.h"
+#include "pmr171_fm_glue.h"
 #include "pmr171_txpolicy_glue.h"
 #include "usb_device.h"
 #include "usbd_cdc_if.h"
@@ -813,6 +814,9 @@ void CatDriver_HandleProtocol(void)
 #ifdef PMR171_BOARD
     Pmr171Chan_Poll();     /* a channel save that waited for TX to end */
     Pmr171Bt_Poll();       /* the Bluetooth module: probe, set-up, USART1 stream */
+#endif
+#ifdef PMR171_BOARD
+    Pmr171Fm_Poll();       /* broadcast FM: the chip's start-up, STC and status polls */
 #endif
 
     if (CatDriver_GetInterfaceState() == CAT_DISCONNECTED) {

@@ -5,7 +5,8 @@
  * set, reset or read with constant pins, so tools/check-pmr171-pins.py --full can hold them
  * to it. They stay out of line (noinline) for the same reason. Nothing else gets
  * the bus: the softi2c handle is static here, and only the expander driver, the
- * two Si5351 calls below (fixed to its address), the EEPROM read and the codec write
+ * two Si5351 calls below (fixed to its address), the two FM chip calls (7-bit 0x11
+ * only, firmware/fmchip), the EEPROM read and the codec write
  * (7-bit 0x1A only, firmware/codec) use it. The hooks report every line change to
  * pmr171_i2c_hold, so an interrupt can tell when the bus is mid-transaction.
  */
@@ -173,6 +174,18 @@ size_t __attribute__((noinline)) Pmr171I2c_EepromRead(uint8_t *img, size_t len)
 int Pmr171Si5351_Ready(void)
 {
     return softi2c_write(&pmr171_i2c, PMR171_SI5351_ADDR7, NULL, 0) == SOFTI2C_OK ? 0 : -1;
+}
+
+int Pmr171Fm_Write(uint8_t addr7, const uint8_t *data, size_t len)
+{
+    if (addr7 != PMR171_FM_ADDR7 || i2c_hold_held(&pmr171_i2c_hold)) return -1;
+    return softi2c_write(&pmr171_i2c, PMR171_FM_ADDR7, data, len) == SOFTI2C_OK ? 0 : -1;
+}
+
+int Pmr171Fm_Read(uint8_t addr7, const uint8_t *wr, size_t wlen, uint8_t *rd, size_t rlen)
+{
+    if (addr7 != PMR171_FM_ADDR7 || i2c_hold_held(&pmr171_i2c_hold)) return -1;
+    return softi2c_write_read(&pmr171_i2c, PMR171_FM_ADDR7, wr, wlen, rd, rlen) == SOFTI2C_OK ? 0 : -1;
 }
 
 void Pmr171Expander_PanelReset(void)

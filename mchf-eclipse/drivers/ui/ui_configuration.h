@@ -633,7 +633,10 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_BT_VOL                        492     // PMR-171 Bluetooth: the module's volume 0-15 (5 by default; A: AT+CA x 2, B: AT+VOLUME)
 #define EEPROM_PMR171_BT_MIC                        493     // PMR-171 Bluetooth: the module's mic level 0-15 (5 by default; B: AT+MICVL, none known on A)
 #define EEPROM_PMR171_BT_MUSIC_VOL                  494     // PMR-171 Bluetooth: the volume while MUSIC is open 0-15 (15 by default)
-#define EEPROM_FIRST_UNUSED                         495		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_FM_FREQ                       513     // PMR-171 broadcast FM: the frequency, 10 kHz units, 8750-10800 (9380, 93.8 MHz, by default); 495-512 are other jobs'
+#define EEPROM_PMR171_FM_VOL                        514     // PMR-171 broadcast FM: the volume 0-15 (6 by default)
+#define EEPROM_PMR171_FM_PRESET                     515     // PMR-171 broadcast FM: 515-522, presets 1-8 in 10 kHz units, 0 empty (all empty by default)
+#define EEPROM_FIRST_UNUSED                         523		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif
