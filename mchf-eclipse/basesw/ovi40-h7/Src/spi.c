@@ -177,7 +177,7 @@ void HAL_SPI_MspInit(SPI_HandleTypeDef* spiHandle)
     GPIO_InitStruct.Pin = GPIO_PIN_1|GPIO_PIN_2|GPIO_PIN_3;
     GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
     GPIO_InitStruct.Pull = GPIO_PULLDOWN;      /* as the stock (its record at rest: pull-down, high speed) */
-    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;  /* low speed can't carry the panel's 12 MHz clock cleanly */
+    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;  /* the stock's; low speed at a 12 MHz clock is the black screen's suspect (panel-supply) */
     GPIO_InitStruct.Alternate = GPIO_AF5_SPI2;
     HAL_GPIO_Init(GPIOI, &GPIO_InitStruct);
 #else
