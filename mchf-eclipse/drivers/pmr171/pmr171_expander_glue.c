@@ -208,6 +208,9 @@ void Pmr171Expander_PanelReset(void)
     pmr171_diag.expanders = pmr171_expanders_failed | (uint32_t)pmr171_expanders.started << 8
                             | (uint32_t)expander_output(&pmr171_expanders, 0) << 16;
     pmr171_diag.panel_reset = (s1 & 15u) | (s2 & 15u) << 4 | (s3 & 15u) << 8 | 1u << 12 | stalls << 16;
+    uint16_t pins = 0;                           /* bit 5: the reset line's real level */
+    const uint32_t s4 = expander_read_inputs(&pmr171_expanders, 0, &pins);
+    pmr171_diag.exp0_in = pins | (s4 & 0xFFu) << 16 | 1u << 24;
 }
 
 /* The stock's power-on step sets exp 2 bit 5 low and bit 6 high beside PC13 high; the

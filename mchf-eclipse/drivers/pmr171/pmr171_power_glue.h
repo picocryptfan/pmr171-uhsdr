@@ -22,6 +22,9 @@ typedef struct {
     uint32_t lcd_bytes;  /* bytes sent to the panel (commands, parameters, pixels) */
     uint32_t lcd_errors; /* SPI2 transfers not HAL_OK | last such status << 16 | SPI2 ErrorCode << 24 */
     uint32_t spi2;       /* after the panel start-up: SPI2 CFG1 MBR, DSIZE | CFG2 MASTER, CPHA, CPOL, SSM | SPI123SEL << 8 */
+    /* panel-fix */
+    uint32_t exp0_in;    /* after the panel reset: exp 0 input port | read status << 16 | read done << 24 */
+    uint32_t spi2_cfg2;  /* SPI2 CFG2 after the panel start-up (AFCNTR, bit 31: pins driven between transfers) */
 } pmr171_diag_t;
 extern volatile pmr171_diag_t pmr171_diag;
 

@@ -2336,7 +2336,7 @@ static void UiLcdHy28_SetCursorA_SSD1289( unsigned short Xpos, unsigned short Yp
  * which UHSDR's generic SPI path (WriteDataOnly) already does. */
 static void UiLcdHy28_St7789_BusWrite(bool is_data, const uint8_t* bytes, uint32_t len)
 {
-    UiLcdHy28_SpiLcdCsEnable();
+    // D/C first, then the select, as the boot test that lit the panel (panel-fix image C)
     if (is_data)
     {
         mchf_display.WriteDataSpiStart_Prepare();
@@ -2349,6 +2349,7 @@ static void UiLcdHy28_St7789_BusWrite(bool is_data, const uint8_t* bytes, uint32
             pmr171_diag.lcd_cmd = bytes[len - 1] | ((pmr171_diag.lcd_cmd >> 8) + 1u) << 8;
         }
     }
+    UiLcdHy28_SpiLcdCsEnable();
     for (uint32_t i = 0; i < len; i++)
     {
         UiLcdHy28_SpiSendByte(bytes[i]);
@@ -2371,6 +2372,7 @@ static uint16_t UiLcdHy28_ReadDisplayId_ST7789(void)
     pmr171_diag.spi2 = (SPI2->CFG1 & (SPI_CFG1_MBR | SPI_CFG1_DSIZE))
                        | (SPI2->CFG2 & (SPI_CFG2_MASTER | SPI_CFG2_CPHA | SPI_CFG2_CPOL | SPI_CFG2_SSM))
                        | (RCC->D2CCIP1R & RCC_D2CCIP1R_SPI123SEL) >> 4;
+    pmr171_diag.spi2_cfg2 = SPI2->CFG2;
     return 0x7789;
 }
 
