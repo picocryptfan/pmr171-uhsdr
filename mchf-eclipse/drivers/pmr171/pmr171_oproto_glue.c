@@ -380,7 +380,7 @@ int Pmr171Oproto_Key(uint32_t button)
     const uint8_t k = button == OP_KEY_ALLOW ? OPCTL_KEY_ALLOW : button == OP_KEY_REFUSE ? OPCTL_KEY_REFUSE : 0;
     if (!inited || k == 0)
         return 0;
-    if (lk_code != KEYS_NONE && !(Pmr171Keys_Physical() & (1ul << lk_code)))
+    if (!Pmr171Keys_FromPanel(k == OPCTL_KEY_ALLOW ? KEY_RIGHT : KEY_LEFT))
         return 0;                           /* the link's own LEFT or RIGHT: a plain key, never the prompt's */
     return key_in(k, key_down_ms, ks.press_hold, HAL_GetTick()) ? 1 : 0;
 }

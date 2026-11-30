@@ -84,6 +84,7 @@ int32_t  Pmr171Oproto_LinkTurn(void);
 #endif
 
 uint32_t Pmr171Keys_Physical(void) { return km_phys; }
+int Pmr171Keys_FromPanel(uint8_t code) { return keys_from_panel(&km_state, code); }
 static uint32_t km_last_tick;
 
 /* Stock key code to UHSDR button: only names the trace backs (likely); the rest
@@ -125,10 +126,13 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     uint32_t bits = keys_scan_raw(&km_hooks, keys_pmr171_matrix, keys_pmr171_matrix_count,
                                   keys_pmr171_direct, KEYS_DIRECT);
     km_phys = bits;
+    uint32_t link = 0;
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    bits |= Pmr171Oproto_LinkKeys();   /* the same debounce, long press and channel mode as the panel's */
+    link = Pmr171Oproto_LinkKeys();    /* the same debounce, long press and channel mode as the panel's */
 #endif
-    const keys_event_t ev = keys_step(&km_state, &keys_default_timing, bits, (uint16_t)(dt > 1000u ? 1000u : dt));
+    /* the panel's LEFT takes control back: the link's keys stay out while it is down */
+    const keys_event_t ev = keys_step_src(&km_state, &keys_default_timing, bits, link, 1ul << KEY_LEFT,
+                                          (uint16_t)(dt > 1000u ? 1000u : dt));
     uint32_t stable = km_state.stable, buttons = 0, ours = 0;
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     Pmr171ChanUi_KeyEvent((uint8_t)ev.kind, ev.code);
