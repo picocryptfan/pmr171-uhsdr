@@ -636,9 +636,8 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_FM_FREQ                       513     // PMR-171 broadcast FM: the frequency, 10 kHz units, 8750-10800 (9380, 93.8 MHz, by default); 495-512 are other jobs'
 #define EEPROM_PMR171_FM_VOL                        514     // PMR-171 broadcast FM: the volume 0-15 (6 by default)
 #define EEPROM_PMR171_FM_PRESET                     515     // PMR-171 broadcast FM: 515-522, presets 1-8 in 10 kHz units, 0 empty (all empty by default)
-// 513-522 are past the store's NB_OF_VAR (0x1ff): the FM rows stay out of the table (RAM only, defaults at
-// each start) until the ids move to 511 or below or the store grows (docs/reports/broadcast-fm.md)
-#define EEPROM_FIRST_UNUSED                         495		// change this if new value ids are introduced, must be correct at any time
+// the PMR-171's store holds ids up to NB_OF_VAR - 1 (1022, misc/config_storage.h)
+#define EEPROM_FIRST_UNUSED                         523		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif
