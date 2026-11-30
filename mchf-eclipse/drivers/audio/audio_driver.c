@@ -2830,7 +2830,7 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
                 if (dmod_mode == DEMOD_USB)
                 {
                     Pmr171Ft8_AudioTap(adb.a_buffer[0], blockSizeDecim, ads.decimated_freq);   // FT8: a copy only, decoded in the main loop
-                    Pmr171Dec_AudioTap(adb.a_buffer[0], blockSizeDecim, ads.decimated_freq, false);   // NavTex, DSC HF, Hell: a copy only
+                    Pmr171Dec_AudioTap(adb.a_buffer[0], blockSizeDecim, ads.decimated_freq, 0u);   // NavTex, DSC HF, Hell: a copy only
                 }
 #endif
                 RxProcessor_DemodAudioPostprocessing(adb.a_buffer, blockSize, blockSizeDecim, ads.decimated_freq, use_stereo);
@@ -2847,7 +2847,7 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
                         adb.a_buffer[1],
                         blockSize);  // apply fixed amount of audio gain scaling to make the audio levels correct along with AGC
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-                Pmr171Dec_AudioTap(adb.a_buffer[1], blockSize, AUDIO_SAMPLE_RATE, true);   // DSC channel 70: the FM audio before AGC, a copy only
+                Pmr171Dec_AudioTap(adb.a_buffer[1], blockSize, AUDIO_SAMPLE_RATE, 1u);   // DSC channel 70: the FM audio before AGC, a copy only
 #endif
                 AudioAgc_RunAgcWdsp(blockSize, adb.a_buffer, false); // FM is not using stereo
             }

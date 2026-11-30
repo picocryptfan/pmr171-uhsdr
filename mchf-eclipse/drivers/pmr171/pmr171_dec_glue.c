@@ -28,10 +28,10 @@ static volatile uint32_t tap_rate, seen_ssb, seen_fm;
 static uint8_t open_mode, fail_mode;
 static uint32_t open_rate, fail_rate, flush_at;
 
-void Pmr171Dec_AudioTap(const float *x, uint16_t n, uint32_t rate, bool fm)
+void Pmr171Dec_AudioTap(const float *x, uint16_t n, uint32_t rate, uint8_t fm)
 {
     if (fm) seen_fm = rate; else seen_ssb = rate;
-    if (!tap_on || fm != tap_fm || rate != tap_rate) return;
+    if (!tap_on || (fm != 0u) != tap_fm || rate != tap_rate) return;
     decrx_ring_push(&R, x, n);
 }
 
