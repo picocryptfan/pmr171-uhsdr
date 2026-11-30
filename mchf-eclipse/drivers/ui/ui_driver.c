@@ -2760,6 +2760,9 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 #ifdef PMR171_CAT
 #include "pmr171_oproto_glue.h"
 #include "pmr171_chan_glue.h"
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+#include "pmr171_chanui_glue.h"
+#endif
 #endif
 // PMR-171: the TX protection's status text (VSWR-HIGH, HIGH_TEMP, LOW_VOLTAGE,
 // HIGH_VOLTAGE, TOT-TIMER, NO TX: ...), shown as UHSDR shows its TX errors.
@@ -7471,6 +7474,9 @@ void UiDriver_TaskHandler_MainTasks()
 		UiDriver_CheckEncoderThree();
 		UiDriver_CheckFrequencyEncoder();
 		UiDriver_KeyboardProcessOldClicks();
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+		Pmr171ChanUi_Tick();   // channel mode: its keys, the scan step and its retune
+#endif
 #if !defined(USE_HIGH_PRIO_PTT) && !defined(PMR171_BOARD) // PMR-171: in the SysTick tick above
 		RadioManagement_HandlePttOnOff();
 #endif

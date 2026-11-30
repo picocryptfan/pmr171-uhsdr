@@ -25,7 +25,7 @@
 #define OP_RING        2048u      /* two whole frames */
 #define OP_RESERVE     256u       /* CDC room a stream frame leaves for replies */
 #define OP_NOTICE_MS   3000u      /* how long "control taken back" stays up */
-#define OP_CAPS        0x4Fu      /* state, meters, PTT, spectrum; bit 6 memories */
+#define OP_CAPS        0x24Fu     /* state, meters, PTT, spectrum; bit 6 memories, bit 9 channels */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
 #define OP_KEY_REFUSE  BUTTON_STEPM_PRESSED   /* LEFT */
 
@@ -112,6 +112,18 @@ static void link_send(void *ctx, const uint8_t *frame, size_t n)
 static bool stream_fits(size_t n)
 {
     return cdc_room() >= n + OP_RESERVE;
+}
+
+/* CHAN_INFO and CHAN_SET: this model's receive range (the tuning table, keyed by the model). */
+static struct memmap_chan_limits chan_limits(void)
+{
+    const rfp_tune_limits_t t = Pmr171Tune_Limits();
+    struct memmap_chan_limits lim;
+    memset(&lim, 0, sizeof lim);
+    lim.n_ranges = 1;
+    lim.range[0].lo_hz = t.lo_hz;
+    lim.range[0].hi_hz = t.hi_hz;
+    return lim;
 }
 
 static void send_error(uint8_t code, uint8_t type, uint8_t seq)
@@ -420,6 +432,42 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         const struct memmap_limits lim = { t.lo_hz, t.hi_hz };
         struct oproto_msg a;
         const int e = memmap_set(m, &lim, &a);
+        if (e) send_error((uint8_t)e, m->type, seq);
+        else oproto_link_send(l, &a, seq);
+        break;
+    }
+    case OP_CHAN_INFO_GET: {                /* the model's limits, as MEM_SET's */
+        const struct memmap_chan_limits lim = chan_limits();
+        struct oproto_msg a;
+        memset(&a, 0, sizeof a);
+        a.type = OP_CHAN_INFO;
+        memmap_chan_info(&lim, &a.u.chan_info);
+        oproto_link_send(l, &a, seq);
+        break;
+    }
+    case OP_CHAN_READ: {                    /* one CHAN per channel in the range, then CHAN_END */
+        static uint8_t buf[OPROTO_PAYLOAD_MAX];
+        uint16_t end;
+        const int e = memmap_chan_range(m->u.chan_read.first, m->u.chan_read.count, &end);
+        if (e) { send_error((uint8_t)e, m->type, seq); break; }
+        const size_t cap = l->client_max > 2u && l->client_max - 2u < sizeof buf ? l->client_max - 2u : sizeof buf;
+        struct oproto_msg a;
+        for (uint16_t i = m->u.chan_read.first; i < end; i++)
+            if (memmap_chan_get(i, buf, cap, &a) == OPE_OK)
+                oproto_link_send(l, &a, seq);
+        memset(&a, 0, sizeof a);
+        a.type = OP_CHAN_END;
+        a.u.chan_end.next = end;
+        oproto_link_send(l, &a, seq);
+        break;
+    }
+    case OP_CHAN_SET: {                     /* the link lets it through only in control */
+        static uint8_t buf[OPROTO_PAYLOAD_MAX];
+        if (ts.txrx_mode == TRX_MODE_TX) { send_error(OPE_BUSY, m->type, seq); break; }
+        const struct memmap_chan_limits lim = chan_limits();
+        const size_t cap = l->client_max > 2u && l->client_max - 2u < sizeof buf ? l->client_max - 2u : sizeof buf;
+        struct oproto_msg a;
+        const int e = memmap_chan_set(m, &lim, buf, cap, &a);
         if (e) send_error((uint8_t)e, m->type, seq);
         else oproto_link_send(l, &a, seq);
         break;

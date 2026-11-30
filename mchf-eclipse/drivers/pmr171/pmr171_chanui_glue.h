@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * PMR-171 open firmware: channel mode, the channel menu and the scans on the radio,
+ * through firmware/chanui and firmware/scan (docs/reports/channels-ui.md).
+ */
+#ifndef PMR171_CHANUI_GLUE_H
+#define PMR171_CHANUI_GLUE_H
+/* No <stdbool.h>: ui_menu.c has its own bool. */
+#include <stdint.h>
+
+#define PMR171_SCAN_SLEVEL_DEFAULT 5u    /* S5 */
+#define PMR171_SCAN_SLEVEL_MAX     15u
+extern uint8_t pmr171_scan_slevel;      /* config id 491: SSB, CW and AM stop at this S level */
+
+/* From the key scan: each keys_step event (kind 1 short, 2 long; code the stock key). Queued. */
+void Pmr171ChanUi_KeyEvent(uint8_t kind, uint8_t code);
+/* From the encoder read, while channel mode has the encoder. Queued. */
+void Pmr171ChanUi_Turn(int32_t detents);
+/* 1 while MENU, LEFT, RIGHT and the encoder are channel mode's (or a scan runs). */
+int  Pmr171ChanUi_OwnsKeys(void);
+/* The main loop, every 10 ms: the queued keys, the scan step and its retune, the screen. */
+void Pmr171ChanUi_Tick(void);
+#endif

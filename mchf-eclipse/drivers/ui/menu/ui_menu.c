@@ -110,6 +110,9 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 #include "pmr171_txpolicy_glue.h"
 #ifdef PMR171_CAT
 #include "pmr171_chan_glue.h"
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+#include "pmr171_chanui_glue.h"
+#endif
 #endif
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
@@ -2542,6 +2545,12 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     }
         break;
 #ifdef PMR171_BOARD
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    case CONFIG_PMR171_SCAN_SLEVEL: // S1-S15, S5 by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_scan_slevel, 1, PMR171_SCAN_SLEVEL_MAX, PMR171_SCAN_SLEVEL_DEFAULT, 1);
+        snprintf(options, 32, "S%u", (unsigned)pmr171_scan_slevel);
+        break;
+#endif
     case CONFIG_PMR171_TX_RANGE: // Filters (the default), Regional or Wide open
     {
         txp_settings_t cur;
