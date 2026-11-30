@@ -24,7 +24,9 @@
 typedef struct
 {
     volatile uint32_t magic;        /* 0x00 PMR171_HB_MAGIC once main has run */
-    volatile uint32_t stage;        /* 0x04 PMR171_STAGE_*, 0xEE0000nn if stage nn failed */
+    volatile uint32_t stage;        /* 0x04 PMR171_STAGE_*, 0xEE0000nn if stage nn failed;
+                                     * 0xEE04xxxx SPI2 or 0xEE05xxxx panel: a fault or a
+                                     * wait run out, xxxx the low 16 bits of SPI2's SR */
     volatile uint32_t loops;        /* 0x08 main loop counter */
     volatile uint32_t tick_ms;      /* 0x0C HAL tick at the last loop */
     volatile uint32_t fault_marker; /* 0x10 PMR171_FAULT_MARKER after a HardFault, else 0 */
@@ -41,7 +43,7 @@ typedef struct
 enum
 {
     PMR171_STAGE_POWER_HOLD = 1,    /* PC13 high */
-    PMR171_STAGE_CLOCKS     = 2,    /* PLL1 400 MHz, PLL3 64 MHz for SPI2 */
+    PMR171_STAGE_CLOCKS     = 2,    /* PLL1 400 MHz, SPI2 kernel clock per_ck = HSI 64 MHz */
     PMR171_STAGE_PINS       = 3,    /* the allow-list set up */
     PMR171_STAGE_SPI2       = 4,    /* SPI2 enabled */
     PMR171_STAGE_PANEL      = 5,    /* ST7789V started, screen black */
@@ -50,9 +52,24 @@ enum
 
 Pmr171_Heartbeat pmr171_hb __attribute__((used, section(".pmr171_heartbeat")));
 
-static void boot_fail(uint32_t stage)
+static void __attribute__((noreturn)) boot_fail(uint32_t stage)
 {
     pmr171_hb.stage = 0xEE000000U | stage;
+    for (;;) { __NOP(); }
+}
+
+/* every wait has a bound: a register read in a loop this many times. One byte takes
+ * 1 us on SPI2 at 8 MHz; a million reads over APB take tens of milliseconds at least. */
+#define BOOT_WAIT_READS 1000000U
+
+/* SPI2's fault flags: mode fault, overrun, underrun, CRC, TI frame, reload */
+#define BOOT_SPI2_FAULTS (SPI_SR_MODF | SPI_SR_OVR | SPI_SR_UDR | SPI_SR_CRCE | SPI_SR_TIFRE \
+                          | SPI_SR_TSERF)
+
+/* 0xEE04xxxx (stage SPI2) or 0xEE05xxxx (the panel), xxxx the low 16 bits of SR */
+static void __attribute__((noreturn, noinline)) spi2_fail(uint32_t stage)
+{
+    pmr171_hb.stage = 0xEE000000U | (stage << 16) | (SPI2->SR & 0xFFFFU);
     for (;;) { __NOP(); }
 }
 
@@ -95,7 +112,10 @@ static void boot_clocks(void)
 
     MODIFY_REG(PWR->CR3, PWR_CR3_SCUEN, 0);     /* supply as OVI40: LDO */
     __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
-    while ((PWR->D3CR & PWR_D3CR_VOSRDY) != PWR_D3CR_VOSRDY) { }
+    for (uint32_t n = BOOT_WAIT_READS; (PWR->D3CR & PWR_D3CR_VOSRDY) != PWR_D3CR_VOSRDY; n--)
+    {
+        if (n == 0) { boot_fail(PMR171_STAGE_CLOCKS); }
+    }
 
     /* HSE 16 MHz bypass; PLL1 M8 N400 P2 Q2 R2: SYSCLK 400 MHz */
     osc.OscillatorType = RCC_OSCILLATORTYPE_HSE;
@@ -124,18 +144,26 @@ static void boot_clocks(void)
     clk.APB4CLKDivider = RCC_APB4_DIV2;
     if (HAL_RCC_ClockConfig(&clk, FLASH_LATENCY_3) != HAL_OK) { boot_fail(PMR171_STAGE_CLOCKS); }
 
-    /* PLL3 M16 N192 P3 Q4 R2: P 64 MHz, the SPI1-3 kernel clock (1 MHz in: medium VCO) */
-    per.PeriphClockSelection = RCC_PERIPHCLK_SPI123;
-    per.PLL3.PLL3M = 16;
-    per.PLL3.PLL3N = 192;
-    per.PLL3.PLL3P = 3;
-    per.PLL3.PLL3Q = 4;
-    per.PLL3.PLL3R = 2;
-    per.PLL3.PLL3RGE = RCC_PLL3VCIRANGE_0;
-    per.PLL3.PLL3VCOSEL = RCC_PLL3VCOMEDIUM;
-    per.PLL3.PLL3FRACN = 0;
-    per.Spi123ClockSelection = RCC_SPI123CLKSOURCE_PLL3;
+    /* SPI1-3 kernel clock: per_ck from HSI, 64 MHz, with no PLL of its own to start (the
+     * first flash used pll3_p; whether PLL3 ran was never read). SYSCLK runs from PLL1 on
+     * HSE by now, so HSI feeds only kernel clocks: set it on, divider /1 (HSIDIV 0), and
+     * wait for it to settle. PLL3 stays off. The selects are read back below. */
+    SET_BIT(RCC->CR, RCC_CR_HSION);
+    MODIFY_REG(RCC->CR, RCC_CR_HSIDIV, 0U);
+    for (uint32_t n = BOOT_WAIT_READS;
+         (RCC->CR & (RCC_CR_HSIRDY | RCC_CR_HSIDIVF)) != (RCC_CR_HSIRDY | RCC_CR_HSIDIVF); n--)
+    {
+        if (n == 0) { boot_fail(PMR171_STAGE_CLOCKS); }
+    }
+    per.PeriphClockSelection = RCC_PERIPHCLK_CKPER | RCC_PERIPHCLK_SPI123;
+    per.CkperClockSelection = RCC_CLKPSOURCE_HSI;
+    per.Spi123ClockSelection = RCC_SPI123CLKSOURCE_CLKP;
     if (HAL_RCCEx_PeriphCLKConfig(&per) != HAL_OK) { boot_fail(PMR171_STAGE_CLOCKS); }
+    if ((RCC->D1CCIPR & RCC_D1CCIPR_CKPERSEL) != RCC_CLKPSOURCE_HSI
+        || (RCC->D2CCIP1R & RCC_D2CCIP1R_SPI123SEL) != RCC_SPI123CLKSOURCE_CLKP)
+    {
+        boot_fail(PMR171_STAGE_CLOCKS);
+    }
 }
 
 /* ---- pins: one HAL_GPIO_Init per allow-listed pin, with constant arguments */
@@ -187,20 +215,44 @@ static void __attribute__((noinline)) boot_pins(void)
 static void boot_spi2(void)
 {
     __HAL_RCC_SPI2_CLK_ENABLE();
-    SPI2->CR1 = 0;
+    SPI2->CR1 = 0;                                                       /* SPE off: CFG1/2 writable */
+    /* the internal select inactive (SSI 1) before CFG2 sets MASTER and SSM: with SSI 0 the
+     * select reads active and the SPI takes a mode fault, which clears MASTER and SPE
+     * (the first flash: SR 0x202, CR1 0x1000, CFG2 0x84000000). HAL_SPI_Init does the same. */
+    SPI2->CR1 = SPI_CR1_SSI;
+    SPI2->IFCR = SPI_IFCR_EOTC | SPI_IFCR_TXTFC | SPI_IFCR_UDRC | SPI_IFCR_OVRC | SPI_IFCR_CRCEC
+               | SPI_IFCR_TIFREC | SPI_IFCR_MODFC | SPI_IFCR_TSERFC | SPI_IFCR_SUSPC;
     SPI2->CFG1 = SPI_BAUDRATEPRESCALER_8 | (8U - 1U);                   /* MBR /8, DSIZE 8 bits */
     SPI2->CFG2 = SPI_CFG2_AFCNTR | SPI_CFG2_SSM | SPI_CFG2_MASTER;       /* mode 0, MSB first */
     SPI2->CR2 = 0;                                                       /* endless transfer */
-    SPI2->CR1 = SPI_CR1_SSI;
     SPI2->CR1 = SPI_CR1_SSI | SPI_CR1_SPE;
+    if ((SPI2->SR & BOOT_SPI2_FAULTS) != 0 || (SPI2->CR1 & SPI_CR1_SPE) == 0
+        || (SPI2->CFG2 & SPI_CFG2_MASTER) == 0)
+    {
+        spi2_fail(PMR171_STAGE_SPI2);
+    }
     SPI2->CR1 = SPI_CR1_SSI | SPI_CR1_SPE | SPI_CR1_CSTART;
+    if ((SPI2->SR & BOOT_SPI2_FAULTS) != 0)
+    {
+        spi2_fail(PMR171_STAGE_SPI2);
+    }
 }
 
+/* one byte out, the byte in thrown away; a fault or a wait run out stops at 0xEE05xxxx */
 static void spi2_byte(uint8_t b)
 {
-    while ((SPI2->SR & SPI_SR_TXP) == 0) { }
+    uint32_t sr;
+    uint32_t n = BOOT_WAIT_READS;
+    while (((sr = SPI2->SR) & SPI_SR_TXP) == 0)
+    {
+        if ((sr & BOOT_SPI2_FAULTS) != 0 || --n == 0) { spi2_fail(PMR171_STAGE_PANEL); }
+    }
     *(volatile uint8_t*)&SPI2->TXDR = b;
-    while ((SPI2->SR & SPI_SR_RXP) == 0) { }
+    n = BOOT_WAIT_READS;
+    while (((sr = SPI2->SR) & SPI_SR_RXP) == 0)
+    {
+        if ((sr & BOOT_SPI2_FAULTS) != 0 || --n == 0) { spi2_fail(PMR171_STAGE_PANEL); }
+    }
     (void)*(volatile uint8_t*)&SPI2->RXDR;
 }
 
