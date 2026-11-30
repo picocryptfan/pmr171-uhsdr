@@ -57,7 +57,7 @@ static void count_set(uint32_t n)
 /* A stacked frame word, or 0xFFFFFFFF when the frame is not in RAM (a bad stack). */
 static uint32_t frame_word(const uint32_t *frame, unsigned i)
 {
-    const uint32_t a = (uint32_t)&frame[i];
+    const uintptr_t a = (uintptr_t)&frame[i];
     const bool ram = (a >= 0x20000000u && a < 0x20020000u) || (a >= 0x24000000u && a < 0x24080000u)
             || (a >= 0x30000000u && a < 0x30048000u) || (a >= 0x38000000u && a < 0x38010000u);
     return frame != NULL && (a & 3u) == 0 && ram ? guarded_read((volatile uint32_t *)a) : 0xFFFFFFFFu;
