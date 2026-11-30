@@ -48,6 +48,9 @@
   */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD)
+#include "pmr171_fault.h"
+#endif
 #include "stm32h7xx_hal.h"
 #include "adc.h"
 #include "dac.h"
@@ -126,6 +129,9 @@ int main(void)
   /* MCU Configuration----------------------------------------------------------*/
 
   /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
+#if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD)
+  Pmr171Hb_Start(); /* the heartbeat at 0x20000000: stage clocks */
+#endif
   HAL_Init();
 
   HAL_RCC_DeInit();

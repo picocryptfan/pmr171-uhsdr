@@ -39,8 +39,25 @@ void Pmr171TxPolicy_GetSettings(txp_settings_t *s)
     s->region = pmr171_region;
 }
 
+#ifdef PMR171_RX_ONLY
+volatile uint32_t pmr171_tx_refusals;
+const char *volatile pmr171_tx_refused_why;
+
+/* noinline and used: every refusal goes through here, and the build's nm check finds it */
+__attribute__((noinline, used)) void Pmr171TxPolicy_RxOnlyRefuse(void)
+{
+    pmr171_tx_refusals++;
+    pmr171_tx_refused_why = PMR171_RX_ONLY_REASON;
+}
+#endif
+
 txp_result_t Pmr171TxPolicy_CheckTx(uint32_t dial_freq, uint8_t dmod_mode, uint8_t *pa)
 {
+#ifdef PMR171_RX_ONLY
+    (void)dial_freq; (void)dmod_mode; (void)pa;
+    Pmr171TxPolicy_RxOnlyRefuse();
+    return TXP_REFUSED_RX_ONLY;
+#else
     txp_settings_t s;
     txp_sel_t sel;
     uint8_t lpf = 0xFF;
@@ -48,6 +65,7 @@ txp_result_t Pmr171TxPolicy_CheckTx(uint32_t dial_freq, uint8_t dmod_mode, uint8
     sel.lpf = lpf > 7 ? TXP_LPF_NONE : lpf;
     Pmr171TxPolicy_GetSettings(&s);
     return txp_check_tx(&s, dial_freq, Pmr171TxPolicy_Mode(dmod_mode), known ? &sel : NULL, pa);
+#endif
 }
 
 txp_result_t Pmr171TxPolicy_Check(uint32_t dial_freq, uint8_t dmod_mode)
@@ -65,9 +83,15 @@ txp_result_t Pmr171TxPolicy_KeyUp(uint32_t dial_freq, uint8_t dmod_mode)
 
 txp_result_t Pmr171TxPolicy_DmrPtt(uint32_t hz)
 {
+#ifdef PMR171_RX_ONLY
+    (void)hz;
+    Pmr171TxPolicy_RxOnlyRefuse();
+    return TXP_REFUSED_RX_ONLY;
+#else
     txp_settings_t s;
     Pmr171TxPolicy_GetSettings(&s);
     return txp_check_dmr(&s, hz);
+#endif
 }
 
 txp_result_t Pmr171TxPolicy_SetTxRange(uint8_t range)

@@ -37,6 +37,10 @@
 #if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD)
 #include "pmr171_fault.h"   /* a fault drops TX and resets, never loops keyed */
 #define PMR171_FAULT() Pmr171Fault_Reset()
+/* the vectors are pmr171_fault.c's entries, which record the fault first */
+#define HardFault_Handler  Pmr171Fault_HardFaultC
+#define MemManage_Handler  Pmr171Fault_MemManageC
+#define UsageFault_Handler Pmr171Fault_UsageFaultC
 #else
 #define PMR171_FAULT() do { } while (0)
 #endif
@@ -358,4 +362,22 @@ void EXTI4_IRQHandler(void)   // left off: the encoder is polled from SysTick
 {
     __HAL_GPIO_EXTI_CLEAR_IT(GPIO_PIN_4);
 }
+#endif
+
+#if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD)
+#undef HardFault_Handler
+#undef MemManage_Handler
+#undef UsageFault_Handler
+/* The fault vectors: pass the stacked frame (MSP or PSP, from EXC_RETURN bit 2) to
+ * Pmr171Fault_Record. the handlers above are renamed *C and unused. */
+#define PMR171_FAULT_ENTRY(name) \
+    void name(void) __attribute__((naked)); \
+    void name(void) \
+    { \
+        __asm volatile("tst lr, #4\n" "ite eq\n" "mrseq r0, msp\n" "mrsne r0, psp\n" \
+                       "b Pmr171Fault_Record\n"); \
+    }
+PMR171_FAULT_ENTRY(HardFault_Handler)
+PMR171_FAULT_ENTRY(MemManage_Handler)
+PMR171_FAULT_ENTRY(UsageFault_Handler)
 #endif

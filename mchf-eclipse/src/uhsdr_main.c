@@ -22,6 +22,12 @@
 #include "config_storage.h"
 #ifdef PMR171_BOARD
 #include "pmr171_eepromcal_glue.h"
+#include "pmr171_fault.h"
+#define PMR171_HB_STAGE(s) Pmr171Hb_Stage(s)
+#define PMR171_HB_LOOP() Pmr171Hb_Loop()
+#else
+#define PMR171_HB_STAGE(s) do { } while (0)
+#define PMR171_HB_LOOP() do { } while (0)
 #endif
 
 // serial EEPROM driver
@@ -361,8 +367,10 @@ int mchfMain(void)
 #endif
 
     // HW init
+    PMR171_HB_STAGE(PMR171_HB_STAGE_BUS);
     Board_InitMinimal();
     // Show logo & HW Info
+    PMR171_HB_STAGE(PMR171_HB_STAGE_PANEL);
     UiDriver_StartUpScreenInit();
 
     if (ts.display != DISPLAY_NONE)
@@ -371,6 +379,7 @@ int mchfMain(void)
         Board_GreenLed(LED_STATE_ON);
     }
 
+    PMR171_HB_STAGE(PMR171_HB_STAGE_RX);
     Board_InitFull();
 
     ConfigStorage_Init();
@@ -404,6 +413,7 @@ int mchfMain(void)
 #endif
 
     // Audio Software Init
+    PMR171_HB_STAGE(PMR171_HB_STAGE_AUDIO);
     AudioDriver_Init();
 
     // Audio Driver Hardware Init
@@ -448,8 +458,10 @@ int mchfMain(void)
 
 
     // Transceiver main loop
+    PMR171_HB_STAGE(PMR171_HB_STAGE_LOOP);
     for(;;)
     {
+        PMR171_HB_LOOP();
         // UI events processing
         UiDriver_TaskHandler_MainTasks();
     }
