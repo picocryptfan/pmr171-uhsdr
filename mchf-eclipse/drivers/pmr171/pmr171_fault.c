@@ -55,6 +55,10 @@ void Pmr171Fault_Reset(void)
     count_set(!boot_done ? n + 1u : n >= PMR171_FAULTS_CLOSE ? n : 0u);
     Pmr171TxProtect_FaultOff();           /* PA bias 0, TX path off, expander 2 bits 3 and 4 */
     NVIC_SystemReset();
+    for (;;)                              /* the reset is pending; never return to the fault */
+    {
+        __NOP();
+    }
 }
 
 uint32_t Pmr171Fault_BootFaults(void)

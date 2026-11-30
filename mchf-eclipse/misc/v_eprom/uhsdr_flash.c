@@ -316,7 +316,7 @@ int Pmr171Flash_ChanReadable(uint32_t addr)
     SCB->CCR |= SCB_CCR_BFHFNMIGN_Msk;
     __DSB();
     __ISB();
-    const volatile uint32_t* p = (const volatile uint32_t*)addr;
+    const volatile uint32_t* p = pmr171_flash_ptr(addr);
     for (uint32_t i = 0; i < PMR171_FW_WORDS; i++)
     {
         (void)p[i];
