@@ -11,6 +11,12 @@
  * replace the TX audio in the FM branch of the TX processor (Pmr171Aprs_TxAudio), whatever the
  * TX source; silence from the key-up until the TX is on, and from the end until TX is off.
  * Each frame sent goes to the links as PACKET with flags bit 0.
+ * A send needs the TX audio to run through that FM branch: with USB IQ (DIGIQ), a digital mode, CW
+ * text or no frequency translation it is refused, and ends if that changes. Whatever the audio path
+ * does (a mute that skips the branch), a send ends once the frame's bits at 1200 baud and
+ * APRS_END_MS have passed since TX came on. A frequency change while keyed ends it. A link's frame
+ * needs control on its port. A change of APRS BEACON never brings the next beacon nearer than the
+ * interval after the last key-up. Under PMR171_RX_ONLY none of the send code is built.
  */
 #include <string.h>
 #include "uhsdr_board.h"                /* first: UHSDR's bool (no <stdbool.h> ahead of it) */
@@ -35,11 +41,23 @@
 #define APRS_TAIL       3u
 #define APRS_KEY_MS     1000u       /* TX not on this long after the request: refused */
 #define APRS_TX_LEVEL   16384.0f    /* the peak, full scale -6 dB, as FT8's */
+#define APRS_BAUD       1200u
+/* past the frame's own time: the key-up mute that holds the first samples back (tens of ms), a
+ * main-loop pass or two before the end is seen, and the codec's buffers; a 328-byte frame ends by
+ * about 3.4 s, well inside the 5 s idle that drops a Bluetooth link */
+#define APRS_END_MS     500u
 
 uint8_t pmr171_aprs_int = APRS_INT_DEFAULT;
 uint8_t pmr171_aprs_ssid = APRS_SSID_DEFAULT;
 uint8_t pmr171_aprs_path = APRS_PATH_DEFAULT;
 uint8_t pmr171_aprs_sym = APRS_SYM_DEFAULT;
+
+#ifndef PMR171_RX_ONLY
+/* the longest a send may hold TX once it is on: the bits at 1200 baud, rounded up, and the margin */
+static uint32_t aprs_send_ms(size_t bits)
+{
+    return (uint32_t)((bits * 1000u + APRS_BAUD - 1u) / APRS_BAUD) + APRS_END_MS;
+}
 
 /* the radio around a send; the host test (firmware/test/test_aprs_glue.c) gives its own */
 #ifdef APRS_GLUE_HOST
@@ -49,6 +67,8 @@ bool env_fix(int32_t *lat_e7, int32_t *lon_e7);
 void env_call(char *call, size_t cap);
 int  env_in_control(int port);
 void env_push(const uint8_t *f, uint16_t n);
+bool env_fm_path(void);
+uint32_t env_freq(void);
 #else
 /* a panel key, or another source holds or asks for TX (CAT, the link's PTT, VOX, tune, FT8) */
 static bool env_other(void)
@@ -90,6 +110,13 @@ static void env_push(const uint8_t *f, uint16_t n)
     m.u.packet.frame = f;
     (void)Pmr171Oproto_PushDecode(&m);          /* once: no link, or no room, and it's gone */
 }
+/* the TX audio goes through the TX processor's FM branch, where Pmr171Aprs_TxAudio runs: not USB IQ
+ * (DIGIQ, whose branch comes first), no digital mode or CW text, frequency translation on */
+static bool env_fm_path(void)
+{
+    return ts.tx_audio_source != TX_AUDIO_DIGIQ && !ts.dvmode && !ts.cw_text_entry && ts.iq_freq_mode != 0;
+}
+static uint32_t env_freq(void) { return df.tune_new; }
 #endif
 
 enum { A_IDLE = 0, A_KEY, A_SEND };
@@ -99,7 +126,8 @@ static struct bcn B;
 static uint8_t bcn_min = 0xFFu;
 static uint8_t st, why, last_stop;
 static int link_port = -1;
-static uint32_t t0;
+static uint32_t t0, t_on, send_ms, f_on, bcn_last;
+static bool bcn_any;                            /* a beacon asked for TX since power-up, at bcn_last */
 static uint8_t frame[OPROTO_PACKET_MAX];
 static uint16_t flen;
 static uint8_t lv[(HDLC_TX_BITS(OPROTO_PACKET_MAX, APRS_PRE, APRS_TAIL) + 7u) / 8u];
@@ -125,6 +153,7 @@ static int start(uint8_t w, int port, uint32_t now)
     afsk_cfg_bell202(&c, (float)AUDIO_SAMPLE_RATE);
     if (nb == 0u || !afsk_mod_init(&M, &c, 1.0f)) return OPE_BAD_VALUE;
     afsk_mod_start(&M, lv, nb);
+    send_ms = aprs_send_ms(nb);
     aud_done = 0;
     aud = 1;
     st = A_KEY;
@@ -143,9 +172,12 @@ static void run(uint32_t now)
     if (ts.dmod_mode != DEMOD_FM) { end(APRS_S_MODE); return; }
     if (why == W_BEACON && pmr171_aprs_int == 0u) { end(APRS_S_OFF); return; }
     if (why == W_LINK && !env_in_control(link_port)) { end(APRS_S_LINK); return; }
+    if (!env_fm_path()) { end(APRS_S_PATH); return; }
     if (st == A_KEY) {
         if (ts.txrx_mode == TRX_MODE_TX) {
             st = A_SEND;
+            t_on = now;
+            f_on = env_freq();                  /* taken once TX is on: the key-up may set the dial back */
             __DSB();
             aud = 2;
         } else if (!ts.ptt_req || now - t0 >= APRS_KEY_MS)
@@ -153,16 +185,23 @@ static void run(uint32_t now)
         return;
     }
     if (ts.txrx_mode != TRX_MODE_TX) { end(APRS_S_ENDED); return; }   /* a trip, the TX timer, ... */
+    if (env_freq() != f_on) { end(APRS_S_FREQ); return; }
     if (aud_done) {
         env_push(frame, flen);
         end(APRS_S_DONE);
-    }
+    } else if (now - t_on >= send_ms)
+        end(APRS_S_TIME);                       /* the samples never ran out: the audio skipped the FM branch */
 }
 
 void Pmr171Aprs_Tick(void)
 {
     const uint32_t now = HAL_GetTick();
-    if (bcn_min != pmr171_aprs_int) { bcn_min = pmr171_aprs_int; bcn_set(&B, bcn_min, now); }
+    if (bcn_min != pmr171_aprs_int) {
+        bcn_min = pmr171_aprs_int;
+        bcn_set(&B, bcn_min, now);
+        if (bcn_any && B.interval_ms != 0u && (int32_t)(B.next_ms - (bcn_last + B.interval_ms)) < 0)
+            B.next_ms = bcn_last + B.interval_ms;   /* changing it never beacons faster than the interval */
+    }
     if (st != A_IDLE) { run(now); return; }
     if (aud && ts.txrx_mode != TRX_MODE_TX && !ts.ptt_req) aud = 0;
     if (B.interval_ms == 0u || (int32_t)(now - B.next_ms) < 0) return;
@@ -170,10 +209,14 @@ void Pmr171Aprs_Tick(void)
     char call[17];
     env_call(call, sizeof call);
     flen = 0;
-    if (ts.dmod_mode == DEMOD_FM && env_fix(&lat, &lon))
+    if (ts.dmod_mode == DEMOD_FM && env_fm_path() && env_fix(&lat, &lon))
         flen = (uint16_t)bcn_frame(call, pmr171_aprs_ssid, pmr171_aprs_path, pmr171_aprs_sym, lat, lon, frame, sizeof frame);
     const bool busy = aud || env_busy() || env_other() || ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req;
-    if (bcn_tick(&B, now, flen != 0u, busy) == BCN_SEND) (void)start(W_BEACON, -1, now);
+    if (bcn_tick(&B, now, flen != 0u, busy) == BCN_SEND) {
+        bcn_last = now;
+        bcn_any = true;
+        (void)start(W_BEACON, -1, now);
+    }
 }
 
 int Pmr171Aprs_Holding(void) { return st != A_IDLE; }
@@ -182,18 +225,14 @@ void Pmr171Aprs_Stop(void) { if (st != A_IDLE) end(APRS_S_STOP); }
 
 int Pmr171Aprs_SendFrame(int port, const uint8_t *f, uint16_t n)
 {
-#ifdef PMR171_RX_ONLY
-    (void)port; (void)f; (void)n;
-    return OPE_RX_ONLY;
-#else
     static struct ax25_frame d;
+    if (!env_in_control(port)) return OPE_LISTEN_ONLY;  /* checked again here: a held frame's replay */
     if (n < OPROTO_PACKET_MIN || n > sizeof frame || !ax25_decode(f, n, &d)) return OPE_BAD_VALUE;
-    if (ts.dmod_mode != DEMOD_FM) return OPE_TX_REFUSED;
+    if (ts.dmod_mode != DEMOD_FM || !env_fm_path()) return OPE_TX_REFUSED;
     if (st != A_IDLE || aud || env_other() || ts.txrx_mode != TRX_MODE_RX || ts.ptt_req) return OPE_BUSY;
     memcpy(frame, f, n);
     flen = n;
     return start(W_LINK, port, HAL_GetTick());
-#endif
 }
 
 /* the TX processor's FM branch, in the audio interrupt: while a send is keyed it replaces the samples */
@@ -214,6 +253,12 @@ void Pmr171Aprs_TxAudio(AudioSample_t *a, uint16_t n)
     }
     for (; i < n; i++) a[i].l = a[i].r = 0;
 }
+#else
+/* receive only: no send code, nothing to tick, hold or stop */
+void Pmr171Aprs_Tick(void) {}
+int Pmr171Aprs_Holding(void) { return 0; }
+void Pmr171Aprs_Stop(void) {}
+#endif
 
 const char *Pmr171Aprs_PathName(uint8_t i)
 {

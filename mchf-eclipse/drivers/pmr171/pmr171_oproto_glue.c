@@ -754,7 +754,11 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     }
     case OP_PACKET: {                       /* flags bit 0: send this frame on FM, through the TX check */
         if (!(m->u.packet.flags & OPROTO_PACKET_OWN)) { send_error(OPE_BAD_VALUE, m->type, seq); break; }
+#ifdef PMR171_RX_ONLY
+        const int e = OPE_RX_ONLY;          /* no send code in this image */
+#else
         const int e = Pmr171Aprs_SendFrame((int)(P - ports), m->u.packet.frame, m->u.packet.len);
+#endif
         if (e) { send_error((uint8_t)e, m->type, seq); break; }
         reply_send(m, seq);                 /* the frame as it goes; PACKET again when it is sent */
         break;
