@@ -176,7 +176,9 @@ static void ptt(void *u, int on)
 static int feed_oproto(void *u, uint8_t b) { (void)u; return Pmr171Oproto_BtFeed(b); }
 static int feed_cat(void *u, uint8_t b) { (void)u; return Pmr171Cat_BtFeed(b); }
 
-static const bt_ops_t ops = { send_cmd, set_baud, route, tx_check, ptt, feed_oproto, feed_cat, NULL };
+static int in_tx(void *u) { (void)u; return ts.txrx_mode == TRX_MODE_TX; }
+
+static const bt_ops_t ops = { send_cmd, set_baud, route, tx_check, ptt, feed_oproto, feed_cat, NULL, in_tx };
 
 void Pmr171Bt_Poll(void)
 {
@@ -211,4 +213,11 @@ void Pmr171Bt_Poll(void)
 uint8_t Pmr171Bt_Family(void) { return bt_family(&bt); }
 int     Pmr171Bt_Music(int open) { return bt_music(&bt, open); }
 int     Pmr171Bt_PttActive(void) { return keyed; }
+int     Pmr171Bt_MicAsking(void) { return started && bt_mic_asking(&bt); }
+void    Pmr171Bt_MicShown(uint32_t now) { if (started) bt_mic_shown(&bt, now); }
+int     Pmr171Bt_MicAnswer(int allow, uint32_t press_ms, int hold, uint32_t now)
+{
+    return started ? bt_mic_answer(&bt, allow, press_ms, hold, now) : 0;
+}
+void    Pmr171Bt_MicDrop(void) { if (started) bt_mic_drop(&bt); }
 #endif /* PMR171_BOARD && PMR171_CAT */

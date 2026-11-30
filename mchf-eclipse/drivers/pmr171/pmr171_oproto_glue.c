@@ -74,7 +74,7 @@ struct op_port {
     struct oproto_msg held;
 };
 static struct op_port *set_port;            /* the port whose SET_VALUE goes on over passes */
-static uint8_t set_seq;
+static uint8_t set_seq, set_type;           /* the SET_VALUE or SET_STEP in progress */
 static struct op_port ports[OP_PORTS];
 static const struct opctl *const port_ctl[OP_PORTS] = { &ports[0].ctl, &ports[1].ctl };
 static struct op_port *P = &ports[0];
@@ -321,7 +321,11 @@ static void panel_draw(uint8_t what, bool show, const struct op_port *p)
     char line[OPROTO_NAME_MAX + 24];
     const uint16_t x = sd.Slayout->full.x, y = sd.Slayout->full.y + 4, w = sd.Slayout->full.w;
     const uint32_t fg = show ? Yellow : Black;
-    if (what == 1) {
+    if (what == 3) {                        /* the Bluetooth mic's first PTT this connection */
+        UiLcdHy28_PrintTextCentered(x, y, w, "Allow the Bluetooth mic", fg, Black, 0);
+        UiLcdHy28_PrintTextCentered(x, y + 14, w, "to transmit?", fg, Black, 0);
+        UiLcdHy28_PrintTextCentered(x, y + 28, w, "RIGHT: allow   LEFT: refuse", show ? White : Black, Black, 0);
+    } else if (what == 1) {
         strcpy(line, "Allow ");
         strcat(line, p->client[0] ? p->client : "a client");
         strcat(line, p == &ports[1] ? " on Bluetooth" : " on USB");
@@ -342,8 +346,9 @@ static void panel_poll(uint32_t now)
     for (int i = 0; i < OP_PORTS; i++)
         if (ports[i].ctl.prompt != OPCTL_PROMPT_NONE)
             asking = &ports[i];             /* one at a time (opctl_share) */
-    const uint8_t want = asking ? 1 : notice ? 2 : 0;
-    struct op_port *const who = asking ? asking : notice_port;
+    const bool mic = !asking && Pmr171Bt_MicAsking();   /* a port's prompt first */
+    const uint8_t want = asking ? 1 : mic ? 3 : notice ? 2 : 0;
+    struct op_port *const who = asking ? asking : mic ? &ports[1] : notice_port;
     if (shown_what && (shown_what != want || shown_port != who)) {
         panel_draw(shown_what, false, shown_port);
         shown_what = 0;
@@ -355,6 +360,8 @@ static void panel_poll(uint32_t now)
         panel_ms = now;
         if (want == 1)
             opctl_shown(&asking->ctl, now);  /* a key press must begin after this (opctl.h) */
+        else if (want == 3)
+            Pmr171Bt_MicShown(now);          /* the same guard (btmod.h) */
     }
 }
 
@@ -389,7 +396,10 @@ int Pmr171Oproto_Key(uint32_t button)
         return 0;
     if (!Pmr171Keys_FromPanel(k == OPCTL_KEY_ALLOW ? KEY_RIGHT : KEY_LEFT))
         return 0;                           /* the link's own LEFT or RIGHT: a plain key, never the prompt's */
-    return key_in(k, key_down_ms, ks.press_hold, HAL_GetTick()) ? 1 : 0;
+    const uint32_t now = HAL_GetTick();
+    if (shown_what == 3)                    /* the mic's prompt is up, no port's */
+        return Pmr171Bt_MicAnswer(k == OPCTL_KEY_ALLOW, key_down_ms, ks.press_hold, now) ? 1 : key_in(k, key_down_ms, ks.press_hold, now) ? 1 : 0;
+    return key_in(k, key_down_ms, ks.press_hold, now) ? 1 : 0;
 }
 
 void Pmr171Oproto_TxRefused(uint8_t txcheck)
@@ -633,12 +643,13 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     }
     case OP_SET_STEP: {                     /* the link lets these through only in control */
         const int e = Pmr171Menu_Step(m->u.set_step.item, m->u.set_step.steps, tx_busy(), seq, reply_send);
-        if (e) send_error((uint8_t)e, m->type, seq);
+        if (e == MW_PENDING) { set_port = P; set_seq = seq; set_type = m->type; }   /* the pass's cap: on next pass */
+        else if (e) send_error((uint8_t)e, m->type, seq);
         break;
     }
     case OP_SET_VALUE: {
         const int e = Pmr171Menu_Set(m->u.set_value.item, m->u.set_value.value, tx_busy(), seq, reply_send);
-        if (e == MW_PENDING) { set_port = P; set_seq = seq; }   /* its steps go on next pass */
+        if (e == MW_PENDING) { set_port = P; set_seq = seq; set_type = m->type; }   /* its steps go on next pass */
         else if (e) send_error((uint8_t)e, m->type, seq);
         break;
     }
@@ -750,13 +761,18 @@ static void pass_begin(void)
     for (int i = 0; i < OP_PORTS; i++) {
         P = &ports[i];
         P->work = 0;
+        if (set_port == P && !opctl_in_control(&P->ctl)) {
+            set_port = NULL;                /* taken back: the rest of its steps never run */
+            Pmr171Menu_SetCancel();
+            send_error(OPE_LISTEN_ONLY, set_type, set_seq);
+        }
         if (set_port == P) {
             const int e = Pmr171Menu_SetMore(tx_busy(), reply_send);
             if (e == MW_PENDING)
                 continue;
             set_port = NULL;
             if (e)
-                send_error((uint8_t)e, OP_SET_VALUE, set_seq);
+                send_error((uint8_t)e, set_type, set_seq);
         }
         if (P->held_on) {
             P->held_on = false;
@@ -768,8 +784,10 @@ static void pass_begin(void)
 static void bt_pass(uint32_t now)
 {
     struct op_port *const b = &ports[1];
-    if (b->link.hello && now - bt_rx_ms >= RTSRULE_IDLE_MS)
+    if (b->link.hello && now - bt_rx_ms >= RTSRULE_IDLE_MS) {
         bt_drops++;                         /* no frame for 5 s: gone, as USB's idle rule */
+        Pmr171Bt_MicDrop();                 /* and the mic PTT with it, asked again (link-fixes B) */
+    }
     if (bt_drops != b->ctl.lines)
         port_closed(b, bt_drops);           /* unkeys, lets its keys go, a new HELLO needed */
 }

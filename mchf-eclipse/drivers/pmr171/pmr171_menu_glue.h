@@ -15,7 +15,7 @@ uint16_t Pmr171Menu_Read(uint16_t first, uint16_t count, int seq, Pmr171MenuSend
 int  Pmr171Menu_Get(uint16_t id, int seq, Pmr171MenuSend send);                           /* SETTING, or an error code */
 int  Pmr171Menu_Step(uint16_t id, int8_t steps, int tx_busy, int seq, Pmr171MenuSend send);
 int  Pmr171Menu_Set(uint16_t id, int32_t value, int tx_busy, int seq, Pmr171MenuSend send);
-/* SET_VALUE's steps are capped per pass (menuwalk.h MW_PASS_STEPS, _TX): Set and SetMore give
+/* SET_VALUE's and SET_STEP's steps are capped per pass (menuwalk.h MW_PASS_STEPS, _TX): Step, Set and SetMore give
  * 0 (replied), an error code, or MW_PENDING (-1: call SetMore on the next pass). */
 int  Pmr171Menu_SetMore(int tx_busy, Pmr171MenuSend send);
 void Pmr171Menu_SetCancel(void);
