@@ -20,12 +20,16 @@
 #include "opctl.h"
 #include "memmap.h"
 #include "pmr171_tune_glue.h"
+#include "pmr171_menu_glue.h"
+#include "pmr171_keys_glue.h"
+#include "keys.h"
 #include <string.h>
 
 #define OP_RING        2048u      /* two whole frames */
 #define OP_RESERVE     256u       /* CDC room a stream frame leaves for replies */
 #define OP_NOTICE_MS   3000u      /* how long "control taken back" stays up */
-#define OP_CAPS        0x24Fu     /* state, meters, PTT, spectrum; bit 6 memories, bit 9 channels */
+#define OP_CAPS        0xE4Fu     /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys */
+#define LK_HOLD_MS     5000u      /* a link's held key is let go after this */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
 #define OP_KEY_REFUSE  BUTTON_STEPM_PRESSED   /* LEFT */
 
@@ -46,6 +50,10 @@ static uint32_t panel_ms, notice_ms;
 static bool     key_down, ptt_line;         /* a key held and the radio's PTT, as the last pass saw them */
 static uint32_t key_down_ms;                /* when the last key press began */
 static char     client[OPROTO_NAME_MAX + 1];
+static uint8_t  lk_code = KEYS_NONE;        /* the stock key code the link holds down */
+static uint32_t lk_until;                   /* when it is let go: a press's length or a hold's 5 s */
+static int32_t  lk_turn;                    /* encoder steps from the link, not yet taken */
+static bool     settings_on;                /* this session read the menu or a setting: pushes go */
 
 static struct { uint8_t rate; uint16_t points; uint32_t last_ms; } sub[OPS_SPECTRUM + 1];
 static struct oproto_state last_state;
@@ -338,6 +346,8 @@ int Pmr171Oproto_Key(uint32_t button)
     const uint8_t k = button == OP_KEY_ALLOW ? OPCTL_KEY_ALLOW : button == OP_KEY_REFUSE ? OPCTL_KEY_REFUSE : 0;
     if (!inited || k == 0)
         return 0;
+    if (lk_code != KEYS_NONE && !(Pmr171Keys_Physical() & (1ul << lk_code)))
+        return 0;                           /* the link's own LEFT or RIGHT: a plain key, never the prompt's */
     return key_in(k, key_down_ms, ks.press_hold, HAL_GetTick()) ? 1 : 0;
 }
 
@@ -360,6 +370,69 @@ static void ctl_msg(struct oproto_link *l, uint8_t seq, const struct oproto_msg 
     run(opctl_msg(&ctl, l, seq, m, &r, now));
 }
 
+/* ---- keys and settings from the link ---------------------------------------- */
+/* KEY's ids (oproto.h) to the stock key codes the scan reports (firmware/keys). */
+static int key_code(uint8_t k)
+{
+    if (k <= 9u) return KEY_DIGIT0 + k;
+    switch (k) {
+    case OPKEY_MODE: return KEY_MODE;   case OPKEY_BAND: return KEY_BAND;   case OPKEY_RF: return KEY_RF;
+    case OPKEY_BW: return KEY_BW;       case OPKEY_AF: return KEY_AF;       case OPKEY_PA: return KEY_PA;
+    case OPKEY_MENU: return KEY_MENU;   case OPKEY_UP: return KEY_UP;       case OPKEY_DOWN: return KEY_DOWN;
+    case OPKEY_LEFT: return KEY_LEFT;   case OPKEY_RIGHT: return KEY_RIGHT;
+    default: return -1;
+    }
+}
+
+static void link_keys_off(void)
+{
+    lk_code = KEYS_NONE;
+    lk_turn = 0;
+}
+
+/* For the key scan (pmr171_keys_glue.c): the link's key as a pressed code, and its turns. */
+uint32_t Pmr171Oproto_LinkKeys(void) { return lk_code == KEYS_NONE ? 0 : 1ul << lk_code; }
+int32_t  Pmr171Oproto_LinkTurn(void) { const int32_t t = lk_turn; lk_turn = 0; return t; }
+
+/* MENU_ITEMs and pushes go only with room left for replies; one reply always goes. */
+static int menu_send(const struct oproto_msg *m, int seq)
+{
+    return cdc_room() >= 2u * OP_RESERVE && oproto_link_send(&link, m, seq);
+}
+static int reply_send(const struct oproto_msg *m, int seq)
+{
+    return oproto_link_send(&link, m, seq);
+}
+static bool tx_busy(void)
+{
+    return ts.txrx_mode == TRX_MODE_TX || ctl.ptt;
+}
+
+static void key_msg(struct oproto_link *l, uint8_t seq, const struct oproto_msg *m, uint32_t now)
+{
+    const uint8_t act = m->u.key.action;
+    const int code = key_code(m->u.key.key);
+    bool ok = true;
+    if (m->u.key.key == OPKEY_ENCODER)
+        ok = act == OPKA_TURN;
+    else
+        ok = code >= 0 && act != OPKA_TURN;
+    if (!ok) { send_error(3u, m->type, seq); return; }
+    if (act == OPKA_TURN)
+        lk_turn += m->u.key.steps;
+    else if (act == OPKA_PRESS || act == OPKA_HOLD) {
+        lk_code = (uint8_t)code;            /* down through the scan's own debounce and long press */
+        lk_until = now + (act == OPKA_HOLD ? LK_HOLD_MS : keys_default_timing.debounce_ms + 100u);
+    } else if (lk_code == (uint8_t)code)
+        lk_code = KEYS_NONE;
+    struct oproto_msg a;
+    memset(&a, 0, sizeof a);
+    a.type = OP_KEY_DONE;
+    a.u.key.key = m->u.key.key;
+    a.u.key.action = act;
+    oproto_link_send(l, &a, seq);
+}
+
 /* ---- messages -------------------------------------------------------------- */
 static void streams_off(void)
 {
@@ -372,6 +445,9 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     const uint32_t now = l->now_ms;
     switch (m->type) {
     case OP_HELLO: {
+        settings_on = false;                /* a new session asks again */
+        link_keys_off();
+        Pmr171Menu_PushReset();
         const uint32_t primask = __get_PRIMASK();
         __disable_irq();
         rtsrule_hello(&rts);                /* RTS keys nothing now, until DTR falls */
@@ -472,6 +548,34 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         else oproto_link_send(l, &a, seq);
         break;
     }
+    case OP_MENU_READ: {                    /* MENU_ITEMs while they fit, then MENU_END with where to go on */
+        settings_on = true;
+        struct oproto_msg a;
+        memset(&a, 0, sizeof a);
+        a.type = OP_MENU_END;
+        a.u.menu_end.next = Pmr171Menu_Read(m->u.menu_read.first, m->u.menu_read.count, seq, menu_send);
+        oproto_link_send(l, &a, seq);
+        break;
+    }
+    case OP_SET_GET: {
+        settings_on = true;
+        const int e = Pmr171Menu_Get(m->u.set_get.item, seq, reply_send);
+        if (e) send_error((uint8_t)e, m->type, seq);
+        break;
+    }
+    case OP_SET_STEP: {                     /* the link lets these through only in control */
+        const int e = Pmr171Menu_Step(m->u.set_step.item, m->u.set_step.steps, tx_busy(), seq, reply_send);
+        if (e) send_error((uint8_t)e, m->type, seq);
+        break;
+    }
+    case OP_SET_VALUE: {
+        const int e = Pmr171Menu_Set(m->u.set_value.item, m->u.set_value.value, tx_busy(), seq, reply_send);
+        if (e) send_error((uint8_t)e, m->type, seq);
+        break;
+    }
+    case OP_KEY:
+        key_msg(l, seq, m, now);
+        break;
     case OP_PING: case OP_PONG: case OP_ERROR:
         break;
     default:                                /* log, text, audio: not listed in the caps */
@@ -539,6 +643,8 @@ static void streams_poll(uint32_t now)
 static void link_closed(void)
 {
     streams_off();
+    link_keys_off();                        /* a held key goes at once */
+    settings_on = false;
     run(opctl_lines(&ctl, &link, op_lines));   /* drops a keyed PTT, closes the link */
 }
 
@@ -614,5 +720,11 @@ void Pmr171Oproto_Poll(int connected)
     radio(&r);
     run(opctl_poll(&ctl, &link, &r, now));  /* the keep-alive, a refused or ended key-up, the prompt's timeout */
     panel_poll(now);
+    if (lk_code != KEYS_NONE && (int32_t)(now - lk_until) >= 0)
+        lk_code = KEYS_NONE;                /* a press's end, or a hold's 5 s */
+    if (ctl.access != OPA_CONTROL)
+        link_keys_off();                    /* control ended: let go now */
     streams_poll(now);
+    if (settings_on)
+        Pmr171Menu_PushPoll(menu_send);
 }

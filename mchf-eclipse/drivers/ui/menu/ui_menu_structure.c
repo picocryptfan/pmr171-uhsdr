@@ -125,7 +125,7 @@ const MenuDescriptor confGroup[] =
 #endif
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_REGION, NULL, "Region", UiMenuDesc("Band plan Region Lock uses: None, ITU Region 1, 2 or 3, Canada or United States. TX always stays inside what the filters and PA cover.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_TOT_TIMER, NULL, "TOT-TIMER", UiMenuDesc("TX timer: 40-60 s or OFF, 60 s by default. TX ends at the limit at every power level; release PTT to key again.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RFPATH_MODEL, NULL, "RX Filter Model", UiMenuDesc("The stock firmware's model setting, 0-7, which picks the receive filter wiring. Not set by default: the receive filters are not switched until it is set.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RFPATH_MODEL, NULL, "RX Filter Model", UiMenuDesc("The stock firmware's model setting, 0-7, which picks the receive filter wiring. 6 by default, the PMR-171's, so a fresh unit switches its receive filters.") },
 #else
     { MENU_CONF, MENU_ITEM, CONFIG_TX_OUT_ENABLE, NULL, "TX on Out-Of-Band Freq.", UiMenuDesc("Permit low power transmission even if the frequency is out of the official ham bands. DO NOT USE WITH CONNECTED ANTENNA! Use a dummy load!") },
     { MENU_CONF, MENU_ITEM, CONFIG_TX_DISABLE, NULL, "Transmit Disable", UiMenuDesc("Disable all transmissions unconditionally. In CW you will be able to hear a sidetone but no transmission is made.") },
