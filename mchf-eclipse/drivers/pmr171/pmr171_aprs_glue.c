@@ -30,6 +30,7 @@
 #include "ax25.h"
 #include "beacon.h"
 #include "pmr171_aprs_glue.h"
+#include "kissport.h"
 #ifndef APRS_GLUE_HOST
 #include "gps.h"
 #include "pmr171_oproto_glue.h"
@@ -41,6 +42,9 @@
 
 #define APRS_PRE        40u         /* flags before the frame, 267 ms: the key-up settles (TXDELAY) */
 #define APRS_TAIL       3u
+#define APRS_PRE_MAX    75u         /* a KISS TX delay of 500 ms: the longest frame ends inside 4 s */
+#define APRS_TAIL_MAX   15u         /* a KISS TX tail of 100 ms */
+#define KISS_WAIT_MS    10000u      /* a KISS frame not sent this long (a busy channel): dropped */
 #define APRS_KEY_MS     1000u       /* TX not on this long after the request: refused */
 #define APRS_TX_LEVEL   16384.0f    /* the peak, full scale -6 dB, as FT8's */
 #define APRS_BAUD       1200u
@@ -53,6 +57,7 @@ uint8_t pmr171_aprs_int = APRS_INT_DEFAULT;
 uint8_t pmr171_aprs_ssid = APRS_SSID_DEFAULT;
 uint8_t pmr171_aprs_path = APRS_PATH_DEFAULT;
 uint8_t pmr171_aprs_sym = APRS_SYM_DEFAULT;
+uint8_t pmr171_kiss_tnc = KISS_TNC_DEFAULT;
 
 #ifndef PMR171_RX_ONLY
 /* the longest a send may hold TX once it is on: the bits at 1200 baud, rounded up, and the margin */
@@ -124,7 +129,7 @@ static void env_refused(int port, uint8_t seq) { Pmr171Oproto_SendError(port, OP
 #endif
 
 enum { A_IDLE = 0, A_KEY, A_SEND };
-enum { W_BEACON = 1, W_LINK };
+enum { W_BEACON = 1, W_LINK, W_KISS };
 
 static struct bcn B;
 static uint8_t bcn_min = 0xFFu;
@@ -135,10 +140,16 @@ static uint32_t t0, t_on, send_ms, f_on, bcn_last;
 static bool bcn_any;                            /* a beacon asked for TX since power-up, at bcn_last */
 static uint8_t frame[OPROTO_PACKET_MAX];
 static uint16_t flen;
-static uint8_t lv[(HDLC_TX_BITS(OPROTO_PACKET_MAX, APRS_PRE, APRS_TAIL) + 7u) / 8u];
+static uint8_t lv[(HDLC_TX_BITS(OPROTO_PACKET_MAX, APRS_PRE_MAX, APRS_TAIL_MAX) + 7u) / 8u];
 static struct afsk_mod M;
 static volatile uint8_t aud;                    /* 0 off, 1 keyed for a send: silence, 2 the samples */
 static volatile uint8_t aud_done;               /* the samples are all out */
+static unsigned acc_pre = APRS_PRE, acc_tail = APRS_TAIL;   /* flags; KISS's TX delay and tail once set */
+static struct kiss_settings acc = { 50, 63, 10, 0, 0 };    /* KISS's channel access (kiss_defaults), not stored */
+static uint8_t kq[OPROTO_PACKET_MAX];                       /* a KISS frame waiting for the channel */
+static uint16_t kq_n;
+static int kq_port;
+static uint32_t kq_t0, kq_next, kiss_drops, rs = 0x2545F491u;
 
 static void end(uint8_t why_stop)
 {
@@ -154,7 +165,7 @@ static void end(uint8_t why_stop)
 
 static int start(uint8_t w, int port, uint32_t now)
 {
-    const size_t nb = hdlc_tx_build(frame, flen, APRS_PRE, APRS_TAIL, lv, sizeof lv * 8u);
+    const size_t nb = hdlc_tx_build(frame, flen, acc_pre, acc_tail, lv, sizeof lv * 8u);
     struct afsk_cfg c;
     afsk_cfg_bell202(&c, (float)AUDIO_SAMPLE_RATE);
     if (nb == 0u || !afsk_mod_init(&M, &c, 1.0f)) return OPE_BAD_VALUE;
@@ -178,6 +189,7 @@ static void run(uint32_t now)
     if (ts.dmod_mode != DEMOD_FM) { end(APRS_S_MODE); return; }
     if (why == W_BEACON && pmr171_aprs_int == 0u) { end(APRS_S_OFF); return; }
     if (why == W_LINK && !env_in_control(link_port)) { end(APRS_S_LINK); return; }
+    if (why == W_KISS && pmr171_kiss_tnc == 0u) { end(APRS_S_OFF); return; }
     if (!env_fm_path()) { end(APRS_S_PATH); return; }
     if (st == A_KEY) {
         if (ts.txrx_mode == TRX_MODE_TX) {
@@ -199,6 +211,27 @@ static void run(uint32_t now)
         end(APRS_S_TIME);                       /* the samples never ran out: the audio skipped the FM branch */
 }
 
+static uint8_t rnd8(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return (uint8_t)(rs >> 24); }
+
+/* A KISS frame: p-persistence each slot time while the channel is clear, as a TNC does; dropped
+ * after KISS_WAIT_MS, or once KISS TNC is off or the radio leaves the FM path. */
+static bool kiss_turn(uint32_t now)
+{
+    if (pmr171_kiss_tnc == 0u || ts.dmod_mode != DEMOD_FM || !env_fm_path() || now - kq_t0 >= KISS_WAIT_MS) {
+        kq_n = 0;
+        kiss_drops++;
+        return false;
+    }
+    if ((int32_t)(now - kq_next) < 0) return false;
+    kq_next = now + 10u * acc.slottime;
+    const bool busy = aud || env_busy() || env_other() || ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req;
+    if (!kiss_may_send(&acc, busy, rnd8())) return false;
+    memcpy(frame, kq, kq_n);
+    flen = kq_n;
+    kq_n = 0;
+    return start(W_KISS, kq_port, now) == 0;
+}
+
 void Pmr171Aprs_Tick(void)
 {
     const uint32_t now = HAL_GetTick();
@@ -210,6 +243,7 @@ void Pmr171Aprs_Tick(void)
     }
     if (st != A_IDLE) { run(now); return; }
     if (aud && ts.txrx_mode != TRX_MODE_TX && !ts.ptt_req) aud = 0;
+    if (kq_n && kiss_turn(now)) return;
     if (B.interval_ms == 0u || (int32_t)(now - B.next_ms) < 0) return;
     int32_t lat = 0, lon = 0;
     char call[17];
@@ -242,6 +276,32 @@ int Pmr171Aprs_SendFrame(int port, uint8_t seq, const uint8_t *f, uint16_t n)
     return start(W_LINK, port, HAL_GetTick());
 }
 
+/* KISS has no control handshake: the KISS TNC setting allows it, and a link on another port in
+ * control keeps it out. The frame waits for the channel (kiss_turn), then takes the link's path. */
+int Pmr171Aprs_SendKiss(int port, const uint8_t *f, uint16_t n)
+{
+    static struct ax25_frame d;
+    if (pmr171_kiss_tnc == 0u) return OPE_TX_REFUSED;
+    if (n < OPROTO_PACKET_MIN || n > sizeof kq || !ax25_decode(f, n, &d)) return OPE_BAD_VALUE;
+    if (ts.dmod_mode != DEMOD_FM || !env_fm_path()) return OPE_TX_REFUSED;
+    for (int i = 0; i < 2; i++)
+        if (i != port && env_in_control(i)) return OPE_LISTEN_ONLY;
+    if (kq_n) return OPE_BUSY;
+    memcpy(kq, f, n);
+    kq_n = n;
+    kq_port = port;
+    kq_t0 = kq_next = HAL_GetTick();
+    return 0;
+}
+
+void Pmr171Aprs_KissAccess(const struct kiss_settings *s)
+{
+    kiss_access_clamp(s, &acc);
+    acc_pre = kiss_preamble_flags(&acc, APRS_BAUD);
+    const unsigned t = (10u * acc.txtail * APRS_BAUD + 7999u) / 8000u;
+    acc_tail = t > APRS_TAIL ? t : APRS_TAIL;
+}
+
 /* the TX processor's FM branch, in the audio interrupt: while a send is keyed it replaces the samples */
 void Pmr171Aprs_TxAudio(AudioSample_t *a, uint16_t n)
 {
@@ -265,6 +325,8 @@ void Pmr171Aprs_TxAudio(AudioSample_t *a, uint16_t n)
 void Pmr171Aprs_Tick(void) {}
 int Pmr171Aprs_Holding(void) { return 0; }
 void Pmr171Aprs_Stop(void) {}
+int Pmr171Aprs_SendKiss(int port, const uint8_t *f, uint16_t n) { (void)port; (void)f; (void)n; return OPE_TX_REFUSED; }
+void Pmr171Aprs_KissAccess(const struct kiss_settings *s) { (void)s; }
 #endif
 
 const char *Pmr171Aprs_PathName(uint8_t i)
