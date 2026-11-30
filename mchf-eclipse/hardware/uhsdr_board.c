@@ -380,6 +380,9 @@ void Board_Powerdown()
     // the PMR-171 releases its power hold, PC13, by driving it low, as the stock does
     (void)GPIO_InitStructure;
     GPIO_ResetBits(PMR171_FULL_POWER_HOLD_PORT, PMR171_FULL_POWER_HOLD_PIN);
+    // and the two expander outputs the stock switches beside it: its power-on step
+    // (exp 2 bit 5 low, bit 6 high) undone
+    Pmr171Expander_PowerOff();
 #else
     GPIO_InitStructure.Mode = GPIO_MODE_INPUT;
     GPIO_InitStructure.Pull = GPIO_PULLUP;

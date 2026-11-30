@@ -27,6 +27,7 @@ void Pmr171Expander_PanelReset(void);
 /* The speaker amp (expander 0 bit 3) set: the stock's mode 1. Clear (mode 2) is silent
  * on this unit (docs/reports/audio-stock.md, test 7), so ours never clears it. */
 void Pmr171Expander_SpeakerAmp(void);
+void Pmr171Expander_PowerOff(void);   /* exp 2 bit 5 high, bit 6 low: the power-on step undone */
 /* The Si5351 on the same bus (7-bit 0x60): len register bytes from reg on, at most
  * 31; and a probe (address only). Both return 0 when every byte was acknowledged.
  * Main loop only: nothing guards the bus against an interrupt. */
