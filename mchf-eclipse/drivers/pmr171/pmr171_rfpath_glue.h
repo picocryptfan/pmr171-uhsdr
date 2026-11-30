@@ -36,6 +36,12 @@ int Pmr171RfPath_WouldSwitch(uint32_t hz);
  * leaves rfpath.h out, so the config and menu code (and tools/panelsim) need only it. */
 uint8_t Pmr171RfPath_LowPass(void);
 
+/* What the switch selects for hz, with the same variant and flags it switches
+ * with: band-pass entry 0-12 and low-pass setting 0-7, or 0xFF above 108 MHz
+ * (relays left alone). 0 when the variant is unknown (nothing is switched).
+ * The TX check compares these with the row's (txp_check_tx). */
+int Pmr171RfPath_Selection(uint32_t hz, uint8_t *bpf_entry, uint8_t *lpf);
+
 /* Expander 4's receive bits for hz (pins 7, 9-12; firmware/rfpath/rfp_exp4), through
  * expander_set. Nothing on an unknown variant. Receive only. */
 void Pmr171RfPath_Exp4Rx(uint32_t hz);

@@ -2542,18 +2542,22 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     }
         break;
 #ifdef PMR171_BOARD
-    case CONFIG_PMR171_REGION_LOCK: // TX only inside the selected region's amateur bands; off by default
+    case CONFIG_PMR171_TX_RANGE: // Filters (the default), Regional or Wide open
     {
-        uint8_t want = pmr171_region_lock;
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &want, 0, options, &clr);
+        txp_settings_t cur;
+        Pmr171TxPolicy_GetSettings(&cur);
+        uint8_t want = cur.tx_range;
+        txp_result_t r = TXP_OK;
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &want, 0, TXP_RANGE_COUNT - 1, TXP_RANGE_FILTERS, 1);
         if (var_change)
         {
-            txp_result_t r = Pmr171TxPolicy_SetRegionLock(want != 0);
-            if (r != TXP_OK)
-            {
-                snprintf(options, 32, "%s", txp_reason(r));   // e.g. no region picked
-                clr = Red;
-            }
+            r = Pmr171TxPolicy_SetTxRange(want);
+        }
+        Pmr171TxPolicy_GetSettings(&cur);
+        snprintf(options, 32, "%s", r == TXP_OK ? txp_range_name(cur.tx_range) : txp_reason(r)); // e.g. no region picked
+        if (r != TXP_OK)
+        {
+            clr = Red;
         }
     }
         break;

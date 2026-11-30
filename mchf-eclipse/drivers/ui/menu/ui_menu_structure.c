@@ -119,7 +119,7 @@ const MenuDescriptor confGroup[] =
     { MENU_CONF, MENU_ITEM, CONFIG_FREQ_MEM_LIMIT_RELAX, NULL, "Save Out-Of-Band Freq.", UiMenuDesc("Select ON to save and restore frequencies which do not fit into the band during configuration saving (Power-Off or long press on Menu button)") },
 #ifdef PMR171_BOARD
     { MENU_CONF, MENU_ITEM, CONFIG_TX_DISABLE, NULL, "TX Lock", UiMenuDesc("Off by default. When on, the radio does not transmit at all.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_REGION_LOCK, NULL, "Region Lock", UiMenuDesc("Off by default. When on, the radio transmits only inside the amateur bands of the selected region. Pick a region first.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_TX_RANGE, NULL, "TX Range", UiMenuDesc("Filters by default: TX wherever the filters and PA cover. Regional: only the selected region's amateur bands inside that (pick a region first). Wide open: 1-520 MHz, the filter the switch picks. TX lock and every protection hold in all three.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_REGION, NULL, "Region", UiMenuDesc("Band plan Region Lock uses: None, ITU Region 1, 2 or 3, Canada or United States. TX always stays inside what the filters and PA cover.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_TOT_TIMER, NULL, "TOT-TIMER", UiMenuDesc("TX timer: 40-60 s or OFF, 60 s by default. TX ends at the limit at every power level; release PTT to key again.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RFPATH_MODEL, NULL, "RX Filter Model", UiMenuDesc("The stock firmware's model setting, 0-7, which picks the receive filter wiring. Not set by default: the receive filters are not switched until it is set.") },
