@@ -11,7 +11,6 @@
 #include "uhsdr_board.h"
 #include "pmr171_fault.h"
 #include "pmr171_txprotect_glue.h"
-#include "stm32h7xx_it.h"
 
 #define FAULT_WORDS ((volatile uint32_t *)0x2001FF00u)
 #define FAULT_MAGIC 0x464C5431u
@@ -98,6 +97,7 @@ void Pmr171Fault_BootDone(void)
         count_set(0);
 }
 
+#ifndef FAULT_SRC  /* not in firmware/test/test_fault.c: its stubs have no HFSR, BFAR or tick */
 void Pmr171Fault_Record(const uint32_t *frame)
 {
     HB_WORDS[7] = SCB->CFSR;
@@ -110,18 +110,6 @@ void Pmr171Fault_Record(const uint32_t *frame)
     Pmr171Fault_Reset();
 }
 
-/* The fault vectors: pass the stacked frame (MSP or PSP, from EXC_RETURN bit 2) to
- * Pmr171Fault_Record. stm32h7xx_it.c's handlers are renamed *C and unused. */
-#define PMR171_FAULT_ENTRY(name) \
-    void name(void) __attribute__((naked)); \
-    void name(void) \
-    { \
-        __asm volatile("tst lr, #4\n" "ite eq\n" "mrseq r0, msp\n" "mrsne r0, psp\n" \
-                       "b Pmr171Fault_Record\n"); \
-    }
-PMR171_FAULT_ENTRY(HardFault_Handler)
-PMR171_FAULT_ENTRY(MemManage_Handler)
-PMR171_FAULT_ENTRY(UsageFault_Handler)
 
 void Pmr171Hb_Start(void)
 {
@@ -151,3 +139,4 @@ void Pmr171Hb_Loop(void)
     HB_WORDS[2] = HB_WORDS[2] + 1u;
     HB_WORDS[3] = HAL_GetTick();
 }
+#endif
