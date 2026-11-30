@@ -1281,6 +1281,26 @@ uint16_t UiSpectrum_Pmr171Bins(uint8_t out[PMR171_SPEC_BINS])
     }
     return PMR171_SPEC_BINS;
 }
+
+/* The scale of the bins above.  A bin's value is (offset + log10(m) x db_scale) x gain for the
+ * FFT magnitude m, so value 0 is 20 log10(m) = -20 offset / db_scale dB and one step is
+ * 20 / (db_scale x gain) dB.  The offset is the scope's own sliding level, so the floor moves. */
+void UiSpectrum_Pmr171Scale(int16_t *floor_x10, uint8_t *step_x10)
+{
+    *floor_x10 = 0;
+    *step_x10 = 0;
+    const uint16_t n = sd.spec_len;
+    if (!(sd.db_scale > 0) || n < 2)
+    {
+        return;
+    }
+    const float32_t gain = (n != slayout.scope.w && slayout.scope.w)
+        ? (float32_t)n / (float32_t)slayout.scope.w : 1.0f;
+    const float32_t fl = -200.0f * sd.display_offset / sd.db_scale;
+    const float32_t st = 200.0f / (sd.db_scale * gain);
+    *floor_x10 = fl < -32768.0f ? -32768 : fl > 32767.0f ? 32767 : (int16_t)(fl < 0 ? fl - 0.5f : fl + 0.5f);
+    *step_x10 = st > 255.0f ? 255 : (uint8_t)(st + 0.5f);
+}
 #endif
 
 static float32_t  UiSpectrum_ScaleFFTValue(const float32_t value, float32_t* min_p)

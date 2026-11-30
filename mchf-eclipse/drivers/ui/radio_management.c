@@ -58,6 +58,9 @@
 #include "pmr171_pll_glue.h"
 #include "pmr171_tune_glue.h"
 #include "pmr171_bk4819_glue.h"
+#ifdef PMR171_CAT
+#include "pmr171_oproto_glue.h"
+#endif
 #endif
 
 #define SWR_SAMPLES_SKP             1   //5000
@@ -688,6 +691,32 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
 
 #ifdef PMR171_BOARD
     dial_freq = Pmr171Tune_Clamp(dial_freq); // never past the board's receive limits
+    if (txrx_mode == TRX_MODE_TX)
+    {
+        // TX never leaves the TX policy's bound, whatever moved the frequency (a link, the
+        // encoder, CAT): the key-up's check is asked again, and a refusal doesn't move and unkeys.
+        const txp_result_t txp = Pmr171TxPolicy_Check(dial_freq, ts.dmod_mode);
+        if (txp != TXP_OK)
+        {
+            ts.ptt_req = false;
+#ifdef PMR171_CAT
+            Pmr171Oproto_TxRefused((uint8_t)txp);
+#endif
+            if (ts.tune)
+            {
+                ts.tune = RadioManagement_Tune(false);
+            }
+            else if (RadioManagement_SwitchTxRx_Possible())
+            {
+                RadioManagement_SwitchTxRx(TRX_MODE_RX, false); // its own ChangeFrequency is in RX
+            }
+            else
+            {
+                ts.tx_stop_req = true;
+            }
+            return true;
+        }
+    }
 #endif
     // Calculate actual tune frequency
     ts.tune_freq_req = RadioManagement_Dial2TuneFrequency(dial_freq, txrx_mode);
