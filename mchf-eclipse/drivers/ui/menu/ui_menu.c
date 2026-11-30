@@ -51,6 +51,7 @@
 #include "pmr171_vox_glue.h"
 #include "pmr171_ft8_glue.h"
 #include "pmr171_dec_glue.h"
+#include "pmr171_gps_glue.h"
 #include "vox.h"
 #include "bandpull.h"
 #endif   /* the open protocol reads values through the step helpers */
@@ -2715,6 +2716,18 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         txt_ptr = names[pmr171_decoder <= DECODER_MAX ? pmr171_decoder : 0];
         break;
     }
+    case CONFIG_PMR171_GPS:         // the GPS module read, on by default
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_gps_en, PMR171_GPS_EN_DEFAULT, options, &clr);
+        break;
+    case CONFIG_PMR171_GPS_CLOCK:   // the clock from GPS UTC, on by default
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_gps_clock, PMR171_GPS_CLOCK_DEFAULT, options, &clr);
+        break;
+    case CONFIG_PMR171_GPS_GRID:    // the station grid from GPS, RAM only, on by default
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_gps_grid, PMR171_GPS_GRID_DEFAULT, options, &clr);
+        break;
+    case CONFIG_PMR171_GPS_STATE:   // read only: satellites and grid
+        Pmr171Gps_StatusText(options, 32);
+        break;
 #endif
     case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tot_timer,

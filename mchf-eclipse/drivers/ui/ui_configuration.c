@@ -33,6 +33,7 @@
 #include "pmr171_vox_glue.h"
 #include "pmr171_ft8_glue.h"
 #include "pmr171_dec_glue.h"
+#include "pmr171_gps_glue.h"
 #include "vox.h"
 #include "bandpull.h"
 #include "txprotect.h"
@@ -344,6 +345,9 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt16, EEPROM_PMR171_FT8_STATION + 6, &pmr171_ft8_station[6], 0, 0, 0xFFFF},
     { ConfigEntry_UInt16, EEPROM_PMR171_FT8_STATION + 7, &pmr171_ft8_station[7], 0, 0, 0xFFFF},
     { ConfigEntry_UInt8, EEPROM_PMR171_DECODER, &pmr171_decoder, DECODER_DEFAULT, 0, DECODER_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_GPS, &pmr171_gps_en, PMR171_GPS_EN_DEFAULT, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_GPS_CLOCK, &pmr171_gps_clock, PMR171_GPS_CLOCK_DEFAULT, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_GPS_GRID, &pmr171_gps_grid, PMR171_GPS_GRID_DEFAULT, 0, 1},
 #endif
     { ConfigEntry_UInt8, EEPROM_PMR171_REGION, &pmr171_region, TXP_REGION_NONE, 0, TXP_REGION_COUNT - 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_DEFAULT, 0, PMR171_RFPATH_MODEL_UNSET},

@@ -18,6 +18,7 @@
 #include "oproto.h"
 #include "pmr171_oproto_glue.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_gps_glue.h"
 #ifndef PMR171_RX_ONLY
 #include "audio_driver.h"
 #include "fx_run.h"
@@ -183,6 +184,7 @@ int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const 
     char *sp = strchr(st, ' ');
     if (sp) { *sp = 0; memcpy(c.mycall, st, strlen(st)); memcpy(c.mygrid, sp + 1, 4); }
     else memcpy(c.mycall, st, strlen(st));
+    { char g[9]; if (Pmr171Gps_Grid(g, 4) == 4) memcpy(c.mygrid, g, 4); }   /* GPS GRID: RAM only */
     c.retries = 3;
     c.cq_max = 0;                                   /* the watchdog bounds it */
     if (fx_run_start(&RUN, &c, open_mode == 2u ? FX_FT4 : FX_FT8, action, parity, hz, text, pmr171_ft8_wd, HAL_GetTick()))
