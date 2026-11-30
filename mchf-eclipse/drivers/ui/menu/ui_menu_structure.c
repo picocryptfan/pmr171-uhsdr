@@ -472,6 +472,7 @@ const MenuDescriptor pmr171SetGroup[] =
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_VOX_EN, NULL, "VOX_EN", UiMenuDesc("VOX on USB audio, off by default. Keys TX only while the TX audio source is USB, through the same TX check as CAT TX. After a TOT, a trip or a refused key-up it shows LOCKED and stays off until turned off and on.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_VOX_THRESHOLD, NULL, "VOX_THRESHOLD", UiMenuDesc("The USB audio level that keys VOX, 1-100 % of full scale, 10 by default; 0 is off. It drops 0.5 s after the level falls.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8, NULL, "FT8", UiMenuDesc("FT8 or FT4 decoding of USB audio, the decodes shown on the link; off by default. Receive only.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_DECODER, NULL, "DECODER", UiMenuDesc("NavTex, DSC (MF/HF in USB, channel 70 in FM) or Feld Hell receive, the text in the decoder box and on the link; off by default. Receive only.") },
     { MENU_PMR171_SET, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 #endif

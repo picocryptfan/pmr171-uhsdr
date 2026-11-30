@@ -80,6 +80,7 @@ float32_t			__MCHF_SPECIALMEM decimZoomFFTQState[FIR_RXAUDIO_BLOCK_SIZE + FIR_RX
 // Audio RX - Interpolator
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #include "pmr171_ft8_glue.h"
+#include "pmr171_dec_glue.h"
 #endif
 static	arm_fir_interpolate_instance_f32 INTERPOLATE_RX[NUM_AUDIO_CHANNELS];
 float32_t			__MCHF_SPECIALMEM interpState[NUM_AUDIO_CHANNELS][FIR_RXAUDIO_BLOCK_SIZE + FIR_RXAUDIO_NUM_TAPS];
@@ -2829,6 +2830,7 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
                 if (dmod_mode == DEMOD_USB)
                 {
                     Pmr171Ft8_AudioTap(adb.a_buffer[0], blockSizeDecim, ads.decimated_freq);   // FT8: a copy only, decoded in the main loop
+                    Pmr171Dec_AudioTap(adb.a_buffer[0], blockSizeDecim, ads.decimated_freq, false);   // NavTex, DSC HF, Hell: a copy only
                 }
 #endif
                 RxProcessor_DemodAudioPostprocessing(adb.a_buffer, blockSize, blockSizeDecim, ads.decimated_freq, use_stereo);
@@ -2844,6 +2846,9 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
                         RadioManagement_FmDevIs5khz() ? FM_RX_SCALING_5K : FM_RX_SCALING_2K5,
                         adb.a_buffer[1],
                         blockSize);  // apply fixed amount of audio gain scaling to make the audio levels correct along with AGC
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+                Pmr171Dec_AudioTap(adb.a_buffer[1], blockSize, AUDIO_SAMPLE_RATE, true);   // DSC channel 70: the FM audio before AGC, a copy only
+#endif
                 AudioAgc_RunAgcWdsp(blockSize, adb.a_buffer, false); // FM is not using stereo
             }
 

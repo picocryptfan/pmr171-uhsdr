@@ -50,6 +50,7 @@
 #include "pmr171_lights_glue.h"
 #include "pmr171_vox_glue.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_dec_glue.h"
 #include "vox.h"
 #include "bandpull.h"
 #endif   /* the open protocol reads values through the step helpers */
@@ -2696,6 +2697,13 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_ft8_mode, 0, FT8_MODE_MAX, FT8_MODE_DEFAULT, 1);
         txt_ptr = pmr171_ft8_mode == 1 ? "FT8" : pmr171_ft8_mode == 2 ? "FT4" : "OFF";
         break;
+    case CONFIG_PMR171_DECODER:     // NavTex, DSC HF, DSC VHF or Feld Hell receive, off by default
+    {
+        static const char *const names[DECODER_MAX + 1u] = { "OFF", "NAVTEX", "DSC HF", "DSC VHF", "HELL" };
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_decoder, 0, DECODER_MAX, DECODER_DEFAULT, 1);
+        txt_ptr = names[pmr171_decoder <= DECODER_MAX ? pmr171_decoder : 0];
+        break;
+    }
 #endif
     case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tot_timer,

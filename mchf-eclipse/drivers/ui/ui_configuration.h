@@ -645,8 +645,9 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_FM_VOL                        514     // PMR-171 broadcast FM: the volume 0-15 (6 by default)
 #define EEPROM_PMR171_FM_PRESET                     515     // PMR-171 broadcast FM: 515-522, presets 1-8 in 10 kHz units, 0 empty (all empty by default)
 #define EEPROM_PMR171_FT8                           523     // PMR-171: FT8 0 off, 1 FT8, 2 FT4 decoding (off by default)
+#define EEPROM_PMR171_DECODER                       540     // PMR-171: 0 off, 1 NavTex, 2 DSC HF, 3 DSC VHF, 4 Feld Hell receive (off by default)
 // the PMR-171's store holds ids up to NB_OF_VAR - 1 (1022, misc/config_storage.h)
-#define EEPROM_FIRST_UNUSED                         524		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_FIRST_UNUSED                         541		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

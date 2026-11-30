@@ -350,6 +350,7 @@ enum
     CONFIG_PMR171_VOX_EN,
     CONFIG_PMR171_VOX_THRESHOLD,
     CONFIG_PMR171_FT8,
+    CONFIG_PMR171_DECODER,
 #endif
     MAX_RADIO_CONFIG_ITEM   // Number of radio configuration menu items - This must ALWAYS remain as the LAST item!
 };
