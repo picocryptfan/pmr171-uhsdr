@@ -148,7 +148,7 @@ int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const 
     (void)port; (void)action; (void)parity; (void)hz; (void)t; (void)n;
     return OPE_RX_ONLY;
 }
-bool Pmr171Ft8_TxMsg(struct oproto_msg *m) { (void)m; return false; }
+int Pmr171Ft8_TxMsg(struct oproto_msg *m) { (void)m; return false; }
 #else
 int Pmr171Ft8_SetStation(const uint8_t *t, uint16_t n)
 {
@@ -191,7 +191,7 @@ int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const 
     return 0;
 }
 
-bool Pmr171Ft8_TxMsg(struct oproto_msg *m)
+int Pmr171Ft8_TxMsg(struct oproto_msg *m)
 {
     m->type = OP_FT8_TX;
     m->u.ft8_tx.run = RUN.run;

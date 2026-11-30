@@ -3,7 +3,6 @@
 #define PMR171_FT8_GLUE_H
 #include <stdint.h>
 #include <stddef.h>
-#include <stdbool.h>
 struct oproto_msg;
 
 extern uint8_t pmr171_ft8_mode;         /* EEPROM_PMR171_FT8: 0 off (default), 1 FT8, 2 FT4 */
@@ -18,7 +17,7 @@ extern uint16_t pmr171_ft8_station[8];  /* EEPROM_PMR171_FT8_STATION: callsign (
 void Pmr171Ft8_StationText(char *out, size_t cap);                  /* "CALL GRID", "" with none */
 int  Pmr171Ft8_SetStation(const uint8_t *t, uint16_t n);           /* the link's FT8_STATION: 0 or an ERROR code */
 int  Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const uint8_t *t, uint16_t n);  /* FT8_SEND: 0 or a code */
-bool Pmr171Ft8_TxMsg(struct oproto_msg *m);                         /* FT8_TX now; false on a receive-only image */
+int  Pmr171Ft8_TxMsg(struct oproto_msg *m);                         /* FT8_TX now; false on a receive-only image */
 void Pmr171Ft8_StateMsg(struct oproto_msg *m);                      /* FT8_STATE now */
 void Pmr171Ft8_Tick(void);                                          /* the main loop, each pass */
 void Pmr171Ft8_AudioTap(const float *x, uint16_t n, uint32_t rate); /* the audio interrupt, USB RX: a copy only */
