@@ -233,6 +233,12 @@ static bool other_tx(void)
     return Pmr171Keys_Physical() != 0u || CatDriver_CatPttActive() || Pmr171Oproto_PttActive() || Pmr171Vox_Holding() || ts.tune;
 }
 
+/* a send keyed, from its key-up until its unkey: the PTT handler holds TX on, as for VOX */
+bool Pmr171Ft8_Holding(void)
+{
+    return fx_run_keyed(&RUN);
+}
+
 static void send_tick(uint32_t now, int64_t utc)
 {
     if (RUN.run != FXR_IDLE && (!E || ts.dmod_mode != DEMOD_USB || ts.tx_audio_source != TX_AUDIO_DIG
@@ -262,14 +268,14 @@ static void send_tick(uint32_t now, int64_t utc)
         break;
     }
     case FXR_UNKEY:
-        tx_audio = 0;
+        tx_audio = 1;                               /* silence until TX is off: never the PC's audio */
         tx_buf = NULL;
         RadioManagement_Request_TxOff();
         break;
     default:
         break;
     }
-    if (RUN.run == FXR_IDLE && in.tx_on == 0) tx_audio = 0;
+    if (fx_run_audio_free(&RUN, &in)) tx_audio = 0;   /* TX off, or another key's TX: its own audio */
     /* FT8_TX to the links when it changes (the watchdog by the minute) */
     const uint16_t wd_min = (uint16_t)((fx_run_wd_left(&RUN, now) + 59u) / 60u);
     if (pushed_tx.run != RUN.run || pushed_tx.step != RUN.seq.state || pushed_tx.stop != RUN.stop
@@ -287,7 +293,7 @@ static void send_tick(uint32_t now, int64_t utc)
 static void ft8_close(void)
 {
 #ifndef PMR171_RX_ONLY
-    tx_audio = 0;                                   /* the interrupt leaves the arena first */
+    if (tx_audio) tx_audio = 1;                     /* the interrupt leaves the arena first; silence while keyed */
     tx_buf = NULL;
     __DSB();
 #endif

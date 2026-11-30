@@ -66,6 +66,7 @@
 #ifdef PMR171_CAT
 #include "pmr171_oproto_glue.h"
 #include "pmr171_vox_glue.h"
+#include "pmr171_ft8_glue.h"
 #endif
 #endif
 
@@ -1621,7 +1622,8 @@ void RadioManagement_HandlePttOnOff()
             ts.ptt_req = false;
         }
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
-        else if (CatDriver_CatPttActive() == false && (Pmr171Vox_Holding() == false || ts.tx_stop_req == true)) // VOX holds TX as CAT does
+        else if (CatDriver_CatPttActive() == false
+                 && ((Pmr171Vox_Holding() == false && Pmr171Ft8_Holding() == false) || ts.tx_stop_req == true)) // VOX and a keyed FT8/FT4 send hold TX as CAT does
 #else
         else if (CatDriver_CatPttActive() == false)
 #endif
