@@ -51,6 +51,8 @@ static const uint16_t action_ids[] = {
 };
 
 static struct { bool on, mixed; uint8_t n; int32_t v, lo, hi; } pr;
+static struct { struct mw_entry e; struct mw_set s; int seq; } ms;   /* the SET_VALUE in progress */
+static unsigned pass_left;                  /* SET_VALUE steps left this pass */
 static bool quiet;
 static uint16_t seen[PUSH_ITEMS];
 static struct mw_iter pit;
@@ -218,17 +220,33 @@ int Pmr171Menu_Set(uint16_t id, int32_t value, int tx_busy, int seq, Pmr171MenuS
         r = mw_check_value(o.sflags & OPROTO_SF_NUMBER, value, o.lo, o.hi);
     if (r)
         return r;
-    int32_t before = o.v;
-    int first = 0;
-    unsigned n = 0;
-    for (int d; (d = mw_toward(before, o.v, value, first, n)) != 0; n++) {
-        if (!first)
-            first = d;
-        before = o.v;
-        look_at(&e, MENU_PROCESS_VALUE_CHANGE, d, &o);
-        look_at(&e, MENU_RENDER_ONLY, 0, &o);
+    ms.e = e;
+    ms.seq = seq;
+    mw_set_start(&ms.s, o.v, value);
+    return Pmr171Menu_SetMore(tx_busy, send);
+}
+
+void Pmr171Menu_PassBegin(int tx_busy) { pass_left = mw_pass_steps(tx_busy != 0); }
+void Pmr171Menu_SetCancel(void) { ms.s.on = false; }
+
+int Pmr171Menu_SetMore(int tx_busy, Pmr171MenuSend send)
+{
+    if (!ms.s.on)
+        return 0;
+    struct look o;
+    look_at(&ms.e, MENU_RENDER_ONLY, 0, &o);
+    const int r = mw_can_change(o.kind, o.flags, tx_busy != 0);
+    if (r) {
+        ms.s.on = false;                        /* TX began part way on a TX item: ERROR 7, the value as it got */
+        return r;
     }
-    after(&e, seq, send);
+    for (int d; pass_left && (d = mw_set_next(&ms.s, o.v)) != 0; pass_left--) {
+        look_at(&ms.e, MENU_PROCESS_VALUE_CHANGE, d, &o);
+        look_at(&ms.e, MENU_RENDER_ONLY, 0, &o);
+    }
+    if (ms.s.on)
+        return MW_PENDING;                      /* the pass's steps are spent: on with the next pass */
+    after(&ms.e, ms.seq, send);
     return 0;
 }
 

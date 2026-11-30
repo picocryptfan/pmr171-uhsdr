@@ -20,6 +20,7 @@
 #include "opctl.h"
 #include "memmap.h"
 #include "pmr171_tune_glue.h"
+#include "menuwalk.h"
 #include "pmr171_menu_glue.h"
 #include "pmr171_keys_glue.h"
 #include "keys.h"
@@ -67,7 +68,13 @@ struct op_port {
     struct oproto_state last_state;
     bool state_due;
     uint16_t spec_frame;
+    uint8_t work;                           /* frames handled this pass (MW_PASS_FRAMES) */
+    bool held_on;                           /* a frame decoded past the cap: first on the next pass */
+    uint8_t held_seq;
+    struct oproto_msg held;
 };
+static struct op_port *set_port;            /* the port whose SET_VALUE goes on over passes */
+static uint8_t set_seq;
 static struct op_port ports[OP_PORTS];
 static const struct opctl *const port_ctl[OP_PORTS] = { &ports[0].ctl, &ports[1].ctl };
 static struct op_port *P = &ports[0];
@@ -494,6 +501,13 @@ static void streams_off(void)
 static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct oproto_msg *m)
 {
     P = ctx;
+    if (!P->held_on && (set_port == P || P->work >= MW_PASS_FRAMES)) {
+        P->held = *m;                       /* the drains stop here; it goes first on the next pass */
+        P->held_seq = seq;
+        P->held_on = true;
+        return;
+    }
+    P->work++;
     const uint32_t now = l->now_ms;
     switch (m->type) {
     case OP_HELLO: {
@@ -624,7 +638,8 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     }
     case OP_SET_VALUE: {
         const int e = Pmr171Menu_Set(m->u.set_value.item, m->u.set_value.value, tx_busy(), seq, reply_send);
-        if (e) send_error((uint8_t)e, m->type, seq);
+        if (e == MW_PENDING) { set_port = P; set_seq = seq; }   /* its steps go on next pass */
+        else if (e) send_error((uint8_t)e, m->type, seq);
         break;
     }
     case OP_KEY:
@@ -701,6 +716,11 @@ static void port_closed(struct op_port *p, uint32_t count)
     if (p->ctl.access == OPA_CONTROL)
         link_keys_off();                    /* a held key goes at once */
     p->settings_on = false;
+    p->held_on = false;                     /* the old session's frame */
+    if (set_port == p) {
+        set_port = NULL;
+        Pmr171Menu_SetCancel();
+    }
     run(opctl_lines(&p->ctl, &p->link, count));   /* drops a keyed PTT, closes the link */
 }
 static void link_closed(void) { port_closed(&ports[0], op_lines); }
@@ -716,6 +736,34 @@ int Pmr171Oproto_BtFeed(uint8_t b)
     return oproto_dec_busy(&P->link.dec, bt_rx_ms) ? 1 : 0;
 }
 void Pmr171Oproto_BtClosed(void) { bt_drops++; }
+
+static bool port_hold(const struct op_port *p)
+{
+    return p->held_on || set_port == p || p->work >= MW_PASS_FRAMES;
+}
+int Pmr171Oproto_BtHold(void) { return inited && port_hold(&ports[1]); }
+
+/* Each pass: a SET_VALUE in progress, then a frame held at the last pass's cap. */
+static void pass_begin(void)
+{
+    Pmr171Menu_PassBegin(tx_busy());
+    for (int i = 0; i < OP_PORTS; i++) {
+        P = &ports[i];
+        P->work = 0;
+        if (set_port == P) {
+            const int e = Pmr171Menu_SetMore(tx_busy(), reply_send);
+            if (e == MW_PENDING)
+                continue;
+            set_port = NULL;
+            if (e)
+                send_error((uint8_t)e, OP_SET_VALUE, set_seq);
+        }
+        if (P->held_on) {
+            P->held_on = false;
+            on_msg(P, &P->link, P->held_seq, &P->held);
+        }
+    }
+}
 
 static void bt_pass(uint32_t now)
 {
@@ -737,18 +785,11 @@ static void usb_pass(uint32_t now)
     __disable_irq();
     const uint32_t head = op_head, rx_ms = op_rx_ms;   /* the bytes and their packet's time together */
     __set_PRIMASK(primask);
-    uint8_t chunk[64];
-    size_t n = 0;
-    while (op_tail != head) {
-        chunk[n++] = op_buf[op_tail];
+    while (op_tail != head && !port_hold(P)) {   /* a byte at a time: the rest waits at the cap */
+        const uint8_t b = op_buf[op_tail];
         op_tail = (op_tail + 1u) % OP_RING;
-        if (n == sizeof chunk) {
-            oproto_link_rx(&P->link, chunk, n, rx_ms);
-            n = 0;
-        }
+        oproto_link_rx(&P->link, &b, 1, rx_ms);
     }
-    if (n)
-        oproto_link_rx(&P->link, chunk, n, rx_ms);
     if (rtsrule_idle(&rts, rx_ms, now)) {
         primask = __get_PRIMASK();       /* no frame for 5 s: closed, as DTR falling (HUPCL off) */
         __disable_irq();
@@ -778,6 +819,7 @@ void Pmr171Oproto_Poll(int connected)
         rtsrule_init(&rts);
         inited = true;
     }
+    pass_begin();
     if (!connected) {
         if (was_connected) {
             const uint32_t primask = __get_PRIMASK();
