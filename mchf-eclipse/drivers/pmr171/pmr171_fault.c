@@ -98,7 +98,8 @@ void Pmr171Fault_BootDone(void)
 }
 
 #ifndef FAULT_SRC  /* not in firmware/test/test_fault.c: its stubs have no HFSR, BFAR or tick */
-void Pmr171Fault_Record(const uint32_t *frame)
+/* used: only the fault entries' asm branches here, which LTO does not see */
+__attribute__((used)) void Pmr171Fault_Record(const uint32_t *frame)
 {
     HB_WORDS[7] = SCB->CFSR;
     HB_WORDS[8] = SCB->HFSR;
