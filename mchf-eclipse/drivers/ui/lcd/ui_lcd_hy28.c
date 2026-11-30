@@ -2371,6 +2371,7 @@ static uint16_t UiLcdHy28_ReadDisplayId_ST7789(void)
     pmr171_diag.spi2 = (SPI2->CFG1 & (SPI_CFG1_MBR | SPI_CFG1_DSIZE))
                        | (SPI2->CFG2 & (SPI_CFG2_MASTER | SPI_CFG2_CPHA | SPI_CFG2_CPOL | SPI_CFG2_SSM))
                        | (RCC->D2CCIP1R & RCC_D2CCIP1R_SPI123SEL) >> 4;
+    pmr171_diag.spi2_cfg2 = SPI2->CFG2;
     return 0x7789;
 }
 
