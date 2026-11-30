@@ -6,7 +6,8 @@ MEMORY
 	   sectors 1-9 only. 10-13 hold the config store, 14-15 the unit's calibration. */
 	rom  (rx)  : ORIGIN = 0x08020000, LENGTH = 1152k
 	ram  (rwx) : ORIGIN = 0x24000000, LENGTH = 512k
-	sram1 (rw)  : ORIGIN = 0x30000000, LENGTH = 128k
+	sram1 (rw)  : ORIGIN = 0x30000000, LENGTH = 32k
+	fxarena (rw) : ORIGIN = 0x30008000, LENGTH = 256k  /* SRAM1 from 32k, SRAM2, SRAM3: the mode arena alone */
 }
 
 _estack = ORIGIN(ram) + LENGTH(ram) -8;  /* -8 keeps older DF8OE bootloaders (before 2.0.2-HAL) happy */
@@ -139,6 +140,14 @@ SECTIONS
   		. = ALIGN(4);      
   		_edmamem = .;
 	}>sram1
+
+	/* PMR-171: the mode arena (firmware/arena), nothing else: tools/check-pmr171-layout.sh */
+	.fxarena (NOLOAD) : {
+		. = ALIGN(32);
+		_sfxarena = .;
+		*(.fxarena)
+		_efxarena = .;
+	}>fxarena
 	
 
 	

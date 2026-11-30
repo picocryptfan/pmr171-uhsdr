@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * PMR-171 open firmware: the open protocol on USB (pmr171_oproto_glue.h). */
 #include "uhsdr_board.h"
+#include "pmr171_ft8_glue.h"
 #include "pmr171_oproto_glue.h"
 #include "usb_device.h"
 #include "audio_driver.h"
@@ -30,7 +31,7 @@
 #define OP_RING        2048u      /* two whole frames */
 #define OP_RESERVE     256u       /* CDC room a stream frame leaves for replies */
 #define OP_NOTICE_MS   3000u      /* how long "control taken back" stays up */
-#define OP_CAPS        0xE4Fu     /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys */
+#define OP_CAPS        0x2E4Fu    /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8 */
 #define LK_HOLD_MS     5000u      /* a link's held key is let go after this */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
 #define OP_KEY_REFUSE  BUTTON_STEPM_PRESSED   /* LEFT */
@@ -64,6 +65,7 @@ struct op_port {
     struct opctl ctl;
     char client[OPROTO_NAME_MAX + 1];
     bool settings_on;                       /* this session read the menu or a setting: pushes go */
+    bool ft8_on;                            /* this session sent an FT8 command: FT8_LIST pushes go */
     struct { uint8_t rate; uint16_t points; uint32_t last_ms; } sub[OPS_SPECTRUM + 1];
     struct oproto_state last_state;
     bool state_due;
@@ -468,6 +470,21 @@ static int push_send(const struct oproto_msg *m, int seq)
     P = was;
     return sent;
 }
+/* FT8_LIST: to each port that sent an FT8 command or reads settings; -1 when none does,
+ * else whether one took it */
+int Pmr171Oproto_PushFt8(const struct oproto_msg *m)
+{
+    struct op_port *const was = P;
+    int sent = 0, any = 0;
+    for (int i = 0; i < OP_PORTS; i++)
+        if (ports[i].ft8_on || ports[i].settings_on) {
+            any = 1;
+            P = &ports[i];
+            sent |= menu_send(m, -1);
+        }
+    P = was;
+    return any ? sent : -1;
+}
 static int reply_send(const struct oproto_msg *m, int seq)
 {
     return oproto_link_send(&P->link, m, seq);
@@ -522,6 +539,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     switch (m->type) {
     case OP_HELLO: {
         P->settings_on = false;                /* a new session asks again */
+        P->ft8_on = false;
         if (P->ctl.access == OPA_CONTROL)
             link_keys_off();                /* its own held key only */
         Pmr171Menu_PushReset();
@@ -656,6 +674,16 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     case OP_KEY:
         key_msg(l, seq, m, now);
         break;
+    case OP_FT8_CTL:                        /* the link lets these through only in control */
+    case OP_FT8_CLOCK: {
+        if (m->type == OP_FT8_CTL) Pmr171Ft8_SetMode(m->u.ft8.mode);
+        else Pmr171Ft8_SetUtc(m->u.ft8.utc_ms);
+        P->ft8_on = true;
+        struct oproto_msg a = { .type = OP_FT8_STATE };
+        a.u.ft8.mode = Pmr171Ft8_State(&a.u.ft8.clock, &a.u.ft8.utc_ms);
+        reply_send(&a, seq);
+        break;
+    }
     case OP_PING: case OP_PONG: case OP_ERROR:
         break;
     default:                                /* log, text, audio: not listed in the caps */
@@ -727,6 +755,7 @@ static void port_closed(struct op_port *p, uint32_t count)
     if (p->ctl.access == OPA_CONTROL)
         link_keys_off();                    /* a held key goes at once */
     p->settings_on = false;
+    p->ft8_on = false;
     p->held_on = false;                     /* the old session's frame */
     if (set_port == p) {
         set_port = NULL;
