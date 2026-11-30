@@ -652,7 +652,11 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_GPS_CLOCK                     542     // PMR-171: the clock set from GPS UTC, 0 off, 1 on (on by default)
 #define EEPROM_PMR171_GPS_GRID                      543     // PMR-171: the station grid from GPS while a fix is held, RAM only, 0 off, 1 on (on by default)
 // the PMR-171's store holds ids up to NB_OF_VAR - 1 (1022, misc/config_storage.h)
-#define EEPROM_FIRST_UNUSED                         544		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_APRS_INT                      544     // PMR-171: APRS BEACON, the position beacon on FM every 1-60 min, 0 off (off by default)
+#define EEPROM_PMR171_APRS_SSID                     545     // PMR-171: APRS SSID 0-15 (9 by default)
+#define EEPROM_PMR171_APRS_PATH                     546     // PMR-171: APRS PATH 0 none, 1 WIDE1-1, 2 WIDE1-1,WIDE2-1 (1 by default)
+#define EEPROM_PMR171_APRS_SYM                      547     // PMR-171: APRS SYMBOL 0 car, 1 house, 2 walker, 3 bicycle, 4 truck, 5 boat (car by default)
+#define EEPROM_FIRST_UNUSED                         548		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

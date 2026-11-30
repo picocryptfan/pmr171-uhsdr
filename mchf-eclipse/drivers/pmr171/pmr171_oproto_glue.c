@@ -2,6 +2,7 @@
  * PMR-171 open firmware: the open protocol on USB (pmr171_oproto_glue.h). */
 #include "uhsdr_board.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_aprs_glue.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_oproto_glue.h"
 #include "usb_device.h"
@@ -634,6 +635,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         break;
     }
     case OP_PTT:
+        if (!m->u.ptt.on) Pmr171Aprs_Stop();   /* a stop ends an APRS send as any */
         ctl_msg(l, seq, m, now);
         break;
     case OP_MEM_GET: {                      /* the channel store, through memmap */
@@ -748,6 +750,13 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         struct oproto_msg a = { .type = OP_FT8_TX };
         if (Pmr171Ft8_TxMsg(&a))
             reply_send(&a, seq);
+        break;
+    }
+    case OP_PACKET: {                       /* flags bit 0: send this frame on FM, through the TX check */
+        if (!(m->u.packet.flags & OPROTO_PACKET_OWN)) { send_error(OPE_BAD_VALUE, m->type, seq); break; }
+        const int e = Pmr171Aprs_SendFrame((int)(P - ports), m->u.packet.frame, m->u.packet.len);
+        if (e) { send_error((uint8_t)e, m->type, seq); break; }
+        reply_send(m, seq);                 /* the frame as it goes; PACKET again when it is sent */
         break;
     }
     case OP_PING: case OP_PONG: case OP_ERROR:

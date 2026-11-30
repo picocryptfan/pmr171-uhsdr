@@ -32,6 +32,7 @@
 #include "pmr171_lights_glue.h"
 #include "pmr171_vox_glue.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_aprs_glue.h"
 #include "pmr171_dec_glue.h"
 #include "pmr171_gps_glue.h"
 #include "vox.h"
@@ -348,6 +349,10 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_GPS, &pmr171_gps_en, PMR171_GPS_EN_DEFAULT, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_GPS_CLOCK, &pmr171_gps_clock, PMR171_GPS_CLOCK_DEFAULT, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_GPS_GRID, &pmr171_gps_grid, PMR171_GPS_GRID_DEFAULT, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_APRS_INT, &pmr171_aprs_int, APRS_INT_DEFAULT, 0, APRS_INT_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_APRS_SSID, &pmr171_aprs_ssid, APRS_SSID_DEFAULT, 0, APRS_SSID_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_APRS_PATH, &pmr171_aprs_path, APRS_PATH_DEFAULT, 0, APRS_PATH_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_APRS_SYM, &pmr171_aprs_sym, APRS_SYM_DEFAULT, 0, APRS_SYM_MAX},
 #endif
     { ConfigEntry_UInt8, EEPROM_PMR171_REGION, &pmr171_region, TXP_REGION_NONE, 0, TXP_REGION_COUNT - 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_DEFAULT, 0, PMR171_RFPATH_MODEL_UNSET},

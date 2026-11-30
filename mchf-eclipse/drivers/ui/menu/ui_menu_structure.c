@@ -479,6 +479,10 @@ const MenuDescriptor pmr171SetGroup[] =
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_CLOCK, NULL, "GPS CLOCK", UiMenuDesc("With a fix, the clock set to GPS UTC, at most once a minute and only when 2 s or more off. On by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_GRID, NULL, "GPS GRID", UiMenuDesc("With a fix, FT8 and FT4 send the GPS grid instead of the stored one; the stored grid is never changed. On by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_STATE, NULL, "GPS FIX", UiMenuDesc("Read only: the satellites and the 6-character grid with a fix, NO FIX without one, OFF with GPS off.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_INT, NULL, "APRS BEACON", UiMenuDesc("In FM, the GPS position sent as an APRS beacon every 1-60 min from the FT8 STATION callsign, through the TX check; none without a fix, held while the channel is busy. Off by default.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_SSID, NULL, "APRS SSID", UiMenuDesc("The SSID after the callsign in APRS beacons, 0-15, 9 by default.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_PATH, NULL, "APRS PATH", UiMenuDesc("The digipeater path of APRS beacons: none, WIDE1-1 (the default) or WIDE1-1,WIDE2-1.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_SYM, NULL, "APRS SYMBOL", UiMenuDesc("The map symbol of APRS beacons: car (the default), house, walker, bicycle, truck or boat.") },
     { MENU_PMR171_SET, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 #endif
