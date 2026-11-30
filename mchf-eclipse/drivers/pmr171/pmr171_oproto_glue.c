@@ -181,6 +181,14 @@ static void send_error(uint8_t code, uint8_t type, uint8_t seq)
     oproto_link_send(&P->link, &e, seq);
 }
 
+void Pmr171Oproto_SendError(int port, uint8_t code, uint8_t type, uint8_t seq)
+{
+    if (!inited || port < 0 || port >= OP_PORTS || !ports[port].link.hello) return;
+    struct oproto_msg e = { .type = OP_ERROR };
+    e.u.error.code = code; e.u.error.about_type = type; e.u.error.about_seq = seq;
+    oproto_link_send(&ports[port].link, &e, seq);
+}
+
 /* ---- state, through UHSDR's own fields and calls --------------------------- */
 static uint32_t freq_delta(void)
 {
@@ -757,7 +765,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
 #ifdef PMR171_RX_ONLY
         const int e = OPE_RX_ONLY;          /* no send code in this image */
 #else
-        const int e = Pmr171Aprs_SendFrame((int)(P - ports), m->u.packet.frame, m->u.packet.len);
+        const int e = Pmr171Aprs_SendFrame((int)(P - ports), seq, m->u.packet.frame, m->u.packet.len);
 #endif
         if (e) { send_error((uint8_t)e, m->type, seq); break; }
         reply_send(m, seq);                 /* the frame as it goes; PACKET again when it is sent */

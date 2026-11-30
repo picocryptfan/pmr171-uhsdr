@@ -69,6 +69,7 @@ int  env_in_control(int port);
 void env_push(const uint8_t *f, uint16_t n);
 bool env_fm_path(void);
 uint32_t env_freq(void);
+void env_refused(int port, uint8_t seq);
 #else
 /* a panel key, or another source holds or asks for TX (CAT, the link's PTT, VOX, tune, FT8) */
 static bool env_other(void)
@@ -117,6 +118,7 @@ static bool env_fm_path(void)
     return ts.tx_audio_source != TX_AUDIO_DIGIQ && !ts.dvmode && !ts.cw_text_entry && ts.iq_freq_mode != 0;
 }
 static uint32_t env_freq(void) { return df.tune_new; }
+static void env_refused(int port, uint8_t seq) { Pmr171Oproto_SendError(port, OPE_TX_REFUSED, OP_PACKET, seq); }
 #endif
 
 enum { A_IDLE = 0, A_KEY, A_SEND };
@@ -126,6 +128,7 @@ static struct bcn B;
 static uint8_t bcn_min = 0xFFu;
 static uint8_t st, why, last_stop;
 static int link_port = -1;
+static uint8_t link_seq;
 static uint32_t t0, t_on, send_ms, f_on, bcn_last;
 static bool bcn_any;                            /* a beacon asked for TX since power-up, at bcn_last */
 static uint8_t frame[OPROTO_PACKET_MAX];
@@ -139,6 +142,7 @@ static void end(uint8_t why_stop)
 {
     const bool tx = ts.txrx_mode == TRX_MODE_TX || ts.ptt_req;
     st = A_IDLE;
+    if (why == W_LINK && why_stop == APRS_S_REFUSED) env_refused(link_port, link_seq);   /* not left silent */
     link_port = -1;
     last_stop = why_stop;
     if (why_stop == APRS_S_OTHER || !tx) { aud = 0; return; }   /* another's TX: its own audio */
@@ -223,7 +227,7 @@ int Pmr171Aprs_Holding(void) { return st != A_IDLE; }
 
 void Pmr171Aprs_Stop(void) { if (st != A_IDLE) end(APRS_S_STOP); }
 
-int Pmr171Aprs_SendFrame(int port, const uint8_t *f, uint16_t n)
+int Pmr171Aprs_SendFrame(int port, uint8_t seq, const uint8_t *f, uint16_t n)
 {
     static struct ax25_frame d;
     if (!env_in_control(port)) return OPE_LISTEN_ONLY;  /* checked again here: a held frame's replay */
@@ -232,6 +236,7 @@ int Pmr171Aprs_SendFrame(int port, const uint8_t *f, uint16_t n)
     if (st != A_IDLE || aud || env_other() || ts.txrx_mode != TRX_MODE_RX || ts.ptt_req) return OPE_BUSY;
     memcpy(frame, f, n);
     flen = n;
+    link_seq = seq;
     return start(W_LINK, port, HAL_GetTick());
 }
 

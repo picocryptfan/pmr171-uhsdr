@@ -24,8 +24,9 @@ extern uint8_t pmr171_aprs_int, pmr171_aprs_ssid, pmr171_aprs_path, pmr171_aprs_
 void Pmr171Aprs_Tick(void);                     /* the main loop, each pass */
 int  Pmr171Aprs_Holding(void);                  /* a send keyed, from its key-up to its unkey */
 void Pmr171Aprs_Stop(void);                     /* the link's PTT off: ends a send, as any */
-/* PACKET with flags bit 0 from a link in control: 0, or an OPE_ error (nothing sent) */
-int  Pmr171Aprs_SendFrame(int port, const uint8_t *frame, uint16_t len);
+/* PACKET with flags bit 0 from a link in control: 0, or an OPE_ error (nothing sent); a key-up
+ * refused later answers ERROR TX_REFUSED about seq on that port */
+int  Pmr171Aprs_SendFrame(int port, uint8_t seq, const uint8_t *frame, uint16_t len);
 const char *Pmr171Aprs_PathName(uint8_t i);
 const char *Pmr171Aprs_SymbolName(uint8_t i);
 #endif
