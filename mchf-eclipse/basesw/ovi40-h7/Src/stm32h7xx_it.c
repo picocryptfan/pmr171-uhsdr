@@ -34,6 +34,12 @@
 #include "stm32h7xx_hal.h"
 #include "stm32h7xx.h"
 #include "stm32h7xx_it.h"
+#if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD)
+#include "pmr171_fault.h"   /* a fault drops TX and resets, never loops keyed */
+#define PMR171_FAULT() Pmr171Fault_Reset()
+#else
+#define PMR171_FAULT() do { } while (0)
+#endif
 
 /* USER CODE BEGIN 0 */
 
@@ -72,6 +78,7 @@ void NMI_Handler(void)
 void HardFault_Handler(void)
 {
   /* USER CODE BEGIN HardFault_IRQn 0 */
+  PMR171_FAULT();
 
   /* USER CODE END HardFault_IRQn 0 */
   while (1)
@@ -90,6 +97,7 @@ void HardFault_Handler(void)
 void MemManage_Handler(void)
 {
   /* USER CODE BEGIN MemoryManagement_IRQn 0 */
+  PMR171_FAULT();
 
   /* USER CODE END MemoryManagement_IRQn 0 */
   while (1)
@@ -108,6 +116,7 @@ void MemManage_Handler(void)
 void UsageFault_Handler(void)
 {
   /* USER CODE BEGIN UsageFault_IRQn 0 */
+  PMR171_FAULT();
 
   /* USER CODE END UsageFault_IRQn 0 */
   while (1)

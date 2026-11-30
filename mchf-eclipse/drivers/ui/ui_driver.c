@@ -7436,6 +7436,14 @@ void UiDriver_TaskHandler_MainTasks()
 	        {
 	            UiDriver_ShowTxProtect(txt);
 	        }
+	        if (ts.txrx_mode != TRX_MODE_TX)   // the note's 1 s display waits for RX
+	        {
+	            const char *note = Pmr171Chan_Note();   // a save refused, the store read only or closed
+	            if (note != NULL)
+	            {
+	                UiDriver_ShowTxProtect(note);
+	            }
+	        }
 	    }
 	}
 #endif

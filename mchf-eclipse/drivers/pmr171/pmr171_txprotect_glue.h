@@ -28,4 +28,7 @@ void        Pmr171TxProtect_SwrResult(float swr);
  * actions.  Returns a status text to show in the TX status area, or NULL. */
 const char *Pmr171TxProtect_Tick(uint32_t ms);
 
+/* The fault handlers' TX-off: PaOff's steps, no tick needed. */
+void Pmr171TxProtect_FaultOff(void);
+
 #endif

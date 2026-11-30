@@ -612,17 +612,18 @@ static void chan_ram_load(uint16_t idx, chan_record_t *r)
     memcpy(r->name, e->name, CHAN_NAME_LEN);
 }
 
-static void chan_ram_store(uint16_t idx, const chan_record_t *r)
+static int chan_ram_store(uint16_t idx, const chan_record_t *r)
 {
     /* TODO(flash): write the record to the config flash area (see load). */
     if (idx >= CHAN_COUNT)
-        return;
+        return -1;
     chan_ram_t *e = &chan_ram[idx];
     e->rx_hz = r->rx_hz;       e->tx_hz = r->tx_hz;       e->flags = r->flags;
     e->rx_mode = r->rx_mode;   e->tx_mode = r->tx_mode;
     e->rx_ctcss = (uint8_t)r->rx_ctcss; e->tx_ctcss = (uint8_t)r->tx_ctcss;
     e->band = r->band;
     memcpy(e->name, r->name, CHAN_NAME_LEN);
+    return 0;
 }
 
 static const struct chan_backend chan_be = {

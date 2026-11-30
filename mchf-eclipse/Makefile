@@ -251,6 +251,7 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 	drivers/pmr171/pmr171_eepromcal_glue.c \
 	drivers/pmr171/pmr171_meters_glue.c \
 	drivers/pmr171/pmr171_txprotect_glue.c \
+	drivers/pmr171/pmr171_fault.c \
 	drivers/ui/lcd/ui_lcd_st7789.c \
 	$(PMR171_FW)/txpolicy/txpolicy.c \
 	$(PMR171_FW)/txpolicy/txpolicy_plans.c \
