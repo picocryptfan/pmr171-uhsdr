@@ -654,6 +654,10 @@ void UiLcdHy28_BacklightEnable(bool on)
     #define SPI_PRESCALE_TS_DEFAULT  (SPI_BAUDRATEPRESCALER_32)
     // 16 may be a little bit high for some displays but works with the 480x320 display
 #endif
+#ifdef PMR171_BOARD // experiment (panel-exp, not for merge): 96 MHz / 16 = 6 MHz, below the boot test's 8
+    #undef SPI_PRESCALE_LCD_DEFAULT
+    #define SPI_PRESCALE_LCD_DEFAULT (SPI_BAUDRATEPRESCALER_16)
+#endif
 
 static uint32_t lcd_spi_prescaler = SPI_PRESCALE_LCD_DEFAULT;
 
@@ -2368,6 +2372,10 @@ static const St7789_Bus st7789_bus = { UiLcdHy28_St7789_BusWrite, UiLcdHy28_St77
 static uint16_t UiLcdHy28_ReadDisplayId_ST7789(void)
 {
     St7789_Init(&st7789_bus);
+    { // experiment (panel-exp, not for merge): inversion off, so a panel that listens shows white, not black
+        static const uint8_t invoff = 0x20;
+        UiLcdHy28_St7789_BusWrite(false, &invoff, 1);
+    }
     pmr171_diag.spi2 = (SPI2->CFG1 & (SPI_CFG1_MBR | SPI_CFG1_DSIZE))
                        | (SPI2->CFG2 & (SPI_CFG2_MASTER | SPI_CFG2_CPHA | SPI_CFG2_CPOL | SPI_CFG2_SSM))
                        | (RCC->D2CCIP1R & RCC_D2CCIP1R_SPI123SEL) >> 4;
