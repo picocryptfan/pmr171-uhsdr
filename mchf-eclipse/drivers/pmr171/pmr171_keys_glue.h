@@ -11,6 +11,7 @@ void     Pmr171Keys_Init(void);
  * debounced stock key codes. */
 uint32_t Pmr171Keys_Scan(uint32_t *raw);
 uint32_t Pmr171Keys_Physical(void);   /* the last scan's panel keys, without the link's */
+int Pmr171Keys_FromPanel(uint8_t code); /* the key's latest press was the panel's (marked as it began) */
 /* The main tuning encoder: set up PD4/PD5 and EXTI 4; the edge handler; the count
  * UHSDR reads in place of its dial timer's (0 to ENCODER_RANGE, wrapping). */
 void     Pmr171Keys_EncoderInit(void);

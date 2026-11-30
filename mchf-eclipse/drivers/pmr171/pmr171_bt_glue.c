@@ -197,14 +197,11 @@ void Pmr171Bt_Poll(void)
         if (keyed)
             bt_link_lost(&bt);
     }
-    uint8_t chunk[64];
-    uint32_t n = 0;
-    while (rx_tail != rx_head && n < sizeof chunk) {
-        chunk[n++] = rx_buf[rx_tail];
+    for (uint32_t n = 0; rx_tail != rx_head && n < 64u && !Pmr171Oproto_BtHold(); n++) {
+        uint8_t c = rx_buf[rx_tail];          /* a byte at a time: our link's frames stop at the pass cap */
         rx_tail = (rx_tail + 1u) % BT_RX_SIZE;
+        bt_rx(&bt, &c, 1, now);
     }
-    if (n)
-        bt_rx(&bt, chunk, n, now);
     bt_poll(&bt, now);
     if (link_was && !bt.link)
         Pmr171Oproto_BtClosed();              /* the module's DISCONNECT: our session there ends */

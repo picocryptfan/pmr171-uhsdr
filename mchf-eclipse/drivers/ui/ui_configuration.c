@@ -300,7 +300,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
 	{ ConfigEntry_UInt8x2, EEPROM_SMETER_ALPHAS,&sm.config.alphaCombined,CONFIG_UINT8x2_COMBINE(SMETER_ALPHA_ATTACK_DEFAULT, SMETER_ALPHA_DECAY_DEFAULT), CONFIG_UINT8x2_COMBINE(SMETER_ALPHA_MIN, SMETER_ALPHA_MIN), CONFIG_UINT8x2_COMBINE(SMETER_ALPHA_MAX,SMETER_ALPHA_MAX) },
 #ifdef PMR171_BOARD
     // PMR-171: 3 by default, so the PA is covered from the first key-up (the stock's is OFF)
-    { ConfigEntry_UInt8, EEPROM_VSWR_PROTECTION_THRESHOLD,&ts.vswr_protection_threshold,3,1,10},
+    { ConfigEntry_UInt8, EEPROM_VSWR_PROTECTION_THRESHOLD,&ts.vswr_protection_threshold,3,2,10},   // 2 the lowest: never off; a stored 1 loads as 3
 #else
     { ConfigEntry_UInt8, EEPROM_VSWR_PROTECTION_THRESHOLD,&ts.vswr_protection_threshold,1,1,10},
 #endif
@@ -991,7 +991,7 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
 
     UiConfiguration_ReadConfigEntries(load_eeprom_defaults, UiConfiguration_NeedsDefaultIndex());
 #ifdef PMR171_BOARD
-    // a store saved by an earlier image holds VSWR-THRESHOLD 1 (OFF): 3 once, then never again
+    // VSWR-THRESHOLD 1 (OFF, from an earlier image) or out of range: 3, at every load
     {
         uint8_t thr = ts.vswr_protection_threshold;
         if (txpr_swr_step(&thr, &pmr171_swr_step))
