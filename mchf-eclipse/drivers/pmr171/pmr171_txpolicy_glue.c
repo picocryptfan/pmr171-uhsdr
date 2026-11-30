@@ -43,7 +43,8 @@ void Pmr171TxPolicy_GetSettings(txp_settings_t *s)
 volatile uint32_t pmr171_tx_refusals;
 const char *volatile pmr171_tx_refused_why;
 
-void Pmr171TxPolicy_RxOnlyRefuse(void)
+/* noinline and used: every refusal goes through here, and the build's nm check finds it */
+__attribute__((noinline, used)) void Pmr171TxPolicy_RxOnlyRefuse(void)
 {
     pmr171_tx_refusals++;
     pmr171_tx_refused_why = PMR171_RX_ONLY_REASON;
