@@ -40,6 +40,10 @@ void     Codec_SwitchTxRxMode(uint8_t txrx_mode);
 void     Codec_MCUInterfaceInit(uint32_t AudioFreq);
 void 	 Codec_VolumeLineOut(uint8_t txrx_mode);
 void     Codec_VolumeSpkr(uint8_t vol);
+#ifdef PMR171_BOARD
+// PMR-171: a volume step (firmware/codec/spkvol) to both outputs; returns the speaker's sample gain
+float    Codec_VolumeSpkrStep(uint8_t step);
+#endif
 void 	 Codec_LineInGainAdj(uint8_t gain);
 void     Codec_IQInGainAdj(uint8_t gain);
 void 	 Codec_MuteDAC(bool state);

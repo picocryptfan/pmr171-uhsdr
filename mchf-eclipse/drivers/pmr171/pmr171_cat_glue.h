@@ -38,7 +38,7 @@ uint16_t Pmr171Spectrum_Read(uint8_t *out, uint16_t points);
 
 /* The receive panel settings with no UHSDR field (docs/reports/rx-panels.md),
  * defined in ui_configuration.c; ranges and steps from firmware/rxpanel. */
-#define PMR171_RFG_DEFAULT  40u   /* the stock's code default */
+#define PMR171_RFG_DEFAULT  54u   /* the owner's best by ear (audio-stock, test 4); the stock's code default is 40 */
 #define PMR171_RFG_MAX      100u  /* 48 with B */
 #define PMR171_AB_A         0u
 #define PMR171_AB_B         1u
