@@ -223,6 +223,8 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
   INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/cat -I$(PMR171_FW)/rxpanel -I$(PMR171_FW)/channel
   ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_uart_glue.c   # CAT on the RS-232 jack, UART7
+    SRC += drivers/pmr171/pmr171_bt_glue.c $(PMR171_FW)/btmod/btmod.c   # the Bluetooth module, USART1
+    INC_DIRS += -I$(PMR171_FW)/btmod
     SRC += drivers/pmr171/pmr171_oproto_glue.c $(PMR171_FW)/oproto/oproto.c $(PMR171_FW)/rtsrule/rtsrule.c $(PMR171_FW)/opctl/opctl.c   # the open protocol on USB
     SRC += drivers/pmr171/pmr171_chan_glue.c $(PMR171_FW)/chanstore/chanstore.c $(PMR171_FW)/chanstore/chanimport.c $(PMR171_FW)/calib/calib.c $(PMR171_FW)/memmap/memmap.c   # channels in sectors 12-13, MEM
     SRC += drivers/pmr171/pmr171_chanui_glue.c $(PMR171_FW)/chanui/chanui.c $(PMR171_FW)/scan/scan.c   # channel mode, memory and band scan

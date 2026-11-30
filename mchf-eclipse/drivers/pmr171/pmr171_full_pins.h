@@ -161,5 +161,10 @@
 #define PMR171_FULL_UART7_RX_PIN      GPIO_PIN_6
 #define PMR171_FULL_UART7_TX_PORT     GPIOF
 #define PMR171_FULL_UART7_TX_PIN      GPIO_PIN_7
+/* USART1, the Bluetooth module (pmr171_bt_glue.c; docs/reports/uart-trace.md: PB6 TX, PB7 RX). */
+#define PMR171_FULL_BT_TX_PORT        GPIOB
+#define PMR171_FULL_BT_TX_PIN         GPIO_PIN_6
+#define PMR171_FULL_BT_RX_PORT        GPIOB
+#define PMR171_FULL_BT_RX_PIN         GPIO_PIN_7
 
 #endif
