@@ -11,6 +11,7 @@
 #include "pmr171_full_pins.h"
 #include "expander.h"
 #include "btmod.h"
+#include "pmr171_oproto_glue.h"
 
 #ifndef USART_CR1_RXNEIE
 #define USART_CR1_RXNEIE USART_CR1_RXNEIE_RXFNEIE
@@ -42,7 +43,7 @@ static volatile uint32_t tx_head, tx_tail;        /* head: main loop; tail: the 
 static volatile uint32_t line_errors;
 static uint32_t errors_seen, baud_now;
 static bt_t bt;
-static uint8_t started, keyed, vol_now, mic_now, music_vol_now;
+static uint8_t started, keyed, vol_now, mic_now, music_vol_now, link_was;
 
 /* PB6 USART1_TX, PB7 USART1_RX: AF7 with pull-up (docs/reports/uart-trace.md). */
 __attribute__((noinline)) void Pmr171Bt_PinsInit(void)
@@ -101,6 +102,13 @@ static void set_baud(void *u, uint32_t baud)
     HAL_NVIC_SetPriority(USART1_IRQn, 14, 0);
     HAL_NVIC_EnableIRQ(USART1_IRQn);
     baud_now = baud;
+}
+
+uint32_t Pmr171Bt_TxFree(void)
+{
+    if (!baud_now)
+        return 0;
+    return BT_TX_SIZE - 1u - (tx_head + BT_TX_SIZE - tx_tail) % BT_TX_SIZE;
 }
 
 int Pmr171Bt_Send(const uint8_t *buf, uint32_t len)
@@ -164,9 +172,8 @@ static void ptt(void *u, int on)
         RadioManagement_Request_TxOff();
 }
 
-/* Our protocol on a byte stream needs a per-port decoder in the oproto glue,
- * not there yet: its frames are dropped here (docs/reports/bt-fw.md). */
-static int feed_oproto(void *u, uint8_t b) { (void)u; (void)b; return 0; }
+/* Our protocol: the oproto glue's Bluetooth port, with its own decoder. */
+static int feed_oproto(void *u, uint8_t b) { (void)u; return Pmr171Oproto_BtFeed(b); }
 static int feed_cat(void *u, uint8_t b) { (void)u; return Pmr171Cat_BtFeed(b); }
 
 static const bt_ops_t ops = { send_cmd, set_baud, route, tx_check, ptt, feed_oproto, feed_cat, NULL };
@@ -199,6 +206,9 @@ void Pmr171Bt_Poll(void)
     if (n)
         bt_rx(&bt, chunk, n, now);
     bt_poll(&bt, now);
+    if (link_was && !bt.link)
+        Pmr171Oproto_BtClosed();              /* the module's DISCONNECT: our session there ends */
+    link_was = bt.link;
 }
 
 uint8_t Pmr171Bt_Family(void) { return bt_family(&bt); }

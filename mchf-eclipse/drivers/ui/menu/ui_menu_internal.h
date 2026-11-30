@@ -330,6 +330,11 @@ enum
     CONFIG_SMETER_ATTACK,
     CONFIG_SMETER_DECAY,
     MENU_DEBUG_SMOOTH_DYN_TUNE,
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+    CONFIG_PMR171_BT_VOL,       // last, so every menu number before them stays as it was
+    CONFIG_PMR171_BT_MIC,
+    CONFIG_PMR171_BT_MUSIC_VOL,
+#endif
     MAX_RADIO_CONFIG_ITEM   // Number of radio configuration menu items - This must ALWAYS remain as the LAST item!
 };
 

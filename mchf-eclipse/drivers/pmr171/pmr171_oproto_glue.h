@@ -29,6 +29,10 @@ int  Pmr171Oproto_PttActive(void);
 int  Pmr171Oproto_PortClaimed(void);
 /* TX left the TX policy's bound after the key-up (RadioManagement_ChangeFrequency): the link's key-up ends. */
 void Pmr171Oproto_TxRefused(uint8_t txcheck);
+/* Bluetooth (pmr171_bt_glue.c, main loop): a byte of ours from USART1, 1 while a frame is open. */
+int  Pmr171Oproto_BtFeed(uint8_t b);
+/* Bluetooth: the module's link dropped; the port's session ends as USB's does on close. */
+void Pmr171Oproto_BtClosed(void);
 /* The keyboard: 1 when the accept prompt took this UHSDR button. */
 int  Pmr171Oproto_Key(uint32_t button);
 #endif

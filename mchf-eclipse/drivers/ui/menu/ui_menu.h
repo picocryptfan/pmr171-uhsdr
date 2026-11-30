@@ -63,6 +63,9 @@ enum MENU_INFO_ITEM
     INFO_HWLICENCE,
     INFO_CODEC,
     INFO_CODEC_TWINPEAKS,
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+    INFO_PMR171_BT_FAMILY,      // last, so the info numbers before it stay
+#endif
 };
 
 const char* UiMenu_GetSystemInfo(uint32_t* m_clr_ptr, int info_item);

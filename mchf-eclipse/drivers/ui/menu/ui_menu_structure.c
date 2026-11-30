@@ -41,6 +41,9 @@ enum MENU_GROUP_ITEM
     MENU_SYSINFO,
     MENU_DEBUG,
     MENU_HALL_OF_FAME,
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+    MENU_BLUETOOTH,             // last, so the groups before it keep their numbers
+#endif
 };
 
 
@@ -53,6 +56,9 @@ const MenuDescriptor topGroup[] =
     { MENU_TOP, MENU_GROUP, MENU_FILTER, NULL, "Filter Selection", UiMenuDesc("Select the filters for filter button by mode. Each mode can have up to 4 filters for quick selection via short press Filter button G4.") },
     { MENU_TOP, MENU_GROUP, MENU_POW, NULL, "PA Configuration", UiMenuDesc("Menu for power amplifier parameter and tune function adjustments") },
     { MENU_TOP, MENU_GROUP, MENU_MEN2TOUCH, NULL, "Touchscreen via Menu", UiMenuDesc("All functions which are available by touchscreen here are available as menu selectables") },
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+    { MENU_TOP, MENU_GROUP, MENU_BLUETOOTH, NULL, "Bluetooth", UiMenuDesc("The Bluetooth module: its volumes, mic level and the family it answered as") },
+#endif
     { MENU_TOP, MENU_GROUP, MENU_SYSINFO, NULL, "System Info", UiMenuDesc("Lists various system info values") },
     { MENU_TOP, MENU_GROUP, MENU_DEBUG, NULL, "Debug/Exper. Settings", UiMenuDesc("As the name says, contains debug or expert settings usually not relevant for operating the mcHF") },
     { MENU_TOP, MENU_GROUP, MENU_HALL_OF_FAME, NULL, "Hall of Fame", UiMenuDesc("Thanks to all who contributed to the project") },
@@ -436,6 +442,17 @@ const MenuDescriptor infoGroup[] =
     { MENU_SYSINFO, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+const MenuDescriptor bluetoothGroup[] =
+{
+    { MENU_BLUETOOTH, MENU_INFO, INFO_PMR171_BT_FAMILY, NULL, "Module Family", UiMenuDesc("The family the Bluetooth module answered as at start-up: A (AT+QV), B (AT+BAUD), Moved (set to 115200, ready at the next start), None, or Probing while it is asked. Read only.") },
+    { MENU_BLUETOOTH, MENU_ITEM, CONFIG_PMR171_BT_VOL, NULL, "BT Volume", UiMenuDesc("The module's volume, 0-15, 5 by default.") },
+    { MENU_BLUETOOTH, MENU_ITEM, CONFIG_PMR171_BT_MIC, NULL, "BT Mic Level", UiMenuDesc("The module's mic level, 0-15, 5 by default; family B modules only.") },
+    { MENU_BLUETOOTH, MENU_ITEM, CONFIG_PMR171_BT_MUSIC_VOL, NULL, "BT MUSIC Volume", UiMenuDesc("The module's volume while MUSIC is open, 0-15, 15 by default.") },
+    { MENU_BLUETOOTH, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
+};
+#endif
+
 const MenuDescriptor debugGroup[] =
 {
     { MENU_DEBUG, MENU_ITEM, MENU_DEBUG_ENABLE_INFO, NULL,"Enable Debug Info Display", UiMenuDesc("Enable debug outputs on LCD for testing purposes (touch screen coordinates, load) and audio interrupt duration indication via green led") },
@@ -532,6 +549,9 @@ MenuGroupState men2touchState;
 MenuGroupState infoGroupState;
 MenuGroupState debugGroupState;
 MenuGroupState hall_of_fameGroupState;
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+MenuGroupState bluetoothGroupState;
+#endif
 
 
 const MenuGroupDescriptor groups[] =
@@ -547,4 +567,7 @@ const MenuGroupDescriptor groups[] =
     { infoGroup, &infoGroupState, topGroup },  // Group 8
     { debugGroup, &debugGroupState, topGroup },  // Group 9
     { hall_of_fameGroup, &hall_of_fameGroupState, topGroup },  // Group 10
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+    { bluetoothGroup, &bluetoothGroupState, topGroup },  // Group 11
+#endif
 };

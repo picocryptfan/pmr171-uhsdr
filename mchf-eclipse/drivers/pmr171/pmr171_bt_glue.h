@@ -25,6 +25,7 @@ uint8_t Pmr171Bt_Family(void);
 int     Pmr171Bt_Music(int open);
 /* Queues len bytes for USART1; 0 when the port is off or full, never waits. */
 int     Pmr171Bt_Send(const uint8_t *buf, uint32_t len);
+uint32_t Pmr171Bt_TxFree(void);   /* bytes the transmit ring takes now; 0 before the port is up */
 int     Pmr171Bt_PttActive(void);
 /* firmware/cat's A5 parser on CAT_IF_BT (pmr171_cat_glue.c): 1 while in a frame. */
 int     Pmr171Cat_BtFeed(uint8_t b);
