@@ -30,6 +30,9 @@
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_fm_glue.h"
 #include "pmr171_lights_glue.h"
+#include "pmr171_vox_glue.h"
+#include "vox.h"
+#include "bandpull.h"
 #include "txprotect.h"
 #include "pmr171_uart_glue.h"
 #include "pmr171_cat_glue.h"
@@ -325,6 +328,9 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_BACKLIGHT, &ts.lcd_backlight_brightness, LIGHTS_LEVEL_DEFAULT, 0, LIGHTS_LEVEL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_FAN_TEMP, &pmr171_fan_temp, LIGHTS_FAN_TEMP_DEFAULT, LIGHTS_FAN_TEMP_MIN, LIGHTS_FAN_TEMP_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_FAN_AUTO, &pmr171_fan_auto, LIGHTS_FAN_AUTO_DEFAULT, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_BAND_PULL, &pmr171_band_pull, BANDPULL_DEFAULT, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_VOX_EN, &pmr171_vox_en, VOX_ENABLE_DEFAULT, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_VOX_THRESHOLD, &pmr171_vox_threshold, VOX_THRESHOLD_DEFAULT, 0, VOX_THRESHOLD_MAX},
 #endif
     { ConfigEntry_UInt8, EEPROM_PMR171_REGION, &pmr171_region, TXP_REGION_NONE, 0, TXP_REGION_COUNT - 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_DEFAULT, 0, PMR171_RFPATH_MODEL_UNSET},

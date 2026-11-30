@@ -188,6 +188,36 @@ uint16_t audio_out_buffer_fill()
     return ((((temp_head < out_buffer_tail)?USB_AUDIO_OUT_BUF_SIZE:0) + temp_head) - out_buffer_tail);
 }
 
+#ifdef PMR171_BOARD
+// PMR-171 VOX: the interrupt only counts packets; the level is read from the main loop
+static volatile uint32_t out_pkt_count;
+uint32_t UsbdAudio_OutPackets(void)
+{
+    return out_pkt_count;
+}
+
+uint8_t UsbdAudio_OutUp(void)
+{
+    return hUsbDeviceFS.dev_state == USBD_STATE_CONFIGURED
+            && AudioState != AUDIO_STATE_INACTIVE && AudioState != AUDIO_STATE_ERROR;
+}
+
+// the newest n samples the PC sent, oldest first; read only, so a race costs one stale sample
+uint16_t UsbdAudio_OutRecent(int16_t *dst, uint16_t n)
+{
+    const uint16_t head = out_buffer_head;
+    if (n > USB_AUDIO_OUT_BUF_SIZE)
+    {
+        n = USB_AUDIO_OUT_BUF_SIZE;
+    }
+    for (uint16_t i = 0; i < n; i++)
+    {
+        dst[i] = out_buffer[(head + USB_AUDIO_OUT_BUF_SIZE - n + i) % USB_AUDIO_OUT_BUF_SIZE];
+    }
+    return n;
+}
+#endif
+
 volatile int16_t* audio_out_buffer_next_pkt(uint32_t len)
 {
     if (audio_out_buffer_fill() >= len)
@@ -374,6 +404,9 @@ static int8_t AUDIO_AudioCmd_FS (uint8_t* pbuf, uint32_t size, uint8_t cmd)
 
             }
             AudioState = AUDIO_STATE_PLAYING;
+#ifdef PMR171_BOARD
+            out_pkt_count++;
+#endif
             return USBD_OK;
         }
         else /* Not allowed command */

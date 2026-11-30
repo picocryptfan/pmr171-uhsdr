@@ -233,6 +233,8 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     INC_DIRS += -I$(PMR171_FW)/fmchip
     SRC += drivers/pmr171/pmr171_lights_glue.c $(PMR171_FW)/lights/lights.c   # the SET menu's green LED and fan patterns, the fan rule
     INC_DIRS += -I$(PMR171_FW)/lights
+    SRC += drivers/pmr171/pmr171_vox_glue.c $(PMR171_FW)/vox/vox.c $(PMR171_FW)/bandpull/bandpull.c   # VOX on USB audio, the OUT-BAND-EN recall rule
+    INC_DIRS += -I$(PMR171_FW)/vox -I$(PMR171_FW)/bandpull
     INC_DIRS += -I$(PMR171_FW)/menuwalk -I$(PMR171_FW)/oproto -I$(PMR171_FW)/rtsrule -I$(PMR171_FW)/opctl -I$(PMR171_FW)/chanstore -I$(PMR171_FW)/calib -I$(PMR171_FW)/memmap -I$(PMR171_FW)/chanui -I$(PMR171_FW)/scan
   endif
 endif

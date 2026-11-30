@@ -16,6 +16,7 @@
 #include "fm_subaudible_tone_table.h"
 #include "pmr171_tune_glue.h"
 #include "pmr171_chanui_glue.h"
+#include "pmr171_vox_glue.h"
 #include "keys.h"
 #include "cat_proto.h"
 #include "chanui.h"
@@ -93,7 +94,7 @@ static void recall(uint16_t idx)
     const chan_record_t *r = chan_get(idx);
     if (!chanui_in_use(idx)) return;
     set_cat_mode(r->rx_mode);
-    df.tune_new = Pmr171Tune_Clamp(r->rx_hz);      /* applied by the main loop, as a CAT set */
+    df.tune_new = Pmr171BandPull_Recall(Pmr171Tune_Clamp(r->rx_hz)); /* applied by the main loop, as a CAT set; OUT-BAND-EN */
     set_split(r->rx_hz, r->tx_hz);
     set_tones(r->tx_ctcss, r->rx_ctcss);
     const uint8_t p = chanui_ext_power(idx);        /* 1 minimal .. 5 full; 0 keeps the VFO's */

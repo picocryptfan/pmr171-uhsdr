@@ -143,6 +143,13 @@
 }
 #endif
 
+#ifdef PMR171_BOARD
+// PMR-171 VOX: packet count, stream up, the newest samples from the PC (usbd_audio_if.c)
+uint32_t UsbdAudio_OutPackets(void);
+uint8_t UsbdAudio_OutUp(void);
+uint16_t UsbdAudio_OutRecent(int16_t *dst, uint16_t n);
+#endif
+
 #endif /* __USBD_AUDIO_IF_H */
 
 /************************ (C) COPYRIGHT STMicroelectronics *****END OF FILE****/

@@ -57,6 +57,7 @@
 #include "radio_management.h"
 #ifdef PMR171_BOARD
 #include "pmr171_tune_glue.h"
+#include "pmr171_vox_glue.h"
 #endif
 #include "soft_tcxo.h"
 
@@ -3306,6 +3307,9 @@ void UiDriver_SelectBandMemory(uint16_t vfo_sel, uint8_t new_band_index)
 
 		// TODO: There is a strong similarity to code in UiDriverProcessFunctionKeyClick around line 2053
 		df.tune_new = vfo[vfo_sel].band[new_band_index].dial_value;	// Load value from VFO
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+		df.tune_new = Pmr171BandPull_Band(df.tune_new, RadioManagement_GetBandInfo(new_band_index)); // OUT-BAND-EN, off by default
+#endif
 
 		bool new_lsb = RadioManagement_CalculateCWSidebandMode();
 
@@ -7440,6 +7444,9 @@ void UiDriver_TaskHandler_MainTasks()
 	    if (ms - prot_ms >= 10u)
 	    {
 	        prot_ms = ms;
+#if defined(PMR171_CAT)
+	        Pmr171Vox_Tick();   // VOX on USB audio: its key request is checked by the PTT handler below
+#endif
 	        RadioManagement_HandlePttOnOff();
 	        const char *txt = Pmr171TxProtect_Tick(ms); // SWR, PA temperature, battery, TX timer, watchdogs
 	        if (txt != NULL)

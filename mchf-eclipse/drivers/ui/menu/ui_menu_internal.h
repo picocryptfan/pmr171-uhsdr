@@ -346,6 +346,9 @@ enum
     CONFIG_PMR171_BACKLIGHT,
     CONFIG_PMR171_FAN_TEMP,
     CONFIG_PMR171_FAN_AUTO,
+    CONFIG_PMR171_BAND_PULL,    // OUT-BAND-EN and VOX, after the lights for the same reason
+    CONFIG_PMR171_VOX_EN,
+    CONFIG_PMR171_VOX_THRESHOLD,
 #endif
     MAX_RADIO_CONFIG_ITEM   // Number of radio configuration menu items - This must ALWAYS remain as the LAST item!
 };

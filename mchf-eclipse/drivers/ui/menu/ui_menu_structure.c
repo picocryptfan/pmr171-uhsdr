@@ -468,6 +468,9 @@ const MenuDescriptor pmr171SetGroup[] =
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_BACKLIGHT, NULL, "BACKLIGHT", UiMenuDesc("The display backlight's brightness, 0-5, 5 the brightest (the default).") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_TEMP, NULL, "FAN-EN-TEMP", UiMenuDesc("The PA temperature the fan starts at, 30-70 C, 45 by default; it stops 2 C below. With no temperature reading the fan runs.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_AUTO, NULL, "FAN-AUTO", UiMenuDesc("On (the default): the fan's speed follows the temperature. Off: full speed whenever it runs.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_BAND_PULL, NULL, "OUT-BAND-EN", UiMenuDesc("Off (the default): a band change or a channel recall keeps a frequency outside the band. On: it goes to the band start plus 3 kHz, as the stock does. TX is not affected.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_VOX_EN, NULL, "VOX_EN", UiMenuDesc("VOX on USB audio, off by default. Keys TX only while the TX audio source is USB, through the same TX check as CAT TX.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_VOX_THRESHOLD, NULL, "VOX_THRESHOLD", UiMenuDesc("The USB audio level that keys VOX, 1-100 % of full scale, 50 by default; 0 is off. It drops 0.5 s after the level falls.") },
     { MENU_PMR171_SET, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 #endif
