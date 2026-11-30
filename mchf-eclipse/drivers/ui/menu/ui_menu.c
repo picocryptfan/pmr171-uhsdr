@@ -2675,6 +2675,10 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     case CONFIG_PMR171_VOX_EN:
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_vox_en, VOX_ENABLE_DEFAULT, options, &clr);
+        if (pmr171_vox_en && Pmr171Vox_Locked())
+        {
+            txt_ptr = " LOCKED"; // after a TOT, a trip or a refused key-up, until turned off and on
+        }
         break;
     case CONFIG_PMR171_VOX_THRESHOLD:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_vox_threshold, 0, VOX_THRESHOLD_MAX, VOX_THRESHOLD_DEFAULT, 1);

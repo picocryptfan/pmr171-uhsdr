@@ -64,6 +64,11 @@ bool Pmr171Vox_Holding(void)
     return vox.keyed != 0;
 }
 
+bool Pmr171Vox_Locked(void)
+{
+    return vox_locked(&vox) != 0;
+}
+
 uint32_t Pmr171BandPull_Band(uint32_t hz, const BandInfo *b)
 {
     if (b == NULL || RadioManagement_IsGenericBand(b))
