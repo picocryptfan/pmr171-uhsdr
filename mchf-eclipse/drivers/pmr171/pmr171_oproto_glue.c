@@ -32,9 +32,9 @@
 #define OP_RESERVE     256u       /* CDC room a stream frame leaves for replies */
 #define OP_NOTICE_MS   3000u      /* how long "control taken back" stays up */
 #ifdef PMR171_RX_ONLY
-#define OP_CAPS        0x2E4Fu    /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8 */
+#define OP_CAPS        0xAE4Fu    /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8, 15 PACKET */
 #else
-#define OP_CAPS        0x6E4Fu    /* and 14 FT8 sending */
+#define OP_CAPS        0xEE4Fu    /* and 14 FT8 sending */
 #endif
 #define LK_HOLD_MS     5000u      /* a link's held key is let go after this */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
@@ -490,7 +490,7 @@ int Pmr171Oproto_PushFt8(const struct oproto_msg *m)
     P = was;
     return any ? sent : -1;
 }
-/* DECODE (0x94) to each session that turned on settings or FT8; -1 when none */
+/* DECODE (0x94) and PACKET (0x98) to each session that turned on settings or FT8; -1 when none */
 int Pmr171Oproto_PushDecode(const struct oproto_msg *m)
 {
     return Pmr171Oproto_PushFt8(m);
