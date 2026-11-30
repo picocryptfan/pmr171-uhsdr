@@ -2473,9 +2473,11 @@ static uint16_t UiLcdHy28_ReadDisplayId_ST7789(void)
 void UiLcdHy28_Pmr171_Restart(void)
 {
     if (pmr171_lcdlog.restart_tick == 0 && HAL_GetTick() >= 5000u
-        && mchf_display.DeviceCode == 0x7789 && mchf_display.lcd_cs_pio != NULL
-        && (mchf_display.lcd_cs_pio->ODR & mchf_display.lcd_cs))
+        && mchf_display.DeviceCode == 0x7789 && mchf_display.lcd_cs_pio != NULL)
     {
+        // the UI leaves the select low after each bulk write until its next one opens
+        // (UiLcdHy28_OpenBulkWrite), so finish that write here rather than wait for a high select
+        UiLcdHy28_FinishWaitBulkWrite();
         pmr171_lcdlog.restart_cmds = pmr171_lcdlog.cmds;
         pmr171_lcdlog.restart_tick = HAL_GetTick();
         Pmr171_BootScreen_Draw(&st7789_bus);
