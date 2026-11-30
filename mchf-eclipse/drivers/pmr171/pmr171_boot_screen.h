@@ -11,7 +11,9 @@
 
 #include "ui_lcd_st7789.h"
 
+#ifndef PMR171_BOOT_SCREEN_FONTS_DECLARED   /* ui_lcd_hy28.c declares them its own way */
 extern const sFONT GL_Font16x24, GL_Font8x12;
+#endif
 
 #define PMR171_BOOT_FG  ST7789_RGB565(255, 255, 255)
 #define PMR171_BOOT_BG  0x0000

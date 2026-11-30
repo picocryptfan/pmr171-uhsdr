@@ -49,6 +49,7 @@
     #include "ui_lcd_st7789.h"
     #include "pmr171_boot_pins.h"
     #include "pmr171_power_glue.h"
+    #define PMR171_BOOT_SCREEN_FONTS_DECLARED
     #include "pmr171_boot_screen.h"
 #endif
 
