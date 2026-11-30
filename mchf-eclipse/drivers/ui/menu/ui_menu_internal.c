@@ -5,6 +5,9 @@
  *      Author: danilo
  */
 
+#ifdef PMR171_BOARD
+#include "pmr171_menu_glue.h"
+#endif
 #include "ui_menu.h"
 #include "ui_menu_internal.h"
 #include "ui_lcd_hy28.h" // for colors!
@@ -375,6 +378,10 @@ bool UiMenu_FillSlotWithEntry(MenuDisplaySlot* here, const MenuDescriptor* entry
 // DISPLAY SPECIFIC CODE BEGIN
 void UiMenu_DisplayValue(const char* value,uint32_t clr,uint16_t pos)
 {
+#ifdef PMR171_BOARD
+    if (Pmr171Menu_Quiet())
+        return;                         /* the link drew the item, not the menu */
+#endif
     UiLcdHy28_PrintTextRight(ts.Layout->MENU_CURSOR_X - 4, ts.Layout->MENU_IND.y + (pos * 12), value, clr, Black, 0);       // yes, normal position
 }
 static void UiMenu_DisplayLabel(const char* label,uint32_t clr,uint16_t pos)

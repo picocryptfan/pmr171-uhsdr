@@ -316,7 +316,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_MUSIC_VOL, &pmr171_bt_music_vol, PMR171_BT_MUSIC_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
 #endif
     { ConfigEntry_UInt8, EEPROM_PMR171_REGION, &pmr171_region, TXP_REGION_NONE, 0, TXP_REGION_COUNT - 1},
-    { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_UNSET, 0, PMR171_RFPATH_MODEL_UNSET},
+    { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_DEFAULT, 0, PMR171_RFPATH_MODEL_UNSET},
     { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_CALIB_IMPORTED, &pmr171_calib_imported, 0, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_TOT_TIMER, &pmr171_tot_timer, PMR171_TOT_DEFAULT, 40, 61},
     { ConfigEntry_UInt8, EEPROM_PMR171_USB_SDR, &pmr171_usb_sdr, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ},

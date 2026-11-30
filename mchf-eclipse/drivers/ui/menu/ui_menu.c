@@ -43,6 +43,12 @@
 
 #include "fm_subaudible_tone_table.h"
 #include "tx_processor.h"
+#ifdef PMR171_BOARD
+#include "pmr171_menu_glue.h"   /* the open protocol reads values through the step helpers */
+#define MENU_PROBE(v, lo, hi) Pmr171Menu_Probe((int32_t)(v), (int32_t)(lo), (int32_t)(hi))
+#else
+#define MENU_PROBE(v, lo, hi)
+#endif
 
 #define CLR_OR_SET_BITMASK(cond,value,mask) ((value) = (((cond))? ((value) | (mask)): ((value) & ~(mask))))
 
@@ -125,6 +131,7 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 // returns true if the value was changed in its value!
 bool __attribute__ ((noinline)) UiDriverMenuItemChangeUInt8(int var, MenuProcessingMode_t mode, volatile uint8_t* val_ptr,uint8_t val_min,uint8_t val_max, uint8_t val_default, uint8_t increment)
 {
+    MENU_PROBE(*val_ptr, val_min, val_max);
     uint8_t old_val = *val_ptr;
 
     if(var >= 1)	 	// setting increase?
@@ -165,6 +172,7 @@ bool __attribute__ ((noinline)) UiDriverMenuItemChangeUInt8(int var, MenuProcess
 
 bool __attribute__ ((noinline)) UiDriverMenuItemChangeUInt32(int var, MenuProcessingMode_t mode, volatile uint32_t* val_ptr,uint32_t val_min,uint32_t val_max, uint32_t val_default, uint32_t increment)
 {
+    MENU_PROBE(*val_ptr, val_min, val_max);
     uint32_t old_val = *val_ptr;
     if(var >= 1)	 	// setting increase?
     {
@@ -203,6 +211,7 @@ bool __attribute__ ((noinline)) UiDriverMenuItemChangeUInt32(int var, MenuProces
 
 bool __attribute__ ((noinline)) UiDriverMenuItemChangeInt(int var, MenuProcessingMode_t mode, volatile int* val_ptr,int val_min,int val_max, int val_default, uint32_t increment)
 {
+    MENU_PROBE(*val_ptr, val_min, val_max);
     uint32_t old_val = *val_ptr;
     if(var >= 1)	 	// setting increase?
     {
@@ -247,6 +256,7 @@ inline bool UiDriverMenuItemChangeInt32(int var, MenuProcessingMode_t mode, vola
 
 bool __attribute__ ((noinline)) UiDriverMenuItemChangeInt16(int var, MenuProcessingMode_t mode, volatile int16_t* val_ptr,int16_t val_min,int16_t val_max, int16_t val_default, uint16_t increment)
 {
+    MENU_PROBE(*val_ptr, val_min, val_max);
     uint32_t old_val = *val_ptr;
     if(var >= 1)	 	// setting increase?
     {

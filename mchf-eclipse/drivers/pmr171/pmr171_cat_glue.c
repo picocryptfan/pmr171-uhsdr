@@ -6,6 +6,7 @@
  */
 #include "uhsdr_board.h"
 #include "pmr171_cat_glue.h"
+#include "pmr171_txpolicy_glue.h"
 #include "usb_device.h"
 #include "usbd_cdc_if.h"
 #include "audio_driver.h"
@@ -569,7 +570,21 @@ static uint32_t glue_tick(void)
     return HAL_GetTick();
 }
 
+/* 0x54: the menu's Region, in the stock's numbers (0 all, 1-3 ITU regions 1-3, 4 air:
+ * docs/hardware-reference.md); air has no region here and is refused.  Canada and the US
+ * read back as 2.  Never during TX; with Region Lock off it changes nothing TX can do,
+ * and the filter and PA bound holds whatever the region. */
+static const uint8_t region_stock[TXP_REGION_COUNT] = { 0, 1, 2, 3, 2, 2 };   /* by txp_region_t */
+static int glue_region(int set)
+{
+    const uint8_t now = pmr171_region < TXP_REGION_COUNT ? region_stock[pmr171_region] : 0;
+    if (set >= 0 && set <= 3 && set != now && ts.txrx_mode != TRX_MODE_TX)
+        (void)Pmr171TxPolicy_SetRegion((uint8_t)set);   /* 0-3 are txp_region_t's none and ITU 1-3 */
+    return pmr171_region < TXP_REGION_COUNT ? region_stock[pmr171_region] : 0;
+}
+
 static const struct cat_radio_ops glue_ops = {
+    .region      = glue_region,
     .set_freq    = glue_set_freq,
     .set_mode    = glue_set_mode,
     .set_ptt     = glue_set_ptt,

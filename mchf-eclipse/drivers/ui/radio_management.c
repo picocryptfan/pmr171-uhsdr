@@ -1273,7 +1273,7 @@ const int BAND_FILTER_NUM = sizeof(mchf_rf_bandFilters)/sizeof(BandFilterDescrip
  * @warning  If the frequency given in @p freq is too high for any of the filters, no filter change is executed.
  */
 #ifdef PMR171_BOARD
-uint8_t pmr171_rfpath_model = PMR171_RFPATH_MODEL_UNSET;
+uint8_t pmr171_rfpath_model = PMR171_RFPATH_MODEL_DEFAULT;
 int (*pmr171_rfpath_switch)(uint32_t hz);
 int (*pmr171_rfpath_would_switch)(uint32_t hz);
 void (*pmr171_pll_tune)(uint32_t hz); // the receive LO on SPI4 (pmr171_pll_glue.c)

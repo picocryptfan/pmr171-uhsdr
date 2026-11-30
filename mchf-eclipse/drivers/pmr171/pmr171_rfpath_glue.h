@@ -4,8 +4,9 @@
  *
  * The variant: A is read once, like the stock, from expander 6 port 0 bits 6-7 after
  * the expander start-up. B, the stock's model identity, is the saved setting
- * pmr171_rfpath_model (EEPROM_PMR171_RFPATH_MODEL) with no default: until it is set
- * to 0-7, nothing is switched and the filters stay as the start-up left them.
+ * pmr171_rfpath_model (EEPROM_PMR171_RFPATH_MODEL), by default the
+ * model table's (6 on the PMR-171); set to unset (0xFF) nothing is switched and the
+ * filters stay as the start-up left them.
  */
 #ifndef PMR171_RFPATH_GLUE_H
 #define PMR171_RFPATH_GLUE_H
@@ -13,6 +14,12 @@
 #include <stdint.h>
 
 #define PMR171_RFPATH_MODEL_UNSET 0xFFu
+/* The model table: the receive filter model each board ships as (enum cat_model). The
+ * PMR-171 is 6 (the owner, 29 Nov 2026); the TBR-119 and Q900 are not known yet. */
+#define PMR171_RFPATH_MODEL_PMR171  6u
+#define PMR171_RFPATH_MODEL_TBR119  PMR171_RFPATH_MODEL_UNSET
+#define PMR171_RFPATH_MODEL_Q900    PMR171_RFPATH_MODEL_UNSET
+#define PMR171_RFPATH_MODEL_DEFAULT PMR171_RFPATH_MODEL_PMR171   /* this build's board */
 
 /* Both defined in radio_management.c, which tools/panelsim compiles without the
  * expanders: the setting, and the switch Pmr171RfPath_Init installs (NULL before). */
