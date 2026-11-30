@@ -382,6 +382,7 @@ int mchfMain(void)
     PMR171_HB_STAGE(PMR171_HB_STAGE_RX);
     Board_InitFull();
 
+    PMR171_HB_STAGE(PMR171_HB_STAGE_STORE);
     ConfigStorage_Init();
 #ifdef PMR171_BOARD
     Pmr171EepromCal_Import(); // the stock's calibration, read once from the serial EEPROM, never written

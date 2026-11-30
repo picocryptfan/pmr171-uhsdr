@@ -41,6 +41,7 @@
 #define HardFault_Handler  Pmr171Fault_HardFaultC
 #define MemManage_Handler  Pmr171Fault_MemManageC
 #define UsageFault_Handler Pmr171Fault_UsageFaultC
+#define NMI_Handler        Pmr171Fault_NmiC
 #else
 #define PMR171_FAULT() do { } while (0)
 #endif
@@ -368,16 +369,28 @@ void EXTI4_IRQHandler(void)   // left off: the encoder is polled from SysTick
 #undef HardFault_Handler
 #undef MemManage_Handler
 #undef UsageFault_Handler
-/* The fault vectors: pass the stacked frame (MSP or PSP, from EXC_RETURN bit 2) to
- * Pmr171Fault_Record. the handlers above are renamed *C and unused. */
+#undef NMI_Handler
+/* The fault vectors: write the heartbeat's fault record (marker, CFSR, HFSR, BFAR, IPSR;
+ * PC and LR unknown) with registers only, so a bad MSP still leaves it, then pass the
+ * stacked frame (MSP or PSP, from EXC_RETURN bit 2) to Pmr171Fault_Record. The handlers
+ * above are renamed *C and unused. Pmr171Fault_Default is startup's Default_Handler
+ * (any IRQ with no handler), Pmr171Fault_BusFault a BusFault outside UHSDR's probe. */
 #define PMR171_FAULT_ENTRY(name) \
     void name(void) __attribute__((naked)); \
     void name(void) \
     { \
-        __asm volatile("tst lr, #4\n" "ite eq\n" "mrseq r0, msp\n" "mrsne r0, psp\n" \
+        __asm volatile("movw r1, #0x0000\n" "movt r1, #0x2000\n" "movw r2, #0xED28\n" "movt r2, #0xE000\n" \
+                       "ldr r3, [r2]\n" "str r3, [r1, #28]\n" "ldr r3, [r2, #4]\n" "str r3, [r1, #32]\n" \
+                       "ldr r3, [r2, #16]\n" "str r3, [r1, #36]\n" "mrs r3, ipsr\n" "str r3, [r1, #40]\n" \
+                       "mvn r3, #0\n" "str r3, [r1, #20]\n" "str r3, [r1, #24]\n" \
+                       "movw r3, #0xFA17\n" "movt r3, #0xFA17\n" "str r3, [r1, #16]\n" "dsb\n" \
+                       "tst lr, #4\n" "ite eq\n" "mrseq r0, msp\n" "mrsne r0, psp\n" \
                        "b Pmr171Fault_Record\n"); \
     }
 PMR171_FAULT_ENTRY(HardFault_Handler)
 PMR171_FAULT_ENTRY(MemManage_Handler)
 PMR171_FAULT_ENTRY(UsageFault_Handler)
+PMR171_FAULT_ENTRY(NMI_Handler)
+PMR171_FAULT_ENTRY(Pmr171Fault_Default)
+PMR171_FAULT_ENTRY(Pmr171Fault_BusFault)
 #endif

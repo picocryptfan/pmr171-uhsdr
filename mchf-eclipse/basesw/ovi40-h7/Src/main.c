@@ -137,12 +137,18 @@ int main(void)
   HAL_RCC_DeInit();
 
   /* Configure the system clock */
+#if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD)
+  Pmr171Hb_Stage(PMR171_HB_STAGE_CLOCKS);
+#endif
   SystemClock_Config();
 
 #ifdef BOOTLOADER_BUILD
   Bootloader_Main();
 #else
   /* Initialize all configured peripherals */
+#if defined(PMR171_BOARD)
+  Pmr171Hb_Stage(PMR171_HB_STAGE_PERIPH);
+#endif
   MX_GPIO_Init();
   MX_DMA_Init();
   MX_ADC1_Init();
