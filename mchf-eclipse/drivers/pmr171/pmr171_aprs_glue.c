@@ -21,14 +21,16 @@
 #include <string.h>
 #include "uhsdr_board.h"                /* first: UHSDR's bool (no <stdbool.h> ahead of it) */
 #include "radio_management.h"
+#ifndef APRS_GLUE_HOST
+#include "audio_driver.h"               /* UHSDR's own headers, all ahead of ours (oproto.h brings <stdbool.h>) */
+#include "cat_driver.h"
+#endif
 #include "oproto.h"
 #include "afsk.h"
 #include "ax25.h"
 #include "beacon.h"
 #include "pmr171_aprs_glue.h"
 #ifndef APRS_GLUE_HOST
-#include "audio_driver.h"
-#include "cat_driver.h"
 #include "gps.h"
 #include "pmr171_oproto_glue.h"
 #include "pmr171_ft8_glue.h"
