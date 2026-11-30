@@ -80,6 +80,7 @@ uint16_t Flash_UpdateVariable(uint16_t addr, uint16_t value);
 int Pmr171Flash_ChanProgram(uint32_t addr, const uint32_t* words);   /* one 32-byte flash word */
 int Pmr171Flash_ChanErase(uint32_t sector);
 int Pmr171Flash_ChanReadable(uint32_t addr);   /* 1: the flash word reads without a bus fault or double ECC error */
+int Pmr171Flash_Readable(uint32_t addr, uint32_t len);   /* 1: every flash word in sectors 10-14 reads; read only */
 uint32_t Pmr171Flash_EccCount(void);           /* bank-2 ECC flags found and cleared */
 #endif
 

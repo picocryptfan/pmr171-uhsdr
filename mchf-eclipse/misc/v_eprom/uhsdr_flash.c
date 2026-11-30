@@ -229,9 +229,52 @@ static inline const volatile uint32_t* pmr171_flash_ptr(uint32_t addr)
     return (const volatile uint32_t*)(uintptr_t)addr;
 }
 
+/* The probe (chanstore-review finding 1, chanstore-reread findings 1 and 2): every
+ * load of sectors 10-14 goes through it, so a word torn by a power cut (a double
+ * ECC error) reads as unreadable instead of a bus fault at every boot. The flash
+ * word is loaded with FAULTMASK and BFHFNMIGN set, so a bus fault on it is
+ * ignored, then bank 2's double-error flag and the bus fault status say whether
+ * it read. Bank 2 is not cacheable (MPU_Config), so the loads reach the flash. */
+#define PMR171_PROBE_START ((uint32_t)0x08140000)   /* sector 10 */
+#define PMR171_PROBE_END   ((uint32_t)0x081E0000)   /* exclusive: sector 14, read only, is the last */
+
+/* loads the first n words of one flash word (any load reads the whole word and its ECC) */
+static bool pmr171_fw_read(uint32_t addr, uint32_t out[PMR171_FW_WORDS], uint32_t n)
+{
+    if (addr < PMR171_PROBE_START || addr >= PMR171_PROBE_END || (addr % PMR171_FW_BYTES) != 0)
+    {
+        return false;
+    }
+    __disable_fault_irq();
+    pmr171_ecc_clear();
+    SCB->CFSR = SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk;
+    SCB->CCR |= SCB_CCR_BFHFNMIGN_Msk;
+    __DSB();
+    __ISB();
+    const volatile uint32_t* p = pmr171_flash_ptr(addr);
+    for (uint32_t i = 0; i < n && i < PMR171_FW_WORDS; i++)
+    {
+        out[i] = p[i];
+    }
+    __DSB();
+    SCB->CCR &= ~SCB_CCR_BFHFNMIGN_Msk;
+    __DSB();
+    __ISB();
+    const bool bad = (FLASH->SR2 & FLASH_SR_DBECCERR) != 0 || (SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk) != 0;
+    pmr171_ecc_clear();
+    SCB->CFSR = SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk;
+    __enable_fault_irq();
+    return !bad;
+}
+
+/* an unreadable word equals nothing and is not blank */
 static bool pmr171_fw_equals(uint32_t addr, const uint32_t* words)
 {
-    const volatile uint32_t* p = pmr171_flash_ptr(addr);
+    uint32_t p[PMR171_FW_WORDS];
+    if (!pmr171_fw_read(addr, p, PMR171_FW_WORDS))
+    {
+        return false;
+    }
     for (uint32_t i = 0; i < PMR171_FW_WORDS; i++)
     {
         if (p[i] != words[i])
@@ -244,7 +287,11 @@ static bool pmr171_fw_equals(uint32_t addr, const uint32_t* words)
 
 static bool pmr171_fw_blank(uint32_t addr)
 {
-    const volatile uint32_t* p = pmr171_flash_ptr(addr);
+    uint32_t p[PMR171_FW_WORDS];
+    if (!pmr171_fw_read(addr, p, PMR171_FW_WORDS))
+    {
+        return false;
+    }
     for (uint32_t i = 0; i < PMR171_FW_WORDS; i++)
     {
         if (p[i] != 0xFFFFFFFF)
@@ -300,36 +347,34 @@ int Pmr171Flash_ChanProgram(uint32_t addr, const uint32_t* words)
     return retval == HAL_OK ? 0 : -1;
 }
 
-/* The channel store's probe (chanstore-review finding 1): the word is loaded with
- * FAULTMASK and BFHFNMIGN set, so a bus fault on it is ignored, then bank 2's
- * double-error flag and the bus fault status say whether it read. Bank 2 is not
- * cacheable (MPU_Config), so the loads reach the flash. */
+/* The channel store's probe: sectors 12-13 only */
 int Pmr171Flash_ChanReadable(uint32_t addr)
 {
-    if (addr < PMR171_CHAN_START || addr >= PMR171_CHAN_END || (addr % PMR171_FW_BYTES) != 0)
+    uint32_t w[PMR171_FW_WORDS];
+    if (addr < PMR171_CHAN_START || addr >= PMR171_CHAN_END)
     {
         return 0;
     }
-    __disable_fault_irq();
-    pmr171_ecc_clear();
-    SCB->CFSR = SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk;
-    SCB->CCR |= SCB_CCR_BFHFNMIGN_Msk;
-    __DSB();
-    __ISB();
-    const volatile uint32_t* p = pmr171_flash_ptr(addr);
-    for (uint32_t i = 0; i < PMR171_FW_WORDS; i++)
+    return pmr171_fw_read(addr, w, PMR171_FW_WORDS) ? 1 : 0;
+}
+
+/* 1: every flash word of [addr, addr + len) in sectors 10-14 reads (read only) */
+int Pmr171Flash_Readable(uint32_t addr, uint32_t len)
+{
+    uint32_t w[PMR171_FW_WORDS];
+    if (len == 0 || addr < PMR171_PROBE_START || addr >= PMR171_PROBE_END || len > PMR171_PROBE_END - addr
+        || (addr % PMR171_FW_BYTES) != 0)
     {
-        (void)p[i];
+        return 0;
     }
-    __DSB();
-    SCB->CCR &= ~SCB_CCR_BFHFNMIGN_Msk;
-    __DSB();
-    __ISB();
-    const int bad = (FLASH->SR2 & FLASH_SR_DBECCERR) != 0 || (SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk) != 0;
-    pmr171_ecc_clear();
-    SCB->CFSR = SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk;
-    __enable_fault_irq();
-    return bad ? 0 : 1;
+    for (uint32_t a = addr; a - addr < len; a += PMR171_FW_BYTES)
+    {
+        if (!pmr171_fw_read(a, w, PMR171_FW_WORDS))
+        {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 int Pmr171Flash_ChanErase(uint32_t sector)
@@ -359,10 +404,9 @@ static HAL_StatusTypeDef pmr171_erase_page(uint8_t page)
 
 static bool Flash_PageIsErased(uint8_t page)
 {
-    const volatile uint32_t* p = pmr171_flash_ptr(pmr171_page_base(page));
-    for (uint32_t idx = 0; idx < PAGE_SIZE / sizeof(uint32_t); idx++)
+    for (uint32_t off = 0; off < PAGE_SIZE; off += PMR171_FW_BYTES)
     {
-        if (p[idx] != 0xFFFFFFFF)
+        if (!pmr171_fw_blank(pmr171_page_base(page) + off))
         {
             return false;
         }
@@ -437,7 +481,11 @@ static bool pmr171_find(uint8_t page, uint16_t virtAddress, uint16_t* value)
 {
     for (uint32_t slot = pmr171_next_free_slot(page); slot > PMR171_SLOT_FIRST; slot--)
     {
-        const volatile uint32_t* p = pmr171_flash_ptr(pmr171_slot_addr(page, slot - 1));
+        uint32_t p[PMR171_FW_WORDS];
+        if (!pmr171_fw_read(pmr171_slot_addr(page, slot - 1), p, 2))
+        {
+            continue;                           /* unreadable: skipped, as a torn slot */
+        }
         uint32_t w0 = p[0];
         if ((w0 >> 16) == virtAddress && p[1] == ~w0)
         {

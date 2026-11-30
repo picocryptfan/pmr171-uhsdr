@@ -150,4 +150,6 @@ SECTIONS
 	
 	/* Check if data + heap + stack exceeds ram  limit */
 	ASSERT(__StackLimit >= __HeapLimit, "region ram  overflowed with stack")
+	/* bank 2 holds the stores and is not cacheable; a bank-2 erase would stall code there */
+	ASSERT(LOADADDR(.data) + SIZEOF(.data) <= 0x08100000, "the image runs into flash bank 2 (0x08100000)")
 }

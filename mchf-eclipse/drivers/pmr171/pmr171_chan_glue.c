@@ -77,10 +77,18 @@ static bool may_erase(void)
     return ts.txrx_mode != TRX_MODE_TX;
 }
 
+/* sector 14, read only: every flash word probed before calib_parse reads it, so a
+ * stock save cut by a power loss (a double ECC word) means no block, not a fault */
+static bool import_ready(void)
+{
+    return Pmr171Flash_Readable(CALIB_STORE_ADDR, CALIB_STORE_SIZE)
+        && chanimport_valid((const uint8_t *)CALIB_STORE_ADDR, CALIB_STORE_SIZE);
+}
+
 static bool import_stock(void)
 {
-    const uint8_t *blk = (const uint8_t *)CALIB_STORE_ADDR;     /* sector 14: read only */
-    if (!chanimport_valid(blk, CALIB_STORE_SIZE))
+    const uint8_t *blk = (const uint8_t *)CALIB_STORE_ADDR;
+    if (!import_ready())
         return false;
     const rfp_tune_limits_t t = Pmr171Tune_Limits();
     struct chanimport im = { blk, CALIB_STORE_SIZE, t.lo_hz, t.hi_hz, CAT_M_DMR, 0 };
@@ -111,8 +119,8 @@ void Pmr171Chan_Init(void)
 
 int Pmr171Chan_ImportStock(void)
 {
-    if (!cs_open || !may_erase())
-        return 0;
+    if (!cs_open || !may_erase() || !import_ready())
+        return 0;                                /* no import: the waiting saves stay */
     n_waiting = 0;
     return import_stock() ? 1 : 0;
 }
