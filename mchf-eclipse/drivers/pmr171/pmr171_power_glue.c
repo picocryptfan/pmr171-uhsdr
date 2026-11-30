@@ -22,6 +22,15 @@ void Pmr171Power_HoldEarly(void)
     g.Pull = GPIO_PULLUP;
     g.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(PMR171_FULL_POWER_HOLD_PORT, &g);
+    /* the fan (PG12) off from here until its driver takes it: the pin floats from reset, and
+     * SPI6's set-up leaves it alone on this board (spi.c, PMR171_BOARD) */
+    __HAL_RCC_GPIOG_CLK_ENABLE();
+    HAL_GPIO_WritePin(PMR171_FULL_FAN_PORT, PMR171_FULL_FAN_PIN, GPIO_PIN_RESET);
+    g.Pin = PMR171_FULL_FAN_PIN;
+    g.Mode = GPIO_MODE_OUTPUT_PP;
+    g.Pull = GPIO_NOPULL;
+    g.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(PMR171_FULL_FAN_PORT, &g);
     pmr171_diag.magic = 0x44494147u;
 }
 
