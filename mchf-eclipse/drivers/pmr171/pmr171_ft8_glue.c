@@ -229,10 +229,16 @@ void Pmr171Ft8_TxAudio(AudioSample_t *a, uint16_t n)
     for (; i < n; i++) a[i].l = a[i].r = 0;
 }
 
-/* TX or a key-up not ours: a panel key, CAT, the link's PTT, VOX, tune */
+/* another source holds TX or asks for it: CAT, the link's PTT, VOX, tune (its own audio goes out) */
+static bool other_holds(void)
+{
+    return CatDriver_CatPttActive() || Pmr171Oproto_PttActive() || Pmr171Vox_Holding() || ts.tune;
+}
+
+/* TX or a key-up not ours: a panel key (any key stops a send), or another source */
 static bool other_tx(void)
 {
-    return Pmr171Keys_Physical() != 0u || CatDriver_CatPttActive() || Pmr171Oproto_PttActive() || Pmr171Vox_Holding() || ts.tune;
+    return Pmr171Keys_Physical() != 0u || other_holds();
 }
 
 /* a send keyed, from its key-up until its unkey: the PTT handler holds TX on, as for VOX */
@@ -249,6 +255,7 @@ static void send_tick(uint32_t now, int64_t utc)
     const struct fx_run_in in = {
         .utc_ms = utc, .ms = now, .tx_on = ts.txrx_mode == TRX_MODE_TX, .pending = ts.ptt_req, .audio_done = tx_done,
         .other = other_tx(), .link_up = (uint8_t)Pmr171Oproto_InControl(run_port), .decoding = dec_busy,
+        .other_tx = other_holds(),
     };
     uint32_t lead = 0;
     switch (fx_run_tick(&RUN, &in, &lead)) {
@@ -277,7 +284,7 @@ static void send_tick(uint32_t now, int64_t utc)
     default:
         break;
     }
-    if (fx_run_audio_free(&RUN, &in)) tx_audio = 0;   /* TX off, or another key's TX: its own audio */
+    if (fx_run_audio_free(&RUN, &in)) tx_audio = 0;   /* TX off, or another source's TX: its own audio; a plain key: zeros */
     /* FT8_TX to the links when it changes (the watchdog by the minute) */
     const uint16_t wd_min = (uint16_t)((fx_run_wd_left(&RUN, now) + 59u) / 60u);
     if (pushed_tx.run != RUN.run || pushed_tx.step != RUN.seq.state || pushed_tx.stop != RUN.stop

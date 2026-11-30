@@ -1006,6 +1006,42 @@ uint32_t RadioManagement_GetRXDialFrequency()
  */
 static __IO bool  radioManagement_SwitchTxRx_running;
 
+#ifdef PMR171_BOARD
+// PMR-171: TX lock, the TX range or the region changed while keyed, from any source (the menu,
+// CAT, a link): the key-up's TX check is asked again at once, as for a frequency move, and a
+// refusal unkeys whatever holds TX (PTT, CAT, the link, VOX, an FT8 send, tune). A change that
+// still allows the frequency leaves TX on. Called by Pmr171TxPolicy_Tick, each main-loop pass.
+void RadioManagement_Pmr171TxRecheck(void)
+{
+    if (ts.txrx_mode != TRX_MODE_TX)
+    {
+        return;
+    }
+    const txp_result_t txp = Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode);
+    if (txp == TXP_OK)
+    {
+        return;
+    }
+    ts.ptt_req = false;
+#ifdef PMR171_CAT
+    CatDriver_DropPtt(); // a CAT program's key-up ends too; its next PTT on meets the TX check
+    Pmr171Oproto_TxRefused((uint8_t)txp);
+#endif
+    if (ts.tune)
+    {
+        ts.tune = RadioManagement_Tune(false);
+    }
+    else if (RadioManagement_SwitchTxRx_Possible())
+    {
+        RadioManagement_SwitchTxRx(TRX_MODE_RX, false);
+    }
+    else
+    {
+        ts.tx_stop_req = true;
+    }
+}
+#endif
+
 /**
  * This function should only return true if it is absolutely safe to switch between Tx and Rx in an interrupt. Better safe than sorry.
  * @return true if we can switch because no code is running in a critical section
