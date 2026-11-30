@@ -5,8 +5,9 @@
  * the linker's .fxarena; nothing else goes there, tools/check-pmr171-layout.sh). The
  * audio interrupt copies the 12 kHz (or 24 kHz) USB audio into a ring; each main-loop
  * pass drains it into fx_feed, then runs one slice of a waiting decode and sends the list
- * to the links in parts. The clock: the link's UTC when it set one, else the RTC's time of
- * day when the board's RTC runs (ts.rtc_present), else the local clock alone.
+ * to the links in parts. The clock (firmware/ft8/fx_clock.c): the link's UTC when it set one,
+ * else GPS UTC while a fix is held and GPS CLOCK is on, else the RTC's time of day when the
+ * board's RTC runs (ts.rtc_present), else the local clock, on from the last sync.
  */
 #include <string.h>
 #include "uhsdr_board.h"
@@ -15,6 +16,7 @@
 #include "arena.h"
 #include "fx.h"
 #include "fx_ring.h"
+#include "fx_clock.h"
 #include "oproto.h"
 #include "pmr171_oproto_glue.h"
 #include "pmr171_ft8_glue.h"
@@ -68,6 +70,8 @@ static bool rtc_ok, link_ok, rtc_seen;
 static int64_t rtc_off, link_off;
 static uint32_t rtc_tr;
 static uint8_t rtc_edges;
+static struct fx_clock clk;
+_Static_assert(FX_CLOCK_GPS == (int)OPROTO_FT8_CLOCK_GPS && FX_CLOCK_LINK == (int)OPROTO_FT8_CLOCK_LINK, "the clock ids");
 /* the longest decode slice since FT8 or FT4 was turned on, DWT cycles (FT8_STATE) */
 static uint32_t slice_max;
 
@@ -98,10 +102,13 @@ static void clock_tick(uint32_t now)
 
 static uint8_t clock_src(int64_t *off)
 {
-    if (link_ok) { *off = link_off; return OPROTO_FT8_CLOCK_LINK; }
-    if (rtc_ok) { *off = rtc_off; return OPROTO_FT8_CLOCK_RTC; }
-    *off = 0;
-    return OPROTO_FT8_CLOCK_LOCAL;
+    uint32_t g_utc, g_at;
+    struct fx_clock_in in = { .link_ok = link_ok, .rtc_ok = rtc_ok, .link_off = link_off, .rtc_off = rtc_off };
+    if (Pmr171Gps_ClockSync(&g_utc, &g_at)) {
+        in.gps_ok = 1;
+        in.gps_off = (int64_t)g_utc - (int64_t)g_at;
+    }
+    return fx_clock_pick(&clk, &in, HAL_GetTick(), off);
 }
 
 void Pmr171Ft8_SetMode(uint8_t mode) { pmr171_ft8_mode = mode <= FT8_MODE_MAX ? mode : 0u; }

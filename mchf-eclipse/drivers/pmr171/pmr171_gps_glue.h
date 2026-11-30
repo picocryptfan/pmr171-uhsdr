@@ -25,6 +25,9 @@ int      Pmr171Gps_Now(struct gps_fix *f, char grid[9]);
 int      Pmr171Gps_Grid(char *out, int chars);
 /* UTC ms of the day from the GPS time and the tick, kept with no RTC; 0 when never set */
 int      Pmr171Gps_UtcMs(uint32_t *ms);
+/* the FT8 slot clock from GPS: UTC ms of the day *utc_ms at local tick *at, the last sync;
+ * 1 only while GPS and GPS CLOCK are on and a fix is held, else 0 */
+int      Pmr171Gps_ClockSync(uint32_t *utc_ms, uint32_t *at);
 /* the menu's read-only line: OFF, NO FIX and satellites, or satellites and the 6-character grid */
 void     Pmr171Gps_StatusText(char *out, size_t n);
 

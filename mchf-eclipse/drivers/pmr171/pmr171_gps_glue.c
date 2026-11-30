@@ -277,6 +277,19 @@ int Pmr171Gps_UtcMs(uint32_t *ms)
     return 1;
 }
 
+int Pmr171Gps_ClockSync(uint32_t *utc_ms, uint32_t *at)
+{
+    struct gps_fix f;
+    if (!running || !pmr171_gps_en || !pmr171_gps_clock || !soft_ok)
+        return 0;
+    gps_now(&G, HAL_GetTick(), &f);
+    if (!f.fix)
+        return 0;
+    *utc_ms = soft_utc;
+    *at = soft_tick;
+    return 1;
+}
+
 void Pmr171Gps_StatusText(char *out, size_t n)
 {
     struct gps_fix f;

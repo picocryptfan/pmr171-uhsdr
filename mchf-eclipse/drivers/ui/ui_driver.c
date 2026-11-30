@@ -7597,6 +7597,19 @@ void UiDriver_TaskHandler_MainTasks()
 					snprintf(str,20,"%2u:%02u:%02u",sTime.Hours,sTime.Minutes,sTime.Seconds);
 					UiLcdHy28_PrintText(ts.Layout->RTC_IND.x, ts.Layout->RTC_IND.y, str, White, Black, 0);
 				}
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+				else
+				{
+					uint32_t ms;
+					if (Pmr171Gps_UtcMs(&ms))   // no RTC: the GPS UTC the FT8 slot clock reads
+					{
+						const unsigned s = (unsigned)(ms / 1000u);
+						char str[20];
+						snprintf(str,20,"%2u:%02u:%02u",s / 3600u,s / 60u % 60u,s % 60u);
+						UiLcdHy28_PrintText(ts.Layout->RTC_IND.x, ts.Layout->RTC_IND.y, str, White, Black, 0);
+					}
+				}
+#endif
 			}
 			break;
 		case STATE_TASK_CHECK:
