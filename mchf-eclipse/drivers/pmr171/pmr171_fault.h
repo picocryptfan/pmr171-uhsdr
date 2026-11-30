@@ -14,9 +14,10 @@ uint32_t Pmr171Fault_BootFaults(void);
 /* The boot got through: the count starts over (unless the store was closed). */
 void Pmr171Fault_BootDone(void);
 /* The IWDG left running by a fault before the reset (a system reset does not stop it):
- * WdgBoot, from Pmr171Hb_Start, finds it by the fault path's mark in the DTCM with the
- * LSI running, and stretches it to about 32 s; WdgKick, from each stage and main loop
- * pass, refreshes it then. Without a mark both do nothing. */
+ * WdgBoot, from Pmr171Hb_Start, refreshes it and, with the fault path's mark in the DTCM,
+ * stretches it to about 32 s; WdgKick, from each stage and main loop pass, refreshes it.
+ * Both write the refresh key with or without the mark (it does nothing to a stopped IWDG);
+ * neither ever writes the start key. */
 void Pmr171Fault_WdgBoot(void);
 void Pmr171Fault_WdgKick(void);
 
