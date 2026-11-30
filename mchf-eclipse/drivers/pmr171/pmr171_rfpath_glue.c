@@ -77,6 +77,19 @@ void Pmr171RfPath_Init(void)
     pmr171_rfpath_would_switch = Pmr171RfPath_WouldSwitch;
 }
 
+int Pmr171RfPath_Selection(uint32_t hz, uint8_t *bpf_entry, uint8_t *lpf)
+{
+    rfp_variant_t v;
+    rfp_target_t t;
+    if (!Pmr171RfPath_Variant(&v) || rfp_target(hz, &v, 0, &t) != RFP_OK)
+    {
+        return 0;
+    }
+    *bpf_entry = t.bpf_entry;
+    *lpf = t.lpf; /* RFP_LPF_LEAVE (0xFF) above 108 MHz */
+    return 1;
+}
+
 uint8_t Pmr171RfPath_LowPass(void)
 {
     return rfpath_ready ? rfp_lpf_setting(&pmr171_rfpath) : RFP_LPF_UNKNOWN;

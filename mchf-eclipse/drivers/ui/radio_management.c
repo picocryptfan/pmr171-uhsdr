@@ -1068,7 +1068,7 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         // Under TX lock this also ends UHSDR's sidetone-only CW "TX".
         // The TX protection (SWR, PA temperature, battery, TX timer) is part of the
         // hardware-bound stage: after the bound, before TX lock and region lock.
-        const txp_result_t txp = Pmr171TxPolicy_Check(tune_new, ts.dmod_mode);
+        const txp_result_t txp = Pmr171TxPolicy_KeyUp(tune_new, ts.dmod_mode); // sets pmr171_tx_pa from the row
         if (txp == TXP_REFUSED_HW_BOUND || txp == TXP_REFUSED_BAD_MODE
                 || Pmr171TxProtect_KeyUp() != 0 || txp != TXP_OK)
         {

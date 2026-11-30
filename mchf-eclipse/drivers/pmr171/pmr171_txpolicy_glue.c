@@ -2,10 +2,13 @@
  * PMR-171 open firmware: TX policy glue (see pmr171_txpolicy_glue.h).
  */
 #include "uhsdr_board.h"
+#include "pmr171_rfpath_glue.h"
 #include "pmr171_txpolicy_glue.h"
 
 uint8_t pmr171_region_lock = 0;
+uint8_t pmr171_tx_range = TXP_RANGE_FILTERS;
 uint8_t pmr171_region = TXP_REGION_NONE;
+uint8_t pmr171_tx_pa = TXP_PA_NONE;
 
 static txp_mode_t Pmr171TxPolicy_Mode(uint8_t dmod_mode)
 {
@@ -26,25 +29,56 @@ void Pmr171TxPolicy_GetSettings(txp_settings_t *s)
 {
     txp_settings_default(s);
     s->tx_lock = (ts.tx_disable & TX_DISABLE_ALWAYS) != 0;
-    s->region_lock = pmr171_region_lock != 0;
+    s->tx_range = pmr171_tx_range;
+    /* A saved region lock "on" from before the TX range reads back as
+     * Regional: the lock is Regional's mirror, cleared by any other choice. */
+    if (pmr171_region_lock != 0 && pmr171_tx_range == TXP_RANGE_FILTERS)
+    {
+        s->tx_range = TXP_RANGE_REGIONAL;
+    }
     s->region = pmr171_region;
+}
+
+txp_result_t Pmr171TxPolicy_CheckTx(uint32_t dial_freq, uint8_t dmod_mode, uint8_t *pa)
+{
+    txp_settings_t s;
+    txp_sel_t sel;
+    uint8_t lpf = 0xFF;
+    const int known = Pmr171RfPath_Selection(dial_freq, &sel.bpf_entry, &lpf);
+    sel.lpf = lpf > 7 ? TXP_LPF_NONE : lpf;
+    Pmr171TxPolicy_GetSettings(&s);
+    return txp_check_tx(&s, dial_freq, Pmr171TxPolicy_Mode(dmod_mode), known ? &sel : NULL, pa);
 }
 
 txp_result_t Pmr171TxPolicy_Check(uint32_t dial_freq, uint8_t dmod_mode)
 {
-    txp_settings_t s;
-    Pmr171TxPolicy_GetSettings(&s);
-    return txp_check(&s, dial_freq, Pmr171TxPolicy_Mode(dmod_mode));
+    return Pmr171TxPolicy_CheckTx(dial_freq, dmod_mode, NULL);
 }
 
-txp_result_t Pmr171TxPolicy_SetRegionLock(_Bool on)
+txp_result_t Pmr171TxPolicy_KeyUp(uint32_t dial_freq, uint8_t dmod_mode)
+{
+    uint8_t pa = TXP_PA_NONE;
+    const txp_result_t r = Pmr171TxPolicy_CheckTx(dial_freq, dmod_mode, &pa);
+    pmr171_tx_pa = r == TXP_OK ? pa : TXP_PA_NONE;
+    return r;
+}
+
+txp_result_t Pmr171TxPolicy_DmrPtt(uint32_t hz)
 {
     txp_settings_t s;
     Pmr171TxPolicy_GetSettings(&s);
-    txp_result_t r = txp_set_region_lock(&s, on);
+    return txp_check_dmr(&s, hz);
+}
+
+txp_result_t Pmr171TxPolicy_SetTxRange(uint8_t range)
+{
+    txp_settings_t s;
+    Pmr171TxPolicy_GetSettings(&s);
+    txp_result_t r = txp_set_tx_range(&s, range);
     if (r == TXP_OK)
     {
-        pmr171_region_lock = s.region_lock ? 1 : 0;
+        pmr171_tx_range = s.tx_range;
+        pmr171_region_lock = s.tx_range == TXP_RANGE_REGIONAL ? 1 : 0;
     }
     return r;
 }

@@ -628,7 +628,8 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_AB                            487     // PMR-171 RF panel A/B: 0 A (the default), 1 B (RFG 0-48)
 #define EEPROM_PMR171_HVOL                          488     // PMR-171 AF panel HVOL 50-80 (73 by default), stored only: its target is untraced
 #define EEPROM_PMR171_CW_PRACTICE                   489     // PMR-171 CW_SET panel TRAINING (practice) 0 off (the default), 1 on, stored only: its meaning is untraced
-#define EEPROM_FIRST_UNUSED                         490		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_TX_RANGE                      490     // PMR-171 TX policy: TX range, txp_range_choice_t (0 Filters by default, 1 Regional, 2 Wide open)
+#define EEPROM_FIRST_UNUSED                         491		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif
