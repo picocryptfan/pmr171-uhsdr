@@ -4,7 +4,7 @@
  * on and the SAI DMA kept running, so the radio stayed keyed with no watchdog.
  * Now the IWDG starts first at about 0.5 s (a fault inside this path locks the core
  * up; the watchdog still resets it), is stretched to about 32 s once TX is off, and
- * the next boot refreshes it (Pmr171Fault_WdgBoot), so it can't restart the radio in a loop; the TX path drops in the TX protection's unkey order
+ * the next boot refreshes it (Pmr171Fault_WdgBoot, every stage and main-loop pass), so it can't restart the radio in a loop; the TX path drops in the TX protection's unkey order
  * (Pmr171TxProtect_FaultOff: bit-banged I2C, no tick needed), and the MCU resets.
  * Three words in the DTCM, which neither the bootloader nor this image links and
  * which is never cached, count faults before the boot is done.
@@ -22,7 +22,11 @@ static bool boot_done;
 #define WDG_MAGIC 0x31474457u      /* "WDG1" in FAULT_WORDS[3]: the fault path started the IWDG */
 #define WDG_WAIT  200000u          /* cap on a register update wait (it takes about 5 LSI periods) */
 #define WDG_LONG  6u               /* prescaler /256, reload 0xFFF: about 32 s at 32 kHz */
-static bool wdg_on;
+/* The refresh key, written at every boot, stage and main-loop pass with or without the mark:
+ * 0xAAAA only reloads the counter, and only 0xCCCC starts the IWDG (RM0433, IWDG key register;
+ * the HAL's IWDG_KEY_RELOAD and IWDG_KEY_ENABLE), so it does nothing while the IWDG is stopped.
+ * Only Pmr171Fault_Reset writes the start key. */
+#define WDG_KICK() (IWDG1->KR = 0xAAAAu)
 
 #define HB_WORDS  ((volatile uint32_t *)0x20000000u)  /* the heartbeat, see pmr171_fault.h */
 #define HB_MAGIC  0x31373150u                         /* "P171" in memory order */
@@ -83,25 +87,21 @@ static void wdg_set(uint32_t pr)
     {
         __NOP();
     }
-    IWDG1->KR = 0xAAAAu;
+    WDG_KICK();
 }
 
 void Pmr171Fault_WdgBoot(void)
 {
-    wdg_on = guarded_read(&FAULT_WORDS[3]) == WDG_MAGIC && (RCC->CSR & RCC_CSR_LSIRDY) != 0;
-    if (wdg_on)
+    WDG_KICK();                           /* what is left of the fault path's timeout, if it runs */
+    if (guarded_read(&FAULT_WORDS[3]) == WDG_MAGIC)
     {
-        IWDG1->KR = 0xAAAAu;              /* what is left of the fault path's timeout */
-        wdg_set(WDG_LONG);
+        wdg_set(WDG_LONG);                /* the fault path started it: about 32 s from here */
     }
 }
 
 void Pmr171Fault_WdgKick(void)
 {
-    if (wdg_on)
-    {
-        IWDG1->KR = 0xAAAAu;
-    }
+    WDG_KICK();
 }
 
 void Pmr171Fault_Reset(void)
