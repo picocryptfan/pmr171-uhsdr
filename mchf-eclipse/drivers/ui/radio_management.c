@@ -65,6 +65,7 @@
 #include "pmr171_bk4819_glue.h"
 #ifdef PMR171_CAT
 #include "pmr171_oproto_glue.h"
+#include "pmr171_vox_glue.h"
 #endif
 #endif
 
@@ -1619,7 +1620,11 @@ void RadioManagement_HandlePttOnOff()
             // the ptt request has been processed
             ts.ptt_req = false;
         }
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+        else if (CatDriver_CatPttActive() == false && (Pmr171Vox_Holding() == false || ts.tx_stop_req == true)) // VOX holds TX as CAT does
+#else
         else if (CatDriver_CatPttActive() == false)
+#endif
         {
             // When CAT driver "pressed" PTT skip auto return to RX
         	if (ts.tx_stop_req == true && is_demod_psk() && Psk_Modulator_GetState() == PSK_MOD_ACTIVE)

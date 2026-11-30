@@ -48,6 +48,9 @@
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
 #include "pmr171_bt_glue.h"
 #include "pmr171_lights_glue.h"
+#include "pmr171_vox_glue.h"
+#include "vox.h"
+#include "bandpull.h"
 #endif   /* the open protocol reads values through the step helpers */
 #define MENU_PROBE(v, lo, hi) Pmr171Menu_Probe((int32_t)(v), (int32_t)(lo), (int32_t)(hi))
 #else
@@ -2666,6 +2669,23 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     case CONFIG_PMR171_FAN_AUTO:
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_fan_auto, LIGHTS_FAN_AUTO_DEFAULT, options, &clr);
+        break;
+    case CONFIG_PMR171_BAND_PULL:
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_band_pull, BANDPULL_DEFAULT, options, &clr);
+        break;
+    case CONFIG_PMR171_VOX_EN:
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_vox_en, VOX_ENABLE_DEFAULT, options, &clr);
+        break;
+    case CONFIG_PMR171_VOX_THRESHOLD:
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_vox_threshold, 0, VOX_THRESHOLD_MAX, VOX_THRESHOLD_DEFAULT, 1);
+        if (pmr171_vox_threshold == 0)
+        {
+            txt_ptr = "OFF";
+        }
+        else
+        {
+            snprintf(options, 32, "%3u", pmr171_vox_threshold);
+        }
         break;
 #endif
     case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default
