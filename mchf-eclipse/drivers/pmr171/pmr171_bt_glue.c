@@ -10,6 +10,7 @@
 #include "pmr171_expander_glue.h"
 #include "pmr171_full_pins.h"
 #include "expander.h"
+#include "pmr171_fm_glue.h"
 #include "btmod.h"
 #include "pmr171_oproto_glue.h"
 
@@ -211,7 +212,11 @@ void Pmr171Bt_Poll(void)
 }
 
 uint8_t Pmr171Bt_Family(void) { return bt_family(&bt); }
-int     Pmr171Bt_Music(int open) { return bt_music(&bt, open); }
+int     Pmr171Bt_Music(int open) { return Pmr171Audio_Music(open); }
+int     Pmr171Bt_MusicOn(void) { return bt.music; }
+int     Pmr171Bt_MusicOpen(void) { return bt_music(&bt, 1); }
+/* 1 once the route is out, or there is none to put out */
+int     Pmr171Bt_MusicClose(void) { return bt_music(&bt, 0) == 0 || !bt.row || !bt.row->route[0].mask; }
 int     Pmr171Bt_PttActive(void) { return keyed; }
 int     Pmr171Bt_MicAsking(void) { return started && bt_mic_asking(&bt); }
 void    Pmr171Bt_MicShown(uint32_t now) { if (started) bt_mic_shown(&bt, now); }

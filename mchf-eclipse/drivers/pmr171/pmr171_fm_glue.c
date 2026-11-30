@@ -9,6 +9,7 @@
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_fm_glue.h"
+#include "pmr171_bt_glue.h"
 
 _Static_assert(PMR171_FM_ADDR7 == FMCHIP_ADDR7, "the bus call is fixed to the chip's address");
 _Static_assert(PMR171_FM_FREQ_DEFAULT == FMCHIP_F_DEFAULT && PMR171_FM_FREQ_MIN == FMCHIP_F_MIN
@@ -20,7 +21,7 @@ uint16_t pmr171_fm_presets[PMR171_FM_PRESETS];
 
 static fmchip_t fm;
 static const fmchip_audio_t *row;  /* the audio lines in use while open */
-static uint8_t before[3];          /* each line's level before open */
+static fmchip_route_t route;       /* each line's level before open, and the hold */
 static uint8_t closing, last_error, last_event, preset;
 
 static int bus_write(void *ctx, uint8_t a, const uint8_t *d, size_t n)
@@ -35,17 +36,9 @@ static int bus_read(void *ctx, uint8_t a, const uint8_t *w, size_t wl, uint8_t *
 }
 static const fmchip_bus_t fm_bus = { bus_write, bus_read, NULL };
 
-static const fmchip_line_t *line(unsigned i)
-{
-    return i == 0 ? &row->rx_audio : i == 1 ? &row->source : &row->fm_audio;
-}
-static int set_line(unsigned i, int level)
-{
-    const fmchip_line_t *l = line(i);
-    return expander_set_bit(&pmr171_expanders, l->exp, l->bit, level) == EXP_OK;
-}
+static void fm_close(void);
 
-pmr171_fm_result_t Pmr171Fm_Open(void)
+static pmr171_fm_result_t fm_open(void)
 {
     uint16_t in = 0;
     uint8_t a = 0;
@@ -63,45 +56,90 @@ pmr171_fm_result_t Pmr171Fm_Open(void)
     if (s != FMCHIP_OK)
         return last_error = (s == FMCHIP_UNKNOWN_ID ? PMR171_FM_NO_CHIP : PMR171_FM_IO);
     pmr171_fm_open = 1; /* TX refused from here on */
-    for (unsigned i = 0; i < 3; i++)
-        before[i] = (uint8_t)(expander_output(&pmr171_expanders, line(i)->exp) >> line(i)->bit & 1u);
     last_error = PMR171_FM_OK;
     last_event = FMCHIP_EV_NONE;
-    if (expander_fm_audio(&pmr171_expanders, 1) != EXP_OK
-            || !set_line(0, row->rx_audio.open_level) || !set_line(1, row->source.open_level)
-            || !set_line(2, row->fm_audio.open_level))
+    if (fmchip_route_open(&route, &pmr171_expanders, row) != 0)
     {
-        Pmr171Fm_Close();
+        fm_close();
         return last_error = PMR171_FM_IO;
     }
     return PMR171_FM_OK;
 }
 
-void Pmr171Fm_Close(void)
+static void fm_close(void)
 {
     if (!pmr171_fm_open || !row)
         return;
     if (!closing)
         (void)fmchip_stop(&fm); /* 02h = 0 */
     closing = 1;
-    int ok = 1;
-    for (unsigned i = 3; i-- > 0;)
-        ok &= set_line(i, before[i]);
     /* TX stays refused until the source bit is back and the hold released; the poll retries. */
-    if (ok && expander_fm_audio(&pmr171_expanders, 0) == EXP_OK)
+    if (fmchip_route_close(&route, &pmr171_expanders))
     {
         closing = 0;
         pmr171_fm_open = 0;
     }
 }
 
+/* F1: FM and MUSIC never share exp 0 bit 14 (fmchip_share). */
+static fmchip_share_t share;
+static int s_is_open(void *u, unsigned s)
+{
+    (void)u;
+    return s == FMCHIP_SRC_FM ? pmr171_fm_open : Pmr171Bt_MusicOn();
+}
+static int s_close(void *u, unsigned s)
+{
+    (void)u;
+    if (s == FMCHIP_SRC_MUSIC)
+        return Pmr171Bt_MusicClose(); /* the phone is told to pause */
+    if (pmr171_fm_open && share.want == FMCHIP_SRC_MUSIC)
+        last_error = PMR171_FM_MUSIC; /* the FM menu's notice */
+    fm_close();
+    return !pmr171_fm_open;
+}
+static int s_open(void *u, unsigned s)
+{
+    (void)u;
+    if (s == FMCHIP_SRC_MUSIC)
+        return Pmr171Bt_MusicOpen();
+    return fm_open() == PMR171_FM_OK ? 0 : -1;
+}
+static const fmchip_share_ops_t share_ops = { s_is_open, s_close, s_open, NULL };
+static fmchip_share_t share = { &share_ops, 0, 0 };
+
+pmr171_fm_result_t Pmr171Fm_Open(void)
+{
+    if (pmr171_fm_open)
+        return closing ? PMR171_FM_IO : PMR171_FM_OK;
+    return fmchip_share_open(&share, FMCHIP_SRC_FM) == FMCHIP_SHARE_FAILED ? (pmr171_fm_result_t)last_error : PMR171_FM_OK;
+}
+
+void Pmr171Fm_Close(void)
+{
+    fmchip_share_close(&share, FMCHIP_SRC_FM);
+}
+
+int Pmr171Audio_Music(int open)
+{
+    if (!open)
+    {
+        fmchip_share_close(&share, FMCHIP_SRC_MUSIC);
+        return 0;
+    }
+    return fmchip_share_open(&share, FMCHIP_SRC_MUSIC);
+}
+
 void Pmr171Fm_Poll(void)
 {
+    fmchip_share_poll(&share);
+    if (fm.state == FMCHIP_STOPPING)
+        fmchip_tick(&fm, HAL_GetTick()); /* 02h = 0 retried (N2) */
     if (!pmr171_fm_open)
         return;
     if (closing)
     {
-        Pmr171Fm_Close();
+        fm_close();
         return;
     }
     fmchip_tick(&fm, HAL_GetTick());
@@ -114,7 +152,7 @@ void Pmr171Fm_Poll(void)
     if (fm.state == FMCHIP_FAULT)
     {
         last_error = PMR171_FM_IO;
-        Pmr171Fm_Close();
+        fm_close();
     }
 }
 
@@ -134,7 +172,7 @@ static void retune(void)
 
 int Pmr171Fm_MenuItem(unsigned item, int var, unsigned mode, char *o, const char **txt)
 {
-    static const char *const why[] = { "OFF", "no model row", "not in TX", "no FM chip", "bus error" };
+    static const char *const why[] = { "OFF", "no model row", "not in TX", "no FM chip", "bus error", "BT MUSIC" };
     const int step = mode == 1 ? (var > 0) - (var < 0) : 0;
     const int open = pmr171_fm_open && !closing;
     int changed = 0;
@@ -143,7 +181,7 @@ int Pmr171Fm_MenuItem(unsigned item, int var, unsigned mode, char *o, const char
     case 0: /* on/off, not saved */
         if (step > 0 && !pmr171_fm_open) (void)Pmr171Fm_Open();
         if ((step < 0 || mode == 2) && pmr171_fm_open) Pmr171Fm_Close();
-        *txt = pmr171_fm_open ? (closing ? "closing" : "ON") : why[last_error < 5 ? last_error : 4];
+        *txt = pmr171_fm_open ? (closing ? "closing" : "ON") : why[last_error < 6 ? last_error : 4];
         break;
     case 1: /* frequency, 100 kHz steps, the band ends wrapping */
         if (step || mode == 2)
