@@ -55,6 +55,7 @@
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_cat_glue.h"
 #include "pmr171_pll_glue.h"
 #include "pmr171_tune_glue.h"
 #include "pmr171_bk4819_glue.h"
@@ -683,6 +684,10 @@ void RadioManagement_SetPaBias()
 }
 
 
+#ifdef PMR171_BOARD
+static __IO bool  radioManagement_SwitchTxRx_running; // defined below, with RadioManagement_SwitchTxRx
+#endif
+
 bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8_t txrx_mode)
 {
     // everything else uses main VFO frequency
@@ -700,8 +705,13 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
         {
             ts.ptt_req = false;
 #ifdef PMR171_CAT
+            CatDriver_DropPtt(); // a CAT program's key-up ends too; its next PTT on meets the TX check
             Pmr171Oproto_TxRefused((uint8_t)txp);
 #endif
+            if (df.tune_old != 0)
+            {
+                df.tune_new = df.tune_old; // the dial shows where TX was (protocol.md 6.7); RX comes back there
+            }
             if (ts.tune)
             {
                 ts.tune = RadioManagement_Tune(false);
@@ -713,6 +723,19 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
             else
             {
                 ts.tx_stop_req = true;
+            }
+            return true;
+        }
+        // The relay rule: keyed, a move that would switch a filter relay or path bit
+        // (firmware/rfpath, rfp_would_change) is refused: the frequency stays, TX goes on
+        // and the dial goes back. A move inside the same filter goes on. The key-up's and
+        // the unkey's own switch is SwitchTxRx's, with the PA bias off.
+        if (radioManagement_SwitchTxRx_running == false && pmr171_rfpath_would_switch != NULL
+                && pmr171_rfpath_would_switch(RadioManagement_Dial2TuneFrequency(dial_freq, txrx_mode)))
+        {
+            if (df.tune_old != 0)
+            {
+                df.tune_new = df.tune_old;
             }
             return true;
         }
@@ -1237,6 +1260,7 @@ const int BAND_FILTER_NUM = sizeof(mchf_rf_bandFilters)/sizeof(BandFilterDescrip
 #ifdef PMR171_BOARD
 uint8_t pmr171_rfpath_model = PMR171_RFPATH_MODEL_UNSET;
 int (*pmr171_rfpath_switch)(uint32_t hz);
+int (*pmr171_rfpath_would_switch)(uint32_t hz);
 void (*pmr171_pll_tune)(uint32_t hz); // the receive LO on SPI4 (pmr171_pll_glue.c)
 void (*pmr171_rx_after_lo)(uint32_t hz); // after it: expander 4, the BK4819 (pmr171_bk4819_glue.c)
 #endif

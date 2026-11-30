@@ -2489,6 +2489,9 @@ void UiDriver_UpdateFrequency(bool force_update, enum UpdateFrequencyMode_t mode
 		dial_freq = df.tune_new;
 
 		lo_change_not_pending =  RadioManagement_ChangeFrequency(force_update, dial_freq, ts.txrx_mode);
+#ifdef PMR171_BOARD
+		dial_freq = df.tune_new; // a move refused in TX put the dial back: show where TX is
+#endif
 		lo_result = ts.last_lo_result;   // use last ts.lo_result
 	}
 

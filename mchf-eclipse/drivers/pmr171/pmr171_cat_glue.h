@@ -52,4 +52,8 @@ extern uint8_t pmr171_cw_practice; /* the CW_SET panel's TRAINING: saved and
 extern uint8_t pmr171_hvol;  /* stored and kept in range only: the stock applies it
                               * through a routine whose target is untraced */
 
+/* The TX backstop and the link's take-back: both CAT drivers' PTT flags clear, so
+ * HandlePttOnOff's release runs and no CAT key-up outlives them. The program's next
+ * PTT on keys again only through the TX check. */
+void CatDriver_DropPtt(void);
 #endif /* PMR171_CAT_GLUE_H */

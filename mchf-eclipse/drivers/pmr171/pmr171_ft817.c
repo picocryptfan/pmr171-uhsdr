@@ -32,4 +32,9 @@ bool Ft817Cat_Cloning(void)
 {
     return ft817.state == CAT_CLONEOUT || ft817.state == CAT_CLONEIN;
 }
+/* CatDriver_DropPtt (pmr171_cat_glue.h): this driver's PTT flag. */
+void Ft817Cat_DropPtt(void)
+{
+    cat_driver.cat_ptt_active = false;
+}
 #endif

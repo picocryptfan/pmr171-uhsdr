@@ -660,6 +660,13 @@ uhsdr_bool CatDriver_CatPttActive(void)
     return cat_ptt_active || Ft817Cat_CatPttActive();
 }
 
+void Ft817Cat_DropPtt(void);
+void CatDriver_DropPtt(void)
+{
+    cat_ptt_active = false;
+    Ft817Cat_DropPtt();
+}
+
 uhsdr_bool CatDriver_CWKeyPressed(void)
 {
 #ifdef PMR171_BOARD
