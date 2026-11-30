@@ -323,7 +323,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_USB_SDR, &pmr171_usb_sdr, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ},
     { ConfigEntry_UInt8, EEPROM_PMR171_RS232, &pmr171_rs232, PMR171_RS232_STOCK, PMR171_RS232_OFF, PMR171_RS232_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_SWR_STEP, &pmr171_swr_step, 0, 0, 1},
-#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+#if defined(PMR171_CAT) && defined(PMR171_BOARD) && (EEPROM_PMR171_FM_PRESET + 7 <= MAX_VAR_ADDR)
     // broadcast FM: on/off is not a setting (start-up is always off)
     { ConfigEntry_UInt16, EEPROM_PMR171_FM_FREQ, &pmr171_fm_freq, PMR171_FM_FREQ_DEFAULT, PMR171_FM_FREQ_MIN, PMR171_FM_FREQ_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_FM_VOL, &pmr171_fm_vol, PMR171_FM_VOL_DEFAULT, 0, PMR171_FM_VOL_MAX},
