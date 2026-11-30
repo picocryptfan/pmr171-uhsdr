@@ -6,6 +6,7 @@
 #include "uhsdr_board.h"
 #include "uhsdr_rtc.h"
 #include "pmr171_full_pins.h"
+#include "gps.h"
 #include "pmr171_gps_glue.h"
 
 #ifndef USART_CR1_RXNEIE

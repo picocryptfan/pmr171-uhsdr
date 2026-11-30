@@ -7,7 +7,7 @@
 #define PMR171_GPS_GLUE_H
 #include <stddef.h>
 #include <stdint.h>
-#include "gps.h"
+struct gps_fix;                       /* firmware/gps/gps.h: kept out of UHSDR's menu code, whose bool differs */
 
 #define PMR171_GPS_EN_DEFAULT     1u   /* EEPROM_PMR171_GPS: the module read, on by default */
 #define PMR171_GPS_CLOCK_DEFAULT  1u   /* EEPROM_PMR171_GPS_CLOCK: the clock set from GPS UTC, on by default */

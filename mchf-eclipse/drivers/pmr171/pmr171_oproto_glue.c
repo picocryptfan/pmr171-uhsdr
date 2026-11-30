@@ -2,6 +2,7 @@
  * PMR-171 open firmware: the open protocol on USB (pmr171_oproto_glue.h). */
 #include "uhsdr_board.h"
 #include "pmr171_ft8_glue.h"
+#include "gps.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_oproto_glue.h"
 #include "usb_device.h"
