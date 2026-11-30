@@ -7436,6 +7436,7 @@ void UiDriver_TaskHandler_MainTasks()
 	        {
 	            UiDriver_ShowTxProtect(txt);
 	        }
+#ifdef PMR171_CAT // the channel store comes with the PMR-171 CAT
 	        if (ts.txrx_mode != TRX_MODE_TX)   // the note's 1 s display waits for RX
 	        {
 	            const char *note = Pmr171Chan_Note();   // a save refused, the store read only or closed
@@ -7444,6 +7445,7 @@ void UiDriver_TaskHandler_MainTasks()
 	                UiDriver_ShowTxProtect(note);
 	            }
 	        }
+#endif
 	    }
 	}
 #endif
