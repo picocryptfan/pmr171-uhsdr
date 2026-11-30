@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * The SET menu's lights and fan on the PMR-171 (firmware/lights, docs/reports/settings-trace.md):
+ * LED_BRIGHTNESS on the green LED (PB9) and the fan (PG12) by the 16-step patterns, from
+ * the audio interrupt's 1500 Hz tick, as UHSDR dims the backlight (PD2); the fan rule
+ * from the PA temperature once a second in the main loop. */
+#ifndef PMR171_LIGHTS_GLUE_H
+#define PMR171_LIGHTS_GLUE_H
+#include <stdint.h>
+#include "lights.h"
+
+extern uint8_t pmr171_key_led;    /* EEPROM_PMR171_KEY_LED: stored only, its expander is not traced */
+extern uint8_t pmr171_led_level;  /* EEPROM_PMR171_LED_LEVEL: 0 brightest ... 5 dimmest */
+extern uint8_t pmr171_fan_temp;   /* EEPROM_PMR171_FAN_TEMP: degC */
+extern uint8_t pmr171_fan_auto;   /* EEPROM_PMR171_FAN_AUTO */
+
+/* The audio interrupt (UiDriver_BacklightDimHandler, 1500 Hz): one pattern step. */
+void Pmr171Lights_Tick(void);
+/* Main loop: sets up PG12 on the first call, then the fan rule once a second. */
+void Pmr171Lights_Poll(void);
+#endif

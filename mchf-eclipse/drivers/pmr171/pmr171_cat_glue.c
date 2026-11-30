@@ -7,6 +7,9 @@
 #include "uhsdr_board.h"
 #include "pmr171_cat_glue.h"
 #include "pmr171_fm_glue.h"
+#ifdef PMR171_BOARD
+#include "pmr171_lights_glue.h"
+#endif
 #include "pmr171_txpolicy_glue.h"
 #include "usb_device.h"
 #include "usbd_cdc_if.h"
@@ -817,6 +820,7 @@ void CatDriver_HandleProtocol(void)
 #endif
 #ifdef PMR171_BOARD
     Pmr171Fm_Poll();       /* broadcast FM: the chip's start-up, STC and status polls */
+    Pmr171Lights_Poll();   /* the fan rule; PG12 set up on the first pass */
 #endif
 
     if (CatDriver_GetInterfaceState() == CAT_DISCONNECTED) {

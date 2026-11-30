@@ -43,6 +43,7 @@ enum MENU_GROUP_ITEM
     MENU_HALL_OF_FAME,
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
     MENU_BLUETOOTH,             // last, so the groups before it keep their numbers
+    MENU_PMR171_SET,            // the stock SET menu's lights and fan, after it
 #endif
 };
 
@@ -58,6 +59,7 @@ const MenuDescriptor topGroup[] =
     { MENU_TOP, MENU_GROUP, MENU_MEN2TOUCH, NULL, "Touchscreen via Menu", UiMenuDesc("All functions which are available by touchscreen here are available as menu selectables") },
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
     { MENU_TOP, MENU_GROUP, MENU_BLUETOOTH, NULL, "Bluetooth", UiMenuDesc("The Bluetooth module: its volumes, mic level and the family it answered as") },
+    { MENU_TOP, MENU_GROUP, MENU_PMR171_SET, NULL, "PMR-171 Lights and Fan", UiMenuDesc("The stock SET menu's KEY-LED, LED_BRIGHTNESS, BACKLIGHT, FAN-EN-TEMP and FAN-AUTO") },
 #endif
     { MENU_TOP, MENU_GROUP, MENU_SYSINFO, NULL, "System Info", UiMenuDesc("Lists various system info values") },
     { MENU_TOP, MENU_GROUP, MENU_DEBUG, NULL, "Debug/Exper. Settings", UiMenuDesc("As the name says, contains debug or expert settings usually not relevant for operating the mcHF") },
@@ -458,6 +460,16 @@ const MenuDescriptor bluetoothGroup[] =
     { MENU_BLUETOOTH, MENU_ITEM, CONFIG_PMR171_BT_MUSIC_VOL, NULL, "BT MUSIC Volume", UiMenuDesc("The module's volume while MUSIC is open, 0-15, 15 by default.") },
     { MENU_BLUETOOTH, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
+
+const MenuDescriptor pmr171SetGroup[] =
+{
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_KEY_LED, NULL, "KEY-LED", UiMenuDesc("The key backlight on or off, off by default. Stored only for now: which expander drives it is not traced yet.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_LED_LEVEL, NULL, "LED_BRIGHTNESS", UiMenuDesc("The green LED's brightness, 0-5, 5 the brightest (the default).") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_BACKLIGHT, NULL, "BACKLIGHT", UiMenuDesc("The display backlight's brightness, 0-5, 5 the brightest (the default).") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_TEMP, NULL, "FAN-EN-TEMP", UiMenuDesc("The PA temperature the fan starts at, 30-70 C, 45 by default; it stops 2 C below. With no temperature reading the fan runs.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_AUTO, NULL, "FAN-AUTO", UiMenuDesc("On (the default): the fan's speed follows the temperature. Off: full speed whenever it runs.") },
+    { MENU_PMR171_SET, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
+};
 #endif
 
 const MenuDescriptor debugGroup[] =
@@ -558,6 +570,7 @@ MenuGroupState debugGroupState;
 MenuGroupState hall_of_fameGroupState;
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
 MenuGroupState bluetoothGroupState;
+MenuGroupState pmr171SetGroupState;
 #endif
 
 
@@ -576,5 +589,6 @@ const MenuGroupDescriptor groups[] =
     { hall_of_fameGroup, &hall_of_fameGroupState, topGroup },  // Group 10
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
     { bluetoothGroup, &bluetoothGroupState, topGroup },  // Group 11
+    { pmr171SetGroup, &pmr171SetGroupState, topGroup },  // Group 12
 #endif
 };

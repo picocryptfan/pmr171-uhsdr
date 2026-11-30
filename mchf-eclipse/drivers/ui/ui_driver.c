@@ -540,7 +540,11 @@ void UiDriver_LcdBlankingStartTimer()
 	if(ts.lcd_backlight_blanking & LCD_BLANKING_ENABLE)     // is LCD blanking enabled?
 	{
 		uint32_t ltemp = (ulong)(ts.lcd_backlight_blanking & LCD_BLANKING_TIMEMASK);      // get setting of LCD blanking timing
+#ifdef PMR171_BOARD
+		ltemp *= 1000;      // AUTO-SLEEP: 10 s per unit, as the stock's (sysclock in 10 ms)
+#else
 		ltemp *= 100;       // multiply to convert to deciseconds
+#endif
 		ts.lcd_blanking_time = ltemp + ts.sysclock;     // calculate future time at which LCD is to be turned off
 		ts.lcd_blanking_flag = false;       // clear flag to make LCD turn on
 	}
@@ -7699,6 +7703,9 @@ void UiDriver_TaskHandler_MainTasks()
  */
 
 #define LCD_DIMMING_PWM_COUNTS 16
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+#include "pmr171_lights_glue.h"
+#endif
 
 void UiDriver_BacklightDimHandler()
 {
@@ -7715,6 +7722,10 @@ void UiDriver_BacklightDimHandler()
     // most of the patterns generate a 1500/8 =  187.5 Hz noise, lowest 1500/16 = 93.75 Hz.
 
 	static uint16_t dim_pattern = 0xffff; // gives us the maximum brightness
+
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+	Pmr171Lights_Tick();    // the green LED and the fan, by the same patterns, blanked or not
+#endif
 
 	if(!ts.lcd_blanking_flag)       // is LCD *NOT* blanked?
 	{
