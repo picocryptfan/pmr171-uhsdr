@@ -12,9 +12,8 @@
  * TX source; silence from the key-up until the TX is on, and from the end until TX is off.
  * Each frame sent goes to the links as PACKET with flags bit 0.
  */
-#include <stdbool.h>
 #include <string.h>
-#include "uhsdr_board.h"
+#include "uhsdr_board.h"                /* first: UHSDR's bool (no <stdbool.h> ahead of it) */
 #include "radio_management.h"
 #include "oproto.h"
 #include "afsk.h"
