@@ -220,7 +220,7 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
 	$(PMR171_FW)/rxpanel/rxpanel.c \
 	$(PMR171_FW)/rxpanel/cwpanel.c \
 	$(PMR171_FW)/channel/channel_manager.c
-  INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/cat -I$(PMR171_FW)/rxpanel -I$(PMR171_FW)/channel
+  INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/cat -I$(PMR171_FW)/rxpanel -I$(PMR171_FW)/channel -I$(PMR171_FW)/power
   ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_uart_glue.c   # CAT on the RS-232 jack, UART7
     SRC += drivers/pmr171/pmr171_bt_glue.c $(PMR171_FW)/btmod/btmod.c   # the Bluetooth module, USART1
@@ -274,6 +274,8 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 	drivers/pmr171/pmr171_meters_glue.c \
 	drivers/pmr171/pmr171_txprotect_glue.c \
 	drivers/pmr171/pmr171_fault.c \
+	drivers/pmr171/pmr171_power_glue.c \
+	$(PMR171_FW)/power/power_key.c \
 	drivers/ui/lcd/ui_lcd_st7789.c \
 	$(PMR171_FW)/txpolicy/txpolicy.c \
 	$(PMR171_FW)/txpolicy/txpolicy_plans.c \

@@ -50,6 +50,7 @@
 #include "main.h"
 #if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD)
 #include "pmr171_fault.h"
+#include "pmr171_power_glue.h"
 #endif
 #include "stm32h7xx_hal.h"
 #include "adc.h"
@@ -130,6 +131,7 @@ int main(void)
 
   /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
 #if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD)
+  Pmr171Power_HoldEarly(); /* PC13 high first, as the stock does */
   Pmr171Hb_Start(); /* the heartbeat at 0x20000000: stage clocks */
 #endif
   HAL_Init();

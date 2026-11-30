@@ -140,6 +140,9 @@ static bool	    UiDriver_LoadSavedConfigurationAtStartup();
 static bool	    UiDriver_TouchscreenCalibration();
 
 static void     UiDriver_PowerDownCleanup(bool saveConfiguration);
+#ifdef PMR171_BOARD
+#include "pmr171_power_glue.h"
+#endif
 
 static void UiDriver_HandlePowerLevelChange(const BandInfo* band, uint8_t power_level);
 static void UiDriver_HandleBandButtons(uint16_t button);
@@ -7546,6 +7549,13 @@ void UiDriver_TaskHandler_MainTasks()
 			}
 			break;
 		case STATE_HANDLE_POWERSUPPLY:
+#ifdef PMR171_BOARD
+			// the power key: off on a 3 s hold, once seen released since start-up (firmware/power)
+			if (Pmr171Power_Poll() && !ts.powering_down && ts.txrx_mode == TRX_MODE_RX)
+			{
+				UiDriver_PowerDownCleanup(true);
+			}
+#endif
 			Board_HandlePowerDown();
 
 			if (UiDriver_TimerExpireAndRewind(SCTimer_VOLTAGE,now,8))
@@ -7756,6 +7766,9 @@ void UiDriver_BacklightDimHandler()
     // most of the patterns generate a 1500/8 =  187.5 Hz noise, lowest 1500/16 = 93.75 Hz.
 
 	static uint16_t dim_pattern = 0xffff; // gives us the maximum brightness
+#ifdef PMR171_BOARD
+	Pmr171Power_DimTick();  // proves the audio interrupt runs (pmr171_diag)
+#endif
 
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
 	Pmr171Lights_Tick();    // the green LED and the fan, by the same patterns, blanked or not
