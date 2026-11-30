@@ -60,6 +60,7 @@
 #include "pmr171_vox_glue.h"
 #include "pmr171_ft8_glue.h"
 #include "pmr171_dec_glue.h"
+#include "pmr171_gps_glue.h"
 #endif
 #include "soft_tcxo.h"
 
@@ -7439,6 +7440,7 @@ void UiDriver_TaskHandler_MainTasks()
 #endif
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 	Pmr171Ft8_Tick();   // FT8/FT4: the audio ring into the decoder, one bounded slice of a decode a pass
+	Pmr171Gps_Tick();   // GPS: the receive ring into the NMEA parser, the clock from GPS UTC
 	Pmr171Dec_Tick();   // NavTex, DSC, Feld Hell: a bounded slice of the audio ring into the decoder, one DECODE out
 #endif
 #ifdef PMR171_BOARD

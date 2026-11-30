@@ -171,5 +171,10 @@
 #define PMR171_FULL_BT_TX_PIN         GPIO_PIN_6
 #define PMR171_FULL_BT_RX_PORT        GPIOB
 #define PMR171_FULL_BT_RX_PIN         GPIO_PIN_7
+/* USART2 RX and UART4 TX, the GPS module (pmr171_gps_glue.c; docs/reports/uart-trace.md: PA3 RX, PH13 TX). */
+#define PMR171_FULL_GPS_RX_PORT       GPIOA
+#define PMR171_FULL_GPS_RX_PIN        GPIO_PIN_3
+#define PMR171_FULL_GPS_TX_PORT       GPIOH
+#define PMR171_FULL_GPS_TX_PIN        GPIO_PIN_13
 
 #endif

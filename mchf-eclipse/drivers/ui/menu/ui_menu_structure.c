@@ -475,6 +475,10 @@ const MenuDescriptor pmr171SetGroup[] =
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8_WD, NULL, "FT8 TX WD", UiMenuDesc("FT8 and FT4 sending from the link stops this long after the operator's last command, 1-30 min, 6 by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8_STATION, NULL, "FT8 STATION", UiMenuDesc("The callsign and grid FT8 and FT4 send, set from the link; read only here. With no callsign nothing sends.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_DECODER, NULL, "DECODER", UiMenuDesc("NavTex, DSC (MF/HF in USB, channel 70 in FM) or Feld Hell receive, the text in the decoder box and on the link; off by default. Receive only.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS, NULL, "GPS", UiMenuDesc("The GPS module read: position, grid and UTC on the screen and the link. On by default.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_CLOCK, NULL, "GPS CLOCK", UiMenuDesc("With a fix, the clock set to GPS UTC, at most once a minute and only when 2 s or more off. On by default.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_GRID, NULL, "GPS GRID", UiMenuDesc("With a fix, FT8 and FT4 send the GPS grid instead of the stored one; the stored grid is never changed. On by default.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_STATE, NULL, "GPS FIX", UiMenuDesc("Read only: the satellites and the 6-character grid with a fix, NO FIX without one, OFF with GPS off.") },
     { MENU_PMR171_SET, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 #endif

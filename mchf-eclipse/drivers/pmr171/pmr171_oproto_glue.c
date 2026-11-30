@@ -2,6 +2,7 @@
  * PMR-171 open firmware: the open protocol on USB (pmr171_oproto_glue.h). */
 #include "uhsdr_board.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_gps_glue.h"
 #include "pmr171_oproto_glue.h"
 #include "usb_device.h"
 #include "audio_driver.h"
@@ -32,9 +33,9 @@
 #define OP_RESERVE     256u       /* CDC room a stream frame leaves for replies */
 #define OP_NOTICE_MS   3000u      /* how long "control taken back" stays up */
 #ifdef PMR171_RX_ONLY
-#define OP_CAPS        0x2E4Fu    /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8 */
+#define OP_CAPS        0x12E4Fu   /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8, 16 GPS */
 #else
-#define OP_CAPS        0x6E4Fu    /* and 14 FT8 sending */
+#define OP_CAPS        0x16E4Fu   /* and 14 FT8 sending */
 #endif
 #define LK_HOLD_MS     5000u      /* a link's held key is let go after this */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
@@ -70,7 +71,8 @@ struct op_port {
     char client[OPROTO_NAME_MAX + 1];
     bool settings_on;                       /* this session read the menu or a setting: pushes go */
     bool ft8_on;                            /* this session sent an FT8 command: FT8_LIST pushes go */
-    struct { uint8_t rate; uint16_t points; uint32_t last_ms; } sub[OPS_SPECTRUM + 1];
+    struct { uint8_t rate; uint16_t points; uint32_t last_ms; } sub[OPS_GPS + 1];
+    bool gps_once;                          /* a SUBSCRIBE to stream 6: one GPS at once */
     struct oproto_state last_state;
     bool state_due;
     uint16_t spec_frame;
@@ -543,6 +545,7 @@ static void ft8_push_state(void)
 static void streams_off(void)
 {
     memset(P->sub, 0, sizeof P->sub);
+    P->gps_once = false;
 }
 
 static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct oproto_msg *m)
@@ -605,6 +608,13 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
             P->sub[r.u.sub.stream].last_ms = now - 1000u;
             if (r.u.sub.stream == OPS_STATE && r.u.sub.rate)
                 P->state_due = true;
+        } else if (r.u.sub.stream == OPS_GPS) {
+            r.u.sub.rate = r.u.sub.rate ? 1u : 0u;   /* once a second; 0: this one and stop */
+            r.u.sub.points = 0;
+            P->sub[OPS_GPS].rate = r.u.sub.rate;
+            P->sub[OPS_GPS].points = 0;
+            P->sub[OPS_GPS].last_ms = now;
+            P->gps_once = true;
         } else {
             r.u.sub.rate = 0;               /* text and audio: not on this link yet */
             r.u.sub.points = 0;
@@ -745,8 +755,38 @@ static bool due(uint8_t s, uint32_t now)
     return P->sub[s].rate && now - P->sub[s].last_ms >= 1000u / P->sub[s].rate;
 }
 
+/* GPS (0x99): the fix now, the grid to 8; fix 0 and no position with GPS off or no fix */
+static void send_gps(void)
+{
+    struct gps_fix f;
+    char grid[9];
+    const int g = Pmr171Gps_Now(&f, grid);
+    struct oproto_msg m = { .type = OP_GPS };
+    m.u.gps.fix = f.fix;
+    m.u.gps.flags = f.flags;
+    m.u.gps.sats = f.sats;
+    m.u.gps.lat_e7 = f.lat_e7;
+    m.u.gps.lon_e7 = f.lon_e7;
+    m.u.gps.alt_dm = f.alt_dm;
+    m.u.gps.speed_dkmh = f.speed_dkmh;
+    m.u.gps.course_dd = f.course_dd;
+    m.u.gps.year = f.year;
+    m.u.gps.month = f.month;
+    m.u.gps.day = f.day;
+    m.u.gps.utc_ms = f.utc_ms;
+    m.u.gps.len = g > 0 ? (uint16_t)g : 0u;
+    m.u.gps.grid = (const uint8_t *)grid;
+    oproto_link_send(&P->link, &m, -1);
+}
+
 static void streams_poll(uint32_t now)
 {
+    if ((P->gps_once || due(OPS_GPS, now))
+        && stream_fits(OPROTO_HEADER + 2u + OPROTO_GPS_HEAD + OPROTO_GPS_GRID_MAX)) {
+        P->gps_once = false;
+        P->sub[OPS_GPS].last_ms = now;
+        send_gps();
+    }
     if (P->sub[OPS_STATE].rate) {
         struct oproto_state s;
         fill_state(&s);

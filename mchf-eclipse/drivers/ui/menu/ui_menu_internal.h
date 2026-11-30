@@ -353,6 +353,10 @@ enum
     CONFIG_PMR171_FT8_WD,
     CONFIG_PMR171_FT8_STATION,
     CONFIG_PMR171_DECODER,
+    CONFIG_PMR171_GPS,
+    CONFIG_PMR171_GPS_CLOCK,
+    CONFIG_PMR171_GPS_GRID,
+    CONFIG_PMR171_GPS_STATE,
 #endif
     MAX_RADIO_CONFIG_ITEM   // Number of radio configuration menu items - This must ALWAYS remain as the LAST item!
 };
