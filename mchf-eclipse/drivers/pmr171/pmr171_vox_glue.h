@@ -13,11 +13,13 @@ extern uint8_t pmr171_vox_threshold;  /* EEPROM_PMR171_VOX_THRESHOLD: 0-100, 0 o
 
 /* Every 10 ms from the main loop, before the PTT handler; never in an interrupt. */
 void Pmr171Vox_Tick(void);
-/* VOX holds TX: the PTT release timer leaves it keyed, as it does for CAT. */
-bool Pmr171Vox_Holding(void);
+/* Ints, not bool: callers see UHSDR's bool (an int) or <stdbool.h>'s _Bool
+ * (pmr171_ft8_glue.c, through fx.h), so one type both sides agree on.
+ * VOX holds TX (1, else 0): the PTT release timer leaves it keyed, as it does for CAT. */
+int Pmr171Vox_Holding(void);
 /* VOX is locked after a TOT, a trip or a refused key-up, until it is turned
  * off and on again: the menu shows VOX_EN as LOCKED. */
-bool Pmr171Vox_Locked(void);
+int Pmr171Vox_Locked(void);
 
 /* The dial for a band being entered: with the rule on, outside band b goes to
  * its start + 3 kHz.  For a recall: a frequency in no ham band goes to the

@@ -59,12 +59,12 @@ void Pmr171Vox_Tick(void)
     }
 }
 
-bool Pmr171Vox_Holding(void)
+int Pmr171Vox_Holding(void)
 {
     return vox.keyed != 0;
 }
 
-bool Pmr171Vox_Locked(void)
+int Pmr171Vox_Locked(void)
 {
     return vox_locked(&vox) != 0;
 }
