@@ -640,7 +640,7 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_FAN_AUTO                      499     // PMR-171 SET: FAN-AUTO 0-1 (on by default)
 #define EEPROM_PMR171_BAND_PULL                     505     // PMR-171 SET: OUT-BAND-EN 0-1, a band change or recall outside the band goes to band start + 3 kHz (off, keep the frequency, by default)
 #define EEPROM_PMR171_VOX_EN                        506     // PMR-171 SET: VOX_EN 0-1, VOX on USB audio (off by default)
-#define EEPROM_PMR171_VOX_THRESHOLD                 507     // PMR-171 SET: VOX_THRESHOLD 0-100, 0 off (50 by default)
+#define EEPROM_PMR171_VOX_THRESHOLD                 507     // PMR-171 SET: VOX_THRESHOLD 0-100, 0 off (10 by default)
 #define EEPROM_PMR171_FM_FREQ                       513     // PMR-171 broadcast FM: the frequency, 10 kHz units, 8750-10800 (9380, 93.8 MHz, by default); 495-512 are other jobs'
 #define EEPROM_PMR171_FM_VOL                        514     // PMR-171 broadcast FM: the volume 0-15 (6 by default)
 #define EEPROM_PMR171_FM_PRESET                     515     // PMR-171 broadcast FM: 515-522, presets 1-8 in 10 kHz units, 0 empty (all empty by default)
