@@ -122,8 +122,11 @@
 /* Front panel keys (stock, docs/hardware-reference.md "Keys"): six matrix lines,
  * idle as inputs with pull-ups; the keys glue's scan hooks alone drive one at a time
  * low as an output. PB2 (BAND) and PG9 (MENU) are direct inputs, pull-up, low =
- * pressed. PC8 (a power-button candidate) and the encoder (PD4/PD5: PD4 is on the
- * TX-side list) are not set up here. */
+ * pressed. The encoder (PD4/PD5: PD4 is on the TX-side list) is not set up here. */
+/* PC8 in, pull-up: the power key (guess, pin-map row PC8: code 16, low = pressed),
+ * read only by the power glue for the 3 s hold. */
+#define PMR171_FULL_POWER_KEY_PORT    GPIOC
+#define PMR171_FULL_POWER_KEY_PIN     GPIO_PIN_8
 #define PMR171_FULL_KEY_L0_PORT       GPIOD
 #define PMR171_FULL_KEY_L0_PIN        GPIO_PIN_13
 #define PMR171_FULL_KEY_L1_PORT       GPIOH
