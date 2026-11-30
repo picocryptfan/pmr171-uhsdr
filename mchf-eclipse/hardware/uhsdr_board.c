@@ -377,11 +377,11 @@ void Board_Powerdown()
     GPIO_InitTypeDef GPIO_InitStructure;
 
 #ifdef PMR171_BOARD
-    // the PMR-171 releases its power hold, PC13, by driving it low, as the stock does
+    // the stock's order (docs/reports/power-trace.md): speaker amp off and the power-on
+    // step undone on the expanders (exp 2 bit 5 high, bit 6 low), done here while the
+    // clock and SysTick still run, then interrupts off, LED and backlight off, and the
+    // power hold PC13 low last; PC13 alone did not cut the power (rx-power-run.md B)
     (void)GPIO_InitStructure;
-    GPIO_ResetBits(PMR171_FULL_POWER_HOLD_PORT, PMR171_FULL_POWER_HOLD_PIN);
-    // and the two expander outputs the stock switches beside it: its power-on step
-    // (exp 2 bit 5 low, bit 6 high) undone
     Pmr171Expander_PowerOff();
 #else
     GPIO_InitStructure.Mode = GPIO_MODE_INPUT;
@@ -412,6 +412,9 @@ void Board_Powerdown()
 
     Board_GreenLed(LED_STATE_OFF);
     UiLcdHy28_BacklightEnable(false);
+#ifdef PMR171_BOARD
+    GPIO_ResetBits(PMR171_FULL_POWER_HOLD_PORT, PMR171_FULL_POWER_HOLD_PIN);
+#endif
 
     for(;;) { asm("nop"); }
     // there is no coming back from here...
