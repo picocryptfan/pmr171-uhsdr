@@ -237,8 +237,7 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     INC_DIRS += -I$(PMR171_FW)/vox -I$(PMR171_FW)/bandpull
     FTL = $(PMR171_FW)/third_party/ft8_lib
     SRC += drivers/pmr171/pmr171_ft8_glue.c $(PMR171_FW)/arena/arena.c $(PMR171_FW)/ft8/fx_engine.c $(PMR171_FW)/ft8/fx_ring.c \
-	$(FTL)/ft8/constants.c $(FTL)/ft8/crc.c $(FTL)/ft8/decode.c $(FTL)/ft8/encode.c $(FTL)/ft8/ldpc.c $(FTL)/ft8/message.c $(FTL)/ft8/text.c \
-	$(FTL)/fft/kiss_fft.c $(FTL)/fft/kiss_fftr.c   # FT8/FT4 decoding, receive only: no fx_tx.c, no fx_seq.c (encode.c: the SNR estimate re-makes the tones)
+	$(FTL)/ft8/constants.c $(FTL)/ft8/crc.c $(FTL)/ft8/decode.c $(FTL)/ft8/encode.c $(FTL)/ft8/ldpc.c $(FTL)/ft8/message.c $(FTL)/ft8/text.c   # FT8/FT4 decoding, receive only: no fx_tx.c, no fx_seq.c (encode.c: the SNR estimate re-makes the tones); KISS FFT is FreeDV's copy (drivers/freedv), already linked
     INC_DIRS += -I$(PMR171_FW)/arena -I$(PMR171_FW)/ft8 -I$(FTL)
     INC_DIRS += -I$(PMR171_FW)/menuwalk -I$(PMR171_FW)/oproto -I$(PMR171_FW)/rtsrule -I$(PMR171_FW)/opctl -I$(PMR171_FW)/chanstore -I$(PMR171_FW)/calib -I$(PMR171_FW)/memmap -I$(PMR171_FW)/chanui -I$(PMR171_FW)/scan
   endif
