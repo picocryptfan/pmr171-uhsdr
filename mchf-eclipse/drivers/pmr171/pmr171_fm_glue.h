@@ -30,12 +30,16 @@ extern uint8_t  pmr171_fm_vol;                        /* EEPROM_PMR171_FM_VOL */
 extern uint16_t pmr171_fm_presets[PMR171_FM_PRESETS]; /* EEPROM_PMR171_FM_PRESET + n; 0: empty */
 
 typedef enum {
-    PMR171_FM_OK = 0, PMR171_FM_NO_MODEL, PMR171_FM_IN_TX, PMR171_FM_NO_CHIP, PMR171_FM_IO
+    PMR171_FM_OK = 0, PMR171_FM_NO_MODEL, PMR171_FM_IN_TX, PMR171_FM_NO_CHIP, PMR171_FM_IO,
+    PMR171_FM_MUSIC /* closed by Bluetooth MUSIC, which shares its audio line */
 } pmr171_fm_result_t;
 
 pmr171_fm_result_t Pmr171Fm_Open(void);
 void Pmr171Fm_Close(void);
 void Pmr171Fm_Poll(void); /* main loop: the chip's start-up, STC and status polls */
+/* One audio route at a time (exp 0 bit 14): opening FM or MUSIC closes the other
+ * first and waits for that close to finish. 0 done, 1 waiting (the poll opens it), -1 refused. */
+int Pmr171Audio_Music(int open);
 
 /* The menu's FM lines, item 0-6 (on/off, frequency, seek, volume, preset, save,
  * signal); mode 0 render, 1 an encoder step var, 2 DEFLT. 1 when a saved value

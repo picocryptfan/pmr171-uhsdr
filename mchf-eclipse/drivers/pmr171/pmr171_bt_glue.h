@@ -22,7 +22,12 @@ void    Pmr171Bt_Poll(void);
  * at the next boot), 4 not detected.  Read-only. */
 uint8_t Pmr171Bt_Family(void);
 /* MUSIC open (1) or closed (0); 0 done, -1 refused. */
+/* MUSIC through the one-route owner (Pmr171Audio_Music): 0 open or closed, 1 waiting
+ * for FM's close, -1 refused. The raw three are for that owner only. */
 int     Pmr171Bt_Music(int open);
+int     Pmr171Bt_MusicOn(void);
+int     Pmr171Bt_MusicOpen(void);
+int     Pmr171Bt_MusicClose(void);
 /* Queues len bytes for USART1; 0 when the port is off or full, never waits. */
 int     Pmr171Bt_Send(const uint8_t *buf, uint32_t len);
 uint32_t Pmr171Bt_TxFree(void);   /* bytes the transmit ring takes now; 0 before the port is up */
