@@ -357,6 +357,10 @@ enum
     CONFIG_PMR171_GPS_CLOCK,
     CONFIG_PMR171_GPS_GRID,
     CONFIG_PMR171_GPS_STATE,
+    CONFIG_PMR171_APRS_INT,
+    CONFIG_PMR171_APRS_SSID,
+    CONFIG_PMR171_APRS_PATH,
+    CONFIG_PMR171_APRS_SYM,
 #endif
     MAX_RADIO_CONFIG_ITEM   // Number of radio configuration menu items - This must ALWAYS remain as the LAST item!
 };

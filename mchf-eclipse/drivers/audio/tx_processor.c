@@ -31,6 +31,7 @@
 #include "tx_processor.h"
 #if defined(PMR171_BOARD) && !defined(PMR171_RX_ONLY)
 void Pmr171Ft8_TxAudio(AudioSample_t *a, uint16_t n);   // pmr171_ft8_glue.c
+void Pmr171Aprs_TxAudio(AudioSample_t *a, uint16_t n);  // pmr171_aprs_glue.c
 #endif
 #include "fm_subaudible_tone_table.h"
 
@@ -1014,6 +1015,9 @@ void TxProcessor_Run(AudioSample_t * const srcCodec, IqSample_t * const dst, Aud
         //  is frequency translation active (No FM possible unless in frequency translate mode!)
         if (iq_freq_mode)
         {
+#if defined(PMR171_BOARD) && !defined(PMR171_RX_ONLY)
+            Pmr171Aprs_TxAudio(src, blockSize);   // an APRS send replaces the audio, whatever the source
+#endif
             TxProcessor_PrepareVoice(adb.a_buffer[0], src, blockSize, FM_ALC_GAIN_CORRECTION, true);
             signal_active = TxProcessor_FM(adb.a_buffer, &adb.iq_buf, blockSize, AudioDriver_GetTranslateFreq());
             iq_gain_comp = FM_MOD_AMPLITUDE_SCALING;
