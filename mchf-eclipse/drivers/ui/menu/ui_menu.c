@@ -44,7 +44,10 @@
 #include "fm_subaudible_tone_table.h"
 #include "tx_processor.h"
 #ifdef PMR171_BOARD
-#include "pmr171_menu_glue.h"   /* the open protocol reads values through the step helpers */
+#include "pmr171_menu_glue.h"
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+#include "pmr171_bt_glue.h"
+#endif   /* the open protocol reads values through the step helpers */
 #define MENU_PROBE(v, lo, hi) Pmr171Menu_Probe((int32_t)(v), (int32_t)(lo), (int32_t)(hi))
 #else
 #define MENU_PROBE(v, lo, hi)
@@ -714,6 +717,15 @@ const char* UiMenu_GetSystemInfo(uint32_t* m_clr_ptr, int info_item)
     }
     break;
 
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+    case INFO_PMR171_BT_FAMILY:     // btmod's family byte (enum bt_family), not stored
+    {
+        static const char *const fam[] = { "Probing", "A", "B", "Moved", "None" };
+        const uint8_t f = Pmr171Bt_Family();
+        snprintf(out,32, "%s", f < sizeof fam / sizeof fam[0] ? fam[f] : "?");
+    }
+    break;
+#endif
 #ifdef TRX_HW_LIC
     case INFO_HWLICENCE:
     {
@@ -2620,6 +2632,17 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
                 PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ, PMR171_USB_SDR_AUDIO, 1);
         snprintf(options, 32, "%s", pmr171_usb_sdr == PMR171_USB_SDR_IQ ? "SDR (I/Q)" : "USB (audio)");
         break;
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+    case CONFIG_PMR171_BT_VOL:      // the Bluetooth glue sends a change to the module
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_bt_vol, 0, PMR171_BT_LEVEL_MAX, PMR171_BT_VOL_DEFAULT, 1);
+        break;
+    case CONFIG_PMR171_BT_MIC:
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_bt_mic, 0, PMR171_BT_LEVEL_MAX, PMR171_BT_MIC_DEFAULT, 1);
+        break;
+    case CONFIG_PMR171_BT_MUSIC_VOL:
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_bt_music_vol, 0, PMR171_BT_LEVEL_MAX, PMR171_BT_MUSIC_DEFAULT, 1);
+        break;
+#endif
     case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tot_timer,
                 40, 61, PMR171_TOT_DEFAULT, 1);
