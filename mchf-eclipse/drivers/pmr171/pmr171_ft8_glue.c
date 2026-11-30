@@ -10,6 +10,7 @@
 #include <string.h>
 #include "uhsdr_board.h"
 #include "radio_management.h"
+#include "cat_driver.h"
 #include "arena.h"
 #include "fx.h"
 #include "fx_ring.h"
@@ -17,7 +18,8 @@
 #include "pmr171_oproto_glue.h"
 #include "pmr171_ft8_glue.h"
 
-#define FT8_SLICE   4u          /* candidates a pass after the search (test_ft8 test_sliced) */
+#define FT8_SLICE   1u          /* candidates a pass after the search: host 1.4 ms at most (test_ft8 test_sliced);
+                                   the search runs FX_SEARCH_ROWS rows a pass (test_search) */
 #define FT8_DRAIN   2048u       /* samples a pass at most: 170 ms at 12 kHz */
 #define FT8_PART    400u        /* FT8_LIST line bytes a frame */
 
@@ -45,6 +47,8 @@ static bool rtc_ok, link_ok, rtc_seen;
 static int64_t rtc_off, link_off;
 static uint32_t rtc_tr;
 static uint8_t rtc_edges;
+/* the longest decode slice since FT8 or FT4 was turned on, DWT cycles (FT8_STATE) */
+static uint32_t slice_max;
 
 void Pmr171Ft8_AudioTap(const float *x, uint16_t n, uint32_t rate)
 {
@@ -87,8 +91,9 @@ void Pmr171Ft8_SetUtc(uint32_t utc_ms_of_day)
     link_ok = true;
 }
 
-uint8_t Pmr171Ft8_State(uint8_t *clock, uint32_t *utc_ms_of_day)
+uint8_t Pmr171Ft8_State(uint8_t *clock, uint32_t *utc_ms_of_day, uint32_t *slice_cycles)
 {
+    *slice_cycles = slice_max;
     int64_t off;
     *clock = clock_src(&off);
     int64_t t = ((int64_t)HAL_GetTick() + off) % (int64_t)OPROTO_FT8_DAY_MS;
@@ -119,6 +124,7 @@ static void ft8_open(uint8_t mode, uint32_t rate)
     L.ms = 0.0f;
     tap_rate = rate;
     list_pending = false;
+    slice_max = 0;
 }
 
 /* one FT8_LIST part a pass; dropped when no link wants it */
@@ -157,6 +163,9 @@ void Pmr171Ft8_Tick(void)
         (void)RCC->AHB2ENR;
         __DSB();
         a_ok = arena_init(&A, pmr171_fx_arena, sizeof pmr171_fx_arena) == ARENA_OK;
+        CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;   /* the cycle counter, for the slice count (as the expander glue) */
+        DWT->LAR = 0xC5ACCE55u;
+        DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
         if (!a_ok) return;
     }
     clock_tick(now);
@@ -170,8 +179,11 @@ void Pmr171Ft8_Tick(void)
     int64_t off;
     clock_src(&off);
     fx_set_offset(E, off);
-    const bool tx = ts.txrx_mode != TRX_MODE_RX;
+    /* TX on, or a key-up on its way (PTT, CAT, tune, a stop not yet done): no feed and no decode slice, so the
+     * pass stays short while the PTT handler and the TX protection wait in this loop; the slot is dropped */
+    const bool tx = ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req || ts.tune || CatDriver_CatPttActive();
     tap_on = !tx && ts.dmod_mode == DEMOD_USB;
+    if (tx) fx_cut(E, (int64_t)now);
     static float blk[256];
     uint32_t total = 0, got;
     int64_t t;
@@ -181,8 +193,11 @@ void Pmr171Ft8_Tick(void)
         fx_level_apply(&L, blk, got, open_rate);
         fx_feed(E, blk, got, t);
     }
-    if (fx_poll(E, (int64_t)now, NULL) & FX_EV_DECODE) {
+    if (!tx && (fx_poll(E, (int64_t)now, NULL) & FX_EV_DECODE)) {
+        const uint32_t c0 = DWT->CYCCNT;
         const int r = fx_decode_step(E, FT8_SLICE);
+        const uint32_t dc = DWT->CYCCNT - c0;
+        if (dc > slice_max) slice_max = dc;
         if (r >= 0) { list_i = 0; list_pending = true; }
     }
     if (list_pending) push_part();

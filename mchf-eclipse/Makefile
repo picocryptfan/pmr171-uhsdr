@@ -236,8 +236,9 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_vox_glue.c $(PMR171_FW)/vox/vox.c $(PMR171_FW)/bandpull/bandpull.c   # VOX on USB audio, the OUT-BAND-EN recall rule
     INC_DIRS += -I$(PMR171_FW)/vox -I$(PMR171_FW)/bandpull
     FTL = $(PMR171_FW)/third_party/ft8_lib
-    SRC += drivers/pmr171/pmr171_ft8_glue.c $(PMR171_FW)/arena/arena.c $(PMR171_FW)/ft8/fx_engine.c $(PMR171_FW)/ft8/fx_ring.c \
-	$(FTL)/ft8/constants.c $(FTL)/ft8/crc.c $(FTL)/ft8/decode.c $(FTL)/ft8/encode.c $(FTL)/ft8/ldpc.c $(FTL)/ft8/message.c $(FTL)/ft8/text.c   # FT8/FT4 decoding, receive only: no fx_tx.c, no fx_seq.c (encode.c: the SNR estimate re-makes the tones); KISS FFT is FreeDV's copy (drivers/freedv), already linked
+    SRC += drivers/pmr171/pmr171_ft8_glue.c $(PMR171_FW)/arena/arena.c $(PMR171_FW)/ft8/fx_engine.c $(PMR171_FW)/ft8/fx_ring.c
+    # ft8_lib: objects in build-ftl/ (the submodule tree stays clean), its own warnings off (not ours to fix)
+    FTL_SRC := $(FTL)/ft8/constants.c $(FTL)/ft8/crc.c $(FTL)/ft8/decode.c $(FTL)/ft8/encode.c $(FTL)/ft8/ldpc.c $(FTL)/ft8/message.c $(FTL)/ft8/text.c   # FT8/FT4 decoding, receive only: no fx_tx.c, no fx_seq.c (encode.c: the SNR estimate re-makes the tones); KISS FFT is FreeDV's copy (drivers/freedv), already linked
     INC_DIRS += -I$(PMR171_FW)/arena -I$(PMR171_FW)/ft8 -I$(FTL)
     INC_DIRS += -I$(PMR171_FW)/menuwalk -I$(PMR171_FW)/oproto -I$(PMR171_FW)/rtsrule -I$(PMR171_FW)/opctl -I$(PMR171_FW)/chanstore -I$(PMR171_FW)/calib -I$(PMR171_FW)/memmap -I$(PMR171_FW)/chanui -I$(PMR171_FW)/scan
   endif
@@ -365,6 +366,17 @@ BL_OBJS := $(patsubst %.S,%.o,$(patsubst %.cpp,%.o,$(BL_SRC:.c=.o)))
 BL_HAL_OBJS := $(patsubst %.S,%.o,$(patsubst %.cpp,%.o,$(BL_HAL_SRC:.c=.o)))
 
 ALL_OBJS := $(patsubst %.S,%.o,$(patsubst %.c,%.o,$(ALL_SRC:.cpp=.o)))
+
+ifneq ($(FTL_SRC),)
+FTL_OBJS := $(patsubst $(FTL)/%.c,build-ftl/%.o,$(FTL_SRC))
+OBJS += $(FTL_OBJS)
+ALL_OBJS += $(FTL_OBJS)
+build-ftl/%.o: $(FTL)/%.c
+	$(ECHO) "  [CC] $@"
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -w -MT $@ -MMD -MP -MF $(@:.o=.d) -std=gnu11 -c ${INC_DIRS} $< -o $@
+-include $(FTL_OBJS:.o=.d)
+endif
 
 
 $(DSPLIB_OBJS): EXTRA_CFLAGS:= -Wno-strict-aliasing
