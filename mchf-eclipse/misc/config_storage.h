@@ -14,8 +14,13 @@
 #ifndef __CONFIG_STORAGE_H
 #define __CONFIG_STORAGE_H
 
-/* Max variables number */
+/* Max variables number: ids 0 to NB_OF_VAR - 1 survive a page transfer */
+#if defined(PMR171_BOARD)
+// PMR-171: virtual addresses 0xAA01-0xADFF, at most 1023 records (plus 2 marks) of a page's 4096 slots
+#define NB_OF_VAR               (0x3ff)
+#else
 #define NB_OF_VAR               (0x1ff)
+#endif
 
 
 void ConfigStorage_Init();

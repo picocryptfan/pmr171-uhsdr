@@ -55,8 +55,12 @@ uint8_t pmr171_rs232 = PMR171_RS232_STOCK; // EEPROM_PMR171_RS232: the RS-232 CA
 #include "uhsdr_hw_i2c.h"
 #include "uhsdr_rtc.h"
 
-#if (MAX_VAR_ADDR > NB_OF_VAR)
-    #error "Too many eeprom variables defined in ui_configuration.h (MAX_VAR_ADDR > NB_OF_VAR ). Please change maximum number of vars in eeprom.h"
+// a page transfer copies ids 0 to NB_OF_VAR - 1 only (uhsdr_flash.c): an id at NB_OF_VAR or above would be lost
+#if (MAX_VAR_ADDR >= NB_OF_VAR)
+    #error "Too many eeprom variables defined in ui_configuration.h (MAX_VAR_ADDR >= NB_OF_VAR ). Please change maximum number of vars in config_storage.h"
+#endif
+#if defined(PMR171_BOARD) && (EEPROM_PMR171_FM_PRESET + 7 > MAX_VAR_ADDR)
+    #error "broadcast FM's ids (513-522) must be below EEPROM_FIRST_UNUSED, or FM forgets its settings at each start"
 #endif
 
 
@@ -323,7 +327,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_USB_SDR, &pmr171_usb_sdr, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ},
     { ConfigEntry_UInt8, EEPROM_PMR171_RS232, &pmr171_rs232, PMR171_RS232_STOCK, PMR171_RS232_OFF, PMR171_RS232_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_SWR_STEP, &pmr171_swr_step, 0, 0, 1},
-#if defined(PMR171_CAT) && defined(PMR171_BOARD) && (EEPROM_PMR171_FM_PRESET + 7 <= MAX_VAR_ADDR)
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
     // broadcast FM: on/off is not a setting (start-up is always off)
     { ConfigEntry_UInt16, EEPROM_PMR171_FM_FREQ, &pmr171_fm_freq, PMR171_FM_FREQ_DEFAULT, PMR171_FM_FREQ_MIN, PMR171_FM_FREQ_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_FM_VOL, &pmr171_fm_vol, PMR171_FM_VOL_DEFAULT, 0, PMR171_FM_VOL_MAX},
