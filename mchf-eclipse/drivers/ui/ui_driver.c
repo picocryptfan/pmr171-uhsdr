@@ -58,6 +58,7 @@
 #ifdef PMR171_BOARD
 #include "pmr171_tune_glue.h"
 #include "pmr171_vox_glue.h"
+#include "pmr171_ft8_glue.h"
 #endif
 #include "soft_tcxo.h"
 
@@ -7434,6 +7435,9 @@ void UiDriver_TaskHandler_MainTasks()
 	{
 		RadioManagement_HandlePttOnOff();
 	}
+#endif
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+	Pmr171Ft8_Tick();   // FT8/FT4: the audio ring into the decoder, one bounded slice of a decode a pass
 #endif
 #ifdef PMR171_BOARD
 	// PMR-171: the PTT release timer and the TX protection run on SysTick, every 10 ms,

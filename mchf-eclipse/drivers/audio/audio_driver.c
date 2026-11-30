@@ -78,6 +78,9 @@ static	arm_fir_decimate_instance_f32	DECIMATE_ZOOM_FFT_Q;
 float32_t			__MCHF_SPECIALMEM decimZoomFFTQState[FIR_RXAUDIO_BLOCK_SIZE + FIR_RXAUDIO_NUM_TAPS];
 
 // Audio RX - Interpolator
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+#include "pmr171_ft8_glue.h"
+#endif
 static	arm_fir_interpolate_instance_f32 INTERPOLATE_RX[NUM_AUDIO_CHANNELS];
 float32_t			__MCHF_SPECIALMEM interpState[NUM_AUDIO_CHANNELS][FIR_RXAUDIO_BLOCK_SIZE + FIR_RXAUDIO_NUM_TAPS];
 
@@ -2822,6 +2825,12 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
                 // at this point we are at the decimated audio sample rate
                 // we support multiple rates
                 // here also the various digital mode modems are called
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+                if (dmod_mode == DEMOD_USB)
+                {
+                    Pmr171Ft8_AudioTap(adb.a_buffer[0], blockSizeDecim, ads.decimated_freq);   // FT8: a copy only, decoded in the main loop
+                }
+#endif
                 RxProcessor_DemodAudioPostprocessing(adb.a_buffer, blockSize, blockSizeDecim, ads.decimated_freq, use_stereo);
                 // we get back blockSize audio at full sample rate
 

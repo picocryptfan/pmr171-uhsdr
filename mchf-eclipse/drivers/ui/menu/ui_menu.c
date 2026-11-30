@@ -49,6 +49,7 @@
 #include "pmr171_bt_glue.h"
 #include "pmr171_lights_glue.h"
 #include "pmr171_vox_glue.h"
+#include "pmr171_ft8_glue.h"
 #include "vox.h"
 #include "bandpull.h"
 #endif   /* the open protocol reads values through the step helpers */
@@ -2686,6 +2687,10 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         {
             snprintf(options, 32, "%3u", pmr171_vox_threshold);
         }
+        break;
+    case CONFIG_PMR171_FT8:         // FT8 or FT4 decoding, off by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_ft8_mode, 0, FT8_MODE_MAX, FT8_MODE_DEFAULT, 1);
+        txt_ptr = pmr171_ft8_mode == 1 ? "FT8" : pmr171_ft8_mode == 2 ? "FT4" : "OFF";
         break;
 #endif
     case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default

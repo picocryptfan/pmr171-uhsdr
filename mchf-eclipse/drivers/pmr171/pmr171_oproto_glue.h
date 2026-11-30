@@ -36,4 +36,7 @@ int  Pmr171Oproto_BtFeed(uint8_t b);
 void Pmr171Oproto_BtClosed(void);
 /* The keyboard: 1 when the accept prompt took this UHSDR button. */
 int  Pmr171Oproto_Key(uint32_t button);
+/* FT8_LIST pushes (pmr171_ft8_glue.c): -1 when no port wants them, else whether one took it. */
+struct oproto_msg;
+int  Pmr171Oproto_PushFt8(const struct oproto_msg *m);
 #endif
