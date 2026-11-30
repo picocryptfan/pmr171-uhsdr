@@ -201,9 +201,13 @@ static void end(uint8_t why_stop)
     RadioManagement_Request_TxOff();
 }
 
+/* KISS's TX delay and tail are KISS's own: beacons and link sends keep the defaults (note 5) */
+static unsigned pre_of(uint8_t w)  { return w == W_KISS ? acc_pre : APRS_PRE; }
+static unsigned tail_of(uint8_t w) { return w == W_KISS ? acc_tail : APRS_TAIL; }
+
 static int start(uint8_t w, int port, uint32_t now)
 {
-    const size_t nb = hdlc_tx_build(frame, flen, acc_pre, acc_tail, lv, sizeof lv * 8u);
+    const size_t nb = hdlc_tx_build(frame, flen, pre_of(w), tail_of(w), lv, sizeof lv * 8u);
     struct afsk_cfg c;
     afsk_cfg_bell202(&c, (float)AUDIO_SAMPLE_RATE);
     if (nb == 0u || !afsk_mod_init(&M, &c, 1.0f)) return OPE_BAD_VALUE;
@@ -350,6 +354,7 @@ void Pmr171Aprs_KissClosed(int port)
 
 void Pmr171Aprs_KissAccess(const struct kiss_settings *s)
 {
+    if (pmr171_kiss_tnc == 0u) return;          /* KISS commands act only with KISS TNC on (note 5) */
     kiss_access_clamp(s, &acc);
     acc_pre = kiss_preamble_flags(&acc, APRS_BAUD);
     const unsigned t = (10u * acc.txtail * APRS_BAUD + 7999u) / 8000u;
