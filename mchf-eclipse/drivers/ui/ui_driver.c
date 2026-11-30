@@ -7564,6 +7564,7 @@ void UiDriver_TaskHandler_MainTasks()
 			{
 				UiDriver_PowerDownCleanup(true);
 			}
+			UiLcdHy28_Pmr171_Restart();   // panel-diag, not for merging
 #endif
 			Board_HandlePowerDown();
 

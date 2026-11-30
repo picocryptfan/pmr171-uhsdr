@@ -49,6 +49,7 @@
     #include "ui_lcd_st7789.h"
     #include "pmr171_boot_pins.h"
     #include "pmr171_power_glue.h"
+    #include "pmr171_boot_screen.h"
 #endif
 
 #ifdef USE_DISPLAY_PAR
@@ -2459,6 +2460,21 @@ static uint16_t UiLcdHy28_ReadDisplayId_ST7789(void)
                        | (RCC->D2CCIP1R & RCC_D2CCIP1R_SPI123SEL) >> 4;
     pmr171_diag.spi2_cfg2 = SPI2->CFG2;
     return 0x7789;
+}
+
+// panel-diag, not for merging: once, about 5 s after start, the boot test's panel start-up
+// and screen (Pmr171_BootScreen_Draw runs St7789_Init first), then the UI carries on. From
+// the main loop only, and only with the select high, so never inside a bulk write.
+void UiLcdHy28_Pmr171_Restart(void)
+{
+    if (pmr171_lcdlog.restart_tick == 0 && HAL_GetTick() >= 5000u
+        && mchf_display.DeviceCode == 0x7789 && mchf_display.lcd_cs_pio != NULL
+        && (mchf_display.lcd_cs_pio->ODR & mchf_display.lcd_cs))
+    {
+        pmr171_lcdlog.restart_cmds = pmr171_lcdlog.cmds;
+        pmr171_lcdlog.restart_tick = HAL_GetTick();
+        Pmr171_BootScreen_Draw(&st7789_bus);
+    }
 }
 
 static void UiLcdHy28_WriteDataSpiStart_Prepare_ST7789(void)

@@ -18,7 +18,7 @@ extern const sFONT GL_Font16x24, GL_Font8x12;
 #define PMR171_BOOT_DIM ST7789_RGB565(160, 160, 160)
 #define PMR171_BOOT_LOOP_Y 104
 
-static char* pmr171_boot_put_u32(char* p, uint32_t v)
+static inline char* pmr171_boot_put_u32(char* p, uint32_t v)
 {
     char tmp[10];
     int n = 0;

@@ -46,6 +46,7 @@ typedef struct {
     uint16_t counts[256];  /* every command byte value, all time, saturating */
 } pmr171_lcdlog_t;
 extern volatile pmr171_lcdlog_t pmr171_lcdlog;
+void UiLcdHy28_Pmr171_Restart(void); /* panel-diag: once, at 5 s, from the main loop: the boot test's start-up and screen */
 
 void Pmr171Power_HoldEarly(void);  /* main(), before HAL_Init: PC13 high */
 int  Pmr171Power_Poll(void);       /* each main loop pass: 1 when a 3 s hold asks for off */
