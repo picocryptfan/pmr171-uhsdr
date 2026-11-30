@@ -1,6 +1,6 @@
 /*
- * PMR-171: NavTex, DSC (MF/HF on USB audio, channel 70 on FM audio) and Feld Hell
- * receive, receive only. The audio interrupt copies each block into a ring; each
+ * PMR-171: NavTex, DSC (MF/HF on USB audio, channel 70 on FM audio), Feld Hell and
+ * APRS (AFSK 1200 on FM audio; each frame a PACKET and a screen line) receive, receive only. The audio interrupt copies each block into a ring; each
  * main-loop pass drains a bounded slice into the decoder (firmware/decrx brings it
  * to the decoder's rate), sends one DECODE record to the links and puts the text on
  * UHSDR's decoder text box. TX on or a key-up on its way: nothing copied, the ring
@@ -54,7 +54,7 @@ static void dec_open(uint8_t mode, uint32_t rate)
     decrx_ring_init(&R);
     open_mode = mode;
     open_rate = rate;
-    tap_fm = mode == DECRX_DSC_VHF;
+    tap_fm = mode == DECRX_DSC_VHF || mode == DECRX_APRS;
     tap_rate = rate;
     UiDriver_TextMsgClear();
 }
@@ -65,6 +65,15 @@ static void push_rec(void)
     const struct decrx_rec *r = decrx_peek(&D);
     if (!r) return;
     struct oproto_msg m = { .type = OP_DECODE };
+    if (r->decoder == DECRX_DEC_PACKET) {   /* an AX.25 frame: PACKET (0x98), port, flags, the frame */
+        m.type = OP_PACKET;
+        m.u.packet.port = r->b[0];
+        m.u.packet.flags = r->b[1];
+        m.u.packet.len = (uint16_t)(r->len - 2u);
+        m.u.packet.frame = r->b + 2;
+        if (Pmr171Oproto_PushDecode(&m) != 0) decrx_pop(&D);
+        return;
+    }
     m.u.decode.decoder = r->decoder;
     m.u.decode.kind = r->kind;
     m.u.decode.len = r->len;
@@ -75,7 +84,7 @@ static void push_rec(void)
 void Pmr171Dec_Tick(void)
 {
     const uint8_t want = pmr171_decoder <= DECODER_MAX ? pmr171_decoder : 0u;
-    const bool fm = want == DECRX_DSC_VHF;
+    const bool fm = want == DECRX_DSC_VHF || want == DECRX_APRS;
     const uint32_t rate = fm ? seen_fm : seen_ssb;
     if (open_mode && (want != open_mode || rate != open_rate)) dec_close();
     if (!want) fail_mode = 0;
