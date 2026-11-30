@@ -214,5 +214,6 @@ void Pmr171Expander_PanelReset(void)
  * power-off undoes both (bit 5 high, bit 6 low), as the stock switches them with PC13. */
 void Pmr171Expander_PowerOff(void)
 {
+    (void)expander_set_bit(&pmr171_expanders, 0, 3, 0);     /* speaker amp off, as the stock's cut */
     (void)expander_set(&pmr171_expanders, 2, 0x0060u, 0x0020u);
 }
