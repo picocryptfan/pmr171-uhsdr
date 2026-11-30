@@ -17,6 +17,7 @@
 #include "eepromcal.h"
 #include "codec_bus.h"
 #include "pmr171_expander_glue.h"
+#include "pmr171_power_glue.h"
 
 #define PMR171_I2C_HALF_US 5u /* half a bit period: at most 100 kHz, as the stock's 4 us */
 
@@ -190,10 +191,21 @@ int Pmr171Fm_Read(uint8_t addr7, const uint8_t *wr, size_t wlen, uint8_t *rd, si
 
 void Pmr171Expander_PanelReset(void)
 {
-    expander_set_bit(&pmr171_expanders, 0, 5, 1);
+    const uint32_t s1 = expander_set_bit(&pmr171_expanders, 0, 5, 1);
     HAL_Delay(1);
-    expander_set_bit(&pmr171_expanders, 0, 5, 0);
+    const uint32_t s2 = expander_set_bit(&pmr171_expanders, 0, 5, 0);
     HAL_Delay(10);
-    expander_set_bit(&pmr171_expanders, 0, 5, 1);
+    const uint32_t s3 = expander_set_bit(&pmr171_expanders, 0, 5, 1);
     HAL_Delay(300);
+    const uint32_t stalls = pmr171_i2c_stalls > 0xFFFFu ? 0xFFFFu : pmr171_i2c_stalls;
+    pmr171_diag.expanders = pmr171_expanders_failed | (uint32_t)pmr171_expanders.started << 8
+                            | (uint32_t)expander_output(&pmr171_expanders, 0) << 16;
+    pmr171_diag.panel_reset = (s1 & 15u) | (s2 & 15u) << 4 | (s3 & 15u) << 8 | 1u << 12 | stalls << 16;
+}
+
+/* The stock's power-on step sets exp 2 bit 5 low and bit 6 high beside PC13 high; the
+ * power-off undoes both (bit 5 high, bit 6 low), as the stock switches them with PC13. */
+void Pmr171Expander_PowerOff(void)
+{
+    (void)expander_set(&pmr171_expanders, 2, 0x0060u, 0x0020u);
 }

@@ -48,6 +48,7 @@
     // the PMR-171's ST7789V: its start-up and window commands, and its pins
     #include "ui_lcd_st7789.h"
     #include "pmr171_boot_pins.h"
+    #include "pmr171_power_glue.h"
 #endif
 
 #ifdef USE_DISPLAY_PAR
@@ -863,7 +864,18 @@ static inline void UiLcdHy28_SpiSendByte(uint8_t byte)
 
 #ifdef USE_SPI_HAL
     uint8_t dummy;
+#ifdef PMR171_BOARD
+    const HAL_StatusTypeDef st = HAL_SPI_TransmitReceive(&hspi2, &byte, &dummy,1,SPI_TIMEOUT);
+    pmr171_diag.lcd_bytes++;
+    if (st != HAL_OK)
+    {
+        const uint32_t n = (pmr171_diag.lcd_errors & 0xFFFFu) + 1u;
+        pmr171_diag.lcd_errors = (n > 0xFFFFu ? 0xFFFFu : n) | (uint32_t)st << 16
+                                 | (hspi2.ErrorCode & 0xFFu) << 24;
+    }
+#else
     HAL_SPI_TransmitReceive(&hspi2, &byte, &dummy,1,SPI_TIMEOUT);
+#endif
 #else
     while ((SPI_DISPLAY->SR & (SPI_FLAG_TXE)) == (uint16_t)RESET) {}
     SPI_DISPLAY->DR = byte;
@@ -946,6 +958,9 @@ void UiLcdHy28_WriteIndexSpi(unsigned char index)
     UiLcdHy28_SpiLcdCsEnable();
 
     mchf_display.WriteIndexSpi_Prepare();
+#ifdef PMR171_BOARD
+    pmr171_diag.lcd_cmd = index | ((pmr171_diag.lcd_cmd >> 8) + 1u) << 8;
+#endif
 
     UiLcdHy28_SpiSendByte(0);
     UiLcdHy28_SpiSendByte(index);
@@ -2329,6 +2344,10 @@ static void UiLcdHy28_St7789_BusWrite(bool is_data, const uint8_t* bytes, uint32
     else
     {
         mchf_display.WriteIndexSpi_Prepare();
+        if (len)
+        {
+            pmr171_diag.lcd_cmd = bytes[len - 1] | ((pmr171_diag.lcd_cmd >> 8) + 1u) << 8;
+        }
     }
     for (uint32_t i = 0; i < len; i++)
     {
@@ -2349,6 +2368,9 @@ static const St7789_Bus st7789_bus = { UiLcdHy28_St7789_BusWrite, UiLcdHy28_St77
 static uint16_t UiLcdHy28_ReadDisplayId_ST7789(void)
 {
     St7789_Init(&st7789_bus);
+    pmr171_diag.spi2 = (SPI2->CFG1 & (SPI_CFG1_MBR | SPI_CFG1_DSIZE))
+                       | (SPI2->CFG2 & (SPI_CFG2_MASTER | SPI_CFG2_CPHA | SPI_CFG2_CPOL | SPI_CFG2_SSM))
+                       | (RCC->D2CCIP1R & RCC_D2CCIP1R_SPI123SEL) >> 4;
     return 0x7789;
 }
 

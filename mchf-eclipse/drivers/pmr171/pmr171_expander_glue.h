@@ -24,6 +24,7 @@ void Pmr171Expander_Init(void);
  * it from Board_InitMinimal just before UiLcdHy28_Init, so the display driver
  * (shared with tools/panelsim, which has no expanders) keeps its plain wait. */
 void Pmr171Expander_PanelReset(void);
+void Pmr171Expander_PowerOff(void);   /* exp 2 bit 5 high, bit 6 low: the power-on step undone */
 /* The Si5351 on the same bus (7-bit 0x60): len register bytes from reg on, at most
  * 31; and a probe (address only). Both return 0 when every byte was acknowledged.
  * Main loop only: nothing guards the bus against an interrupt. */

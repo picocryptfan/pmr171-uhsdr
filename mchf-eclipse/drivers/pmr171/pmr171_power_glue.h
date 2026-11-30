@@ -15,6 +15,13 @@ typedef struct {
     uint32_t power_key;  /* PC8 pressed | seen released << 8 | held ms / 10 << 16 */
     uint32_t polls;      /* power key samples */
     uint32_t leds;       /* green LED PB9 output level | key light setting << 8 | LED level << 16 */
+    /* rx-screen: what tells the black screen's causes apart */
+    uint32_t expanders;  /* at the panel reset: failed mask | started mask << 8 | exp 0 output << 16 */
+    uint32_t panel_reset;/* the three exp 0 bit 5 writes' status (0 ok) at bits 0, 4, 8 | done << 12 | I2C stalls << 16 */
+    uint32_t lcd_cmd;    /* last panel command byte | commands sent << 8 */
+    uint32_t lcd_bytes;  /* bytes sent to the panel (commands, parameters, pixels) */
+    uint32_t lcd_errors; /* SPI2 transfers not HAL_OK | last such status << 16 | SPI2 ErrorCode << 24 */
+    uint32_t spi2;       /* after the panel start-up: SPI2 CFG1 MBR, DSIZE | CFG2 MASTER, CPHA, CPOL, SSM | SPI123SEL << 8 */
 } pmr171_diag_t;
 extern volatile pmr171_diag_t pmr171_diag;
 
