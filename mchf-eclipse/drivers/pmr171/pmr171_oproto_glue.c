@@ -395,11 +395,11 @@ uint32_t Pmr171Oproto_LinkKeys(void) { return lk_code == KEYS_NONE ? 0 : 1ul << 
 int32_t  Pmr171Oproto_LinkTurn(void) { const int32_t t = lk_turn; lk_turn = 0; return t; }
 
 /* MENU_ITEMs and pushes go only with room left for replies; one reply always goes. */
-static bool menu_send(const struct oproto_msg *m, int seq)
+static int menu_send(const struct oproto_msg *m, int seq)
 {
     return cdc_room() >= 2u * OP_RESERVE && oproto_link_send(&link, m, seq);
 }
-static bool reply_send(const struct oproto_msg *m, int seq)
+static int reply_send(const struct oproto_msg *m, int seq)
 {
     return oproto_link_send(&link, m, seq);
 }

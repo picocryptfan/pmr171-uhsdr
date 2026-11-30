@@ -7,13 +7,11 @@
 #include "uhsdr_board.h"
 #include "ui_menu.h"
 #include "ui_menu_internal.h"
+bool UiMenu_IsEnabled(const MenuDescriptor *entry);   /* ui_menu_internal.c; UHSDR's bool, before <stdbool.h> */
 #include "pmr171_menu_glue.h"
 #include "menuwalk.h"
+#include "oproto.h"
 #include <string.h>
-
-bool UiMenu_IsEnabled(const MenuDescriptor *entry);
-const char *UiMenu_GetSystemInfo(uint32_t *m_clr_ptr, int info_item);
-void UiMenu_RenderMenu(MenuProcessingMode_t mode);
 
 #define UHSDR_MENU_POW   6u     /* "PA Configuration", ui_menu_structure.c's enum MENU_GROUP_ITEM */
 #define PUSH_ITEMS       640u   /* positions with a hash kept for the pushes */
@@ -23,7 +21,7 @@ void UiMenu_RenderMenu(MenuProcessingMode_t mode);
 /* TX-related outside "PA Configuration": changes stay behind the TX check (OPROTO_MF_TX). */
 static const uint16_t tx_ids[] = {
     CONFIG_TX_DISABLE, CONFIG_PMR171_TX_RANGE, CONFIG_PMR171_REGION, CONFIG_PMR171_TOT_TIMER,
-    CONFIG_TX_OUT_ENABLE, MENU_MIC_LINE_MODE, MENU_MIC_TYPE, MENU_MIC_GAIN, MENU_LINE_GAIN,
+    MENU_MIC_LINE_MODE, MENU_MIC_TYPE, MENU_MIC_GAIN, MENU_LINE_GAIN,
     MENU_ALC_RELEASE, MENU_ALC_POSTFILT_GAIN, MENU_TX_COMPRESSION_LEVEL, MENU_CW_TX_RX_DELAY,
     CONFIG_VSWR_PROTECTION_THRESHOLD, CONFIG_CW_PA_BIAS, CONFIG_PA_BIAS, CONFIG_RF_FWD_PWR_NULL,
     CONFIG_80M_TX_IQ_GAIN_BAL, CONFIG_80M_TX_IQ_PHASE_BAL, CONFIG_10M_TX_IQ_GAIN_BAL, CONFIG_10M_TX_IQ_PHASE_BAL,
@@ -64,7 +62,7 @@ void Pmr171Menu_Probe(int32_t value, int32_t lo, int32_t hi)
     if (pr.n < 255u) pr.n++;
 }
 
-bool Pmr171Menu_Quiet(void) { return quiet; }
+int Pmr171Menu_Quiet(void) { return quiet; }
 
 static bool in(const uint16_t *t, size_t n, uint16_t v)
 {
@@ -133,7 +131,7 @@ static bool send_setting(const struct mw_entry *e, const struct look *o, uint8_t
     a.u.setting.value = o->v; a.u.setting.min = o->lo; a.u.setting.max = o->hi;
     a.u.setting.text_len = (uint8_t)strlen(o->text);
     a.u.setting.text = (const uint8_t *)o->text;
-    return send(&a, seq);
+    return send(&a, seq) != 0;
 }
 
 uint16_t Pmr171Menu_Read(uint16_t first, uint16_t count, int seq, Pmr171MenuSend send)
@@ -159,7 +157,7 @@ uint16_t Pmr171Menu_Read(uint16_t first, uint16_t count, int seq, Pmr171MenuSend
         const size_t n = m->label ? strlen(m->label) : 0;
         a.u.menu_item.label_len = (uint8_t)(n > 32 ? 32 : n);
         a.u.menu_item.label = (const uint8_t *)(m->label ? m->label : "");
-        if (!send(&a, seq))
+        if (send(&a, seq) == 0)
             return e.pos;                   /* no room: the client reads on from here */
     }
     return next > first ? next : first;
@@ -187,14 +185,14 @@ int Pmr171Menu_Get(uint16_t id, int seq, Pmr171MenuSend send)
     return 0;
 }
 
-int Pmr171Menu_Step(uint16_t id, int8_t steps, bool tx_busy, int seq, Pmr171MenuSend send)
+int Pmr171Menu_Step(uint16_t id, int8_t steps, int tx_busy, int seq, Pmr171MenuSend send)
 {
     struct mw_entry e;
     struct look o;
     if (steps == 0 || !mw_find(get, NULL, id, &e))
         return MW_ERR_BAD;
     look_at(&e, MENU_RENDER_ONLY, 0, &o);
-    const int r = mw_can_change(o.kind, o.flags, tx_busy);
+    const int r = mw_can_change(o.kind, o.flags, tx_busy != 0);
     if (r)
         return r;
     const int dir = steps > 0 ? 1 : -1;
@@ -204,14 +202,14 @@ int Pmr171Menu_Step(uint16_t id, int8_t steps, bool tx_busy, int seq, Pmr171Menu
     return 0;
 }
 
-int Pmr171Menu_Set(uint16_t id, int32_t value, bool tx_busy, int seq, Pmr171MenuSend send)
+int Pmr171Menu_Set(uint16_t id, int32_t value, int tx_busy, int seq, Pmr171MenuSend send)
 {
     struct mw_entry e;
     struct look o;
     if (!mw_find(get, NULL, id, &e))
         return MW_ERR_BAD;
     look_at(&e, MENU_RENDER_ONLY, 0, &o);
-    int r = mw_can_change(o.kind, o.flags, tx_busy);
+    int r = mw_can_change(o.kind, o.flags, tx_busy != 0);
     if (!r)
         r = mw_check_value(o.sflags & OPROTO_SF_NUMBER, value, o.lo, o.hi);
     if (r)
