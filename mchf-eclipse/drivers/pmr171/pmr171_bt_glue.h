@@ -27,6 +27,12 @@ int     Pmr171Bt_Music(int open);
 int     Pmr171Bt_Send(const uint8_t *buf, uint32_t len);
 uint32_t Pmr171Bt_TxFree(void);   /* bytes the transmit ring takes now; 0 before the port is up */
 int     Pmr171Bt_PttActive(void);
+/* The mic PTT's accept prompt (btmod.h, link-fixes A): drawn by the oproto glue's panel,
+ * answered with RIGHT or LEFT.  MicDrop: our Bluetooth port closed by its 5 s silence rule. */
+int     Pmr171Bt_MicAsking(void);
+void    Pmr171Bt_MicShown(uint32_t now);
+int     Pmr171Bt_MicAnswer(int allow, uint32_t press_ms, int hold, uint32_t now);
+void    Pmr171Bt_MicDrop(void);
 /* firmware/cat's A5 parser on CAT_IF_BT (pmr171_cat_glue.c): 1 while in a frame. */
 int     Pmr171Cat_BtFeed(uint8_t b);
 

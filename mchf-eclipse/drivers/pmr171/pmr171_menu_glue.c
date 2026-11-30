@@ -201,11 +201,10 @@ int Pmr171Menu_Step(uint16_t id, int8_t steps, int tx_busy, int seq, Pmr171MenuS
     const int r = mw_can_change(o.kind, o.flags, tx_busy != 0);
     if (r)
         return r;
-    const int dir = steps > 0 ? 1 : -1;
-    for (int n = steps > 0 ? steps : -steps; n > 0; n--)
-        look_at(&e, MENU_PROCESS_VALUE_CHANGE, dir, &o);   /* one encoder step each, its checks and side effects */
-    after(&e, seq, send);
-    return 0;
+    ms.e = e;                               /* each step counts against the pass's cap, as SET_VALUE's */
+    ms.seq = seq;
+    mw_step_start(&ms.s, steps);
+    return Pmr171Menu_SetMore(tx_busy, send);
 }
 
 int Pmr171Menu_Set(uint16_t id, int32_t value, int tx_busy, int seq, Pmr171MenuSend send)
