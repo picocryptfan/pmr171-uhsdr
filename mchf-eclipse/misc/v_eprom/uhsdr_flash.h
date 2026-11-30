@@ -79,6 +79,8 @@ uint16_t Flash_UpdateVariable(uint16_t addr, uint16_t value);
 /* the channel store's writers, sectors 12-13 only: 0 ok, -1 refused or failed */
 int Pmr171Flash_ChanProgram(uint32_t addr, const uint32_t* words);   /* one 32-byte flash word */
 int Pmr171Flash_ChanErase(uint32_t sector);
+int Pmr171Flash_ChanReadable(uint32_t addr);   /* 1: the flash word reads without a bus fault or double ECC error */
+uint32_t Pmr171Flash_EccCount(void);           /* bank-2 ECC flags found and cleared */
 #endif
 
 #endif /* __UHSDR_FLASH_H */

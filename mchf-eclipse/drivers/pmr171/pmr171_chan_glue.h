@@ -16,4 +16,10 @@ void Pmr171Chan_PowerOff(void);
 /* The menu's import, asked first: replaces every channel with sector 14's. 1 done, 0 not. */
 int Pmr171Chan_ImportStock(void);
 
+/* A note for the screen once (a save refused, the store read only or closed), else NULL. */
+const char *Pmr171Chan_Note(void);
+
+/* Records the last import skipped: frequency or mode out of range. */
+uint16_t Pmr171Chan_ImportSkipped(void);
+
 #endif

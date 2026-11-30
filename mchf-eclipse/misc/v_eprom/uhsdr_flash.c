@@ -118,6 +118,27 @@ const uint32_t pmr171_flash_layout[4] __attribute__((used, section(".pmr171_layo
 };
 #endif
 
+#if defined(PMR171_BOARD)
+static volatile uint32_t pmr171_ecc_seen;
+/* Bank 2's ECC flags, left by any read the ECC corrected or could not: the HAL's
+ * wait counts them as errors, so each program, erase and probe clears them first. */
+static void pmr171_ecc_clear(void)
+{
+    const uint32_t sr = FLASH->SR2 & (FLASH_SR_SNECCERR | FLASH_SR_DBECCERR);
+    if (sr != 0)
+    {
+        pmr171_ecc_seen++;
+        FLASH->CCR2 = ((sr & FLASH_SR_SNECCERR) ? FLASH_CCR_CLR_SNECCERR : 0)
+                    | ((sr & FLASH_SR_DBECCERR) ? FLASH_CCR_CLR_DBECCERR : 0);
+    }
+}
+
+uint32_t Pmr171Flash_EccCount(void)
+{
+    return pmr171_ecc_seen;
+}
+#endif
+
 HAL_StatusTypeDef Flash_Erase(uint32_t sector)
 {
 #if defined(PMR171_BOARD)
@@ -128,6 +149,7 @@ if ((FLASH->OPTCR & FLASH_OPTCR_SWAP_BANK) != 0
 {
     return HAL_ERROR;
 }
+pmr171_ecc_clear();
 #endif
 FLASH_EraseInitTypeDef flashEraseOp;
 uint32_t sectorError = 0;
@@ -238,6 +260,7 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
 {
     static uint32_t buf[PMR171_FW_WORDS] __attribute__((aligned(32)));
     HAL_StatusTypeDef retval = HAL_ERROR;
+    pmr171_ecc_clear();
 
     if ((toAddress % PMR171_FW_BYTES) == 0
         && pmr171_flash_writable(toAddress, PMR171_FW_BYTES)
@@ -275,6 +298,38 @@ int Pmr171Flash_ChanProgram(uint32_t addr, const uint32_t* words)
     SCB_InvalidateDCache_by_Addr((uint32_t*)addr, PMR171_FW_BYTES);
 #endif
     return retval == HAL_OK ? 0 : -1;
+}
+
+/* The channel store's probe (chanstore-review finding 1): the word is loaded with
+ * FAULTMASK and BFHFNMIGN set, so a bus fault on it is ignored, then bank 2's
+ * double-error flag and the bus fault status say whether it read. Bank 2 is not
+ * cacheable (MPU_Config), so the loads reach the flash. */
+int Pmr171Flash_ChanReadable(uint32_t addr)
+{
+    if (addr < PMR171_CHAN_START || addr >= PMR171_CHAN_END || (addr % PMR171_FW_BYTES) != 0)
+    {
+        return 0;
+    }
+    __disable_fault_irq();
+    pmr171_ecc_clear();
+    SCB->CFSR = SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk;
+    SCB->CCR |= SCB_CCR_BFHFNMIGN_Msk;
+    __DSB();
+    __ISB();
+    const volatile uint32_t* p = (const volatile uint32_t*)addr;
+    for (uint32_t i = 0; i < PMR171_FW_WORDS; i++)
+    {
+        (void)p[i];
+    }
+    __DSB();
+    SCB->CCR &= ~SCB_CCR_BFHFNMIGN_Msk;
+    __DSB();
+    __ISB();
+    const int bad = (FLASH->SR2 & FLASH_SR_DBECCERR) != 0 || (SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk) != 0;
+    pmr171_ecc_clear();
+    SCB->CFSR = SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk;
+    __enable_fault_irq();
+    return bad ? 0 : 1;
 }
 
 int Pmr171Flash_ChanErase(uint32_t sector)

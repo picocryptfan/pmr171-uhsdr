@@ -65,6 +65,11 @@ static void Pmr171TxProtect_PaOff(void)
     (void)expander_set_bit(&pmr171_expanders, 2, 4, 0);
 }
 
+void Pmr171TxProtect_FaultOff(void)
+{
+    Pmr171TxProtect_PaOff();
+}
+
 static void Pmr171TxProtect_Unkey(void)
 {
     ts.ptt_req = false;
