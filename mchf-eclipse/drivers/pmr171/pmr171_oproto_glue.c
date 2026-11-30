@@ -680,7 +680,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         else Pmr171Ft8_SetUtc(m->u.ft8.utc_ms);
         P->ft8_on = true;
         struct oproto_msg a = { .type = OP_FT8_STATE };
-        a.u.ft8.mode = Pmr171Ft8_State(&a.u.ft8.clock, &a.u.ft8.utc_ms);
+        a.u.ft8.mode = Pmr171Ft8_State(&a.u.ft8.clock, &a.u.ft8.utc_ms, &a.u.ft8.slice_cycles);
         reply_send(&a, seq);
         break;
     }
