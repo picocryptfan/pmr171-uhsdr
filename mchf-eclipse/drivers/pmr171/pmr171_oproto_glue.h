@@ -40,4 +40,5 @@ int  Pmr171Oproto_Key(uint32_t button);
 /* FT8_LIST pushes (pmr171_ft8_glue.c): -1 when no port wants them, else whether one took it. */
 struct oproto_msg;
 int  Pmr171Oproto_PushFt8(const struct oproto_msg *m);
+int  Pmr171Oproto_PushDecode(const struct oproto_msg *m);   /* DECODE: as PushFt8 */
 #endif

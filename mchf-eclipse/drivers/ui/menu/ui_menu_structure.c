@@ -474,6 +474,7 @@ const MenuDescriptor pmr171SetGroup[] =
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8, NULL, "FT8", UiMenuDesc("FT8 or FT4 decoding of USB audio, the decodes shown on the link; off by default. Receive only.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8_WD, NULL, "FT8 TX WD", UiMenuDesc("FT8 and FT4 sending from the link stops this long after the operator's last command, 1-30 min, 6 by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8_STATION, NULL, "FT8 STATION", UiMenuDesc("The callsign and grid FT8 and FT4 send, set from the link; read only here. With no callsign nothing sends.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_DECODER, NULL, "DECODER", UiMenuDesc("NavTex, DSC (MF/HF in USB, channel 70 in FM) or Feld Hell receive, the text in the decoder box and on the link; off by default. Receive only.") },
     { MENU_PMR171_SET, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 #endif

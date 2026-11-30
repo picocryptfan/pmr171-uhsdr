@@ -241,6 +241,9 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     # ft8_lib: objects in build-ftl/ (the submodule tree stays clean), its own warnings off (not ours to fix)
     FTL_SRC := $(FTL)/ft8/constants.c $(FTL)/ft8/crc.c $(FTL)/ft8/decode.c $(FTL)/ft8/encode.c $(FTL)/ft8/ldpc.c $(FTL)/ft8/message.c $(FTL)/ft8/text.c   # FT8/FT4 decoding, the send's encoder too; no fx_seq.c (encode.c: the SNR estimate re-makes the tones); KISS FFT is FreeDV's copy (drivers/freedv), already linked
     INC_DIRS += -I$(PMR171_FW)/arena -I$(PMR171_FW)/ft8 -I$(FTL)
+    SRC += drivers/pmr171/pmr171_dec_glue.c $(PMR171_FW)/decrx/decrx.c $(PMR171_FW)/fsk/fsk.c $(PMR171_FW)/navtex/navtex.c $(PMR171_FW)/dsc/dsc.c $(PMR171_FW)/hell/hell.c $(PMR171_FW)/packet/afsk.c   # NavTex, DSC, Feld Hell receive
+    INC_DIRS += -iquote $(PMR171_FW)/fsk   # our fsk.h ahead of FreeDV's (drivers/freedv/fsk.h, found there first by its own files)
+    INC_DIRS += -I$(PMR171_FW)/decrx -I$(PMR171_FW)/fsk -I$(PMR171_FW)/navtex -I$(PMR171_FW)/dsc -I$(PMR171_FW)/hell -I$(PMR171_FW)/packet
     INC_DIRS += -I$(PMR171_FW)/menuwalk -I$(PMR171_FW)/oproto -I$(PMR171_FW)/rtsrule -I$(PMR171_FW)/opctl -I$(PMR171_FW)/chanstore -I$(PMR171_FW)/calib -I$(PMR171_FW)/memmap -I$(PMR171_FW)/chanui -I$(PMR171_FW)/scan
   endif
 endif

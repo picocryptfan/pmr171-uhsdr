@@ -490,6 +490,11 @@ int Pmr171Oproto_PushFt8(const struct oproto_msg *m)
     P = was;
     return any ? sent : -1;
 }
+/* DECODE (0x94) to each session that turned on settings or FT8; -1 when none */
+int Pmr171Oproto_PushDecode(const struct oproto_msg *m)
+{
+    return Pmr171Oproto_PushFt8(m);
+}
 static int reply_send(const struct oproto_msg *m, int seq)
 {
     return oproto_link_send(&P->link, m, seq);

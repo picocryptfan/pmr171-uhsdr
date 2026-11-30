@@ -32,6 +32,7 @@
 #include "pmr171_lights_glue.h"
 #include "pmr171_vox_glue.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_dec_glue.h"
 #include "vox.h"
 #include "bandpull.h"
 #include "txprotect.h"
@@ -342,6 +343,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt16, EEPROM_PMR171_FT8_STATION + 5, &pmr171_ft8_station[5], 0, 0, 0xFFFF},
     { ConfigEntry_UInt16, EEPROM_PMR171_FT8_STATION + 6, &pmr171_ft8_station[6], 0, 0, 0xFFFF},
     { ConfigEntry_UInt16, EEPROM_PMR171_FT8_STATION + 7, &pmr171_ft8_station[7], 0, 0, 0xFFFF},
+    { ConfigEntry_UInt8, EEPROM_PMR171_DECODER, &pmr171_decoder, DECODER_DEFAULT, 0, DECODER_MAX},
 #endif
     { ConfigEntry_UInt8, EEPROM_PMR171_REGION, &pmr171_region, TXP_REGION_NONE, 0, TXP_REGION_COUNT - 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_DEFAULT, 0, PMR171_RFPATH_MODEL_UNSET},
