@@ -1074,6 +1074,9 @@ static void UiSpectrum_InitSpectrumDisplayData()
     // erase previous position memory
     // Load "top" color of palette (the 65th) with that to be used for the center grid color
     sd.waterfall_colours[NUMBER_WATERFALL_COLOURS] = sd.scope_centre_grid_colour_active;
+#ifdef PMR171_BOARD
+    sd.waterfall_colours[NUMBER_WATERFALL_COLOURS] = Pmr171MainView_Amber();   // the mockup's centre line colour
+#endif
 
     if (ts.spectrum_db_scale >= SCOPE_SCALE_NUM)
     {
@@ -1156,7 +1159,12 @@ static void UiSpectrum_DrawWaterfall()
     sd.wfall_line %= sd.wfall_size; // make sure that the circular buffer is clipped to the size of the display area
 
     // Contrast:  100 = 1.00 multiply factor:  125 = multiply by 1.25 - "sd.wfall_contrast" already converted to 100=1.00
+#ifdef PMR171_BOARD
+    // the mockup's PAL mapping: a column's colour is its trace height in the scope, bottom 0, top the last colour
+    arm_scale_f32(sd.FFT_Samples, (float32_t)(NUMBER_WATERFALL_COLOURS - 1) / (float32_t)(sd.scope_size > 2 ? sd.scope_size - 2 : 1), sd.FFT_Samples, sd.spec_len);
+#else
     arm_scale_f32(sd.FFT_Samples, sd.wfall_contrast, sd.FFT_Samples, sd.spec_len);
+#endif
 
 
     UiSpectrum_UpdateSpectrumPixelParameters(); // before accessing pixel parameters, request update according to configuration
@@ -1723,6 +1731,9 @@ void UiSpectrum_CalculateDisplayFilterBW(float32_t* width_pixel_, float32_t* lef
  */
 void UiSpectrum_DisplayFilterBW()
 {
+#ifdef PMR171_BOARD
+    if (Pmr171MainView_Active()) { return; }   // drawSpec marks the passband in the trace, no bar
+#endif
 
     if((ts.menu_mode == 0) && (ts.VirtualKeysShown_flag == 0))
     {// bail out if in menu mode
@@ -1752,6 +1763,22 @@ static void UiSpectrum_DrawFrequencyBar()
     char    txt[16];
 
     UiSpectrum_UpdateSpectrumPixelParameters();
+#ifdef PMR171_BOARD
+    if (Pmr171MainView_Active())   // drawSpec: the edge frequencies in the spectrum's bottom row, no kHz scale
+    {
+        const float32_t half = sd.hz_per_pixel * (float32_t)slayout.scope.w / 2.0f;
+        const float32_t fc = (float32_t)RadioManagement_GetRXDialFrequency();   // the centre line
+        const uint32_t lo = fc > half ? (uint32_t)((fc - half) / 1000.0f + 0.5f) : 0;   // kHz
+        const uint32_t hi = (uint32_t)((fc + half) / 1000.0f + 0.5f);
+        const uint16_t y = slayout.graticule.y + slayout.graticule.h - 11;
+        UiLcdHy28_DrawFullRect(slayout.graticule.x, slayout.graticule.y, slayout.graticule.h, slayout.graticule.w, SCOPE_BG);
+        snprintf(txt, sizeof txt, "%lu.%03lu", (unsigned long)(lo / 1000), (unsigned long)(lo % 1000));
+        UiLcdHy28_PrintText(slayout.graticule.x + 3, y, txt, Pmr171MainView_Dim(), SCOPE_BG, 4);
+        snprintf(txt, sizeof txt, "%lu.%03lu", (unsigned long)(hi / 1000), (unsigned long)(hi % 1000));
+        UiLcdHy28_PrintTextRight(slayout.graticule.x + slayout.graticule.w - 3, y, txt, Pmr171MainView_Dim(), SCOPE_BG, 4);
+        return;
+    }
+#endif
 
     if (ts.spectrum_freqscale_colour != SPEC_BLACK)     // don't bother updating frequency scale if it is black (invisible)!
     {

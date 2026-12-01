@@ -145,9 +145,8 @@ void Pmr171MainView_Refresh(void)
     Pmr171MainView_StepMark();
     /* the VFO line's labels: the other VFO (TX in split) and the step */
     const bool split = is_splitmode();
-    UiLcdHy28_DrawFullRect(m->vfo.x, m->vfo.y, 12, 5 * MV_CW, Black);
     const char* lbl = split ? (vfo_b ? "TX A" : "TX B") : (vfo_b ? "A" : "B");
-    UiLcdHy28_PrintTextRight(m->vfo.x + 4 * MV_CW, m->vfo.y, lbl, col(split ? MV_AMB : MV_DIM), Black, 0);
+    UiLcdHy28_PrintText(m->vfo.x, m->vfo.y, lbl, col(split ? MV_AMB : MV_DIM), Black, 0);
     if (df.tuning_step >= 1000) { snprintf(st, sizeof st, "STEP %lu kHz", (unsigned long)(df.tuning_step / 1000)); }
     else { snprintf(st, sizeof st, "STEP %lu Hz", (unsigned long)df.tuning_step); }
     UiLcdHy28_DrawFullRect(m->step_x, m->vfo.y, 12, 13 * MV_CW, Black);
@@ -284,6 +283,30 @@ uint8_t Pmr171MainView_Meter(void) { return meter; }
 void Pmr171MainView_Dbm(int dbm) { s_dbm = (int16_t)dbm; }
 bool Pmr171MainView_Active(void) { return Pmr171MainView_Layout() != NULL && ts.Layout == &layout; }
 uint16_t Pmr171MainView_Amber(void) { return Pmr171MainView_Layout() != NULL ? C(amb) : Orange; }
+static uint16_t vfo_freq_min;   /* the VFO line frequency's first digit */
+uint16_t Pmr171MainView_VfoFreqMin(void) { return vfo_freq_min; }
+
+void Pmr171MainView_VfoFreqAt(uint64_t freq)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL || ts.Layout != &layout) { return; }
+    const bool split = is_splitmode(), vfo_b = is_vfo_b();
+    const char* lbl = split ? (vfo_b ? "TX A" : "TX B") : (vfo_b ? "A" : "B");
+    unsigned top = 0;   /* the most significant non-zero digit, 0 the units */
+    for (unsigned i = 0; freq != 0; i++, freq /= 10) { if (freq % 10) { top = i; } }
+    /* UHSDR's UpdateFreqDisplay: digit i sits at x + 9 w - (i % 3) w - (i / 3)(3 w + w / 2) */
+    const int32_t at = m->vfo.x + ((int32_t)strlen(lbl) + 1) * MV_CW;
+    int32_t x = at - 9 * MV_CW + (int32_t)(top % 3) * MV_CW + (int32_t)(top / 3) * (3 * MV_CW + MV_CW / 2);
+    if (x < 0) { x = 0; }
+    if ((uint16_t)x != layout.TUNE_SFREQ.x || (uint16_t)at != vfo_freq_min)
+    {
+        UiLcdHy28_DrawFullRect(m->vfo.x, m->vfo.y, 12, m->step_x - m->vfo.x, Black);
+    }
+    vfo_freq_min = (uint16_t)at;
+    layout.TUNE_SFREQ.x = (uint16_t)x;
+    UiLcdHy28_PrintText(m->vfo.x, m->vfo.y, lbl, col(split ? MV_AMB : MV_DIM), Black, 0);
+}
+
 uint16_t Pmr171MainView_Dim(void) { return Pmr171MainView_Layout() != NULL ? C(dim) : Grey; }
 
 bool Pmr171MainView_Encoder(uint8_t row, uint8_t column, const char* label, bool active, const char* value)

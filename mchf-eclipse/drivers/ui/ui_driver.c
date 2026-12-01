@@ -2593,6 +2593,7 @@ void UiDriver_UpdateFrequency(bool force_update, enum UpdateFrequencyMode_t mode
 #ifdef PMR171_BOARD
 				if (Pmr171MainView_Active())   // vfoLine: the other VFO, the TX one in amber in split
 				{
+					Pmr171MainView_VfoFreqAt(is_splitmode() ? RadioManagement_GetTXDialFrequency() : vfo[is_vfo_b() ? VFO_A : VFO_B].band[ts.band->band_mode].dial_value);
 					UiDriver_UpdateLcdFreq(is_splitmode() ? RadioManagement_GetTXDialFrequency() : vfo[is_vfo_b() ? VFO_A : VFO_B].band[ts.band->band_mode].dial_value,
 							is_splitmode() ? Pmr171MainView_Amber() : Pmr171MainView_Dim(), UFM_SECONDARY);
 				}
@@ -2658,7 +2659,7 @@ static void UiDriver_UpdateFreqDisplay(uint64_t dial_freq, uint32_t pos_x_loc, u
     const uint16_t x_right = pos_x_loc + (9* font_width);
 #ifdef PMR171_BOARD
     // the main view: nothing left of the panel, and the VFO line's frequency stays right of "TX B "
-    const int32_t x_min = Pmr171MainView_Active() && pos_x_loc == ts.Layout->TUNE_SFREQ.x && pos_y_loc == ts.Layout->TUNE_SFREQ.y ? (int32_t)pos_x_loc : 0;
+    const int32_t x_min = Pmr171MainView_Active() && pos_x_loc == ts.Layout->TUNE_SFREQ.x && pos_y_loc == ts.Layout->TUNE_SFREQ.y ? (int32_t)Pmr171MainView_VfoFreqMin() : 0;
 #endif
 
     for (uint32_t idx = 3; idx < MAX_DIGITS; idx+=3)
