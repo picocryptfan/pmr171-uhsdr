@@ -41,6 +41,8 @@ void Pmr171Oproto_KissOut(const uint8_t *frame, uint16_t len);
 void Pmr171Oproto_BtClosed(void);
 /* The keyboard: 1 when the accept prompt took this UHSDR button. */
 int  Pmr171Oproto_Key(uint32_t button);
+int  Pmr171Oproto_LinkState(int port, const char **client);   /* 1 a session, 2 in control, 4 asking (port 0 USB, 1 Bluetooth) */
+int  Pmr171Oproto_PanelKey(int allow);   /* a short RIGHT or LEFT from our key glue: 1 when the link code used it */
 /* FT8_LIST pushes (pmr171_ft8_glue.c): -1 when no port wants them, else whether one took it. */
 struct oproto_msg;
 int  Pmr171Oproto_PushFt8(const struct oproto_msg *m);

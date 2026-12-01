@@ -1,0 +1,24 @@
+/*  -*-  mode: c; tab-width: 4; indent-tabs-mode: t; c-basic-offset: 4; coding: utf-8  -*-  */
+/************************************************************************************
+**  PMR-171: the screens behind the apps grid (../../firmware/uiapps): the grid, SET,
+**  Links, VSWR, the linked view and the "not built" page, drawn as the screen mockup
+**  (docs/screen-mockup.html) in P171 Mono. Nothing here transmits.
+**  License:   GNU GPLv3
+************************************************************************************/
+#ifndef PMR171_UIAPPS_GLUE_H
+#define PMR171_UIAPPS_GLUE_H
+
+#include <stdint.h>   /* bool: UHSDR's own, from uhsdr_board.h before this header */
+
+/* SET's new settings (ui_configuration.c, EEPROM_PMR171_KEY_LABELS to _CLOCK_SRC) */
+extern uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_apps_order, pmr171_clock_src;
+
+bool Pmr171UiApps_Up(void);      /* one of our screens covers the main view */
+void Pmr171UiApps_Open(void);    /* hold MENU on the main screen */
+/* A key while Up(): true when the linked view closed and the key does its main-screen job too. */
+bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg);
+/* Each pass of the key glue: the links, the bottom line's timer, the linked view (home_free:
+ * the main screen is up with no list, panel or typing over it). */
+void Pmr171UiApps_Poll(bool home_free);
+
+#endif

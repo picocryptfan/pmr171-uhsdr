@@ -446,6 +446,35 @@ int Pmr171Oproto_Key(uint32_t button)
     return key_in(k, key_down_ms, ks.press_hold, now) ? 1 : 0;
 }
 
+int Pmr171Oproto_LinkState(int port, const char **client)
+{
+    if (!inited || port < 0 || port >= OP_PORTS)
+        return 0;
+    const struct op_port *p = &ports[port];
+    if (client)
+        *client = p->client;
+    return (p->link.hello ? 1 : 0) | (p->link.hello && p->ctl.access == OPA_CONTROL ? 2 : 0) |
+           (p->ctl.prompt != OPCTL_PROMPT_NONE ? 4 : 0);
+}
+
+/* Our key glue's short press of RIGHT (allow) or LEFT: since ui-keys these keys reach UHSDR's
+ * key handling (Pmr171Oproto_Key) no more. As there, only the panel's own press counts, never
+ * a link's LEFT or RIGHT; the prompt's guard (OPCTL_KEY_GUARD_MS after it was drawn) is
+ * checked against when the key glue saw the press begin. */
+int Pmr171Oproto_PanelKey(int allow)
+{
+    const uint8_t k = allow ? OPCTL_KEY_ALLOW : OPCTL_KEY_REFUSE, code = allow ? KEY_RIGHT : KEY_LEFT;
+    uint32_t began;
+    if (!inited)
+        return 0;
+    if (!Pmr171Keys_FromPanel(code) || !Pmr171Keys_Began(code, &began))
+        return 0;                           /* the link's own LEFT or RIGHT: a plain key, never the prompt's */
+    const uint32_t now = HAL_GetTick();
+    if (shown_what == 3)                    /* the mic's prompt is up, no port's */
+        return Pmr171Bt_MicAnswer(allow, began, 0, now) ? 1 : key_in(k, began, false, now) ? 1 : 0;
+    return key_in(k, began, false, now) ? 1 : 0;
+}
+
 void Pmr171Oproto_TxRefused(uint8_t txcheck)
 {
     if (!inited)

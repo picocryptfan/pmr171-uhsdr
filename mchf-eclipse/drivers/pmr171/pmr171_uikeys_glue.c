@@ -9,6 +9,10 @@
 #include "pmr171_meters_glue.h"
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
+#include "pmr171_uiapps_glue.h"
+#if defined(PMR171_CAT)
+#include "pmr171_oproto_glue.h"
+#endif
 #include "pmr171_font.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_cat_glue.h"
@@ -85,10 +89,10 @@ bool Pmr171UiKeys_TakeTurn(int32_t d)
         return true;
     }
     push(UK_TURN, false, (int)d);   /* the key line shows; a typed frequency closes */
-    return st.panel != UK_P_NONE;   /* in a list or panel the knob moves or changes, never tunes */
+    return st.panel != UK_P_NONE || Pmr171UiApps_Up();   /* in an apps screen, a list or panel the knob moves or changes, never tunes */
 }
 
-bool Pmr171UiKeys_Covers(void) { return ready && st.panel != UK_P_NONE; }
+bool Pmr171UiKeys_Covers(void) { return ready && (st.panel != UK_P_NONE || Pmr171UiApps_Up()); }
 const char* Pmr171UiKeys_Message(void) { return ready ? st.msg : NULL; }
 
 const mv_key_t* Pmr171UiKeys_Bar(size_t* n)
@@ -175,6 +179,18 @@ static void set_step(void)
             df.selected_idx = i;
     UiDriver_DisplayFreqStepSize();
     Pmr171MainView_StepMark();
+}
+
+/* SET's step row: the step only; the main view shows it when it is back. */
+void Pmr171UiKeys_SetStep(unsigned i)
+{
+    if (i >= UK_STEPS)
+        return;
+    st.step = (uint8_t)i;
+    df.tuning_step = uk_steps[i];
+    for (unsigned j = 0; j < T_STEP_MAX_STEPS; j++)
+        if (tune_steps[j] == df.tuning_step)
+            df.selected_idx = j;
 }
 
 /* The typed frequency, in the big frequency's place. */
@@ -366,6 +382,8 @@ static void uncover(void)
     UiSpectrum_Init();
 }
 
+void Pmr171UiKeys_Uncover(void) { uncover(); }
+
 static void apply(unsigned key, bool is_long, int arg)
 {
     st.asleep = ts.lcd_blanking_flag;
@@ -400,7 +418,7 @@ static void apply(unsigned key, bool is_long, int arg)
         else if (uk_panel(st.panel)) { list_drawn = -1; panel_load(); draw_panel(-1); }
         else st.msg = "That panel comes in a later image";
         break;
-    case UK_A_APPS:        UiDriver_Pmr171Action(P171_UA_MENU); break;
+    case UK_A_APPS:        Pmr171UiApps_Open(); break;   /* the apps grid (pmr171_uiapps_glue.c) */
     case UK_A_NEXT_MODE:   UiDriver_Pmr171Action(P171_UA_MODE); break;
     case UK_A_SIDEBAND:    UiDriver_Pmr171Action(P171_UA_SIDEBAND); break;
     case UK_A_NEXT_FILTER: UiDriver_Pmr171Action(P171_UA_FILTER); break;
@@ -447,10 +465,21 @@ void Pmr171UiKeys_Poll(void)
                 menu_key(k, l, a);
             continue;
         }
+        if (Pmr171UiApps_Up())
+        {
+            if (!Pmr171UiApps_Key(k, l, a))
+                continue;   /* the apps screens' own key; else the linked view closed and the key goes on */
+        }
+#if defined(PMR171_CAT)
+        else if (k == UK_LR && !l && Pmr171Oproto_PanelKey(a > 0))
+            continue;   /* a link's accept, refusal or take-back: the link code checks the press */
+#endif
         apply(k, l, a);
         pressed = true;
     }
-    if (ts.menu_mode || !Pmr171MainView_Active())
+    st.bar_always = pmr171_key_labels;
+    Pmr171UiApps_Poll(!ts.menu_mode && st.panel == UK_P_NONE && !st.entry_on && Pmr171MainView_Active());
+    if (ts.menu_mode || !Pmr171MainView_Active() || Pmr171UiApps_Up())
         return;
     const bool on = uk_bar_on(&st);
     if (pressed || on != bar_shown)

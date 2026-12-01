@@ -46,6 +46,7 @@ void Pmr171MainView_NextMeter(void);
 uint8_t Pmr171MainView_Meter(void);
 void Pmr171MainView_Dbm(int dbm);
 bool Pmr171MainView_Active(void);
+void Pmr171MainView_Hide(bool on);   /* an apps screen covers the main view: its draws stop */
 uint16_t Pmr171MainView_Amber(void);
 uint16_t Pmr171MainView_Dim(void);
 /* vfoLine: the label at the line's left, then one space and the frequency (no blank cells); moves

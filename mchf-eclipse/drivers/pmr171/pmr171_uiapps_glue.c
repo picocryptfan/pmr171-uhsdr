@@ -1,0 +1,619 @@
+/*  -*-  mode: c; tab-width: 4; indent-tabs-mode: t; c-basic-offset: 4; coding: utf-8  -*-  */
+/************************************************************************************
+**  PMR-171: the apps grid and the screens behind it (pmr171_uiapps_glue.h). The keys
+**  and SET's rows are ../../firmware/uiapps; this file draws and applies them.
+**  Nothing here transmits: the VSWR sweep does nothing in this image, and TX lock and
+**  TX range only set the values the TX policy reads (pmr171_txpolicy_glue.c).
+**  License:   GNU GPLv3
+************************************************************************************/
+#include "uhsdr_board.h"
+#include "ui_driver.h"
+#include "ui_lcd_hy28.h"
+#include "radio_management.h"
+#include "ui_configuration.h"
+#include "pmr171_mainview_glue.h"
+#include "pmr171_uikeys_glue.h"
+#include "pmr171_uiapps_glue.h"
+#include "pmr171_font.h"
+#include "pmr171_txpolicy_glue.h"
+#include "pmr171_gps_glue.h"
+#if defined(PMR171_CAT)
+#include "pmr171_oproto_glue.h"
+#include "pmr171_bt_glue.h"
+#endif
+#include "mainview.h"
+#include "uikeys.h"
+#include "uiapps.h"
+#include <stdio.h>
+#include <string.h>
+
+_Static_assert(UA_ID_BACKLIGHT == EEPROM_PMR171_BACKLIGHT, "SET's brightness id");
+_Static_assert(UA_ID_SLEEP == EEPROM_LCD_BLANKING_CONFIG, "SET's sleep id");
+_Static_assert(UA_ID_KEY_LABELS == EEPROM_PMR171_KEY_LABELS, "SET's key labels id");
+_Static_assert(UA_ID_LINKED_VIEW == EEPROM_PMR171_LINKED_VIEW, "SET's linked view id");
+_Static_assert(UA_ID_APPS_ORDER == EEPROM_PMR171_APPS_ORDER, "SET's apps order id");
+_Static_assert(UA_ID_CLOCK == EEPROM_PMR171_CLOCK_SRC, "SET's clock id");
+_Static_assert(UA_ID_END == EEPROM_FIRST_UNUSED, "SET's ids end at the first unused one");
+_Static_assert(UK_STEPS == 7, "SET's step row has seven choices");
+
+#define W 320
+#define F10  P171_FONT_10
+#define F11  P171_FONT_11
+#define F11B P171_FONT_11B
+#define F28B P171_FONT_28B
+
+static ua_state_t s;
+static bool ready, up;
+static uint32_t bottom_ms, links_ms, last_ms, linked_hz;
+static bool bottom_on;
+static ua_links_t links;
+static const char *refused;   /* SET's message when the TX policy refused a value */
+
+static const mv_colours_t *C(void) { const mv_layout_t *m = Pmr171MainView_Layout(); return m ? m->col : NULL; }
+static uint16_t col(uint32_t rgb) { return mv_rgb565(rgb); }
+static void rect(int x, int y, int w, int h, uint16_t c) { if (w > 0 && h > 0) UiLcdHy28_DrawFullRect((uint16_t)x, (uint16_t)y, (uint16_t)h, (uint16_t)w, c); }
+
+/* s cut to fit maxw pixels */
+static const char *fit(const char *t, uint8_t f, int maxw, char *buf, size_t n)
+{
+    snprintf(buf, n, "%s", t);
+    size_t l = strlen(buf);
+    while (l > 0 && Pmr171Font_Width(buf, f) > maxw)
+    {
+        do { buf[--l] = 0; } while (l > 0 && (buf[l] & 0xC0) == 0x80);   /* whole UTF-8 characters */
+    }
+    return buf;
+}
+
+/* the mockup's T(): x and its baseline; align 0 left, 1 centre, 2 right. The x after it. */
+static int text(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_t f, int align)
+{
+    char b[64];
+    fit(t, f, W - 4, b, sizeof b);
+    const int w = Pmr171Font_Width(b, f), top = base - Pmr171Font_Ascent(f);
+    const int x0 = align == 1 ? x - w / 2 : align == 2 ? x - w : x;
+    if (x0 < 0 || top < 0)
+        return x;
+    Pmr171Font_Print((uint16_t)x0, (uint16_t)top, b, fg, bg, f);
+    return x0 + w;
+}
+
+/* the mockup's strip(): its segments in 11 px, 7 px apart */
+static void strip(const char *a, const char *b, const char *c3)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->strip);
+    rect(0, 0, W, 16, bg);
+    int x = text(4, 11, a, col(c->amb), bg, F11, 0) + 7;
+    if (b && b[0])
+        x = text(x, 11, b, col(c->dim), bg, F11, 0) + 7;
+    if (c3 && c3[0])
+        text(x, 11, c3, col(c->fg), bg, F11, 0);
+}
+
+/* ---- the apps grid (vApps) ---- */
+static void tile(unsigned i)
+{
+    const mv_colours_t *c = C();
+    const unsigned pg = s.app / UA_PER_PAGE, n = pg * UA_PER_PAGE + i;
+    const int x = (int)(i % 4) * 80, y = 16 + (int)(i / 4) * 64;
+    if (n >= UA_APPS)
+        return;
+    const bool sel = n == s.app;
+    const uint16_t bg = sel ? col(c->amb) : col(c->panel), ink = col(c->bg);
+    rect(x + 2, y + 2, 76, 60, bg);
+    if (i < 9)
+    {
+        char d[2] = { (char)('1' + i), 0 };
+        text(x + 7, y + 13, d, sel ? ink : col(c->dim), bg, F11, 0);
+    }
+    text(x + 40, y + 38, ua_apps[n].code, sel ? ink : col(c->fg), bg, F11B, 1);
+    text(x + 40, y + 55, ua_apps[n].name, sel ? ink : col(c->dim), bg, F10, 1);
+}
+
+static void apps_bottom(void)
+{
+    const mv_colours_t *c = C();
+    char t[96];
+    snprintf(t, sizeof t, "%s: %s", ua_apps[s.app].name, ua_apps[s.app].what);
+    rect(0, 208, W, 20, col(c->strip));
+    text(4, 221, t, col(c->fg), col(c->strip), F11, 0);
+}
+
+static void draw_apps(void)
+{
+    char pg[16];
+    snprintf(pg, sizeof pg, "page %u of 2", (unsigned)(s.app / UA_PER_PAGE + 1));
+    strip("Apps", pg, NULL);
+    for (unsigned i = 0; i < UA_PER_PAGE; i++)
+        tile(i);
+    apps_bottom();
+}
+
+/* ---- SET (vSet) ---- */
+static int32_t row_get(void *ctx, unsigned row)
+{
+    (void)ctx;
+    switch (row)
+    {
+    case UA_R_BRIGHT:    return ts.lcd_backlight_brightness;
+    case UA_R_SLEEP:     return (ts.lcd_backlight_blanking & LCD_BLANKING_ENABLE) ? (ts.lcd_backlight_blanking & LCD_BLANKING_TIMEMASK) : 0;
+    case UA_R_KEYLABELS: return pmr171_key_labels;
+    case UA_R_BEEP:      return (ts.flags2 & FLAGS2_KEY_BEEP_ENABLE) ? ts.beep_loudness : 0;
+    case UA_R_STEP:      { const int i = uk_step_index(df.tuning_step); return i < 0 ? 2 : i; }
+    case UA_R_LINKED:    return pmr171_linked_view;
+    case UA_R_APPS:      return pmr171_apps_order;
+    case UA_R_TXLOCK:    return (ts.tx_disable & TX_DISABLE_ALWAYS) ? 1 : 0;
+    case UA_R_TXRANGE:   return pmr171_tx_range;
+    case UA_R_REGION:    return pmr171_region;
+    case UA_R_CLOCK:     return pmr171_clock_src;
+    default:             return 0;
+    }
+}
+
+static int row_set(void *ctx, unsigned row, int32_t v)
+{
+    (void)ctx;
+    v = ua_row_clamp(row, v);
+    refused = NULL;
+    switch (row)
+    {
+    case UA_R_BRIGHT:    ts.lcd_backlight_brightness = (uint8_t)v; break;
+    case UA_R_SLEEP:
+        ts.lcd_backlight_blanking = v ? (uint8_t)(LCD_BLANKING_ENABLE | ((uint8_t)v & LCD_BLANKING_TIMEMASK))
+                                      : (uint8_t)(ts.lcd_backlight_blanking & ~LCD_BLANKING_ENABLE);
+        UiDriver_LcdBlankingStartTimer();
+        break;
+    case UA_R_KEYLABELS: pmr171_key_labels = (uint8_t)v; break;
+    case UA_R_BEEP:      /* the beep flag follows the volume, as UHSDR's menu sets it */
+        ts.beep_loudness = (uint8_t)v;
+        if (v) ts.flags2 |= FLAGS2_KEY_BEEP_ENABLE; else ts.flags2 &= ~FLAGS2_KEY_BEEP_ENABLE;
+        break;
+    case UA_R_STEP:      Pmr171UiKeys_SetStep((unsigned)v); break;
+    case UA_R_LINKED:    pmr171_linked_view = (uint8_t)v; break;
+    case UA_R_APPS:      pmr171_apps_order = (uint8_t)v; break;
+    case UA_R_TXLOCK:    /* the value the TX policy reads; it opens no path to TX */
+        if (v) ts.tx_disable |= TX_DISABLE_ALWAYS; else ts.tx_disable &= ~TX_DISABLE_ALWAYS;
+        break;
+    case UA_R_TXRANGE:
+        if (Pmr171TxPolicy_SetTxRange((uint8_t)v) != TXP_OK) { refused = "The TX policy refused that range"; return 1; }
+        break;
+    case UA_R_REGION:
+        if (Pmr171TxPolicy_SetRegion((uint8_t)v) != TXP_OK) { refused = "The TX policy refused that region"; return 1; }
+        break;
+    case UA_R_CLOCK:     /* GPS's clock setting follows: on only for "from GPS" */
+        pmr171_clock_src = (uint8_t)v;
+        pmr171_gps_clock = v == 0 ? 1 : 0;
+        break;
+    default:             return 1;
+    }
+    return 0;
+}
+
+static const ua_io_t io = { row_get, row_set, NULL };
+
+static void set_row(unsigned i)
+{
+    const mv_colours_t *c = C();
+    const int y = 16 + (int)i * 14;
+    const bool sel = i == s.row;
+    const uint16_t bg = sel ? col(c->amb) : col(c->bg), ink = col(c->bg);
+    char v[40];
+    ua_row_text(i, row_get(NULL, i), v, sizeof v - 2);
+    if (ua_rows[i].stored_only)
+        strcat(v, " *");
+    rect(0, y, W, 14, bg);
+    text(6, y + 10, ua_rows[i].label, sel ? ink : col(c->fg), bg, F11, 0);
+    text(314, y + 10, v, sel ? ink : (i == UA_R_TXLOCK || i == UA_R_TXRANGE) ? col(c->amb) : col(c->dim), bg, sel ? F11B : F11, 2);
+}
+
+static void set_help(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->panel);
+    const char *h = s.msg ? s.msg : ua_row_help(s.row, row_get(NULL, s.row));
+    char line[48];
+    rect(0, 172, W, 56, bg);
+    for (int n = 0; n < 4 && *h; n++)   /* the mockup's wrap(46) */
+    {
+        size_t l = strlen(h), cut = l;
+        if (l > 46)
+        {
+            cut = 46;
+            while (cut > 0 && h[cut] != ' ') cut--;
+            if (cut == 0) cut = 46;
+        }
+        memcpy(line, h, cut);
+        line[cut] = 0;
+        text(6, 186 + n * 12, line, s.msg ? col(c->amb) : col(c->fg), bg, F11, 0);
+        h += cut;
+        while (*h == ' ') h++;
+    }
+}
+
+static void draw_set(void)
+{
+    strip("SET", "settings", NULL);
+    for (unsigned i = 0; i < UA_SET_ROWS; i++)
+        set_row(i);
+    set_help();
+}
+
+/* ---- Links (vLinks) ---- */
+static void links_read(void)
+{
+    memset(&links, 0, sizeof links);
+#if defined(PMR171_CAT)
+    for (int i = 0; i < 2; i++)
+        links.bits[i] = (uint8_t)Pmr171Oproto_LinkState(i, NULL);
+    links.mic_asking = Pmr171Bt_MicAsking() ? 1 : 0;
+#endif
+}
+
+static const char *holder_name(void)
+{
+    const int h = ua_links_holder(&links);
+    return h == 0 ? "laptop over USB" : h == 1 ? "phone over Bluetooth" : NULL;
+}
+
+static void sec(int y, int h, const char *title, const char *l1, uint16_t c1, const char *l2, const char *l3)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg);
+    rect(0, y, W, h, bg);
+    rect(0, y + h - 1, W, 1, col(c->faint));
+    text(6, y + 14, title, col(c->amb), bg, F11B, 0);
+    if (l1) text(6, y + 28, l1, c1, bg, F11, 0);
+    if (l2) text(6, y + 40, l2, col(c->dim), bg, F11, 0);
+    if (l3) text(6, y + 52, l3, col(c->dim), bg, F11, 0);
+}
+
+static void links_bottom(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->strip);
+    char t[64];
+    const char *h = holder_name();
+    snprintf(t, sizeof t, "In control: %s", h ? h : "only the radio keys");
+    rect(0, 204, W, 24, bg);
+    text(6, 214, t, col(c->fg), bg, F11, 0);
+    text(6, 224, "Only one can tune at a time; the radio keys always work.", col(c->dim), bg, F10, 0);
+}
+
+static void draw_links(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t fg = col(c->fg), amb = col(c->amb), dim = col(c->dim);
+    const char *h = holder_name();
+    char t[48];
+    snprintf(t, sizeof t, "in control: %s", h ? h : "");
+    strip("Links", h ? t : "no controller", NULL);
+    const uint8_t u = links.bits[0], b = links.bits[1];
+    if (u & UA_L_ASKING)
+        sec(16, 64, "USB", "The laptop app asks for control.", amb, "Press \xe2\x96\xb6 to accept, \xe2\x97\x80 to refuse.", NULL);
+    else
+        sec(16, 64, "USB", (u & UA_L_CONTROL) ? "Laptop app: connected, in control" : (u & UA_L_UP) ? "Laptop app: connected" : "Laptop app: not connected",
+            (u & UA_L_UP) ? fg : dim, "Serial: CAT and full control", NULL);
+    if (b & UA_L_ASKING)
+        sec(80, 64, "Bluetooth", "A phone asks for control.", amb, "Check it is yours,", "then press \xe2\x96\xb6 to accept, \xe2\x97\x80 to refuse.");
+    else if (links.mic_asking)
+        sec(80, 64, "Bluetooth", "The Bluetooth mic asks to transmit.", amb, "Press \xe2\x96\xb6 to allow, \xe2\x97\x80 to refuse.", NULL);
+    else
+        sec(80, 64, "Bluetooth", (b & UA_L_CONTROL) ? "Phone: connected, in control" : (b & UA_L_UP) ? "Phone: connected" : "Phone: not connected",
+            (b & UA_L_UP) ? fg : dim, NULL, NULL);
+    sec(144, 60, "LAN", "Not built in this image.", dim, NULL, NULL);
+    links_bottom();
+}
+
+/* ---- VSWR (vSwr): no sweep runs in this image, so no curve ---- */
+static void swr_band(void)
+{
+    s.band_lo = 14000000u;
+    s.band_hi = 14350000u;
+    for (unsigned i = 0; i < uk_band_count; i++)
+        if (df.tune_new >= uk_bands[i].lo && df.tune_new <= uk_bands[i].hi)
+        {
+            s.band_lo = uk_bands[i].lo;
+            s.band_hi = uk_bands[i].hi;
+        }
+}
+
+static const char *band_name(void)
+{
+    for (unsigned i = 0; i < uk_band_count; i++)
+        if (uk_bands[i].lo == s.band_lo && uk_bands[i].hi == s.band_hi)
+            return uk_bands[i].name;
+    return "";
+}
+
+static int swr_y(int tenths) { return 196 - (tenths - 10) * 132 / 30; }   /* Y(s) for s up to 4 */
+
+static void swr_graph(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg);
+    const uint32_t bw = s.band_hi - s.band_lo;
+    char t[24], f[12];
+    static const int lv[] = { 10, 15, 20, 30, 40 };
+    static const char *const ln[] = { "1", "1.5", "2", "3", "4" };
+    rect(0, 52, W, 158, bg);
+    for (int i = 0; i < 5; i++)
+    {
+        rect(24, swr_y(lv[i]), 290, 1, col(c->faint));
+        text(20, swr_y(lv[i]) + 3, ln[i], col(c->dim), bg, F10, 2);
+    }
+    const uint32_t mk = s.mk > bw ? bw : s.mk;
+    rect(24 + (int)((uint64_t)mk * 290u / (bw ? bw : 1)), 60, 1, 140, col(c->fg));
+    text(160, 120, "No sweep run: the sweep transmits.", col(c->dim), bg, F11, 1);
+    snprintf(t, sizeof t, "%lu.%03lu", (unsigned long)(s.band_lo / 1000000u), (unsigned long)(s.band_lo / 1000u % 1000u));
+    text(24, 206, t, col(c->dim), bg, F10, 0);
+    snprintf(t, sizeof t, "%lu.%03lu", (unsigned long)(s.band_hi / 1000000u), (unsigned long)(s.band_hi / 1000u % 1000u));
+    text(314, 206, t, col(c->dim), bg, F10, 2);
+    /* the marker's line in the head */
+    const char *mf = mv_fmt_freq(s.band_lo + mk, f);
+    while (*mf == ' ') mf++;
+    snprintf(t, sizeof t, "marker %s", mf);
+    rect(160, 17, 160, 34, bg);
+    text(316, 28, t, col(c->dim), bg, F11, 2);
+    text(316, 41, "SWR --", col(c->fg), bg, F11B, 2);
+}
+
+static void swr_bottom(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->strip);
+    char t[12];
+    rect(0, 210, W, 18, bg);
+    for (int i = 0; i < 4; i++)
+    {
+        snprintf(t, sizeof t, "%d empty", i + 1);
+        text(6 + i * 76, 222, t, col(c->dim), bg, F11, 0);
+    }
+}
+
+static void draw_swr(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg);
+    char t[32];
+    swr_band();
+    snprintf(t, sizeof t, "no sweep yet, %s", band_name());
+    strip("VSWR", t, NULL);
+    rect(0, 16, 160, 36, bg);
+    text(4, 44, "--", col(c->amb), bg, F28B, 0);
+    text(78, 28, "best SWR", col(c->dim), bg, F11, 0);
+    text(78, 41, "no sweep run", col(c->fg), bg, F11, 0);
+    swr_graph();
+    swr_bottom();
+}
+
+/* ---- the "not built" page (vApp) and the linked view (vLinked) ---- */
+static void draw_app(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg);
+    strip(ua_apps[s.app].name, NULL, NULL);
+    text(160, 104, ua_apps[s.app].name, col(c->amb), bg, F28B, 1);
+    text(160, 134, "Not built in this image yet;", col(c->dim), bg, F11, 1);
+    text(160, 148, "it comes later in the screen plan.", col(c->dim), bg, F11, 1);
+}
+
+static void linked_freq(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg);
+    char f[12];
+    const char *t = mv_fmt_freq((uint32_t)df.tune_new, f);
+    while (*t == ' ') t++;
+    linked_hz = (uint32_t)df.tune_new;
+    rect(0, 36, W, 36, bg);
+    text(160, 66, t, col(c->fg), bg, F28B, 1);
+}
+
+static void draw_linked(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), sb = col(c->strip);
+    const char *h = holder_name();
+    strip("Linked", h ? h : "no controller", NULL);
+    linked_freq();
+    text(6, 128, "Voice: no text to show.", col(c->fg), bg, F11, 0);
+    text(6, 141, "The laptop has the full controls.", col(c->fg), bg, F11, 0);
+    rect(0, 204, W, 24, sb);
+    text(6, 214, "The laptop has the full screen. The radio keys still work.", col(c->dim), sb, F10, 0);
+    text(6, 224, "Hold MENU for the apps.", col(c->dim), sb, F10, 0);
+}
+
+/* ---- the bottom line: a message or the keys, UK_BAR_MS after a key ---- */
+static void bottom_content(void)
+{
+    switch (s.view)
+    {
+    case UA_V_APPS:  apps_bottom(); break;
+    case UA_V_SET:   set_help(); break;
+    case UA_V_LINKS: links_bottom(); break;
+    case UA_V_SWR:   swr_bottom(); break;
+    default: { const mv_colours_t *c = C(); rect(0, 210, W, 18, col(c->bg)); } break;
+    }
+}
+
+static void bottom_keys(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->strip);
+    if (s.view == UA_V_SET && s.msg)
+    {
+        set_help();   /* SET's messages go in its help panel */
+        return;
+    }
+    rect(0, 210, W, 18, bg);
+    if (s.msg)
+    {
+        text(4, 222, s.msg, col(c->amb), bg, F11, 0);
+        return;
+    }
+    const ua_pair_t *p;
+    const size_t n = ua_bar(&s, &p);
+    int x = 4;
+    for (size_t i = 0; i < n; i++)
+    {
+        if (x + Pmr171Font_Width(p[i].key, F11B) + 4 + Pmr171Font_Width(p[i].what, F11) > W - 4)
+            break;
+        x = text(x, 222, p[i].key, col(c->fg), bg, F11B, 0) + 4;
+        x = text(x, 222, p[i].what, col(c->dim), bg, F11, 0) + 10;
+    }
+}
+
+static void draw(void)
+{
+    const mv_colours_t *c = C();
+    if (c == NULL)
+        return;
+    rect(0, 0, W, 240, col(c->bg));
+    switch (s.view)
+    {
+    case UA_V_APPS:   draw_apps(); break;
+    case UA_V_SET:    draw_set(); break;
+    case UA_V_LINKS:  links_read(); draw_links(); break;
+    case UA_V_SWR:    draw_swr(); break;
+    case UA_V_APP:    draw_app(); break;
+    case UA_V_LINKED: draw_linked(); break;
+    default: break;
+    }
+}
+
+static void init_once(void)
+{
+    if (ready)
+        return;
+    ua_init(&s);
+    ready = true;
+    last_ms = HAL_GetTick();
+}
+
+static void cover(void)
+{
+    up = true;
+    Pmr171MainView_Hide(true);
+    draw();
+}
+
+static void home(void)
+{
+    up = false;
+    s.view = UA_V_NONE;
+    bottom_on = false;
+    Pmr171MainView_Hide(false);
+    UiLcdHy28_DrawFullRect(0, 0, 240, W, Black);
+    Pmr171UiKeys_Uncover();
+}
+
+bool Pmr171UiApps_Up(void) { return up; }
+
+void Pmr171UiApps_Open(void)
+{
+    init_once();
+    if (C() == NULL)
+        return;
+    ua_open_apps(&s);
+    cover();
+}
+
+bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
+{
+    init_once();
+    if (ts.lcd_blanking_flag)
+    {
+        UiDriver_LcdBlankingStartTimer();   /* the first key only wakes the screen */
+        return false;
+    }
+    UiDriver_LcdBlankingStartTimer();
+    const uint8_t was = s.app;
+    const ua_out_t o = ua_press(&s, key, is_long, arg, &io);
+    if (o.tx)
+    {
+        /* the key's job transmits: nothing was done, the bottom line says so */
+    }
+    switch (o.act)
+    {
+    case UA_A_DRAW:   draw(); break;
+    case UA_A_SEL:    tile((unsigned)o.arg % UA_PER_PAGE); tile(s.app % UA_PER_PAGE); (void)was; apps_bottom(); break;
+    case UA_A_ROW:    set_row((unsigned)o.arg); set_row(s.row); set_help(); break;
+    case UA_A_VALUE:  set_row((unsigned)o.arg); set_help(); break;
+    case UA_A_MARKER: swr_graph(); break;
+    case UA_A_HOME:   home(); return false;
+    case UA_A_PASS:   home(); return true;
+    case UA_A_UHSDR_MENU:
+        home();
+        UiDriver_Pmr171Action(P171_UA_MENU);
+        return false;
+    case UA_A_ALLOW: case UA_A_REFUSE:
+#if defined(PMR171_CAT)
+        if (Pmr171Oproto_PanelKey(o.act == UA_A_ALLOW) == 0)
+#endif
+            s.msg = "Nothing waiting: no link asks, none in control";
+        links_read();
+        draw();
+        break;
+    case UA_A_MSG:
+        if (refused)
+            s.msg = refused;
+        break;
+    default: break;
+    }
+    if (s.view != UA_V_NONE && s.view != UA_V_LINKED)
+    {
+        bottom_on = true;
+        bottom_ms = UK_BAR_MS;
+        bottom_keys();
+    }
+    return false;
+}
+
+void Pmr171UiApps_Poll(bool home_free)
+{
+    init_once();
+    const uint32_t now = HAL_GetTick(), dt = now - last_ms;
+    last_ms = now;
+    if (bottom_on && !pmr171_key_labels && !s.msg)
+    {
+        bottom_ms = dt >= bottom_ms ? 0 : bottom_ms - dt;
+        if (bottom_ms == 0)
+        {
+            bottom_on = false;
+            if (up)
+                bottom_content();
+        }
+    }
+    else if (bottom_on && s.msg)
+    {
+        bottom_ms = dt >= bottom_ms ? 0 : bottom_ms - dt;
+        if (bottom_ms == 0)
+        {
+            s.msg = NULL;
+            refused = NULL;
+            if (up)
+            {
+                bottom_content();
+                if (pmr171_key_labels) bottom_keys();
+            }
+        }
+    }
+    if (now - links_ms < 250u)
+        return;
+    links_ms = now;
+    const ua_links_t was = links;
+    links_read();
+    const bool changed = memcmp(&was, &links, sizeof links) != 0;
+    if (up && s.view == UA_V_LINKS && changed)
+        draw_links();
+    if (up && s.view == UA_V_LINKED && (uint32_t)df.tune_new != linked_hz)
+        linked_freq();
+    if ((up && s.view == UA_V_LINKED) || (!up && home_free))
+    {
+        if (ua_linked_poll(&s, &links, pmr171_linked_view))
+        {
+            if (s.view == UA_V_LINKED) cover(); else home();
+        }
+    }
+}
