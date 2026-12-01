@@ -6163,8 +6163,6 @@ enum { SU_TEMP, SU_EEPROM, SU_PA, SU_STORE, SU_PANEL, SU_CHECKS };
 static const char* const su_label[SU_CHECKS] = { "temperature sensor", "serial EEPROM", "PA bias", "flash store", "panel" };
 static const char* su_status[SU_CHECKS];
 static uint16_t su_clr[SU_CHECKS];
-/* The model's name, keyed by the model id (pmr171_rfpath_glue.h); the TBR-119 and Q900 ids are not known yet */
-static const struct { uint8_t id; const char* name; } su_models[] = { { PMR171_RFPATH_MODEL_PMR171, "PMR-171" } };
 
 static void Pmr171_StartupSet(int i, const char* status, uint16_t clr)
 {
@@ -6181,10 +6179,8 @@ static void Pmr171_StartupStrip(const char* state, uint16_t clr, bool model)
         char m[16];
         const uint8_t id = pmr171_rfpath_model == PMR171_RFPATH_MODEL_UNSET ? PMR171_RFPATH_MODEL_DEFAULT : pmr171_rfpath_model;
         snprintf(m, sizeof m, "model %u", id);
-        for (size_t i = 0; i < sizeof su_models / sizeof *su_models; i++)
-        {
-            if (su_models[i].id == id) { snprintf(m, sizeof m, "%s", su_models[i].name); }
-        }
+        const char* name = Pmr171_ModelName(id);   /* the model table, pmr171_rfpath_glue.h */
+        if (name != NULL) { snprintf(m, sizeof m, "%s", name); }
         Pmr171Font_PrintRight(316, 1, m, SU_DIM, SU_STRIP, P171_FONT_11);
     }
 }
