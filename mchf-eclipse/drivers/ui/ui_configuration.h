@@ -633,7 +633,7 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_BT_VOL                        492     // PMR-171 Bluetooth: the module's volume 0-15 (5 by default; A: AT+CA x 2, B: AT+VOLUME)
 #define EEPROM_PMR171_BT_MIC                        493     // PMR-171 Bluetooth: the module's mic level 0-15 (5 by default; B: AT+MICVL, none known on A)
 #define EEPROM_PMR171_BT_MUSIC_VOL                  494     // PMR-171 Bluetooth: the volume while MUSIC is open 0-15 (15 by default)
-#define EEPROM_PMR171_KEY_LED                       495     // PMR-171 SET: KEY-LED 0-1 (off by default), stored only for now
+#define EEPROM_PMR171_KEY_LED                       495     // PMR-171 SET: KEY-LED 0-1, on by default: the key light, expander row 1 pin 14
 #define EEPROM_PMR171_LED_LEVEL                     496     // PMR-171 SET: LED_BRIGHTNESS 0-5, the green LED, 0 brightest (the default)
 #define EEPROM_PMR171_BACKLIGHT                     497     // PMR-171 SET: BACKLIGHT 0-5, ts.lcd_backlight_brightness, 0 brightest (the default)
 #define EEPROM_PMR171_FAN_TEMP                      498     // PMR-171 SET: FAN-EN-TEMP 30-70 degC (45 by default)

@@ -2651,7 +2651,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     case CONFIG_PMR171_BT_MUSIC_VOL:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_bt_music_vol, 0, PMR171_BT_LEVEL_MAX, PMR171_BT_MUSIC_DEFAULT, 1);
         break;
-    case CONFIG_PMR171_KEY_LED:     // stored only: which expander holds pin 14 is not traced
+    case CONFIG_PMR171_KEY_LED:     // the key light, driven by Pmr171Lights_Poll
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_key_led, LIGHTS_KEYLED_DEFAULT, options, &clr);
         break;
     case CONFIG_PMR171_LED_LEVEL:   // stored 0 brightest, shown as the stock shows it: 5 - stored

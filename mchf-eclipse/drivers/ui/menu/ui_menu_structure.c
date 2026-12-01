@@ -463,7 +463,7 @@ const MenuDescriptor bluetoothGroup[] =
 
 const MenuDescriptor pmr171SetGroup[] =
 {
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_KEY_LED, NULL, "KEY-LED", UiMenuDesc("The key backlight on or off, off by default. Stored only for now: which expander drives it is not traced yet.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_KEY_LED, NULL, "KEY-LED", UiMenuDesc("The key backlight on or off, on by default. It goes off while the screen sleeps.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_LED_LEVEL, NULL, "LED_BRIGHTNESS", UiMenuDesc("The green LED's brightness, 0-5, 5 the brightest (the default).") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_BACKLIGHT, NULL, "BACKLIGHT", UiMenuDesc("The display backlight's brightness, 0-5, 5 the brightest (the default).") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_TEMP, NULL, "FAN-EN-TEMP", UiMenuDesc("The PA temperature the fan starts at, 30-70 C, 45 by default; it stops 2 C below. With no temperature reading the fan runs.") },
