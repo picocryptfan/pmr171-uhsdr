@@ -777,7 +777,9 @@ HAL_StatusTypeDef FLASH_WaitForLastOperation(uint32_t Timeout, uint32_t Bank)
     }    
   }
      
-  while(__HAL_FLASH_GET_FLAG(bsyflag)) 
+  /* PMR-171: wait while any of them is set; __HAL_FLASH_GET_FLAG is true only when all are,
+   * so this returned with the operation still running (fixed the same way in later HALs) */
+  while(((Bank == FLASH_BANK_1 ? FLASH->SR1 : FLASH->SR2) & (bsyflag & 0x7FFFFFFFU)) != 0U)
   { 
     if(Timeout != HAL_MAX_DELAY)
     {
