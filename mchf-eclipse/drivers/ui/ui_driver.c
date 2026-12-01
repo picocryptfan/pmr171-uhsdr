@@ -2961,6 +2961,9 @@ void UiDriver_KeyboardProcessOldClicks()
     static uchar press_hold_release_delay = 0;
 
     Keypad_Scan(); // update all key states
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    Pmr171UiKeys_Poll();   // our key map acts on the main screen (pmr171_uikeys_glue.c)
+#endif
 
     // State machine - processing old click
     if(ks.button_processed == false)
@@ -7938,3 +7941,24 @@ void UiDriver_BacklightDimHandler()
 	}
 }
 
+
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+#include "pmr171_uikeys_glue.h"
+/* Our key map's UHSDR actions (pmr171_uikeys_glue.c); some are static here. */
+int UiDriver_Pmr171Action(int action)
+{
+    switch (action)
+    {
+    case P171_UA_MENU:     UiAction_ToggleMenuMode(); break;
+    case P171_UA_MODE:     UiAction_ChangeDemodMode(); break;
+    case P171_UA_SIDEBAND: UiAction_ChangeDemodModeToAlternativeMode(); break;
+    case P171_UA_FILTER:   UiAction_ChangeFilterBW(); break;
+    case P171_UA_SWAP:     UiAction_ToggleVfoAB(); break;
+    case P171_UA_COPY:     UiAction_CopyVfoAB(); break;
+    case P171_UA_VFOMEM:   UiAction_ToggleVfoMem(); break;
+    case P171_UA_DISPLAY:  UiAction_ToggleWaterfallScopeDisplay(); break;
+    default: return 0;
+    }
+    return 1;
+}
+#endif

@@ -10,6 +10,9 @@
 #include "pmr171_full_pins.h"
 #include "pmr171_keys_glue.h"
 #include "keys.h"
+#if defined(PMR171_CAT)
+#include "pmr171_uikeys_glue.h"
+#endif
 #include "ui_rotary.h"
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #include "pmr171_chanui_glue.h"
@@ -125,6 +128,9 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     km_last_tick = now;
     uint32_t bits = keys_scan_raw(&km_hooks, keys_pmr171_matrix, keys_pmr171_matrix_count,
                                   keys_pmr171_direct, KEYS_DIRECT);
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    bits |= Pmr171UiKeys_MicRaw();     /* the hand mic's keys repeat panel keys (its PTT stays out) */
+#endif
     km_phys = bits;
     uint32_t link = 0;
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
@@ -138,6 +144,14 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     Pmr171ChanUi_KeyEvent((uint8_t)ev.kind, ev.code);
     if (Pmr171ChanUi_OwnsKeys())   /* channel mode has MENU, LEFT and RIGHT, not UHSDR */
         ours = (1ul << KEY_MENU) | (1ul << KEY_LEFT) | (1ul << KEY_RIGHT);
+#endif
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    if (!Pmr171ChanUi_OwnsKeys())    /* the main screen: our key map has the keys, UHSDR's buttons none */
+    {
+        ours |= Pmr171UiKeys_Owned(stable);
+        if (ev.kind != KEYS_EV_NONE)
+            Pmr171UiKeys_Event(ev.kind == KEYS_EV_LONG, ev.code);
+    }
 #else
     (void)ev;
 #endif
@@ -209,6 +223,7 @@ uint32_t Pmr171Keys_EncoderCount(void)
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     d += Pmr171Oproto_LinkTurn();      /* KEY turns, + clockwise (the sign wants a device check) */
     if (d && Pmr171ChanUi_OwnsKeys()) { Pmr171ChanUi_Turn(d); d = 0; }   /* channel mode steps channels */
+    if (d && Pmr171UiKeys_TakeTurn(d)) d = 0;   /* the band list moves its row */
 #endif
     km_enc_count += (uint32_t)(d * USE_DETENTED_VALUE);
     return km_enc_count & ENCODER_RANGE;

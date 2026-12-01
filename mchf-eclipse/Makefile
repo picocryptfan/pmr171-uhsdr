@@ -235,6 +235,8 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     INC_DIRS += -I$(PMR171_FW)/fmchip
     SRC += drivers/pmr171/pmr171_mainview_glue.c $(PMR171_FW)/mainview/mainview.c   # the main view: layout table, strip, S-meter, key labels
     INC_DIRS += -I$(PMR171_FW)/mainview
+    SRC += drivers/pmr171/pmr171_uikeys_glue.c $(PMR171_FW)/uikeys/uikeys.c   # our key map on the main screen, the hand mic keys
+    INC_DIRS += -I$(PMR171_FW)/uikeys
     SRC += drivers/pmr171/pmr171_lights_glue.c $(PMR171_FW)/lights/lights.c   # the SET menu's green LED and fan patterns, the fan rule
     INC_DIRS += -I$(PMR171_FW)/lights
     SRC += drivers/pmr171/pmr171_vox_glue.c $(PMR171_FW)/vox/vox.c $(PMR171_FW)/bandpull/bandpull.c   # VOX on USB audio, the OUT-BAND-EN recall rule
