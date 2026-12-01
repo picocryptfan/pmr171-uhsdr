@@ -6141,11 +6141,116 @@ static bool startUpError = false;
  * @param txt pointer to a text string characterizing the problem detected
  *
  */
+#ifdef PMR171_BOARD
+#include "pmr171_font.h"
+#include "pmr171_rfpath_glue.h"
+#include "pmr171_eepromcal_glue.h"
+/* The start-up view, as docs/screen-mockup.html draws it (vBoot), in the mockup's colours */
+#define SU_BG     0x0841u   /* #0a0a09 */
+#define SU_STRIP  0x18C2u   /* #1b1a16 */
+#define SU_FG     0xEF5Cu   /* #eeebe2 */
+#define SU_DIM    0x9491u   /* #97938a */
+#define SU_FAINT  0x3185u   /* #34322d */
+#define SU_AMB    0xFDA7u   /* #ffb43c */
+#define SU_RED    0xFBCDu   /* #ff7b6b */
+#define SU_ROW0   84u       /* the first check's top; a row every 16 px */
+#define SU_END    224u      /* the licence line below */
+#ifndef PMR171_FORK_COMMIT
+#define PMR171_FORK_COMMIT ""   /* the Makefile sets it from git */
+#endif
+enum { SU_TEMP, SU_EEPROM, SU_PA, SU_STORE, SU_PANEL, SU_CHECKS };
+static const char* const su_label[SU_CHECKS] = { "temperature sensor", "serial EEPROM", "PA bias", "flash store", "panel" };
+static const char* su_status[SU_CHECKS];
+static uint16_t su_clr[SU_CHECKS];
+/* The model's name, keyed by the model id (pmr171_rfpath_glue.h); the TBR-119 and Q900 ids are not known yet */
+static const struct { uint8_t id; const char* name; } su_models[] = { { PMR171_RFPATH_MODEL_PMR171, "PMR-171" } };
+
+static void Pmr171_StartupSet(int i, const char* status, uint16_t clr)
+{
+    su_status[i] = status;
+    su_clr[i] = clr;
+    if (clr == SU_RED) { startUpError = true; }   /* held 15 s, as UHSDR's red lines */
+}
+static void Pmr171_StartupStrip(const char* state, uint16_t clr, bool model)
+{
+    UiLcdHy28_DrawFullRect(0, 0, 16, 320, SU_STRIP);
+    Pmr171Font_Print(4, 1, state, clr, SU_STRIP, P171_FONT_11);
+    if (model)      /* the setting is loaded by now */
+    {
+        char m[16];
+        const uint8_t id = pmr171_rfpath_model == PMR171_RFPATH_MODEL_UNSET ? PMR171_RFPATH_MODEL_DEFAULT : pmr171_rfpath_model;
+        snprintf(m, sizeof m, "model %u", id);
+        for (size_t i = 0; i < sizeof su_models / sizeof *su_models; i++)
+        {
+            if (su_models[i].id == id) { snprintf(m, sizeof m, "%s", su_models[i].name); }
+        }
+        Pmr171Font_PrintRight(316, 1, m, SU_DIM, SU_STRIP, P171_FONT_11);
+    }
+}
+static void Pmr171_StartupRow(uint16_t y, const char* label, const char* status, uint16_t clr)
+{
+    const bool bad = clr == SU_RED;
+    if (bad) { UiLcdHy28_DrawFullRect(8, y, 12, 3, SU_RED); }   /* a bar too: it reads without colour */
+    Pmr171Font_Print(16, y, label, bad ? SU_RED : SU_FG, SU_BG, P171_FONT_11);
+    UiLcdHy28_DrawFullRect(150, y, 12, 155, SU_BG);
+    if (status[0]) { Pmr171Font_PrintRight(304, y, status, clr, SU_BG, P171_FONT_11); }
+}
+/* A line of its own below the five checks: UHSDR's problems, the firmware change */
+static void Pmr171_StartupLine(const char* label, const char* status, uint16_t clr)
+{
+    if (startUpScreen_nextLineY + 12 > SU_END) { return; }   /* full: the strip still says why it waits */
+    Pmr171_StartupRow(startUpScreen_nextLineY, label, status, clr);
+    startUpScreen_nextLineY += 16;
+}
+static void Pmr171_StartupScreen(void)
+{
+    char tx[64];
+    uint32_t clr;
+    static const uint8_t peak[] = { 1, 1, 2, 3, 5, 13, 5, 3, 2, 1, 1 };   /* the mark: one carrier, in the waterfall's amber */
+
+    UiLcdHy28_DrawFullRect(0, 0, 240, 320, SU_BG);
+    Pmr171_StartupStrip("Starting up", SU_AMB, false);
+    for (uint16_t i = 0; i < sizeof peak; i++) { UiLcdHy28_DrawFullRect(16 + 2 * i, 48 - peak[i], peak[i], 2, SU_AMB); }
+    Pmr171Font_Print(44, 24, "Open firmware", SU_FG, SU_BG, P171_FONT_28B);
+    int n = snprintf(tx, sizeof tx, "version %s", UiMenu_GetSystemInfo(&clr, INFO_FW_VERSION));
+    if (PMR171_FORK_COMMIT[0] && n > 0 && (size_t)n < sizeof tx) { snprintf(tx + n, sizeof tx - n, "   fork %s", PMR171_FORK_COMMIT); }
+    Pmr171Font_Print(16, 58, tx, SU_DIM, SU_BG, P171_FONT_10);
+    UiLcdHy28_DrawFullRect(16, 76, 1, 288, SU_FAINT);
+    for (int i = 0; i < SU_CHECKS; i++) { Pmr171_StartupSet(i, "\xE2\x80\xA6", SU_DIM); Pmr171_StartupRow(SU_ROW0 + 16 * i, su_label[i], su_status[i], SU_DIM); }
+    /* what each check says when it doesn't run */
+    Pmr171_StartupSet(SU_TEMP, "not used", SU_DIM);
+#ifdef USE_CONFIGSTORAGE_FLASH
+    Pmr171_StartupSet(SU_STORE, "ok", SU_DIM);
+#else
+    Pmr171_StartupSet(SU_STORE, "not checked", SU_DIM);
+#endif
+    Pmr171_StartupSet(SU_PA, RadioManagement_IsTxDisabled() ? "TX off" : "not checked", SU_DIM);
+    Pmr171_StartupSet(SU_PANEL, "ok", SU_DIM);
+    Pmr171Font_Print(16, 226, "based on UHSDR, GPLv3", SU_DIM, SU_BG, P171_FONT_10);
+    startUpScreen_nextLineY = SU_ROW0 + 16 * SU_CHECKS;
+}
+/* The five checks, once they have run */
+static void Pmr171_StartupChecks(void)
+{
+    switch (pmr171_eepromcal_result)    /* the stock calibration, read once and never written */
+    {
+    case PMR171_EEPROMCAL_ALREADY:  Pmr171_StartupSet(SU_EEPROM, "ok", SU_DIM); break;
+    case PMR171_EEPROMCAL_IMPORTED: Pmr171_StartupSet(SU_EEPROM, "calibration read", SU_DIM); break;
+    case PMR171_EEPROMCAL_NOT_RUN:  Pmr171_StartupSet(SU_EEPROM, "not read", SU_DIM); break;
+    default:                        Pmr171_StartupSet(SU_EEPROM, "calibration not read", SU_AMB); break;
+    }
+    for (int i = 0; i < SU_CHECKS; i++) { Pmr171_StartupRow(SU_ROW0 + 16 * i, su_label[i], su_status[i], su_clr[i]); }
+}
+#endif
 void UiDriver_StartupScreen_LogIfProblem(bool isProblem, const char* txt)
 {
 	if (isProblem)
 	{
+#ifdef PMR171_BOARD
+		Pmr171_StartupLine(txt, "", SU_RED);
+#else
 		startUpScreen_nextLineY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x,startUpScreen_nextLineY,320,txt,Black,Red3,0);
+#endif
 		startUpError = true;
 	}
 }
@@ -6186,28 +6291,19 @@ static void UiDriver_FirmwareVersionUpdateConfig()
  * @brief show initial splash screen, we run AFTER the configuration storage has been initialized!
  * @param hold_time how long the screen to be shown before proceeding (in ms)
  */
-#ifdef PMR171_BOARD
-/* The PMR-171's expected start-up conditions, gathered for one quiet line. */
-static char pmr171_expected[64];
-static void Pmr171_StartupExpected(bool cond, const char* txt)
-{
-    if (!cond) { return; }
-    size_t n = strlen(pmr171_expected);
-    snprintf(pmr171_expected + n, sizeof pmr171_expected - n, "%s%s", n ? ", " : "", txt);
-}
-#endif
 void UiDriver_StartUpScreenInit()
 {
 	char   tx[100];
 	uint32_t clr;
+#ifdef PMR171_BOARD
+	Pmr171_StartupScreen();
+	UiLcdHy28_BacklightEnable(true);
+	return;
+#endif
 	// Clear all
 	UiLcdHy28_LcdClear(Black);
 	uint16_t nextY = ts.Layout->StartUpScreen_START.y;
-#ifdef PMR171_BOARD
-	snprintf(tx,100,"%s","PMR-171 open firmware");
-#else
 	snprintf(tx,100,"%s",DEVICE_STRING);
-#endif
 	nextY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x, nextY, 320, tx, Cyan, Black, 1);
 
 #if defined(TRX_HW_LIC) && !defined(PMR171_BOARD)
@@ -6218,11 +6314,7 @@ void UiDriver_StartUpScreenInit()
 	nextY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x, nextY, 320, TRX_HW_CREATOR, White,Black, 0);
 #endif
 
-#ifdef PMR171_BOARD
-	snprintf(tx,100,"%s%s","Version ",
-#else
 	snprintf(tx,100,"%s%s","UHSDR Vers. ",
-#endif
 			UiMenu_GetSystemInfo(&clr,INFO_FW_VERSION));
 	nextY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x, nextY + 8, 320, tx, Yellow, Black, 1);
 
@@ -6250,7 +6342,7 @@ void UiDriver_StartUpScreenFinish()
 	if(!Si5351a_IsPresent() && RadioManagement_TcxoIsEnabled())
 	{
 #ifdef PMR171_BOARD
-		Pmr171_StartupExpected(lo.sensor_present == false, "no temp sensor");
+		Pmr171_StartupSet(SU_TEMP, lo.sensor_present ? "ok" : "not fitted", SU_DIM);   /* as expected on the PMR-171 */
 #else
 		UiDriver_StartupScreen_LogIfProblem(lo.sensor_present == false, "MCP9801 Temp Sensor NOT Detected!");
 #endif
@@ -6259,13 +6351,17 @@ void UiDriver_StartUpScreenFinish()
 	if(ts.configstore_in_use == CONFIGSTORE_IN_USE_ERROR)                                   // problem with EEPROM init
 	{
 #ifdef USE_CONFIGSTORAGE_FLASH
+#ifdef PMR171_BOARD
+	    if (ts.ee_init_stat != HAL_OK) { Pmr171_StartupSet(SU_STORE, "error", SU_RED); }
+#else
 	    UiDriver_StartupScreen_LogIfProblem(ts.ee_init_stat != HAL_OK, "Config Flash Error");
+#endif
 #endif
 	    if (SerialEEPROM_eepromTypeDescs[ts.ser_eeprom_type].size == 0)
 	    {
 	        snprintf(tx,100,"Config EEPROM: %s", SerialEEPROM_eepromTypeDescs[ts.ser_eeprom_type].name);
 #ifdef PMR171_BOARD // the PMR-171 keeps its settings without UHSDR's EEPROM
-	        Pmr171_StartupExpected(true, "no EEPROM");
+	        /* as expected: its settings live in the flash store; the EEPROM row shows the calibration read */
 #else
 	        UiDriver_StartupScreen_LogIfProblem(true, tx);
 #endif
@@ -6283,7 +6379,9 @@ void UiDriver_StartUpScreenFinish()
     {
         bool pa_bias_problem = ts.pa_bias == 0;
 #ifdef PMR171_RX_ONLY // receive only: no PA bias is expected
-        Pmr171_StartupExpected(pa_bias_problem, "PA bias 0");
+        Pmr171_StartupSet(SU_PA, pa_bias_problem ? "0, receive only" : "ok", SU_DIM);
+#elif defined(PMR171_BOARD)
+        Pmr171_StartupSet(SU_PA, pa_bias_problem ? "0, TX not possible" : "ok", pa_bias_problem ? SU_RED : SU_DIM);
 #else
         UiDriver_StartupScreen_LogIfProblem(pa_bias_problem,
               "PA Bias is 0, TX not possible");
@@ -6294,18 +6392,18 @@ void UiDriver_StartUpScreenFinish()
 	{
 		hold_time = 10000; // 10s
 		txp = "Firmware change detected!\nPlease review settings!";
+#ifdef PMR171_BOARD
+		Pmr171_StartupLine("firmware changed", "check settings", SU_AMB);
+#else
 		startUpScreen_nextLineY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x,startUpScreen_nextLineY + 10,320,txp,White,Black,0);
+#endif
 
 		UiDriver_FirmwareVersionUpdateConfig();
 	}
 
 
 #ifdef PMR171_BOARD
-	if (pmr171_expected[0])     // one quiet line, no delay
-	{
-		snprintf(tx,100,"As expected: %s",pmr171_expected);
-		startUpScreen_nextLineY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x,startUpScreen_nextLineY + 4,320,tx,Grey,Black,4);
-	}
+	Pmr171_StartupChecks();
 #endif
 	if(startUpError == true)
 	{
@@ -6323,7 +6421,12 @@ void UiDriver_StartUpScreenFinish()
 		fg_clr = Green;
 	}
 
+#ifdef PMR171_BOARD
+	(void)txp; (void)fg_clr; (void)clr;   /* the strip says it instead */
+	Pmr171_StartupStrip(startUpError ? "Waiting 15 s: problems below" : "Starting up", startUpError ? SU_RED : SU_AMB, true);
+#else
 	UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x,startUpScreen_nextLineY + 10,320,txp,fg_clr,clr,0);
+#endif
 
 	HAL_Delay(hold_time);
 

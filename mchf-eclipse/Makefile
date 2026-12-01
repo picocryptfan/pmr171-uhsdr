@@ -109,6 +109,10 @@ ifneq (,$(wildcard ../DF8OE))
 endif
 
 # compilation options
+# the fork commit the PMR-171 start-up view shows
+PMR171_FORK_COMMIT := $(shell git rev-parse --short=8 HEAD 2>/dev/null)
+COMPILEFLAGS += -DPMR171_FORK_COMMIT=\"$(PMR171_FORK_COMMIT)\"
+
 MACHFLAGS_F4 := -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=fpv4-sp-d16 -mthumb -DARM_MATH_CM4 -DCORTEX_M4 -DSTM32F407xx -D__FPU_PRESENT=1U
 MACHFLAGS_F7 := -mcpu=cortex-m7 -mfloat-abi=hard -mfpu=fpv5-d16    -mthumb -DARM_MATH_CM7 -DCORTEX_M7 -DSTM32F767xx -D__FPU_PRESENT=1
 MACHFLAGS_H7 := -mcpu=cortex-m7 -mfloat-abi=hard -mfpu=fpv5-d16    -mthumb -DARM_MATH_CM7 -DCORTEX_M7 -DSTM32H743xx -D__FPU_PRESENT=1
