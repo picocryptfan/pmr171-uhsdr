@@ -28,6 +28,8 @@ void Pmr171MainView_SMeterScale(void);
 void Pmr171MainView_SMeter(uint8_t count);
 /* Key labels on or off (ui-keys: 5 s after a key press, or always on in SET). */
 void Pmr171MainView_SetKeyBar(bool on);
+/* the waterfall rows to draw from y, h tall: those above the key line while it shows */
+uint16_t Pmr171MainView_WaterfallRows(uint16_t y, uint16_t h);
 bool Pmr171MainView_KeyBarOn(void);
 
 /* The spectrum's colours from the layout row (ui_spectrum.c under PMR171_BOARD). */
