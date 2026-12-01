@@ -41,6 +41,8 @@ _Static_assert(UK_STEPS == 7, "SET's step row has seven choices");
 #define F11  P171_FONT_11
 #define F11B P171_FONT_11B
 #define F28B P171_FONT_28B
+#define F17B P171_FONT_17B
+#define F53B P171_FONT_53B   /* ASCII 32-63 only: digits and '.' */
 
 static ua_state_t s;
 static bool ready, up;
@@ -71,7 +73,7 @@ static const char *fit(const char *t, uint8_t f, int maxw, char *buf, size_t n)
 static int text(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_t f, int align)
 {
     char b[64];
-    fit(t, f, W - 4, b, sizeof b);
+    fit(t, f, align == 1 ? W : align == 2 ? x : W - x, b, sizeof b);
     const int w = Pmr171Font_Width(b, f), top = base - Pmr171Font_Ascent(f);
     const int x0 = align == 1 ? x - w / 2 : align == 2 ? x - w : x;
     if (x0 < 0 || top < 0)
@@ -125,7 +127,7 @@ static void tile(unsigned i)
         char d[2] = { (char)('1' + i), 0 };
         text(x + 7, y + 13, d, sel ? ink : col(c->dim), bg, F11, 0);
     }
-    text(x + 40, y + 38, ua_apps[n].code, sel ? ink : col(c->fg), bg, F11B, 1);
+    text(x + 40, y + 38, ua_apps[n].code, sel ? ink : col(c->fg), bg, F17B, 1);
     text(x + 40, y + 55, ua_apps[n].name, sel ? ink : col(c->dim), bg, F10, 1);
 }
 
@@ -297,7 +299,7 @@ static void links_bottom(void)
     snprintf(t, sizeof t, "In control: %s", h ? h : "only the radio keys");
     rect(0, 204, W, 24, bg);
     text(6, 214, t, col(c->fg), bg, F11, 0);
-    text(6, 224, "Only one can tune at a time; the radio keys always work.", col(c->dim), bg, F10, 0);
+    text(6, 224, "Only one can tune at a time; radio keys always work.", col(c->dim), bg, F10, 0);
 }
 
 static void draw_links(void)
@@ -313,7 +315,7 @@ static void draw_links(void)
         sec(16, 64, "USB", "The laptop app asks for control.", amb, "Press \xe2\x96\xb6 to accept, \xe2\x97\x80 to refuse.", NULL);
     else
         sec(16, 64, "USB", (u & UA_L_CONTROL) ? "Laptop app: connected, in control" : (u & UA_L_UP) ? "Laptop app: connected" : "Laptop app: not connected",
-            (u & UA_L_UP) ? fg : dim, "Serial: CAT and full control", NULL);
+            (u & UA_L_UP) ? fg : dim, "Audio: 48 kHz, 16-bit, both ways", "Serial: CAT and full control");
     if (b & UA_L_ASKING)
         sec(80, 64, "Bluetooth", "A phone asks for control.", amb, "Check it is yours,", "then press \xe2\x96\xb6 to accept, \xe2\x97\x80 to refuse.");
     else if (links.mic_asking)
@@ -426,8 +428,9 @@ static void linked_freq(void)
     const char *t = mv_fmt_freq((uint32_t)df.tune_new, f);
     while (*t == ' ') t++;
     linked_hz = (uint32_t)df.tune_new;
-    rect(0, 36, W, 36, bg);
-    text(160, 66, t, col(c->fg), bg, F28B, 1);
+    const int top = 66 - Pmr171Font_Ascent(F53B), h = Pmr171Font_Height(F53B);
+    rect(0, top, W, top + h > 79 ? 79 - top : h, bg);   /* above the S bar's label */
+    text(160, 66, t, col(c->fg), bg, Pmr171Font_Width(t, F53B) <= W ? F53B : F28B, 1);   /* 100 MHz and up: 28 px */
 }
 
 /* vLinked's S and AF bars: 250 px from x 18, the value right at 314 */
@@ -497,13 +500,17 @@ static void bottom_keys(void)
     }
     const ua_pair_t *p = b_linked;
     const size_t n = s.view == UA_V_LINKED ? sizeof b_linked / sizeof *b_linked : ua_bar(&s, &p);
-    int x = 4;
+    int x = 4, sum = 0, gap = 10;
+    for (size_t i = 0; i < n; i++)
+        sum += Pmr171Font_Width(p[i].key, F11B) + 4 + Pmr171Font_Width(p[i].what, F11);
+    while (gap > 4 && n > 1 && 4 + sum + gap * (int)(n - 1) > W - 4)
+        gap--;
     for (size_t i = 0; i < n; i++)
     {
         if (x + Pmr171Font_Width(p[i].key, F11B) + 4 + Pmr171Font_Width(p[i].what, F11) > W - 4)
             break;
         x = text(x, 237, p[i].key, col(c->amb), bg, F11B, 0) + 4;
-        x = text(x, 237, p[i].what, col(c->dim), bg, F11, 0) + 10;
+        x = text(x, 237, p[i].what, col(c->dim), bg, F11, 0) + gap;
     }
 }
 
