@@ -10,6 +10,7 @@
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_font.h"
+#include "pmr171_rfpath_glue.h"
 #include "pmr171_cat_glue.h"
 #include "ui_menu.h"
 #include "uikeys.h"
@@ -121,6 +122,43 @@ static void tune_to(uint64_t hz)
     if (hz > st.hi) hz = st.hi;
     df.tune_new = (uint32_t)hz;
     UiDriver_FrequencyUpdateLOandDisplay(true);
+}
+
+uint8_t Pmr171UiKeys_BandMode(uint32_t hz)
+{
+    /* the band path's glue keeps variant A to itself: the any-A rows answer (all rows are, today) */
+    switch (uk_band_mode(pmr171_rfpath_model, UK_BM_ANY, hz)) {
+    case UK_BM_FM:  return DEMOD_FM;
+    case UK_BM_USB: return DEMOD_USB;
+    default:        return DEMOD_LSB;
+    }
+}
+
+/* The band list or a typed frequency onto another band: UHSDR's band memory, as its band
+ * keys use it (UiDriver_ChangeBand): the old band keeps the dial and mode heard there, the
+ * new one loads its own (a band the store holds nothing for has Pmr171UiKeys_BandMode's),
+ * then the frequency asked for. Not during TX; the general-coverage band has no memory. */
+static void band_to(uint64_t hz)
+{
+    if (hz < st.lo) hz = st.lo;
+    if (hz > st.hi) hz = st.hi;
+    const BandInfo* nb = RadioManagement_GetBand((uint32_t)hz);
+    if (ts.txrx_mode != TRX_MODE_TX && !RadioManagement_IsGenericBand(nb) && nb->band_mode < MAX_BANDS
+        && nb->band_mode != ts.band->band_mode)
+    {
+        const vfo_name_t v = get_active_vfo();
+        const uint8_t cur = ts.band->band_mode;
+        if (cur < MAX_BANDS && ts.cat_band_index == 255)
+        {
+            vfo[v].band[cur].dial_value = df.tune_new;
+            vfo[v].band[cur].decod_mode = ts.dmod_mode;
+            vfo[v].band[cur].digital_mode = ts.digital_mode;
+        }
+        else
+            ts.cat_band_index = 255;
+        UiDriver_SelectBandMemory(v, nb->band_mode);
+    }
+    tune_to(hz);
 }
 
 static void tune_by(int64_t delta)
@@ -348,7 +386,7 @@ static void apply(unsigned key, bool is_long, int arg)
     case UK_A_TUNE100:  tune_by((int64_t)o.arg * 100 * (int64_t)uk_steps[st.step]); break;
     case UK_A_NEXT_STEP: set_step(); break;
     case UK_A_ENTRY: case UK_A_ENTRY_EDIT: draw_entry(); break;
-    case UK_A_SET_FREQ: case UK_A_SET_BAND: tune_to(o.hz); break;
+    case UK_A_SET_FREQ: case UK_A_SET_BAND: band_to(o.hz); break;
     case UK_A_LIST_ROW: draw_list(); break;
     case UK_A_PANEL_ROW: draw_panel(-1); break;
     case UK_A_PANEL_SET: panel_set((unsigned)o.arg); draw_panel((int)o.arg); break;
