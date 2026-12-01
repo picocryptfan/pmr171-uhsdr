@@ -1926,11 +1926,12 @@ static void UiSpectrum_DrawFrequencyBar()
 
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 bool Pmr171UiKeys_Covers(void);   // pmr171_uikeys_glue.c
+bool Pmr171UiModes_Up(void);      // pmr171_uimodes_glue.c
 #endif
 void UiSpectrum_Redraw()
 {
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    if (Pmr171UiKeys_Covers()) { return; }   // the band list is over the spectrum
+    if (Pmr171UiKeys_Covers() || Pmr171UiModes_Up()) { return; }   // the band list, or the text or FT8 screen, is over the spectrum
 #endif
     // Only in RX mode and NOT while powering down or in menu mode or if displaying memory information
     if (
