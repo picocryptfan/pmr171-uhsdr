@@ -20,7 +20,6 @@
 #include "oproto.h"
 #include "pmr171_oproto_glue.h"
 #include "pmr171_ft8_glue.h"
-#include "pmr171_js8_glue.h"
 #include "pmr171_gps_glue.h"
 #ifndef PMR171_RX_ONLY
 #include "audio_driver.h"
@@ -28,6 +27,7 @@
 #include "pmr171_keys_glue.h"
 #include "pmr171_vox_glue.h"
 #endif
+#include "pmr171_js8_glue.h"   /* after UHSDR's headers: its <stdbool.h> would change their bool */
 
 #define FT8_SLICE   1u          /* candidates a pass after the search: host 1.4 ms at most (test_ft8 test_sliced);
                                    the search runs FX_SEARCH_ROWS rows a pass (test_search) */

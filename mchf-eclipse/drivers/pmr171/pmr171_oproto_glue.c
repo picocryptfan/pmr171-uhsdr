@@ -5,7 +5,6 @@
 #include "pmr171_aprs_glue.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_oproto_glue.h"
-#include "pmr171_js8_glue.h"
 #include "usb_device.h"
 #include "audio_driver.h"
 #include "audio_filter.h"
@@ -19,6 +18,7 @@
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_meters_glue.h"
+#include "pmr171_js8_glue.h"   /* after UHSDR's headers: its <stdbool.h> would change their bool */
 #include "oproto.h"
 #include "gps.h"                /* after UHSDR's headers: its <stdbool.h> would change their bool */
 #include "rtsrule.h"
