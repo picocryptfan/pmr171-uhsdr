@@ -256,6 +256,7 @@ static void vfo_right(void)
 
 void Pmr171MainView_SMeter(uint8_t count)
 {
+    s_count = count;   /* kept while hidden: the linked view reads it */
     if (hidden) return;
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL) { return; }
@@ -419,8 +420,18 @@ const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char*
 
 void Pmr171MainView_Clock(uint8_t h, uint8_t mi)
 {
-    if (hidden) return;
     if (h == clk_h && mi == clk_m) { return; }
-    clk_h = (int8_t)h; clk_m = (int8_t)mi;
+    clk_h = (int8_t)h; clk_m = (int8_t)mi;   /* kept while hidden: the apps screens draw it */
+    if (hidden) return;
     Pmr171MainView_Refresh();
 }
+
+bool Pmr171MainView_ClockText(char* out)
+{
+    if (clk_h < 0 || !ts.rtc_present) { out[0] = 0; return false; }
+    snprintf(out, 6, "%02d:%02d", clk_h, clk_m);
+    return true;
+}
+
+uint8_t Pmr171MainView_SCount(void) { return s_count; }
+const char* Pmr171MainView_ModeName(void) { return mode_name(); }
