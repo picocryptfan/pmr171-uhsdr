@@ -18,8 +18,9 @@ enum {
 };
 int UiDriver_Pmr171Action(int action);   /* 0: not one of UHSDR's */
 
-/* The keys UHSDR's buttons must not see (all of them, unless its menu has them). */
-uint32_t Pmr171UiKeys_Owned(uint32_t stable);
+/* Who has the keys (uikeys.h UK_S_*): the main screen, UHSDR's menu while its opening
+ * key is down, or UHSDR's menu after. stable is the held keys. */
+unsigned Pmr171UiKeys_Who(uint32_t stable);
 /* A key event from the scan (stock code). */
 void Pmr171UiKeys_Event(bool is_long, uint8_t code);
 /* The knob's detents; true when ours took them (the band list is open). */

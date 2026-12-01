@@ -52,13 +52,13 @@ static void init_once(void)
     last_tick = HAL_GetTick();
 }
 
-uint32_t Pmr171UiKeys_Owned(uint32_t stable)
+unsigned Pmr171UiKeys_Who(uint32_t stable)
 {
     if (!ts.menu_mode)
         uhsdr_has = false;
     else if (stable == 0)
         uhsdr_has = true;    /* the key that opened the menu is up: UHSDR has the keys */
-    return uhsdr_has ? 0 : 0xffffffffu;
+    return uhsdr_has ? UK_S_UHSDR : ts.menu_mode ? UK_S_OPENING : UK_S_MAIN;
 }
 
 void Pmr171UiKeys_Event(bool is_long, uint8_t code)
