@@ -236,6 +236,12 @@ static const scope_scaling_info_t scope_scaling_factors[SCOPE_SCALE_NUM+1] =
         { DB_SCALING_S3,            "(3S/div)   " },
 };
 
+#ifdef PMR171_BOARD
+#include "pmr171_mainview_glue.h"
+#define SCOPE_BG (Pmr171MainView_Scope()->bg)   // the main view's panel colour
+#else
+#define SCOPE_BG Black
+#endif
 static void     UiSpectrum_DrawFrequencyBar();
 static void		UiSpectrum_CalculateDBm();
 
@@ -519,6 +525,13 @@ static void UiSpectrum_ScopeStandard_UpdateVerticalDataLine(uint16_t x, uint16_t
     {
         // is old line going to be overwritten by new line, anyway?
         UiLcdHy28_DrawStraightLine(x, y_new_pos,y_old_pos-y_new_pos, LCD_DIR_VERTICAL, clr_scope);
+#ifdef PMR171_BOARD
+        if (is_carrier_line == false && clr_scope == Pmr171MainView_Scope()->fill)
+        {   // drawSpec's trace line on top of the fill; the old top goes back to the fill
+            if (y_old_pos < sd.scope_ystart + sd.scope_size) { UiLcdHy28_DrawStraightLine(x, y_old_pos, 1, LCD_DIR_VERTICAL, clr_scope); }
+            UiLcdHy28_DrawStraightLine(x, y_new_pos, 1, LCD_DIR_VERTICAL, Pmr171MainView_Scope()->top);
+        }
+#endif
     }
     else if (y_old_pos < y_new_pos )
     {
@@ -536,6 +549,12 @@ static void UiSpectrum_ScopeStandard_UpdateVerticalDataLine(uint16_t x, uint16_t
                         ;
 
         UiLcdHy28_DrawStraightLine(x,y_old_pos,y_new_pos-y_old_pos,LCD_DIR_VERTICAL,clr_bg);
+#ifdef PMR171_BOARD
+        if (is_carrier_line == false && clr_scope == Pmr171MainView_Scope()->fill && y_new_pos < sd.scope_ystart + sd.scope_size)
+        {   // drawSpec's trace line on top of the fill
+            UiLcdHy28_DrawStraightLine(x, y_new_pos, 1, LCD_DIR_VERTICAL, Pmr171MainView_Scope()->top);
+        }
+#endif
 
         if (!repaint_v_grid && is_carrier_line == false)
         {
@@ -562,11 +581,17 @@ static void UiSpectrum_CreateDrawArea()
     //const bool is_scope_light = (ts.flags1 & FLAGS1_SCOPE_LIGHT_ENABLE) != 0;
     // get grid colour of all but center line
     UiMenu_MapColors(ts.scope_grid_colour,NULL, &sd.scope_grid_colour_active);
+#ifdef PMR171_BOARD
+    sd.scope_grid_colour_active = Pmr171MainView_Scope()->grid;
+#endif
     // Get color of center vertical line of spectrum scope
     UiMenu_MapColors(ts.spectrum_centre_line_colour,NULL, &sd.scope_centre_grid_colour_active);
+#ifdef PMR171_BOARD
+    sd.scope_centre_grid_colour_active = Pmr171MainView_Scope()->centre;
+#endif
 
     // Clear screen where frequency information will be under graticule
-    UiLcdHy28_DrawFullRect(slayout.graticule.x, slayout.graticule.y, slayout.graticule.h, slayout.graticule.w, Black);    // Clear screen under spectrum scope by drawing a single, black block (faster with SPI!)
+    UiLcdHy28_DrawFullRect(slayout.graticule.x, slayout.graticule.y, slayout.graticule.h, slayout.graticule.w, SCOPE_BG);    // Clear screen under spectrum scope by drawing a single, black block (faster with SPI!)
 
     //sd.wfall_DrawDirection=1;
 
@@ -668,7 +693,11 @@ static void UiSpectrum_CreateDrawArea()
 
 void UiSpectrum_Clear()
 {
-    UiLcdHy28_DrawFullRect(slayout.full.x, slayout.full.y, slayout.full.h, slayout.full.w, Black);	// Clear screen under spectrum scope by drawing a single, black block (faster with SPI!)
+    UiLcdHy28_DrawFullRect(slayout.full.x, slayout.full.y, slayout.full.h, slayout.full.w, Black);
+#ifdef PMR171_BOARD
+    UiLcdHy28_DrawFullRect(slayout.scope.x, slayout.scope.y, slayout.scope.h, slayout.scope.w, SCOPE_BG);
+#endif
+    // Clear screen under spectrum scope by drawing a single, black block (faster with SPI!)
     ts.VirtualKeysShown_flag=false;	//if virtual keypad was shown, switch it off
 }
 
@@ -713,6 +742,9 @@ static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
     //then scale it and assembly to 16 bit
     UiMenu_MapColors(ts.scope_trace_colour, NULL, &clr_scope_normal); //foreground colour
     UiMenu_MapColors(ts.scope_trace_BW_colour, NULL, &clr_scope_fltr);//background colour of highlight
+#ifdef PMR171_BOARD
+    clr_scope_normal = clr_scope_fltr = Pmr171MainView_Scope()->fill;   // drawSpec's filled trace
+#endif
     uint16_t BWHbgr=ts.scope_backgr_BW_colour;
     BWHbgr<<=8;
     BWHbgr/=100;
@@ -723,6 +755,9 @@ static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
     colG=(colG*BWHbgr)>>8;
     colB=(colB*BWHbgr)>>8;
     clr_scope_fltrbg=RGB(colR,colG,colB);	//background color of the active demodulation filter highlight
+#ifdef PMR171_BOARD
+    clr_scope_fltrbg = Pmr171MainView_Scope()->passband;
+#endif
 
     left_filter_border_pos+=slayout.scope.x;		//left boundary of highlighted spectrum in absolute pixels
     right_filter_border_pos+=slayout.scope.x;		//right boundary of highlighted spectrum in absolute pixels
@@ -752,7 +787,7 @@ static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
             else
             {
                 clr_scope=clr_scope_normal;
-                clr_bg=Black;
+                clr_bg=SCOPE_BG;
             }
 
         	if (is_scope_light)
@@ -801,7 +836,7 @@ static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
             	}
             	else
             	{
-            		clr_bg=Black;
+            		clr_bg=SCOPE_BG;
             	}
 
 
@@ -874,7 +909,7 @@ static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
         else
         {
             clr_scope=clr_scope_normal;
-            clr_bg=Black;
+            clr_bg=SCOPE_BG;
         }
 
         // averaged FFT data scaled to height and (if necessary) limited here to current max height
@@ -956,6 +991,9 @@ static void UiSpectrum_InitSpectrumDisplayData()
 {
 	//init colour of markers
 	UiMenu_MapColors(ts.spectrum_centre_line_colour,NULL, &sd.scope_centre_grid_colour_active);
+#ifdef PMR171_BOARD
+    sd.scope_centre_grid_colour_active = Pmr171MainView_Scope()->centre;
+#endif
 
     // Init publics
     sd.state 		= 0;
@@ -968,6 +1006,16 @@ static void UiSpectrum_InitSpectrumDisplayData()
     {
 
     case RESOLUTION_320_240:
+#if defined(PMR171_BOARD) && SPEC_BUFF_LEN >= 512
+    	// the PMR-171's main view draws the scope full width (320 px): scaling only goes down
+    	if (slayout.scope.w > 256)
+    	{
+    		sd.spec_len = 512;
+    		sd.fft_iq_len = 1024;
+    		sd.cfft_instance = &arm_cfft_sR_f32_len512;
+    		break;
+    	}
+#endif
     	sd.spec_len = 256;
     	sd.fft_iq_len = 512;
     	sd.cfft_instance = &arm_cfft_sR_f32_len256;
@@ -1015,6 +1063,9 @@ static void UiSpectrum_InitSpectrumDisplayData()
     }
 
     memcpy(sd.waterfall_colours,wfall_scheme,sizeof(*wfall_scheme)* NUMBER_WATERFALL_COLOURS);
+#ifdef PMR171_BOARD
+    Pmr171MainView_WaterfallPalette(sd.waterfall_colours, NUMBER_WATERFALL_COLOURS);   // the mockup's PAL
+#endif
 
     // erase previous position memory
     // Load "top" color of palette (the 65th) with that to be used for the center grid color
@@ -1773,16 +1824,16 @@ static void UiSpectrum_DrawFrequencyBar()
                 }
                 if (idx == -4) // left border
                 {
-                    UiLcdHy28_PrintText( slayout.graticule.x + pos, pos_number_y,c,clr,Black,graticule_font);
+                    UiLcdHy28_PrintText( slayout.graticule.x + pos, pos_number_y,c,clr,SCOPE_BG,graticule_font);
                 }
                 else if (idx == 4) // right border
                 {
-                    UiLcdHy28_PrintTextRight( slayout.graticule.x + pos, pos_number_y,c,clr,Black,graticule_font);
+                    UiLcdHy28_PrintTextRight( slayout.graticule.x + pos, pos_number_y,c,clr,SCOPE_BG,graticule_font);
                 }
 
                 else
                 {
-                    UiLcdHy28_PrintTextCentered(slayout.graticule.x +  pos - number_width/2,pos_number_y, number_width,c,clr,Black,graticule_font);
+                    UiLcdHy28_PrintTextCentered(slayout.graticule.x +  pos - number_width/2,pos_number_y, number_width,c,clr,SCOPE_BG,graticule_font);
                 }
             }
         }

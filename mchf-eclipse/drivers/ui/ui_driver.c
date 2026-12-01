@@ -1815,7 +1815,13 @@ static void UiDriver_CreateMainFreqDisplay()
     const int32_t group_space = (font_width * 3) + font_width/2; //3 digits plus a half width dot
     const uint32_t box_width =  font_width + (3 * group_space); // 3 x 3 digits in a group with a dot + 1 x single digit == 10 digits
 
+#ifdef PMR171_BOARD
+    // the main view's digits start 4 px in: the box's 1 GHz cell would fall left of the panel
+    const uint16_t x_box = x_right > box_width ? x_right - box_width : 0;
+    UiLcdHy28_DrawFullRect(x_box,ts.Layout->TUNE_FREQ.y,24, x_right - x_box, Black);
+#else
     UiLcdHy28_DrawFullRect(x_right - box_width,ts.Layout->TUNE_FREQ.y,24, box_width, Black);
+#endif
     // clear frequency display area for large digits, which is also the max area for split
 
     UiDriver_FButton_F3MemSplit();
@@ -2777,6 +2783,9 @@ static void UiDriver_UpdateLcdFreq(uint32_t dial_freq, uint16_t color, uint16_t 
 	}
 
     UiDriver_UpdateFreqDisplay(disp_freq, pos_x_loc, pos_y_loc, color, digit_font);
+#ifdef PMR171_BOARD
+	Pmr171MainView_StepMark();   // the frequency redraw clears the underline
+#endif
 }
 
 //*----------------------------------------------------------------------------
@@ -5069,7 +5078,11 @@ static void UiDriver_DisplayVoltage()
 
 	char digits[6];
 	snprintf(digits,6,"%2ld.%02ld",pwmt.voltage/100,pwmt.voltage%100);
+#ifdef PMR171_BOARD
+	Pmr171MainView_Voltage(digits, col);
+#else
 	UiLcdHy28_PrintText(ts.Layout->PWR_IND.x,ts.Layout->PWR_IND.y,digits,col,Black,0);
+#endif
 }
 
 /**
@@ -7710,7 +7723,11 @@ void UiDriver_TaskHandler_MainTasks()
 
 					char str[20];
 					snprintf(str,20,"%2u:%02u:%02u",sTime.Hours,sTime.Minutes,sTime.Seconds);
+#ifdef PMR171_BOARD
+					Pmr171MainView_Clock(sTime.Hours, sTime.Minutes);
+#else
 					UiLcdHy28_PrintText(ts.Layout->RTC_IND.x, ts.Layout->RTC_IND.y, str, White, Black, 0);
+#endif
 				}
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 				else
