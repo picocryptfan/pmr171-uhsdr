@@ -59,4 +59,7 @@ bool Pmr171MainView_Encoder(uint8_t row, uint8_t column, const char* label, bool
 const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char** label, bool* active);
 /* The RTC's time at the strip's right, left of the volts (only while an RTC runs). */
 void Pmr171MainView_Clock(uint8_t h, uint8_t m);
+bool Pmr171MainView_ClockText(char* out);   /* "hh:mm" in out[6] while a running RTC gives a real time, else false */
+uint8_t Pmr171MainView_SCount(void);        /* the last S-meter count, also while hidden */
+const char* Pmr171MainView_ModeName(void);  /* the strip's mode text */
 #endif

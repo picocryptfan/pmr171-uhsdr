@@ -41,6 +41,8 @@ _Static_assert(UK_STEPS == 7, "SET's step row has seven choices");
 #define F11  P171_FONT_11
 #define F11B P171_FONT_11B
 #define F28B P171_FONT_28B
+#define F17B P171_FONT_17B
+#define F53B P171_FONT_53B   /* ASCII 32-63 only: digits and '.' */
 
 static ua_state_t s;
 static bool ready, up;
@@ -48,6 +50,8 @@ static uint32_t bottom_ms, links_ms, last_ms, linked_hz;
 static bool bottom_on;
 static ua_links_t links;
 static const char *refused;   /* SET's message when the TX policy refused a value */
+static char clock_shown[6];   /* the strip's clock as drawn, "" when none */
+static uint8_t linked_s, linked_af;
 
 static const mv_colours_t *C(void) { const mv_layout_t *m = Pmr171MainView_Layout(); return m ? m->col : NULL; }
 static uint16_t col(uint32_t rgb) { return mv_rgb565(rgb); }
@@ -69,13 +73,27 @@ static const char *fit(const char *t, uint8_t f, int maxw, char *buf, size_t n)
 static int text(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_t f, int align)
 {
     char b[64];
-    fit(t, f, W - 4, b, sizeof b);
+    fit(t, f, align == 1 ? W : align == 2 ? x : W - x, b, sizeof b);
     const int w = Pmr171Font_Width(b, f), top = base - Pmr171Font_Ascent(f);
     const int x0 = align == 1 ? x - w / 2 : align == 2 ? x - w : x;
     if (x0 < 0 || top < 0)
         return x;
     Pmr171Font_Print((uint16_t)x0, (uint16_t)top, b, fg, bg, f);
     return x0 + w;
+}
+
+/* the strip's clock at its right, as the main view draws it: only while the RTC runs */
+static void clock_draw(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->strip);
+    char t[6];
+    Pmr171MainView_ClockText(t);
+    if (clock_shown[0])
+        rect(W - 4 - Pmr171Font_Width(clock_shown, F11), 0, Pmr171Font_Width(clock_shown, F11), 16, bg);
+    if (t[0])
+        text(W - 4, 11, t, col(c->dim), bg, F11, 2);
+    memcpy(clock_shown, t, sizeof clock_shown);
 }
 
 /* the mockup's strip(): its segments in 11 px, 7 px apart */
@@ -89,6 +107,8 @@ static void strip(const char *a, const char *b, const char *c3)
         x = text(x, 11, b, col(c->dim), bg, F11, 0) + 7;
     if (c3 && c3[0])
         text(x, 11, c3, col(c->fg), bg, F11, 0);
+    clock_shown[0] = 0;
+    clock_draw();
 }
 
 /* ---- the apps grid (vApps) ---- */
@@ -107,7 +127,7 @@ static void tile(unsigned i)
         char d[2] = { (char)('1' + i), 0 };
         text(x + 7, y + 13, d, sel ? ink : col(c->dim), bg, F11, 0);
     }
-    text(x + 40, y + 38, ua_apps[n].code, sel ? ink : col(c->fg), bg, F11B, 1);
+    text(x + 40, y + 38, ua_apps[n].code, sel ? ink : col(c->fg), bg, F17B, 1);
     text(x + 40, y + 55, ua_apps[n].name, sel ? ink : col(c->dim), bg, F10, 1);
 }
 
@@ -202,6 +222,8 @@ static void set_row(unsigned i)
     ua_row_text(i, row_get(NULL, i), v, sizeof v - 2);
     if (ua_rows[i].stored_only)
         strcat(v, " *");
+    if (i == UA_R_REGION && pmr171_tx_range == TXP_RANGE_REGIONAL && pmr171_region == TXP_REGION_NONE)
+        snprintf(v, sizeof v, "no region: TX refused");
     rect(0, y, W, 14, bg);
     text(6, y + 10, ua_rows[i].label, sel ? ink : col(c->fg), bg, F11, 0);
     text(314, y + 10, v, sel ? ink : (i == UA_R_TXLOCK || i == UA_R_TXRANGE) ? col(c->amb) : col(c->dim), bg, sel ? F11B : F11, 2);
@@ -277,7 +299,7 @@ static void links_bottom(void)
     snprintf(t, sizeof t, "In control: %s", h ? h : "only the radio keys");
     rect(0, 204, W, 24, bg);
     text(6, 214, t, col(c->fg), bg, F11, 0);
-    text(6, 224, "Only one can tune at a time; the radio keys always work.", col(c->dim), bg, F10, 0);
+    text(6, 224, "Only one can tune at a time; radio keys always work.", col(c->dim), bg, F10, 0);
 }
 
 static void draw_links(void)
@@ -293,7 +315,7 @@ static void draw_links(void)
         sec(16, 64, "USB", "The laptop app asks for control.", amb, "Press \xe2\x96\xb6 to accept, \xe2\x97\x80 to refuse.", NULL);
     else
         sec(16, 64, "USB", (u & UA_L_CONTROL) ? "Laptop app: connected, in control" : (u & UA_L_UP) ? "Laptop app: connected" : "Laptop app: not connected",
-            (u & UA_L_UP) ? fg : dim, "Serial: CAT and full control", NULL);
+            (u & UA_L_UP) ? fg : dim, "Audio: 48 kHz, 16-bit, both ways", "Serial: CAT and full control");
     if (b & UA_L_ASKING)
         sec(80, 64, "Bluetooth", "A phone asks for control.", amb, "Check it is yours,", "then press \xe2\x96\xb6 to accept, \xe2\x97\x80 to refuse.");
     else if (links.mic_asking)
@@ -406,8 +428,34 @@ static void linked_freq(void)
     const char *t = mv_fmt_freq((uint32_t)df.tune_new, f);
     while (*t == ' ') t++;
     linked_hz = (uint32_t)df.tune_new;
-    rect(0, 36, W, 36, bg);
-    text(160, 66, t, col(c->fg), bg, F28B, 1);
+    const int top = 66 - Pmr171Font_Ascent(F53B), h = Pmr171Font_Height(F53B);
+    rect(0, top, W, top + h > 79 ? 79 - top : h, bg);   /* above the S bar's label */
+    text(160, 66, t, col(c->fg), bg, Pmr171Font_Width(t, F53B) <= W ? F53B : F28B, 1);   /* 100 MHz and up: 28 px */
+}
+
+/* vLinked's S and AF bars: 250 px from x 18, the value right at 314 */
+static void linked_bar(int y, const char *l, unsigned milli, uint16_t fill, const char *v)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg);
+    const int f = (int)((milli > 1000u ? 1000u : milli) * 250u / 1000u);
+    text(6, y + 8, l, col(c->dim), bg, F11, 0);
+    rect(18, y, f, 8, fill);
+    rect(18 + f, y, 250 - f, 8, col(c->faint));
+    rect(270, y - 3, W - 270, 14, bg);
+    text(314, y + 8, v, col(c->fg), bg, F11B, 2);
+}
+
+static void linked_meters(void)
+{
+    const mv_colours_t *c = C();
+    char sv[16], av[8];
+    const unsigned mx = ts.rx_gain[RX_AUDIO_SPKR].max ? ts.rx_gain[RX_AUDIO_SPKR].max : 1;
+    linked_s = Pmr171MainView_SCount();
+    linked_af = (uint8_t)ts.rx_gain[RX_AUDIO_SPKR].value;
+    linked_bar(82, "S", mv_smeter_milli_count(linked_s), col(c->amb), mv_s_label_count(linked_s, sv));
+    snprintf(av, sizeof av, "%u", (unsigned)linked_af);
+    linked_bar(98, "AF", linked_af * 1000u / mx, col(c->dim), av);
 }
 
 static void draw_linked(void)
@@ -415,8 +463,9 @@ static void draw_linked(void)
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->bg), sb = col(c->strip);
     const char *h = holder_name();
-    strip("Linked", h ? h : "no controller", NULL);
+    strip("Linked", h ? h : "no controller", Pmr171MainView_ModeName());
     linked_freq();
+    linked_meters();
     text(6, 128, "Voice: no text to show.", col(c->fg), bg, F11, 0);
     text(6, 141, "The laptop has the full controls.", col(c->fg), bg, F11, 0);
     rect(0, 204, W, 24, sb);
@@ -424,17 +473,14 @@ static void draw_linked(void)
     text(6, 224, "Hold MENU for the apps.", col(c->dim), sb, F10, 0);
 }
 
-/* ---- the bottom line: a message or the keys, UK_BAR_MS after a key ---- */
-static void bottom_content(void)
+/* ---- the key line (drawBar): rows 228-240 under each screen's own bottom line, UK_BAR_MS after
+ * a key or the screen opening, always with the key labels setting; a key's message shows there too ---- */
+static const ua_pair_t b_linked[] = { { "MENU", "hold: apps" }, { "knob", "tune" }, { "press", "step" }, { "BAND", "bands" } };   /* BAR.linked = BAR.main */
+
+static void bar_clear(void)
 {
-    switch (s.view)
-    {
-    case UA_V_APPS:  apps_bottom(); break;
-    case UA_V_SET:   set_help(); break;
-    case UA_V_LINKS: links_bottom(); break;
-    case UA_V_SWR:   swr_bottom(); break;
-    default: { const mv_colours_t *c = C(); rect(0, 210, W, 18, col(c->bg)); } break;
-    }
+    const mv_colours_t *c = C();
+    rect(0, 228, W, 12, col(c->bg));
 }
 
 static void bottom_keys(void)
@@ -446,21 +492,25 @@ static void bottom_keys(void)
         set_help();   /* SET's messages go in its help panel */
         return;
     }
-    rect(0, 210, W, 18, bg);
+    rect(0, 228, W, 12, bg);
     if (s.msg)
     {
-        text(4, 222, s.msg, col(c->amb), bg, F11, 0);
+        text(4, 237, s.msg, col(c->amb), bg, F11, 0);
         return;
     }
-    const ua_pair_t *p;
-    const size_t n = ua_bar(&s, &p);
-    int x = 4;
+    const ua_pair_t *p = b_linked;
+    const size_t n = s.view == UA_V_LINKED ? sizeof b_linked / sizeof *b_linked : ua_bar(&s, &p);
+    int x = 4, sum = 0, gap = 10;
+    for (size_t i = 0; i < n; i++)
+        sum += Pmr171Font_Width(p[i].key, F11B) + 4 + Pmr171Font_Width(p[i].what, F11);
+    while (gap > 4 && n > 1 && 4 + sum + gap * (int)(n - 1) > W - 4)
+        gap--;
     for (size_t i = 0; i < n; i++)
     {
         if (x + Pmr171Font_Width(p[i].key, F11B) + 4 + Pmr171Font_Width(p[i].what, F11) > W - 4)
             break;
-        x = text(x, 222, p[i].key, col(c->fg), bg, F11B, 0) + 4;
-        x = text(x, 222, p[i].what, col(c->dim), bg, F11, 0) + 10;
+        x = text(x, 237, p[i].key, col(c->amb), bg, F11B, 0) + 4;
+        x = text(x, 237, p[i].what, col(c->dim), bg, F11, 0) + gap;
     }
 }
 
@@ -496,6 +546,9 @@ static void cover(void)
     up = true;
     Pmr171MainView_Hide(true);
     draw();
+    bottom_on = true;   /* the key line for its first 5 s */
+    bottom_ms = UK_BAR_MS;
+    bottom_keys();
 }
 
 static void home(void)
@@ -575,27 +628,19 @@ void Pmr171UiApps_Poll(bool home_free)
     init_once();
     const uint32_t now = HAL_GetTick(), dt = now - last_ms;
     last_ms = now;
-    if (bottom_on && !pmr171_key_labels && !s.msg)
+    if (bottom_on)
     {
         bottom_ms = dt >= bottom_ms ? 0 : bottom_ms - dt;
         if (bottom_ms == 0)
         {
+            const bool had = s.msg != NULL;
             bottom_on = false;
-            if (up)
-                bottom_content();
-        }
-    }
-    else if (bottom_on && s.msg)
-    {
-        bottom_ms = dt >= bottom_ms ? 0 : bottom_ms - dt;
-        if (bottom_ms == 0)
-        {
             s.msg = NULL;
             refused = NULL;
-            if (up)
+            if (up && s.view != UA_V_NONE)
             {
-                bottom_content();
-                if (pmr171_key_labels) bottom_keys();
+                if (had && s.view == UA_V_SET) set_help();
+                if (pmr171_key_labels) bottom_keys(); else bar_clear();
             }
         }
     }
@@ -609,6 +654,15 @@ void Pmr171UiApps_Poll(bool home_free)
         draw_links();
     if (up && s.view == UA_V_LINKED && (uint32_t)df.tune_new != linked_hz)
         linked_freq();
+    if (up && s.view == UA_V_LINKED && (Pmr171MainView_SCount() != linked_s || ts.rx_gain[RX_AUDIO_SPKR].value != linked_af))
+        linked_meters();
+    if (up && s.view != UA_V_NONE)
+    {
+        char t[6];
+        Pmr171MainView_ClockText(t);
+        if (strcmp(t, clock_shown) != 0)
+            clock_draw();
+    }
     if ((up && s.view == UA_V_LINKED) || (!up && home_free))
     {
         if (ua_linked_poll(&s, &links, pmr171_linked_view))
