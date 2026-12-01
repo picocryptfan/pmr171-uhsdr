@@ -15,6 +15,9 @@
 // Common
 #include "uhsdr_board.h"
 #ifdef PMR171_BOARD
+#include "pmr171_mainview_glue.h"
+#endif
+#ifdef PMR171_BOARD
 #include "pmr171_expander_glue.h"
 #endif
 #include "profiling.h"
@@ -713,6 +716,10 @@ static void UiDriver_LcdBlankingStealthSwitch()
 
 void UiDriver_DisplayFilter()
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    Pmr171MainView_Refresh();
+    return;
+#endif
 	const char* filter_ptr;
 	uint32_t font_clr= filter_path_change?Black:White;
 
@@ -1008,6 +1015,10 @@ void UiDriver_Init()
 #define POS_BOTTOM_BAR_F1_offset 2
 void UiDriver_DrawFButtonLabel(uint8_t button_num, const char* label, uint32_t label_color)
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    (void)button_num; (void)label; (void)label_color;
+    return;
+#endif
 	//UiLcdHy28_PrintTextCentered(BOTTOM_BAR_F1_X + (button_num - 1)*(POS_BOTTOM_BAR_BUTTON_W+2), POS_BOTTOM_BAR_F1_Y, BOTTOM_BAR_LABEL_W, label,
 	UiLcdHy28_PrintTextCentered(ts.Layout->BOTTOM_BAR.x+POS_BOTTOM_BAR_F1_offset + (button_num - 1)*(ts.Layout->BOTTOM_BAR.w+2), ts.Layout->BOTTOM_BAR.y, BOTTOM_BAR_LABEL_W, label,
 			label_color, Black, 0);
@@ -1016,6 +1027,9 @@ void UiDriver_DrawFButtonLabel(uint8_t button_num, const char* label, uint32_t l
 void UiDriver_EncoderDisplay(const uint8_t row, const uint8_t column, const char *label, bool encoder_active,
 		const char temp[5], uint32_t color)
 {
+#ifdef PMR171_BOARD
+	if (Pmr171MainView_Encoder(row, column, label, encoder_active, temp)) { return; }   // no encoder boxes in the main view
+#endif
 
 	uint32_t label_color = encoder_active?Black:Grey1;
 
@@ -1208,6 +1222,9 @@ void UiDriver_EncoderDisplaySimple(const uint8_t column, const uint8_t row, cons
 
 void UiDriver_DisplaySplitFreqLabels()
 {
+#ifdef PMR171_BOARD
+	if (Pmr171MainView_Active()) { return; }   // vfoLine's "TX B" replaces the RX/TX marks
+#endif
 	// in SPLIT mode?
 	const char *split_rx, *split_tx;
 	if (!(is_vfo_b()))
@@ -1300,6 +1317,9 @@ void UiDriver_SetSplitMode(bool mode_active)
  */
 void UiDriver_RefreshEncoderDisplay()
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    return;
+#endif
 	UiDriver_DisplayEncoderOneMode();
 	UiDriver_DisplayEncoderTwoMode();
 	UiDriver_DisplayEncoderThreeMode();
@@ -1506,6 +1526,10 @@ static void UiDriver_PressHoldStep(uchar is_up)
 
 void UiDriver_DisplayDemodMode()
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    Pmr171MainView_Refresh();
+    return;
+#endif
 	// Clear control
 	char* txt = "???";
 	uint16_t clr_fg = White,clr_bg = Blue;
@@ -1611,6 +1635,10 @@ void UiDriver_DisplayDemodMode()
  */
 void UiDriver_DisplayFreqStepSize()
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    Pmr171MainView_Refresh();
+    return;
+#endif
 
 	static	bool	step_line = 0;	// used to indicate the presence of a step line
 
@@ -1696,6 +1724,9 @@ const BandGenInfo bandGenInfo[] =
 //*----------------------------------------------------------------------------
 static void UiDriver_DisplayMemoryLabel()
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    return;
+#endif
 	char txt[12];
 	uint32_t col = White;
 	if (ts.band->band_mode < MAX_BAND_NUM && ts.cat_band_index == 255)
@@ -1723,6 +1754,10 @@ static void UiDriver_DisplayMemoryLabel()
  */
 static void UiDriver_DisplayBand(const BandInfo* band)
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    (void)band;
+    return;
+#endif
 
 	if (band != NULL)
 	{
@@ -1786,7 +1821,13 @@ static void UiDriver_CreateMainFreqDisplay()
     const int32_t group_space = (font_width * 3) + font_width/2; //3 digits plus a half width dot
     const uint32_t box_width =  font_width + (3 * group_space); // 3 x 3 digits in a group with a dot + 1 x single digit == 10 digits
 
+#ifdef PMR171_BOARD
+    // the main view's digits start 4 px in: the box's 1 GHz cell would fall left of the panel
+    const uint16_t x_box = x_right > box_width ? x_right - box_width : 0;
+    UiLcdHy28_DrawFullRect(x_box,ts.Layout->TUNE_FREQ.y,24, x_right - x_box, Black);
+#else
     UiLcdHy28_DrawFullRect(x_right - box_width,ts.Layout->TUNE_FREQ.y,24, box_width, Black);
+#endif
     // clear frequency display area for large digits, which is also the max area for split
 
     UiDriver_FButton_F3MemSplit();
@@ -1806,6 +1847,10 @@ static void UiDriver_CreateMainFreqDisplay()
 //*----------------------------------------------------------------------------
 static void UiDriver_CreateFunctionButtons(bool full_repaint)
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    (void)full_repaint;
+    return;
+#endif
 	// Create bottom bar
 	if(full_repaint)
 	{
@@ -1855,6 +1900,10 @@ static void UiDriver_CreateDesktop()
 
 	// Clear display
 	UiLcdHy28_LcdClear(Black);
+#ifdef PMR171_BOARD
+	Pmr171MainView_ApplyLayout();
+	Pmr171MainView_DrawFrame();
+#endif
 
 	// Frequency
 	UiDriver_CreateMainFreqDisplay();
@@ -2064,6 +2113,10 @@ static void UiDriver_DrawSMeterLabels()
 
 static void UiDriver_CreateMeters()
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    Pmr171MainView_SMeterScale();
+    return;
+#endif
 	uchar 	i;
 	char	num[20];
 	int		col;
@@ -2303,6 +2356,11 @@ static void UiDriver_UpdateMeter(uchar val, uchar warn, uint32_t color_norm, uin
 
 static void UiDriver_UpdateTopMeterA(uchar val)
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    Pmr171MainView_Dbm((int)sm.dbm);
+    Pmr171MainView_SMeter(val);
+    return;
+#endif
 	ulong clr;
 	UiMenu_MapColors(ts.meter_colour_up,NULL,&clr);
 	UiDriver_UpdateMeter(val,0,clr,METER_TOP);
@@ -2532,6 +2590,15 @@ void UiDriver_UpdateFrequency(bool force_update, enum UpdateFrequencyMode_t mode
 				UiDriver_DisplayBandForFreq(dial_freq);
 				// check which band in which we are currently tuning and update the display
 
+#ifdef PMR171_BOARD
+				if (Pmr171MainView_Active())   // vfoLine: the other VFO, the TX one in amber in split
+				{
+					Pmr171MainView_VfoFreqAt(is_splitmode() ? RadioManagement_GetTXDialFrequency() : vfo[is_vfo_b() ? VFO_A : VFO_B].band[ts.band->band_mode].dial_value);
+					UiDriver_UpdateLcdFreq(is_splitmode() ? RadioManagement_GetTXDialFrequency() : vfo[is_vfo_b() ? VFO_A : VFO_B].band[ts.band->band_mode].dial_value,
+							is_splitmode() ? Pmr171MainView_Amber() : Pmr171MainView_Dim(), UFM_SECONDARY);
+				}
+				else
+#endif
 				UiDriver_UpdateLcdFreq(RadioManagement_GetRXDialFrequency() ,White, UFM_SECONDARY);
 				// set mode parameter to UFM_SECONDARY to update secondary display (it shows real RX frequency if RIT is being used)
 				// color argument is not being used by secondary display
@@ -2590,6 +2657,10 @@ static void UiDriver_UpdateFreqDisplay(uint64_t dial_freq, uint32_t pos_x_loc, u
     const uint16_t group_space = 3* font_width + font_width/2;
 
     const uint16_t x_right = pos_x_loc + (9* font_width);
+#ifdef PMR171_BOARD
+    // the main view: nothing left of the panel, and the VFO line's frequency stays right of "TX B "
+    const int32_t x_min = Pmr171MainView_Active() && pos_x_loc == ts.Layout->TUNE_SFREQ.x && pos_y_loc == ts.Layout->TUNE_SFREQ.y ? (int32_t)Pmr171MainView_VfoFreqMin() : 0;
+#endif
 
     for (uint32_t idx = 3; idx < MAX_DIGITS; idx+=3)
     {
@@ -2597,6 +2668,9 @@ static void UiDriver_UpdateFreqDisplay(uint64_t dial_freq, uint32_t pos_x_loc, u
         int digit_group = idx / 3; // we group every 3 digits
 
         digit[0] = '.';
+#ifdef PMR171_BOARD
+        if ((int32_t)x_right - digit_group * (int32_t)group_space + font_width / 2 + 1 < x_min) { continue; }   // left of the panel or the VFO line's label
+#endif
         uint32_t dot_clr = noshow?Black:color;
         if (digit_font != 5)
         {
@@ -2618,6 +2692,9 @@ static void UiDriver_UpdateFreqDisplay(uint64_t dial_freq, uint32_t pos_x_loc, u
         digit[0] = noshow?'0':0x30 + (digits[idx] & 0x0F);
         uint32_t digit_clr = noshow?Black:color;
         // Update segment
+#ifdef PMR171_BOARD
+        if ((int32_t)x_right - digit_idx * (int32_t)font_width - digit_group * (int32_t)group_space < x_min) { continue; }   // the 1 GHz cell
+#endif
         UiLcdHy28_PrintText(x_right -  digit_idx * font_width - (digit_group * group_space), pos_y_loc, digit, digit_clr, Black, digit_font);
     }
 }
@@ -2645,6 +2722,13 @@ static void UiDriver_UpdateLcdFreq(uint32_t dial_freq, uint16_t color, uint16_t 
 		// yes - update upper, small digits (receive frequency)
 		// no  - large, normal-sized digits
 	}
+#ifdef PMR171_BOARD
+	if (Pmr171MainView_Active())   // split as the mockup: the big frequency is RX, the VFO line's "TX B" the TX
+	{
+		if (mode == UFM_SMALL_RX) { mode = UFM_LARGE; }
+		else if (mode == UFM_SMALL_TX) { mode = UFM_SECONDARY; color = Pmr171MainView_Amber(); }
+	}
+#endif
 
 	uint64_t disp_freq;
 
@@ -2732,6 +2816,9 @@ static void UiDriver_UpdateLcdFreq(uint32_t dial_freq, uint16_t color, uint16_t 
 	}
 
     UiDriver_UpdateFreqDisplay(disp_freq, pos_x_loc, pos_y_loc, color, digit_font);
+#ifdef PMR171_BOARD
+	Pmr171MainView_StepMark();   // the frequency redraw clears the underline
+#endif
 }
 
 //*----------------------------------------------------------------------------
@@ -4599,6 +4686,10 @@ void UiDriver_Power2String(char* txt, size_t txt_len,uint32_t power_mW)
 
 static void UiDriver_DisplayPowerLevel()
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    Pmr171MainView_Refresh();
+    return;
+#endif
     uint16_t fg_clr = White;
     char txt[5];
 
@@ -4893,7 +4984,11 @@ static void UiDriver_HandleTXMeters()
 
 static void UiDriver_CreateVoltageDisplay() {
 	// Create voltage
+#ifdef PMR171_BOARD
+	Pmr171MainView_Voltage("--.-", COL_PWR_IND);   // the strip's right
+#else
 	UiLcdHy28_PrintTextCentered (ts.Layout->PWR_IND.x,ts.Layout->PWR_IND.y,ts.Layout->LEFTBOXES_IND.w,   "--.- V",  COL_PWR_IND,Black,0);
+#endif
 }
 
 static bool UiDriver_SaveConfiguration()
@@ -5020,7 +5115,11 @@ static void UiDriver_DisplayVoltage()
 
 	char digits[6];
 	snprintf(digits,6,"%2ld.%02ld",pwmt.voltage/100,pwmt.voltage%100);
+#ifdef PMR171_BOARD
+	Pmr171MainView_Voltage(digits, col);
+#else
 	UiLcdHy28_PrintText(ts.Layout->PWR_IND.x,ts.Layout->PWR_IND.y,digits,col,Black,0);
+#endif
 }
 
 /**
@@ -5152,6 +5251,9 @@ static void UiDriverUpdateLoMeter(uchar val,uchar active)
 #define TEMP_DATA 43
 void UiDriver_CreateTemperatureDisplay()
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    return;
+#endif
 	const char *label, *txt;
 	uint32_t label_color, txt_color;
 
@@ -5194,6 +5296,10 @@ void UiDriver_CreateTemperatureDisplay()
  */
 static void UiDriver_DisplayTemperature(int temp)
 {
+#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    (void)temp;
+    return;
+#endif
 	static int last_disp_temp = -100;
 	uint32_t clr =  RadioManagement_TcxoGetMode() ==TCXO_ON ? Blue:Red;
 
@@ -6065,6 +6171,16 @@ static void UiDriver_FirmwareVersionUpdateConfig()
  * @brief show initial splash screen, we run AFTER the configuration storage has been initialized!
  * @param hold_time how long the screen to be shown before proceeding (in ms)
  */
+#ifdef PMR171_BOARD
+/* The PMR-171's expected start-up conditions, gathered for one quiet line. */
+static char pmr171_expected[64];
+static void Pmr171_StartupExpected(bool cond, const char* txt)
+{
+    if (!cond) { return; }
+    size_t n = strlen(pmr171_expected);
+    snprintf(pmr171_expected + n, sizeof pmr171_expected - n, "%s%s", n ? ", " : "", txt);
+}
+#endif
 void UiDriver_StartUpScreenInit()
 {
 	char   tx[100];
@@ -6072,18 +6188,27 @@ void UiDriver_StartUpScreenInit()
 	// Clear all
 	UiLcdHy28_LcdClear(Black);
 	uint16_t nextY = ts.Layout->StartUpScreen_START.y;
+#ifdef PMR171_BOARD
+	snprintf(tx,100,"%s","PMR-171 open firmware");
+#else
 	snprintf(tx,100,"%s",DEVICE_STRING);
+#endif
 	nextY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x, nextY, 320, tx, Cyan, Black, 1);
 
-#ifdef TRX_HW_LIC
+#if defined(TRX_HW_LIC) && !defined(PMR171_BOARD)
 	snprintf(tx,100,"Hardware License: %s",TRX_HW_LIC);
 	nextY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x, nextY + 3, 320, tx, White,Black, 0);
 #endif
-#ifdef TRX_HW_CREATOR
+#if defined(TRX_HW_CREATOR) && !defined(PMR171_BOARD)
 	nextY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x, nextY, 320, TRX_HW_CREATOR, White,Black, 0);
 #endif
 
-	snprintf(tx,100,"%s%s","UHSDR Vers. ",UiMenu_GetSystemInfo(&clr,INFO_FW_VERSION));
+#ifdef PMR171_BOARD
+	snprintf(tx,100,"%s%s","Version ",
+#else
+	snprintf(tx,100,"%s%s","UHSDR Vers. ",
+#endif
+			UiMenu_GetSystemInfo(&clr,INFO_FW_VERSION));
 	nextY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x, nextY + 8, 320, tx, Yellow, Black, 1);
 
 	nextY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x, nextY + 3, 320, "Firmware License: " UHSDR_LICENCE "\n" UHSDR_REPO, White, Black, 0);
@@ -6109,7 +6234,11 @@ void UiDriver_StartUpScreenFinish()
 
 	if(!Si5351a_IsPresent() && RadioManagement_TcxoIsEnabled())
 	{
+#ifdef PMR171_BOARD
+		Pmr171_StartupExpected(lo.sensor_present == false, "no temp sensor");
+#else
 		UiDriver_StartupScreen_LogIfProblem(lo.sensor_present == false, "MCP9801 Temp Sensor NOT Detected!");
+#endif
 	}
 
 	if(ts.configstore_in_use == CONFIGSTORE_IN_USE_ERROR)                                   // problem with EEPROM init
@@ -6120,7 +6249,11 @@ void UiDriver_StartUpScreenFinish()
 	    if (SerialEEPROM_eepromTypeDescs[ts.ser_eeprom_type].size == 0)
 	    {
 	        snprintf(tx,100,"Config EEPROM: %s", SerialEEPROM_eepromTypeDescs[ts.ser_eeprom_type].name);
+#ifdef PMR171_BOARD // the PMR-171 keeps its settings without UHSDR's EEPROM
+	        Pmr171_StartupExpected(true, "no EEPROM");
+#else
 	        UiDriver_StartupScreen_LogIfProblem(true, tx);
+#endif
 	    }
 	}
 
@@ -6134,8 +6267,12 @@ void UiDriver_StartUpScreenFinish()
     if (RadioManagement_IsTxDisabled() == false && osc_present_problem == false)
     {
         bool pa_bias_problem = ts.pa_bias == 0;
+#ifdef PMR171_RX_ONLY // receive only: no PA bias is expected
+        Pmr171_StartupExpected(pa_bias_problem, "PA bias 0");
+#else
         UiDriver_StartupScreen_LogIfProblem(pa_bias_problem,
               "PA Bias is 0, TX not possible");
+#endif
     }
 
 	if (UiDriver_FirmwareVersionCheck())
@@ -6148,6 +6285,13 @@ void UiDriver_StartUpScreenFinish()
 	}
 
 
+#ifdef PMR171_BOARD
+	if (pmr171_expected[0])     // one quiet line, no delay
+	{
+		snprintf(tx,100,"As expected: %s",pmr171_expected);
+		startUpScreen_nextLineY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x,startUpScreen_nextLineY + 4,320,tx,Grey,Black,4);
+	}
+#endif
 	if(startUpError == true)
 	{
 		hold_time = 15000; // 15s
@@ -7616,7 +7760,11 @@ void UiDriver_TaskHandler_MainTasks()
 
 					char str[20];
 					snprintf(str,20,"%2u:%02u:%02u",sTime.Hours,sTime.Minutes,sTime.Seconds);
+#ifdef PMR171_BOARD
+					Pmr171MainView_Clock(sTime.Hours, sTime.Minutes);
+#else
 					UiLcdHy28_PrintText(ts.Layout->RTC_IND.x, ts.Layout->RTC_IND.y, str, White, Black, 0);
+#endif
 				}
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 				else

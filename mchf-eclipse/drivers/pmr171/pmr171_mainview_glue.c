@@ -1,0 +1,336 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "uhsdr_board.h"
+#include "ui_driver.h"
+#include "ui_lcd_hy28.h"
+#include "ui_lcd_layouts.h"
+#include "ui_spectrum.h"
+#include "radio_management.h"
+#include "audio_driver.h"
+#include "audio_filter.h"
+#include "audio_agc.h"
+#include "pmr171_rfpath_glue.h"
+#include "pmr171_mainview_glue.h"
+#include <stdio.h>
+#include <string.h>
+
+#define MV_FONT_SMALL 4   /* 8x8: the mockup's 8 and 9 px text */
+#define MV_CW         8
+
+uint8_t pmr171_mainview_variant_a;
+static LcdLayout layout;
+static const mv_layout_t* M;
+static bool keybar_on = true;
+static pmr171_mv_scope_t scope = { Black, White, White, Black, Grey, White, Red };
+static char volts[8] = "";
+static uint16_t volts_col = White;
+static int8_t clk_h = -1, clk_m = -1;
+static uint16_t step_ul_x;
+static char s_last[16];
+static uint16_t s_last_col;
+static uint8_t meter, s_count;   /* the VFO line's right (vfoLine): 0 S units, 1 dBm, 2 supply */
+static int16_t s_dbm = -127;
+static struct { char label[8]; char value[8]; bool active; } enc[2][3];   /* UHSDR's encoder values, for ui-keys' panels */
+
+#define C(f) mv_rgb565(M->col->f)   /* a colour of the layout row's set (M is set) */
+
+static uint16_t col(uint32_t rgb) { return mv_rgb565(rgb); }
+
+const pmr171_mv_scope_t* Pmr171MainView_Scope(void)
+{
+    (void)Pmr171MainView_Layout();
+    return &scope;
+}
+
+void Pmr171MainView_WaterfallPalette(uint16_t* out, size_t n)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m != NULL && m->col != NULL && n >= 2) { mv_wf_palette(m->col, out, n); }
+}
+
+const mv_layout_t* Pmr171MainView_Layout(void)
+{
+    if (M == NULL)
+    {
+        M = mv_layout_for(pmr171_rfpath_model, pmr171_mainview_variant_a);
+        if (M == NULL) { M = mv_layout_for(PMR171_RFPATH_MODEL_DEFAULT, 0); }
+        if (M != NULL && M->col != NULL)
+        {
+            const mv_colours_t* c = M->col;
+            scope.bg = mv_rgb565(c->panel); scope.fill = mv_rgb565(c->trace_fill);
+            scope.top = mv_rgb565(c->fg); scope.passband = mv_rgb565(c->passband);
+            scope.grid = mv_rgb565(c->faint); scope.centre = mv_rgb565(c->amb); scope.tx = mv_rgb565(c->red);
+        }
+    }
+    return M;
+}
+
+void Pmr171MainView_ApplyLayout(void)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL || ts.Layout == NULL || ts.Layout->Size.x != 320 || ts.Layout->Size.y != 240) { return; }
+    if (ts.Layout != &layout) { layout = *ts.Layout; }
+    layout.TUNE_FREQ.x = m->freq.x;
+    layout.TUNE_FREQ.y = m->freq.y;
+    layout.TUNE_SPLIT_FREQ_X = m->freq.x + 3 * MV_CW;
+    layout.TUNE_SPLIT_MARKER_X = m->freq.x + 5 * MV_CW;   /* UHSDR prints its RX/TX marks 5 characters left of this */
+    layout.TUNE_SPLIT_FREQ_Y_TX = m->freq.y + 12;
+    layout.TUNE_SFREQ.x = m->vfo.x + 5 * MV_CW;          /* after "TX B " */
+    layout.TUNE_SFREQ.y = m->vfo.y;
+    layout.SM_IND.x = m->smeter.x; layout.SM_IND.y = m->smeter.y;
+    layout.SM_IND.w = m->smeter.w; layout.SM_IND.h = m->smeter.h;
+    layout.PWR_IND.x = m->strip.x + m->strip.w - m->pad - 5 * MV_CW;   /* volts: the strip's right */
+    layout.PWR_IND.y = m->strip.y + (m->strip.h - 8) / 2;
+    layout.SpectrumWindow.x = m->spec.x; layout.SpectrumWindow.y = m->spec.y;
+    layout.SpectrumWindow.w = m->spec.w; layout.SpectrumWindow.h = m->spec.h + m->wfall.h;
+    layout.SpectrumWindowPadding = 0;
+    layout.BOTTOM_BAR.y = m->keybar.y;
+    ts.Layout = &layout;
+    ts.spectrum_size = SPECTRUM_BIG;                       /* no title row */
+    ts.graticulePowerupYpos = m->spec.y + m->spec.h - 16;  /* the 16 px labels end the spectrum */
+}
+
+static uint16_t strip_end;   /* items stop short of the clock and volts */
+
+static void strip_text(uint16_t* x, uint16_t y, const char* s, uint16_t c, uint16_t bg)
+{
+    if (s[0] == 0 || *x + UiLcdHy28_TextWidth(s, MV_FONT_SMALL) > strip_end) { return; }
+    UiLcdHy28_PrintText(*x, y, s, c, bg, MV_FONT_SMALL);
+    *x += UiLcdHy28_TextWidth(s, MV_FONT_SMALL) + 7;
+}
+
+static const char* mode_name(void)
+{
+    switch (ts.dmod_mode)
+    {
+    case DEMOD_LSB: return "LSB";
+    case DEMOD_USB: return "USB";
+    case DEMOD_CW:  return "CW";
+    case DEMOD_AM:  return "AM";
+    case DEMOD_SAM: return "SAM";
+    case DEMOD_FM:  return "FM";
+    case DEMOD_DIGI: return "DIGI";
+    default:        return "";
+    }
+}
+
+void Pmr171MainView_Refresh(void)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL || ts.Layout != &layout) { return; }
+    char w[8], st[16];
+    /* the strip: VFO, mode, filter width, NR and NB */
+    UiLcdHy28_DrawFullRect(m->strip.x, m->strip.y, m->strip.h, m->strip.w, C(strip));
+    uint16_t x = m->pad, y = m->strip.y + (m->strip.h - 8) / 2;
+    const bool vfo_b = get_active_vfo() == VFO_B;
+    const uint16_t sb = C(strip);
+    uint16_t rx = m->strip.x + m->strip.w - m->pad;   /* the clock, only while a running RTC gives a real time */
+    if (clk_h >= 0 && ts.rtc_present)
+    {
+        snprintf(st, sizeof st, "%02d:%02d", clk_h, clk_m);
+        rx -= UiLcdHy28_TextWidth(st, MV_FONT_SMALL);
+        UiLcdHy28_PrintText(rx, y, st, C(dim), sb, MV_FONT_SMALL);
+    }
+    strip_end = rx - 7;
+    strip_text(&x, y, vfo_b ? "VFO B" : "VFO A", C(fg), sb);
+    strip_text(&x, y, mode_name(), C(amb), sb);
+    strip_text(&x, y, ts.filters_p ? mv_fmt_width(FilterInfo[ts.filters_p->id].width, w) : "", C(fg), sb);
+    const bool nr = (ts.dsp.active & DSP_NR_ENABLE) != 0, nb = (ts.dsp.active & DSP_NB_ENABLE) != 0;
+    static const char* const agc[] = { "AGC-vL", "AGC-L", "AGC-S", "AGC-M", "AGC-F", "AGC off" };
+    strip_text(&x, y, agc_wdsp_conf.mode < 6 ? agc[agc_wdsp_conf.mode] : "", C(dim), sb);
+    strip_text(&x, y, nr && nb ? "NR+NB" : nr ? "NR" : nb ? "NB" : "", C(dim), sb);
+    char pw[12];
+    UiDriver_Power2String(pw, sizeof pw, ts.power);
+    snprintf(st, sizeof st, "PA %s", pw);
+    strip_text(&x, y, st, C(dim), sb);
+    Pmr171MainView_StepMark();
+    /* the VFO line's labels: the other VFO (TX in split) and the step */
+    const bool split = is_splitmode();
+    const char* lbl = split ? (vfo_b ? "TX A" : "TX B") : (vfo_b ? "A" : "B");
+    UiLcdHy28_PrintText(m->vfo.x, m->vfo.y, lbl, col(split ? MV_AMB : MV_DIM), Black, 0);
+    if (df.tuning_step >= 1000) { snprintf(st, sizeof st, "STEP %lu kHz", (unsigned long)(df.tuning_step / 1000)); }
+    else { snprintf(st, sizeof st, "STEP %lu Hz", (unsigned long)df.tuning_step); }
+    UiLcdHy28_DrawFullRect(m->step_x, m->vfo.y, 12, 13 * MV_CW, Black);
+    UiLcdHy28_PrintText(m->step_x, m->vfo.y + 2, st, C(dim), Black, MV_FONT_SMALL);
+}
+
+static const struct { const char* s; int dbm; } scale[] = {
+    /* the mockup's "+20" ... "+60" lose the plus to fit 8 px glyphs; red marks them over S9 */
+    { "1", -121 }, { "3", -109 }, { "5", -97 }, { "7", -85 }, { "9", -73 }, { "20", -53 }, { "40", -33 }, { "60", -13 },
+};
+
+void Pmr171MainView_SMeterScale(void)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL) { return; }
+    const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y;
+    UiLcdHy28_DrawFullRect(m->smeter.x, y, m->smeter.h, m->smeter.w, Black);
+    UiLcdHy28_PrintText(m->smeter.x, y + 8, "S", C(dim), Black, MV_FONT_SMALL);
+    int last_end = -1;
+    for (size_t i = 0; i < sizeof scale / sizeof scale[0]; i++)
+    {
+        const uint16_t xx = x0 + (uint16_t)(mv_smeter_milli(scale[i].dbm) * w / 1000u);
+        const uint16_t tw = UiLcdHy28_TextWidth(scale[i].s, MV_FONT_SMALL);
+        int lx = xx - tw / 2;
+        if (lx + (int)strlen(scale[i].s) * MV_CW > 320) { lx = 320 - (int)strlen(scale[i].s) * MV_CW; }
+        if (lx > last_end)
+        {
+            UiLcdHy28_PrintText(lx, y, scale[i].s, col(scale[i].dbm > -73 ? MV_RED : MV_DIM), Black, MV_FONT_SMALL);
+            last_end = lx + tw;
+        }
+        UiLcdHy28_DrawFullRect(xx > 319 ? 319 : xx, y + 9, 2, 1, C(faint));
+    }
+    s_last[0] = 0;
+    Pmr171MainView_SMeter(0);
+}
+
+/* the VFO line's right (vfoLine): the S-label, the dBm reading or the supply, by the meter choice;
+   a supply warning shows the supply whatever the choice. No current sensor is read yet: volts only. */
+static void vfo_right(void)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL || ts.Layout != &layout) { return; }
+    char s[16];
+    uint16_t c = C(fg);
+    const bool warn = volts[0] && volts_col != White;
+    if (warn || meter == 2)
+    {
+        const char* v = volts[0] == ' ' ? volts + 1 : volts;
+        const char* d = strchr(v, '.');
+        const int n = d != NULL && strlen(d) > 2 ? (int)(d - v) + 2 : (int)strlen(v);   /* "13.80" -> "13.8" */
+        snprintf(s, sizeof s, "%.*s V", n, v);
+        if (warn) { c = volts_col; }
+    }
+    else if (meter == 1) { snprintf(s, sizeof s, "%d dBm", s_dbm); }
+    else { mv_s_label_count(s_count, s); }
+    if (strcmp(s, s_last) == 0 && c == s_last_col) { return; }
+    snprintf(s_last, sizeof s_last, "%s", s);
+    s_last_col = c;
+    const uint16_t r = m->vfo.x + m->vfo.w;
+    UiLcdHy28_DrawFullRect(r - 10 * MV_CW, m->vfo.y, 12, 10 * MV_CW, Black);
+    UiLcdHy28_PrintTextRight(r, m->vfo.y, s, c, Black, 0);
+}
+
+void Pmr171MainView_SMeter(uint8_t count)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL) { return; }
+    const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y + 11;
+    const unsigned f = mv_smeter_milli_count(count);
+    const uint16_t amb = (uint16_t)((f < 600 ? f : 600) * w / 1000u), all = (uint16_t)(f * w / 1000u);
+    if (amb) { UiLcdHy28_DrawFullRect(x0, y, 6, amb, C(amb)); }
+    if (all > amb) { UiLcdHy28_DrawFullRect(x0 + amb, y, 6, all - amb, C(red)); }
+    if (w > all) { UiLcdHy28_DrawFullRect(x0 + all, y, 6, w - all, C(faint)); }
+    s_count = count;
+    vfo_right();
+}
+
+static void keybar_draw(void)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL) { return; }
+    if (!keybar_on) { UiLcdHy28_DrawFullRect(m->keybar.x, m->keybar.y, m->keybar.h, m->keybar.w, Black); return; }
+    UiLcdHy28_DrawFullRect(m->keybar.x, m->keybar.y, m->keybar.h, m->keybar.w, C(strip));
+    size_t n;
+    const mv_key_t* k = mv_keys(MV_VIEW_MAIN, &n);
+    const unsigned cw = UiLcdHy28_TextWidth("0", MV_FONT_SMALL);
+    unsigned gap = mv_keys_gap(k, n, cw, m->pad, m->keybar.w);
+    if (gap == 0) { n = mv_keys_fit(k, n, cw, m->pad, m->keybar.w); gap = 10; }
+    uint16_t x = m->pad;
+    const uint16_t y = m->keybar.y + (m->keybar.h - 8) / 2;
+    for (size_t i = 0; i < n; i++)
+    {
+        UiLcdHy28_PrintText(x, y, k[i].key, C(amb), C(strip), MV_FONT_SMALL);
+        x += UiLcdHy28_TextWidth(k[i].key, MV_FONT_SMALL) + 4;
+        UiLcdHy28_PrintText(x, y, k[i].what, C(dim), C(strip), MV_FONT_SMALL);
+        x += UiLcdHy28_TextWidth(k[i].what, MV_FONT_SMALL) + gap;
+    }
+}
+
+void Pmr171MainView_SetKeyBar(bool on) { keybar_on = on; keybar_draw(); }
+bool Pmr171MainView_KeyBarOn(void) { return keybar_on; }
+
+void Pmr171MainView_DrawFrame(void)
+{
+    Pmr171MainView_SMeterScale();
+    keybar_draw();
+    Pmr171MainView_Refresh();
+}
+
+void Pmr171MainView_StepMark(void)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL || ts.Layout != &layout) { return; }
+    const uint16_t y = m->freq.y + 22;   /* bigFreq's underline, 2 px under the digits */
+    if (step_ul_x) { UiLcdHy28_DrawFullRect(step_ul_x, y, 2, LARGE_FONT_WIDTH - 2, Black); step_ul_x = 0; }
+    const int k = mv_step_char(df.tuning_step);
+    if (k < 0) { return; }
+    /* UHSDR's digits: three groups of three 16 px digits with half-width dots */
+    step_ul_x = m->freq.x + 9 * LARGE_FONT_WIDTH - (k % 4) * LARGE_FONT_WIDTH - (k / 4) * (3 * LARGE_FONT_WIDTH + LARGE_FONT_WIDTH / 2);
+    UiLcdHy28_DrawFullRect(step_ul_x, y, 2, LARGE_FONT_WIDTH - 2, C(amb));
+}
+
+void Pmr171MainView_Voltage(const char* digits, uint16_t colour)
+{
+    snprintf(volts, sizeof volts, "%s", digits);
+    volts_col = colour;
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    (void)m;
+    vfo_right();   /* the volts left the strip: the VFO line's right shows them by the meter choice */
+}
+
+void Pmr171MainView_NextMeter(void) { meter = (uint8_t)((meter + 1) % 3); vfo_right(); }
+uint8_t Pmr171MainView_Meter(void) { return meter; }
+void Pmr171MainView_Dbm(int dbm) { s_dbm = (int16_t)dbm; }
+bool Pmr171MainView_Active(void) { return Pmr171MainView_Layout() != NULL && ts.Layout == &layout; }
+uint16_t Pmr171MainView_Amber(void) { return Pmr171MainView_Layout() != NULL ? C(amb) : Orange; }
+static uint16_t vfo_freq_min;   /* the VFO line frequency's first digit */
+uint16_t Pmr171MainView_VfoFreqMin(void) { return vfo_freq_min; }
+
+void Pmr171MainView_VfoFreqAt(uint64_t freq)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL || ts.Layout != &layout) { return; }
+    const bool split = is_splitmode(), vfo_b = is_vfo_b();
+    const char* lbl = split ? (vfo_b ? "TX A" : "TX B") : (vfo_b ? "A" : "B");
+    unsigned top = 0;   /* the most significant non-zero digit, 0 the units */
+    for (unsigned i = 0; freq != 0; i++, freq /= 10) { if (freq % 10) { top = i; } }
+    /* UHSDR's UpdateFreqDisplay: digit i sits at x + 9 w - (i % 3) w - (i / 3)(3 w + w / 2) */
+    const int32_t at = m->vfo.x + ((int32_t)strlen(lbl) + 1) * MV_CW;
+    int32_t x = at - 9 * MV_CW + (int32_t)(top % 3) * MV_CW + (int32_t)(top / 3) * (3 * MV_CW + MV_CW / 2);
+    if (x < 0) { x = 0; }
+    if ((uint16_t)x != layout.TUNE_SFREQ.x || (uint16_t)at != vfo_freq_min)
+    {
+        UiLcdHy28_DrawFullRect(m->vfo.x, m->vfo.y, 12, m->step_x - m->vfo.x, Black);
+    }
+    vfo_freq_min = (uint16_t)at;
+    layout.TUNE_SFREQ.x = (uint16_t)x;
+    UiLcdHy28_PrintText(m->vfo.x, m->vfo.y, lbl, col(split ? MV_AMB : MV_DIM), Black, 0);
+}
+
+uint16_t Pmr171MainView_Dim(void) { return Pmr171MainView_Layout() != NULL ? C(dim) : Grey; }
+
+bool Pmr171MainView_Encoder(uint8_t row, uint8_t column, const char* label, bool active, const char* value)
+{
+    if (row < 2 && column < 3)
+    {
+        snprintf(enc[row][column].label, sizeof enc[row][column].label, "%s", label);
+        snprintf(enc[row][column].value, sizeof enc[row][column].value, "%s", value);
+        enc[row][column].active = active;
+    }
+    return Pmr171MainView_Active();
+}
+
+const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char** label, bool* active)
+{
+    if (row >= 2 || column >= 3) { return NULL; }
+    if (label != NULL) { *label = enc[row][column].label; }
+    if (active != NULL) { *active = enc[row][column].active; }
+    return enc[row][column].value;
+}
+
+void Pmr171MainView_Clock(uint8_t h, uint8_t mi)
+{
+    if (h == clk_h && mi == clk_m) { return; }
+    clk_h = (int8_t)h; clk_m = (int8_t)mi;
+    Pmr171MainView_Refresh();
+}
