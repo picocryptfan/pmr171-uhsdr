@@ -89,6 +89,18 @@
 #define SPI_INDEX   (0x00)              /* RS bit 0 within start byte         */
 
 #define SPI_TIMEOUT 100
+#ifdef PMR171_BOARD
+/* rx-panel-dma: pixel runs by DMA where firmware/spidma is built (the firmware, -DPMR171_CAT);
+ * the panel simulators and the boot test image keep the polled path. */
+#ifdef PMR171_CAT
+#define PMR171_SPI_DMA
+#include "spidma.h"
+#endif
+void UiLcdHy28_Pmr171_SpiIdle(void);
+#define PMR171_SPI_WAIT() UiLcdHy28_Pmr171_SpiIdle()
+#else
+#define PMR171_SPI_WAIT() do { } while (0)
+#endif
 
 mchf_display_t mchf_display;
 
@@ -819,11 +831,13 @@ void UiLcdHy28_SpiDeInit()
 
 inline static void UiLcdHy28_SpiLcdCsDisable()
 {
+    PMR171_SPI_WAIT();
     GPIO_SetBits(mchf_display.lcd_cs_pio, mchf_display.lcd_cs);
 }
 
 inline static void UiLcdHy28_SpiLcdCsEnable()
 {
+    PMR171_SPI_WAIT();
     GPIO_ResetBits(mchf_display.lcd_cs_pio, mchf_display.lcd_cs);
 }
 
@@ -911,6 +925,7 @@ static inline void UiLcdHy28_SpiSendByte(uint8_t byte)
 #ifdef USE_SPI_HAL
     uint8_t dummy;
 #ifdef PMR171_BOARD
+    PMR171_SPI_WAIT();
     const HAL_StatusTypeDef st = HAL_SPI_TransmitReceive(&hspi2, &byte, &dummy,1,SPI_TIMEOUT);
     pmr171_diag.lcd_bytes++;
     if (PMR171_BOOT_LCD_DC_PORT->ODR & PMR171_BOOT_LCD_DC_PIN)
@@ -941,32 +956,189 @@ static inline void UiLcdHy28_SpiSendByte(uint8_t byte)
  * interrupt ran mid-transfer, each failure waiting out SPI_TIMEOUT (image J's diag,
  * 1 Dec 2026: 48156 SPI2 failures, error 0x04, the screen and keys crawling). */
 #define PMR171_SPI_PIXELS 8u
+static void UiLcdHy28_Pmr171_SpiError(HAL_StatusTypeDef st, uint32_t code, uint32_t count)
+{
+    const uint32_t e = (pmr171_diag.lcd_errors & 0xFFFFu) + count;
+    pmr171_diag.lcd_errors = (e > 0xFFFFu ? 0xFFFFu : e) | (uint32_t)st << 16 | (code & 0xFFu) << 24;
+}
+
+// bytes in polled transfers of 16, as above; the transfers that failed
+static uint32_t UiLcdHy28_Pmr171_SpiBytes(const uint8_t* b, uint32_t n)
+{
+    static uint8_t rx[PMR171_SPI_PIXELS * 2u];
+    uint32_t failed = 0;
+    while (n)
+    {
+        const uint32_t k = n < sizeof rx ? n : sizeof rx;
+        const HAL_StatusTypeDef st = HAL_SPI_TransmitReceive(&hspi2, (uint8_t*)b, rx, (uint16_t)k, SPI_TIMEOUT);
+        if (st != HAL_OK)
+        {
+            failed++;
+            UiLcdHy28_Pmr171_SpiError(st, hspi2.ErrorCode, 1u);
+        }
+        b += k;
+        n -= k;
+    }
+    return failed;
+}
+
+#ifdef PMR171_SPI_DMA
+/* rx-panel-dma: pixel runs by DMA on DMA1 stream 4 (DMAMUX1 channel 4, SPI2_TX: the
+ * stream CubeMX gave SPI2; the audio's SAI streams are DMA2 0-2 and 6, the UART glue's
+ * DMA1 5), with SPI2 a simplex transmitter for the run, so there is no receive FIFO for
+ * an interrupt to overrun. No interrupt: the next SPI2 user waits the run out
+ * (UiLcdHy28_Pmr171_SpiIdle), then hands SPI2 back as the HAL left it. Buffers in AXI
+ * SRAM (.bss), cleaned from the D-cache before each run. */
+#define PMR171_DMA_PIXELS 512u
+#define PMR171_DMA_S4_FLAGS (DMA_HIFCR_CTCIF4 | DMA_HIFCR_CHTIF4 | DMA_HIFCR_CTEIF4 | DMA_HIFCR_CDMEIF4 | DMA_HIFCR_CFEIF4)
+#define PMR171_SPI_IFCR_ALL (SPI_IFCR_EOTC | SPI_IFCR_TXTFC | SPI_IFCR_UDRC | SPI_IFCR_OVRC | SPI_IFCR_CRCEC \
+                             | SPI_IFCR_TIFREC | SPI_IFCR_MODFC | SPI_IFCR_TSERFC | SPI_IFCR_SUSPC)
+static uint8_t pmr171_dma_buf[2][PMR171_DMA_PIXELS * 2u] __attribute__((aligned(32)));
+static uint32_t pmr171_dma_cfg2;
+static spidma_t pmr171_dma;
+
+static int Pmr171Dma_Busy(void* ctx)
+{
+    (void)ctx;
+    return (DMA1_Stream4->CR & DMA_SxCR_EN) != 0 || (SPI2->SR & SPI_SR_EOT) == 0;
+}
+
+static int Pmr171Dma_Start(void* ctx, const uint8_t* buf, uint32_t n)
+{
+    (void)ctx;
+    SPI_TypeDef* const spi = SPI2;
+    DMA_Stream_TypeDef* const d = DMA1_Stream4;
+    if (hspi2.Instance != SPI2 || hspi2.State != HAL_SPI_STATE_READY || (spi->CR1 & SPI_CR1_SPE) != 0
+        || (d->CR & DMA_SxCR_EN) != 0 || ((uint32_t)buf >> 17) == (0x20000000u >> 17) // DTCM: out of DMA1's reach
+        || n == 0u || n > 0xFFFFu)
+    {
+        return -1;
+    }
+    SCB_CleanDCache_by_Addr((uint32_t*)buf, (int32_t)((n + 31u) & ~31u));
+    DMA1->HIFCR = PMR171_DMA_S4_FLAGS;
+    d->PAR = (uint32_t)&spi->TXDR;
+    d->M0AR = (uint32_t)buf;
+    d->NDTR = n;
+    pmr171_dma_cfg2 = spi->CFG2;
+    MODIFY_REG(spi->CFG2, SPI_CFG2_COMM, SPI_CFG2_COMM_0);
+    MODIFY_REG(spi->CR2, SPI_CR2_TSIZE, n);
+    spi->IFCR = PMR171_SPI_IFCR_ALL;
+    d->CR |= DMA_SxCR_EN;
+    spi->CFG1 |= SPI_CFG1_TXDMAEN;
+    spi->CR1 |= SPI_CR1_SPE;
+    spi->CR1 |= SPI_CR1_CSTART;
+    return 0;
+}
+
+static void Pmr171Dma_Finish(void* ctx)
+{
+    (void)ctx;
+    SPI_TypeDef* const spi = SPI2;
+    spi->CR1 &= ~SPI_CR1_SPE;
+    spi->CFG1 &= ~SPI_CFG1_TXDMAEN;
+    spi->CFG2 = pmr171_dma_cfg2;
+    spi->IFCR = PMR171_SPI_IFCR_ALL;
+    DMA1->HIFCR = PMR171_DMA_S4_FLAGS;
+}
+
+static void Pmr171Dma_Abort(void* ctx)
+{
+    DMA1_Stream4->CR &= ~DMA_SxCR_EN;
+    for (uint32_t i = 0; i < 100000u && (DMA1_Stream4->CR & DMA_SxCR_EN); i++) { }
+    if (SPI2->CR1 & SPI_CR1_CSTART)
+    {
+        SPI2->CR1 |= SPI_CR1_CSUSP;
+        for (uint32_t i = 0; i < 100000u && (SPI2->SR & SPI_SR_SUSP) == 0; i++) { }
+    }
+    Pmr171Dma_Finish(ctx);
+}
+
+static int Pmr171Dma_Polled(void* ctx, const uint8_t* b, uint32_t n)
+{
+    (void)ctx;
+    return UiLcdHy28_Pmr171_SpiBytes(b, n) != 0;
+}
+
+static uint32_t Pmr171Dma_Ms(void* ctx)
+{
+    (void)ctx;
+    return HAL_GetTick();
+}
+
+static const spidma_ops_t pmr171_dma_ops = { Pmr171Dma_Busy, Pmr171Dma_Start, Pmr171Dma_Finish,
+                                             Pmr171Dma_Abort, Pmr171Dma_Polled, Pmr171Dma_Ms, NULL };
+
+// the stream set up here, not left to the HAL's MspInit and its order with the DMA clock
+static void Pmr171Dma_Init(void)
+{
+    __HAL_RCC_DMA1_CLK_ENABLE();
+    DMA_Stream_TypeDef* const d = DMA1_Stream4;
+    d->CR &= ~DMA_SxCR_EN;
+    for (uint32_t i = 0; i < 100000u && (d->CR & DMA_SxCR_EN); i++) { }
+    DMAMUX1_Channel4->CCR = DMA_REQUEST_SPI2_TX;
+    d->CR = DMA_SxCR_DIR_0 | DMA_SxCR_MINC;      // memory to SPI2, bytes, low priority, no interrupts
+    d->FCR = DMA_SxFCR_DMDIS | DMA_SxFCR_FTH_0;  // FIFO half full
+    DMA1->HIFCR = PMR171_DMA_S4_FLAGS;
+    spidma_init(&pmr171_dma, &pmr171_dma_ops, pmr171_dma_buf[0], pmr171_dma_buf[1], PMR171_DMA_PIXELS);
+}
+
+static void UiLcdHy28_Pmr171_DmaDiag(uint32_t timeouts_before)
+{
+    const spidma_t* const s = &pmr171_dma;
+    if (s->timeouts != timeouts_before)
+    {
+        UiLcdHy28_Pmr171_SpiError(HAL_TIMEOUT, HAL_SPI_ERROR_DMA, s->timeouts - timeouts_before);
+    }
+    pmr171_diag.lcd_dma = s->runs;
+    pmr171_diag.lcd_dma_fb = (s->fallbacks > 0xFFFFu ? 0xFFFFu : s->fallbacks)
+                             | (s->timeouts > 0xFFFFu ? 0xFFFFu : s->timeouts) << 16;
+}
+#endif
+
+// every SPI2 user and panel command waits out a pixel run in flight (main loop only)
+void UiLcdHy28_Pmr171_SpiIdle(void)
+{
+#ifdef PMR171_SPI_DMA
+    if (pmr171_dma.inflight)
+    {
+        const uint32_t t = pmr171_dma.timeouts;
+        spidma_wait(&pmr171_dma, SPI_TIMEOUT);
+        UiLcdHy28_Pmr171_DmaDiag(t);
+    }
+#endif
+}
+
 static void UiLcdHy28_Pmr171_SpiPixels(const uint16_t* pixel, uint32_t len)
 {
-    static uint16_t tx[PMR171_SPI_PIXELS], rx[PMR171_SPI_PIXELS];
     const bool data = (PMR171_BOOT_LCD_DC_PORT->ODR & PMR171_BOOT_LCD_DC_PIN) != 0;
+    pmr171_diag.lcd_bytes += len * 2u;
+    if (data)
+    {
+        UiLcdHy28_Pmr171_LogData(len * 2u);
+    }
+#ifdef PMR171_SPI_DMA
+    if (pmr171_dma.ops == NULL)
+    {
+        Pmr171Dma_Init();
+    }
+    const uint32_t t = pmr171_dma.timeouts;
+    spidma_pixels(&pmr171_dma, pixel, len, SPI_TIMEOUT);   // returns with the last run on the wire
+    UiLcdHy28_Pmr171_DmaDiag(t);
+#else
+    static uint8_t tx[PMR171_SPI_PIXELS * 2u];
     while (len)
     {
         const uint32_t n = len < PMR171_SPI_PIXELS ? len : PMR171_SPI_PIXELS;
         for (uint32_t i = 0; i < n; i++)
         {
-            tx[i] = (uint16_t)(pixel[i] << 8 | pixel[i] >> 8);
+            tx[2u * i] = (uint8_t)(pixel[i] >> 8);
+            tx[2u * i + 1u] = (uint8_t)pixel[i];
         }
-        const HAL_StatusTypeDef st = HAL_SPI_TransmitReceive(&hspi2, (uint8_t*)tx, (uint8_t*)rx, (uint16_t)(n * 2u), SPI_TIMEOUT);
-        pmr171_diag.lcd_bytes += n * 2u;
-        if (data)
-        {
-            UiLcdHy28_Pmr171_LogData(n * 2u);
-        }
-        if (st != HAL_OK)
-        {
-            const uint32_t e = (pmr171_diag.lcd_errors & 0xFFFFu) + 1u;
-            pmr171_diag.lcd_errors = (e > 0xFFFFu ? 0xFFFFu : e) | (uint32_t)st << 16
-                                     | (hspi2.ErrorCode & 0xFFu) << 24;
-        }
+        UiLcdHy28_Pmr171_SpiBytes(tx, n * 2u);
         pixel += n;
         len -= n;
     }
+#endif
 }
 #endif
 /*
@@ -1004,6 +1176,7 @@ static inline void UiLcdHy28_SpiFinishTransfer()
 
 static void UiLcdHy28_LcdSpiFinishTransfer()
 {
+    PMR171_SPI_WAIT();
     UiLcdHy28_SpiFinishTransfer();
     GPIO_SetBits(mchf_display.lcd_cs_pio, mchf_display.lcd_cs);
 }
@@ -1013,6 +1186,7 @@ uint8_t UiLcdHy28_SpiReadByte()
     uint8_t dummy = 0;
     uint8_t retval = 0;
 
+    PMR171_SPI_WAIT();
     /* Send a Transmit a dummy byte and Receive Byte through the SPI peripheral */
     HAL_SPI_TransmitReceive(&hspi2, &dummy,&retval,1,SPI_TIMEOUT);
 
@@ -1025,6 +1199,7 @@ uint8_t UiLcdHy28_SpiReadByteFast()
 
 #ifdef USE_SPI_HAL
     uint8_t dummy = 0;
+    PMR171_SPI_WAIT();
     HAL_SPI_TransmitReceive(&hspi2, &dummy, &retval,1,SPI_TIMEOUT);
 #else
 
@@ -2467,6 +2642,7 @@ static uint32_t UiLcdHy28_St7789_Read(uint8_t cmd, uint8_t* out, uint16_t n)
     uint8_t c[2] = { 0x00, cmd };
     uint8_t rx[2];
     uint8_t zero[8] = { 0 };
+    PMR171_SPI_WAIT();
     UiLcdHy28_Pmr171_LogCmd(cmd, 2u);
     mchf_display.WriteIndexSpi_Prepare();
     UiLcdHy28_SpiLcdCsEnable();
@@ -2998,6 +3174,7 @@ static void UiLcdHy28_TouchscreenReadData(uint16_t* x_p,uint16_t* y_p)
 
     uint8_t xpt_response[XPT2046_COMMAND_LEN];
 
+    PMR171_SPI_WAIT();
     UiLcdHy28_TouchscreenStartSpiTransfer();
 
     HAL_SPI_TransmitReceive(&hspi2, (uint8_t*)xpt2046_command, xpt_response,XPT2046_COMMAND_LEN,SPI_TIMEOUT);

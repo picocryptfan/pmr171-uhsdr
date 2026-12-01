@@ -238,6 +238,7 @@ static const scope_scaling_info_t scope_scaling_factors[SCOPE_SCALE_NUM+1] =
 
 #ifdef PMR171_BOARD
 #include "pmr171_mainview_glue.h"
+#include "pmr171_power_glue.h"
 #define SCOPE_BG (Pmr171MainView_Scope()->bg)   // the main view's panel colour
 #else
 #define SCOPE_BG Black
@@ -1333,6 +1334,9 @@ static void UiSpectrum_DrawWaterfall()
 
 
         UiLcdHy28_BulkPixel_CloseWrite();                   // we are done updating the display - return to normal full-screen mode
+#ifdef PMR171_BOARD
+        pmr171_diag.wf_lines++;
+#endif
     }
 
 }
