@@ -20,6 +20,7 @@
 #include "oproto.h"
 #include "pmr171_oproto_glue.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_js8_glue.h"
 #include "pmr171_gps_glue.h"
 #ifndef PMR171_RX_ONLY
 #include "audio_driver.h"
@@ -122,7 +123,7 @@ void Pmr171Ft8_SetUtc(uint32_t utc_ms_of_day)
 
 uint8_t Pmr171Ft8_State(uint8_t *clock, uint32_t *utc_ms_of_day, uint32_t *slice_cycles)
 {
-    *slice_cycles = slice_max;
+    *slice_cycles = Pmr171Js8_IsOpen() ? Pmr171Js8_SliceMax() : slice_max;
     int64_t off;
     *clock = clock_src(&off);
     int64_t t = ((int64_t)HAL_GetTick() + off) % (int64_t)OPROTO_FT8_DAY_MS;
@@ -338,6 +339,24 @@ static void ft8_open(uint8_t mode, uint32_t rate)
     slice_max = 0;
 }
 
+/* JS8 (pmr171_js8_glue.c): the same tap, ring and level, no FT8 engine open */
+static void js8_start(uint8_t mode, uint32_t rate)
+{
+    if (!Pmr171Js8_Open(&A, mode, rate)) { fail_mode = mode; fail_rate = rate; return; }
+    fail_mode = 0;
+    open_mode = mode;
+    open_rate = rate;
+    fx_ring_init(&R, rate);
+    L.ms = 0.0f;
+    tap_rate = rate;
+}
+static void js8_stop(void)
+{
+    tap_on = false;
+    Pmr171Js8_Close();
+    open_mode = 0;
+}
+
 /* one FT8_LIST part a pass; dropped when no link wants it */
 static void push_part(void)
 {
@@ -383,8 +402,12 @@ void Pmr171Ft8_Tick(void)
     const uint8_t want = pmr171_ft8_mode <= FT8_MODE_MAX ? pmr171_ft8_mode : 0u;
     const uint32_t rate = tap_seen ? tap_seen : FX_RATE;
     if (E && (want != open_mode || rate != open_rate)) ft8_close();
+    if (Pmr171Js8_IsOpen() && (want != open_mode || rate != open_rate)) js8_stop();
     if (!want) fail_mode = 0;
-    if (!E && want && !(want == fail_mode && rate == fail_rate)) ft8_open(want, rate);
+    if (!E && !Pmr171Js8_IsOpen() && want && !(want == fail_mode && rate == fail_rate))
+    {
+        if (want >= JS8_MODE_FIRST) js8_start(want, rate); else ft8_open(want, rate);
+    }
     if (pushed_mode != pmr171_ft8_mode) {          /* the menu's change too */
         struct oproto_msg m;
         Pmr171Ft8_StateMsg(&m);
@@ -396,6 +419,22 @@ void Pmr171Ft8_Tick(void)
     if (!E) dec_busy = false;
     send_tick(now, (int64_t)now + off);
 #endif
+    if (Pmr171Js8_IsOpen())
+    {
+        const bool jtx = ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req || ts.tune || CatDriver_CatPttActive();
+        tap_on = !jtx && ts.dmod_mode == DEMOD_USB;
+        static float jb[256];
+        uint32_t jtotal = 0, jgot;
+        int64_t jt;
+        while (jtotal < FT8_DRAIN && (jgot = fx_ring_pop(&R, jb, 256u, &jt)) > 0) {
+            jtotal += jgot;
+            if (jtx) continue;                      /* no feed while sending, as FT8 */
+            fx_level_apply(&L, jb, jgot, open_rate);
+            Pmr171Js8_Feed(jb, jgot, jt);
+        }
+        Pmr171Js8_Run(now, off, jtx);
+        return;
+    }
     if (!E) return;
     fx_set_offset(E, off);
     /* TX on, or a key-up on its way (PTT, CAT, tune, a stop not yet done): no feed and no decode slice, so the
