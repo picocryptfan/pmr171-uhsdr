@@ -133,6 +133,20 @@ static void pmr171_ecc_clear(void)
     }
 }
 
+/* HAL 1.2.0's HAL_FLASH_Unlock writes the keys only when both banks are locked: with one
+ * left unlocked (by what ran before us: a guess) it unlocks neither, and every erase and
+ * program of bank 2 fails, the config store's first (store 0x05). Bank 2 is unlocked on its
+ * own here; HAL_FLASH_Lock still locks both. */
+static uint32_t pmr171_unlock_seen;   /* bit 0 CR1, bit 1 CR2 locked before; bit 2 CR2 locked after */
+static void pmr171_flash_unlock(void)
+{
+    const uint32_t before = ((FLASH->CR1 & FLASH_CR_LOCK) ? 1u : 0u) | ((FLASH->CR2 & FLASH_CR_LOCK) ? 2u : 0u);
+    (void)HAL_FLASHEx_Unlock_Bank2();
+    pmr171_unlock_seen = before | ((FLASH->CR2 & FLASH_CR_LOCK) ? 4u : 0u);
+}
+/* Read over SWD by the diag row: [0] Flash_Init's result (low 16, 0 ok) | the unlock bits
+ * above << 16; [1] the last save's result (low 16, 0 ok) | saves since start << 16. */
+volatile uint32_t pmr171_store_state[2] __attribute__((used)) = { 0xFFFFu, 0xFFFFu };
 uint32_t Pmr171Flash_EccCount(void)
 {
     return pmr171_ecc_seen;
@@ -352,7 +366,7 @@ int Pmr171Flash_ChanProgram(uint32_t addr, const uint32_t* words)
     {
         return -1;
     }
-    HAL_FLASH_Unlock();
+    pmr171_flash_unlock();
     HAL_StatusTypeDef retval = Flash_Program(addr, words);
     HAL_FLASH_Lock();
 #if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
@@ -397,7 +411,7 @@ int Pmr171Flash_ChanErase(uint32_t sector)
     {
         return -1;
     }
-    HAL_FLASH_Unlock();
+    pmr171_flash_unlock();
     HAL_StatusTypeDef retval = Flash_Erase(sector);
     HAL_FLASH_Lock();
 #if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
@@ -642,9 +656,10 @@ uint16_t Flash_InitA(void)
 uint16_t Flash_Init(void)
 {
     uint16_t res;
-    HAL_FLASH_Unlock();
+    pmr171_flash_unlock();
     res = Flash_InitA();
     HAL_FLASH_Lock();
+    pmr171_store_state[0] = res | pmr171_unlock_seen << 16;
     return res;
 }
 
@@ -680,7 +695,7 @@ uint16_t Flash_WriteVariable(uint16_t addr, uint16_t value)
     uint16_t page = pmr171_valid_page();
     uint16_t retval = NO_VALID_PAGE;
 
-    HAL_FLASH_Unlock();
+    pmr171_flash_unlock();
     if (page != NO_VALID_PAGE)
     {
         retval = pmr171_write_to_page(page, virtAddress, value);
@@ -703,6 +718,7 @@ uint16_t Flash_WriteVariable(uint16_t addr, uint16_t value)
             }
         }
     }
+    pmr171_store_state[1] = ((pmr171_store_state[1] & 0xFFFF0000u) + 0x10000u) | retval;
     HAL_FLASH_Lock();
     return retval;
 }
