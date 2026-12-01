@@ -28,6 +28,10 @@ typedef struct {
     /* rx-sound: what the receiver runs with, set at each strip redraw */
     uint32_t rx_set;     /* demod mode | ts.dsp.active << 8 | AGC mode << 16 | NB setting << 24 */
     uint32_t rx_store;   /* filter width Hz | our record found << 16 | settings loaded << 17 | configstore_in_use << 24 */
+    /* rx-panel-dma */
+    uint32_t lcd_dma;    /* panel pixel runs started by DMA (SPI2, DMA1 stream 4) */
+    uint32_t lcd_dma_fb; /* chunks sent polled, the run unable to start | waits for a run that timed out << 16 */
+    uint32_t wf_lines;   /* waterfall rewrites, each scrolling in a line: two reads give lines a second */
 } pmr171_diag_t;
 extern volatile pmr171_diag_t pmr171_diag;
 
