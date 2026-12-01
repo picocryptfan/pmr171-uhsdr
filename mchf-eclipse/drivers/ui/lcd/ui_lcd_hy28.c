@@ -934,16 +934,20 @@ static inline void UiLcdHy28_SpiSendByte(uint8_t byte)
 #endif
 }
 #ifdef PMR171_BOARD
-/* Pixels in one polled SPI transfer per 64, not one HAL call per byte: the same
- * HAL_SPI_TransmitReceive as UiLcdHy28_SpiSendByte, high byte first, with its
- * diag counts. The wire time is then the SPI clock's (8 MHz: 1 us a byte). */
+/* Pixels in polled SPI transfers of 8 (16 bytes), not one HAL call per byte: the same
+ * HAL_SPI_TransmitReceive as UiLcdHy28_SpiSendByte, high byte first, with its diag
+ * counts. 16 bytes is SPI2's receive FIFO, so a transfer can't overrun it however
+ * long an interrupt holds the CPU: 64-pixel transfers overran it whenever the audio
+ * interrupt ran mid-transfer, each failure waiting out SPI_TIMEOUT (image J's diag,
+ * 1 Dec 2026: 48156 SPI2 failures, error 0x04, the screen and keys crawling). */
+#define PMR171_SPI_PIXELS 8u
 static void UiLcdHy28_Pmr171_SpiPixels(const uint16_t* pixel, uint32_t len)
 {
-    static uint16_t tx[64], rx[64];
+    static uint16_t tx[PMR171_SPI_PIXELS], rx[PMR171_SPI_PIXELS];
     const bool data = (PMR171_BOOT_LCD_DC_PORT->ODR & PMR171_BOOT_LCD_DC_PIN) != 0;
     while (len)
     {
-        const uint32_t n = len < 64u ? len : 64u;
+        const uint32_t n = len < PMR171_SPI_PIXELS ? len : PMR171_SPI_PIXELS;
         for (uint32_t i = 0; i < n; i++)
         {
             tx[i] = (uint16_t)(pixel[i] << 8 | pixel[i] >> 8);
