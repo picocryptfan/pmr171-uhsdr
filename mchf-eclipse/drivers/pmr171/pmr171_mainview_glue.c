@@ -20,9 +20,12 @@
 
 #define MV_FONT_SMALL 4   /* 8x8: the mockup's 8 and 9 px text */
 #define MV_CW         8
-#define MV_F_STRIP    P171_FONT_9    /* the strip and the key line words: 9 px */
-#define MV_F_KEY      P171_FONT_9B   /* the key line keys: 9 px semibold */
-#define MV_F_SCALE    P171_FONT_8    /* the S-meter scale: 8 px */
+#define MV_F_STRIP    P171_FONT_11    /* the strip and the key line words: 11 px (the mockup's 9 before fonts-2) */
+#define MV_F_KEY      P171_FONT_11B   /* the key line keys: 11 px semibold */
+#define MV_F_SCALE    P171_FONT_10    /* the S-meter scale: 10 px */
+#define MV_F_FREQ     P171_FONT_28B   /* bigFreq: 28 px semibold */
+#define MV_F_VFO      P171_FONT_11    /* vfoLine: 11 px, semibold in split and on the right */
+#define MV_F_VFOB     P171_FONT_11B
 
 uint8_t pmr171_mainview_variant_a;
 static LcdLayout layout;
@@ -37,6 +40,7 @@ static char s_last[16];
 static uint16_t s_last_col;
 static uint8_t meter, s_count;   /* the VFO line's right (vfoLine): 0 S units, 1 dBm, 2 supply */
 static int16_t s_dbm = -127;
+static void vfo_left(void);
 static struct { char label[8]; char value[8]; bool active; } enc[2][3];   /* UHSDR's encoder values, for ui-keys' panels */
 
 #define C(f) mv_rgb565(M->col->f)   /* a colour of the layout row's set (M is set) */
@@ -179,16 +183,12 @@ void Pmr171MainView_Refresh(void)
     strip_text(&x, y, st, C(dim), sb);
     if (x < rx) { UiLcdHy28_DrawFullRect(x, y, fh, rx - x, sb); }   /* what an item that got shorter left */
     Pmr171MainView_StepMark();
-    /* the VFO line's labels: the other VFO (TX in split) and the step */
-    const bool split = is_splitmode();
-    const char* lbl = split ? (vfo_b ? "TX A" : "TX B") : (vfo_b ? "A" : "B");
-    UiLcdHy28_PrintText(m->vfo.x, m->vfo.y, lbl, col(split ? MV_AMB : MV_DIM), Black, 0);
+    /* the VFO line: the other VFO (TX in split) and the step, baseline 10 of the band */
+    vfo_left();
     snprintf(st, sizeof st, "STEP %s", mv_fmt_step(df.tuning_step, w));
     char pad[16];
     snprintf(pad, sizeof pad, "%-13.13s", st);   /* spaces cover a longer old label: no clear */
-    UiLcdHy28_DrawFullRect(m->step_x, m->vfo.y, 2, 13 * MV_CW, Black);
-    UiLcdHy28_DrawFullRect(m->step_x, m->vfo.y + 10, 2, 13 * MV_CW, Black);
-    UiLcdHy28_PrintText(m->step_x, m->vfo.y + 2, pad, C(dim), Black, MV_FONT_SMALL);
+    Pmr171Font_Print(m->step_x, text_top(m->vfo.y, m->vfo.h, 10, MV_F_VFO), pad, C(dim), Black, MV_F_VFO);
 }
 
 static const struct { const char* s; int dbm; } scale[] = {
@@ -247,7 +247,7 @@ static void vfo_right(void)
     const uint16_t r = m->vfo.x + m->vfo.w;
     char p[16];
     snprintf(p, sizeof p, "%10.10s", s);   /* spaces cover a longer old value: no clear */
-    UiLcdHy28_PrintTextRight(r, m->vfo.y, p, c, Black, 0);
+    Pmr171Font_PrintRight(r, text_top(m->vfo.y, m->vfo.h, 10, MV_F_VFOB), p, c, Black, MV_F_VFOB);
 }
 
 void Pmr171MainView_SMeter(uint8_t count)
@@ -316,13 +316,14 @@ void Pmr171MainView_StepMark(void)
 {
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL || ts.Layout != &layout) { return; }
-    const uint16_t y = m->freq.y + 22;   /* bigFreq's underline, 2 px under the digits */
-    if (step_ul_x) { UiLcdHy28_DrawFullRect(step_ul_x, y, 2, LARGE_FONT_WIDTH - 2, Black); step_ul_x = 0; }
+    const uint16_t y = m->freq.y + Pmr171Font_Ascent(MV_F_FREQ) + 1;   /* bigFreq's underline: 1 px under the baseline, 2 rows */
+    const uint16_t cw = Pmr171Font_Width("0", MV_F_FREQ);
+    if (step_ul_x) { UiLcdHy28_DrawFullRect(step_ul_x, y, 2, cw - 2, Black); step_ul_x = 0; }
     const int k = mv_step_char(df.tuning_step);
-    if (k < 0) { return; }
-    /* UHSDR's digits: three groups of three 16 px digits with half-width dots */
-    step_ul_x = m->freq.x + 9 * LARGE_FONT_WIDTH - (k % 4) * LARGE_FONT_WIDTH - (k / 4) * (3 * LARGE_FONT_WIDTH + LARGE_FONT_WIDTH / 2);
-    UiLcdHy28_DrawFullRect(step_ul_x, y, 2, LARGE_FONT_WIDTH - 2, C(amb));
+    if (k < 0 || k > 9) { return; }
+    /* mv_fmt_freq's 10 characters: the step's digit is character 9 - k */
+    step_ul_x = m->freq.x + Pmr171Font_Width("000000000" + k, MV_F_FREQ);
+    UiLcdHy28_DrawFullRect(step_ul_x, y, 2, cw - 2, C(amb));
 }
 
 void Pmr171MainView_Voltage(const char* digits, uint16_t colour)
@@ -344,23 +345,43 @@ uint16_t Pmr171MainView_VfoFreqMin(void) { return vfo_freq_min; }
 
 void Pmr171MainView_VfoFreqAt(uint64_t freq)
 {
-    const mv_layout_t* m = Pmr171MainView_Layout();
-    if (m == NULL || ts.Layout != &layout) { return; }
+    (void)freq;   /* Pmr171MainView_Freq draws the VFO line whole, label and frequency in one string */
+}
+
+static uint64_t vfo_hz;
+static bool vfo_hz_set;
+static uint8_t vfo_font = MV_F_VFO;
+
+/* vfoLine's left: "B 7.074.000" dim, or "TX B 7.074.000" amber and semibold in split, over in place */
+static void vfo_left(void)
+{
+    const mv_layout_t* m = M;
+    if (m == NULL) { return; }
     const bool split = is_splitmode(), vfo_b = is_vfo_b();
     const char* lbl = split ? (vfo_b ? "TX A" : "TX B") : (vfo_b ? "A" : "B");
-    unsigned top = 0;   /* the most significant non-zero digit, 0 the units */
-    for (unsigned i = 0; freq != 0; i++, freq /= 10) { if (freq % 10) { top = i; } }
-    /* UHSDR's UpdateFreqDisplay: digit i sits at x + 9 w - (i % 3) w - (i / 3)(3 w + w / 2) */
-    const int32_t at = m->vfo.x + ((int32_t)strlen(lbl) + 1) * MV_CW;
-    int32_t x = at - 9 * MV_CW + (int32_t)(top % 3) * MV_CW + (int32_t)(top / 3) * (3 * MV_CW + MV_CW / 2);
-    if (x < 0) { x = 0; }
-    if ((uint16_t)x != layout.TUNE_SFREQ.x || (uint16_t)at != vfo_freq_min)
-    {
-        UiLcdHy28_DrawFullRect(m->vfo.x, m->vfo.y, 12, m->step_x - m->vfo.x, Black);
-    }
-    vfo_freq_min = (uint16_t)at;
-    layout.TUNE_SFREQ.x = (uint16_t)x;
-    UiLcdHy28_PrintText(m->vfo.x, m->vfo.y, lbl, col(split ? MV_AMB : MV_DIM), Black, 0);
+    char f[12], s[24], p[24];
+    const char* v = vfo_hz_set ? mv_fmt_freq((uint32_t)vfo_hz, f) : "";
+    while (*v == ' ') { v++; }
+    snprintf(s, sizeof s, "%s %s", lbl, v);
+    snprintf(p, sizeof p, "%-17.17s", s);   /* spaces cover a longer old one; 17 cells end left of the step */
+    const uint8_t font = split ? MV_F_VFOB : MV_F_VFO;
+    const uint16_t top = text_top(m->vfo.y, m->vfo.h, 10, font);
+    const uint16_t end = Pmr171Font_Print(m->vfo.x, top, p, col(split ? MV_AMB : MV_DIM), Black, font);
+    const uint8_t h = Pmr171Font_Height(font), old_h = Pmr171Font_Height(vfo_font);
+    if (old_h > h) { UiLcdHy28_DrawFullRect(m->vfo.x, top + h, old_h - h, end - m->vfo.x, Black); }   /* semibold's taller cell */
+    vfo_font = font;
+}
+
+/* UHSDR's frequency display in the main view: bigFreq in 28 px semibold, or the VFO line; false
+ * leaves it to UHSDR's digits (no main view) */
+bool Pmr171MainView_Freq(uint64_t hz, uint16_t colour, bool vfo_line)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL || ts.Layout != &layout) { return false; }
+    if (vfo_line) { vfo_hz = hz; vfo_hz_set = true; vfo_left(); return true; }
+    char f[12];
+    Pmr171Font_Print(m->freq.x, m->freq.y, mv_fmt_freq((uint32_t)hz, f), colour == White ? C(fg) : colour, Black, MV_F_FREQ);   /* the spaces cover old digits */
+    return true;
 }
 
 uint16_t Pmr171MainView_Dim(void) { return Pmr171MainView_Layout() != NULL ? C(dim) : Grey; }

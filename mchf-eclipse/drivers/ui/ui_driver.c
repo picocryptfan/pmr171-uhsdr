@@ -2819,6 +2819,9 @@ static void UiDriver_UpdateLcdFreq(uint32_t dial_freq, uint16_t color, uint16_t 
 		color = Yellow;
 	}
 
+#ifdef PMR171_BOARD
+    if ((mode == UFM_LARGE || mode == UFM_SECONDARY) && Pmr171MainView_Freq(disp_freq, color, mode == UFM_SECONDARY)) { Pmr171MainView_StepMark(); return; }   // P171 Mono, whole, over in place
+#endif
     UiDriver_UpdateFreqDisplay(disp_freq, pos_x_loc, pos_y_loc, color, digit_font);
 #ifdef PMR171_BOARD
 	Pmr171MainView_StepMark();   // the frequency redraw clears the underline

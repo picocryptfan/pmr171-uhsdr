@@ -183,15 +183,20 @@ static void draw_entry(void)
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL)
         return;
-    char t[UK_ENTRY_MAX + 8];
-    snprintf(t, sizeof t, "%s kHz", st.entry);
-    /* drawn over in place; fills only right of and under the text (a clear first flashes) */
-    const uint16_t bg = col(m->col->bg), tw = UiLcdHy28_TextWidth(t, FONT_BIG);
-    UiLcdHy28_PrintText(m->freq.x, m->freq.y, t, col(m->col->amb), bg, FONT_BIG);
-    if (tw < m->freq.w)
-        UiLcdHy28_DrawFullRect(m->freq.x + tw, m->freq.y, m->freq.h, m->freq.w - tw, bg);
-    if (m->freq.h > 24)
-        UiLcdHy28_DrawFullRect(m->freq.x, m->freq.y + 24, m->freq.h - 24, tw < m->freq.w ? tw : m->freq.w, bg);
+    char t[UK_ENTRY_MAX + 2];
+    snprintf(t, sizeof t, "%s_", st.entry);
+    /* bigFreq's entry: the digits in 28 px semibold amber, "kHz" 11 px dim on the same baseline;
+     * drawn over in place, fills only where no text goes (a clear first flashes) */
+    const uint8_t fb = P171_FONT_28B, fk = P171_FONT_11;
+    const uint16_t bg = col(m->col->bg), fh = Pmr171Font_Height(fb), kh = Pmr171Font_Height(fk);
+    const uint16_t kt = m->freq.y + Pmr171Font_Ascent(fb) - Pmr171Font_Ascent(fk), right = m->freq.x + m->freq.w;
+    const uint16_t x = Pmr171Font_Print(m->freq.x, m->freq.y, t, col(m->col->amb), bg, fb);
+    UiLcdHy28_DrawFullRect(x, m->freq.y, fh, 4, bg);
+    const uint16_t ke = Pmr171Font_Print(x + 4, kt, "kHz", col(m->col->dim), bg, fk);
+    UiLcdHy28_DrawFullRect(x + 4, m->freq.y, kt - m->freq.y, ke - x - 4, bg);
+    UiLcdHy28_DrawFullRect(x + 4, kt + kh, m->freq.y + fh - kt - kh, ke - x - 4, bg);
+    if (ke < right)
+        UiLcdHy28_DrawFullRect(ke, m->freq.y, fh, right - ke, bg);
 }
 
 static int list_drawn = -1;   /* the row drawn as selected; -1 while no list or panel is drawn */
@@ -212,7 +217,7 @@ static void pop_row(const mv_colours_t* c, int i, int x, int y, int w, int rh, c
     const bool sel = i == st.row;
     const uint16_t bg = sel ? col(c->ambd) : col(c->panel);
     char nm[40];
-    const uint8_t f = sel ? P171_FONT_10B : P171_FONT_10;   /* the mockup's 10 px, semibold on the chosen row */
+    const uint8_t f = sel ? P171_FONT_11B : P171_FONT_11;   /* the mockup's 10 px, semibold on the chosen row */
     const int fh = Pmr171Font_Height(f), ty = band_top(yy, rh, rh - 4, f);
     const int cw = Pmr171Font_Width("0000000000000000", f) / 16 + 1, fx = x + w - 8 - Pmr171Font_Width(t, f);
     int n = cw > 0 ? (fx - (x + 8)) / cw : 0;
@@ -256,8 +261,8 @@ static void pop_frame(const mv_colours_t* c, int n, int rh, const char* title, c
     UiLcdHy28_DrawFullRect(x - 1, y - 1, h + 2, w + 2, col(c->amb));
     UiLcdHy28_DrawFullRect(x, y, h, w, col(c->panel));
     UiLcdHy28_DrawFullRect(x, y, 16, w, col(c->amb));
-    Pmr171Font_Print(x + 6, band_top(y, 16, 12, P171_FONT_10B), title, col(c->bg), col(c->amb), P171_FONT_10B);   /* drawPop's title, baseline 12 */
-    Pmr171Font_PrintRight(x + w - 6, band_top(y, 16, 12, P171_FONT_9), right, col(c->bg), col(c->amb), P171_FONT_9);
+    Pmr171Font_Print(x + 6, band_top(y, 16, 12, P171_FONT_11B), title, col(c->bg), col(c->amb), P171_FONT_11B);   /* drawPop's title, baseline 12 */
+    Pmr171Font_PrintRight(x + w - 6, band_top(y, 16, 12, P171_FONT_11), right, col(c->bg), col(c->amb), P171_FONT_11);
 }
 
 /* One panel row; a value with nothing behind it in this image is marked with a star. */
