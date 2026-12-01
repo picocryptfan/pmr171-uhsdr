@@ -11,6 +11,7 @@
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_font.h"
 #include "pmr171_cat_glue.h"
+#include "ui_menu.h"
 #include "uikeys.h"
 #include "keys.h"
 #include <stdio.h>
@@ -65,8 +66,8 @@ unsigned Pmr171UiKeys_Who(uint32_t stable)
 
 void Pmr171UiKeys_Event(bool is_long, uint8_t code)
 {
-    if (uhsdr_has || ts.menu_mode)
-        return;
+    if (ts.menu_mode && !uhsdr_has)
+        return;   /* the key that opened UHSDR's menu: nothing more */
     int a = 0;
     const unsigned k = uk_key_of_code(code, &a);
     if (k < UK_KEYS)
@@ -75,8 +76,13 @@ void Pmr171UiKeys_Event(bool is_long, uint8_t code)
 
 bool Pmr171UiKeys_TakeTurn(int32_t d)
 {
-    if (!ready || ts.menu_mode || d == 0)
+    if (!ready || d == 0 || (ts.menu_mode && !uhsdr_has))
         return false;
+    if (ts.menu_mode)
+    {
+        push(UK_TURN, false, (int)d);   /* UHSDR's menu: the knob moves between rows */
+        return true;
+    }
     push(UK_TURN, false, (int)d);   /* the key line shows; a typed frequency closes */
     return st.panel != UK_P_NONE;   /* in a list or panel the knob moves or changes, never tunes */
 }
@@ -364,6 +370,21 @@ static void apply(unsigned key, bool is_long, int arg)
     }
 }
 
+/* UHSDR's menu, until ui-apps: our keys as its encoders 2 and 3 and its F1 (uikeys.h
+ * uk_menu_key); its own button reads get nothing (uk_uhsdr_mask). */
+static void menu_key(unsigned k, bool is_long, int a)
+{
+    int d = 0;
+    switch (uk_menu_key(k, is_long, a, &d))
+    {
+    case UK_M_ROW:   UiMenu_RenderChangeItem((int16_t)d); break;        /* encoder 2 */
+    case UK_M_VALUE: UiMenu_RenderChangeItemValue((int16_t)d); break;   /* encoder 3 */
+    case UK_M_CLOSE: UiDriver_Pmr171Action(P171_UA_MENU); break;        /* F1: UiAction_ToggleMenuMode */
+    default: break;
+    }
+    UiDriver_LcdBlankingStartTimer();
+}
+
 void Pmr171UiKeys_Poll(void)
 {
     init_once();
@@ -378,7 +399,11 @@ void Pmr171UiKeys_Poll(void)
         const int a = q[qt].arg;
         qt = (uint8_t)((qt + 1u) & 7u);
         if (ts.menu_mode)
+        {
+            if (uhsdr_has)
+                menu_key(k, l, a);
             continue;
+        }
         apply(k, l, a);
         pressed = true;
     }
