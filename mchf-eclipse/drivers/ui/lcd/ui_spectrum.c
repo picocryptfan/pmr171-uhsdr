@@ -775,6 +775,10 @@ static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
     	{
     		x_end=right_filter_border_pos;
     	}
+#ifdef PMR171_BOARD
+    	// the first border is scope.x + scope.w: one column right of the scope (x 320, old_pos[320])
+    	if (x_end >= slayout.scope.x + slayout.scope.w) { x_end = slayout.scope.x + slayout.scope.w - 1; }
+#endif
 
     	for(uint16_t xh=x_start;xh<=x_end;xh++)
     	{

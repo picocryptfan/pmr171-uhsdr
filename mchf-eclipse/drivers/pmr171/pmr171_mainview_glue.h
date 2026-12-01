@@ -39,6 +39,15 @@ void Pmr171MainView_WaterfallPalette(uint16_t* out, size_t n);
 void Pmr171MainView_StepMark(void);
 /* The supply voltage at the strip's right, White for normal (drawn dim). */
 void Pmr171MainView_Voltage(const char* digits, uint16_t colour);
+/* the VFO line's right: S units (0, the default), dBm (1) or supply (2); ui-keys puts NextMeter on PWR short */
+void Pmr171MainView_NextMeter(void);
+uint8_t Pmr171MainView_Meter(void);
+void Pmr171MainView_Dbm(int dbm);
+bool Pmr171MainView_Active(void);
+uint16_t Pmr171MainView_Amber(void);
+/* UHSDR's encoder boxes stay off in the main view: their values are kept here for ui-keys' panels */
+bool Pmr171MainView_Encoder(uint8_t row, uint8_t column, const char* label, bool active, const char* value);
+const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char** label, bool* active);
 /* The RTC's time at the strip's right, left of the volts (only while an RTC runs). */
 void Pmr171MainView_Clock(uint8_t h, uint8_t m);
 #endif

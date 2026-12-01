@@ -1027,6 +1027,9 @@ void UiDriver_DrawFButtonLabel(uint8_t button_num, const char* label, uint32_t l
 void UiDriver_EncoderDisplay(const uint8_t row, const uint8_t column, const char *label, bool encoder_active,
 		const char temp[5], uint32_t color)
 {
+#ifdef PMR171_BOARD
+	if (Pmr171MainView_Encoder(row, column, label, encoder_active, temp)) { return; }   // no encoder boxes in the main view
+#endif
 
 	uint32_t label_color = encoder_active?Black:Grey1;
 
@@ -1219,6 +1222,9 @@ void UiDriver_EncoderDisplaySimple(const uint8_t column, const uint8_t row, cons
 
 void UiDriver_DisplaySplitFreqLabels()
 {
+#ifdef PMR171_BOARD
+	if (Pmr171MainView_Active()) { return; }   // vfoLine's "TX B" replaces the RX/TX marks
+#endif
 	// in SPLIT mode?
 	const char *split_rx, *split_tx;
 	if (!(is_vfo_b()))
@@ -2351,6 +2357,7 @@ static void UiDriver_UpdateMeter(uchar val, uchar warn, uint32_t color_norm, uin
 static void UiDriver_UpdateTopMeterA(uchar val)
 {
 #ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+    Pmr171MainView_Dbm((int)sm.dbm);
     Pmr171MainView_SMeter(val);
     return;
 #endif
@@ -2648,6 +2655,9 @@ static void UiDriver_UpdateFreqDisplay(uint64_t dial_freq, uint32_t pos_x_loc, u
         int digit_group = idx / 3; // we group every 3 digits
 
         digit[0] = '.';
+#ifdef PMR171_BOARD
+        if ((int32_t)x_right - digit_group * (int32_t)group_space + font_width / 2 + 1 < 0) { continue; }   // left of the panel
+#endif
         uint32_t dot_clr = noshow?Black:color;
         if (digit_font != 5)
         {
@@ -2669,6 +2679,9 @@ static void UiDriver_UpdateFreqDisplay(uint64_t dial_freq, uint32_t pos_x_loc, u
         digit[0] = noshow?'0':0x30 + (digits[idx] & 0x0F);
         uint32_t digit_clr = noshow?Black:color;
         // Update segment
+#ifdef PMR171_BOARD
+        if ((int32_t)x_right - digit_idx * (int32_t)font_width - digit_group * (int32_t)group_space < 0) { continue; }   // the 1 GHz digit: left of the panel
+#endif
         UiLcdHy28_PrintText(x_right -  digit_idx * font_width - (digit_group * group_space), pos_y_loc, digit, digit_clr, Black, digit_font);
     }
 }
@@ -2696,6 +2709,13 @@ static void UiDriver_UpdateLcdFreq(uint32_t dial_freq, uint16_t color, uint16_t 
 		// yes - update upper, small digits (receive frequency)
 		// no  - large, normal-sized digits
 	}
+#ifdef PMR171_BOARD
+	if (Pmr171MainView_Active())   // split as the mockup: the big frequency is RX, the VFO line's "TX B" the TX
+	{
+		if (mode == UFM_SMALL_RX) { mode = UFM_LARGE; }
+		else if (mode == UFM_SMALL_TX) { mode = UFM_SECONDARY; color = Pmr171MainView_Amber(); }
+	}
+#endif
 
 	uint64_t disp_freq;
 
