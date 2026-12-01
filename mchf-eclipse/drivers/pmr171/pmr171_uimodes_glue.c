@@ -14,6 +14,7 @@
 #include "rtty.h"
 #include "psk.h"
 #include "cw_decoder.h"
+#include "audio_driver.h"
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_uiapps_glue.h"
@@ -31,7 +32,7 @@
 #define F11  P171_FONT_11
 #define F11B P171_FONT_11B
 #define F28B P171_FONT_28B
-#define TEXT_ROWS 9u        /* baselines 103 to 199, 12 px apart */
+#define TEXT_ROWS 10u       /* baselines 103 to 211, 12 px apart */
 #define TEXT_TOP  103
 #define FT_ROWS   11u       /* tops 29 to 189, 16 px apart */
 #define FT_MAX    48u
@@ -40,7 +41,7 @@ static um_state_t s;
 static um_text_t txt;
 static bool ready, up, bar_on;
 static uint32_t bar_ms, last_ms, shown_hz, ft_gen, tick_ms;
-static uint8_t mode_was = 0xFFu, shown_s = 0xFFu;
+static uint8_t mode_was = 0xFFu, shown_s = 0xFFu, shown_sm = 0xFFu;
 static uint16_t shown_bar = 0xFFFFu;
 static char shown_stats[48];
 /* the decoders' characters: one writer (the decoder, the audio interrupt for some), one reader (Poll) */
@@ -95,20 +96,20 @@ static void fmt_hz(char *b, size_t n, uint32_t hz)
     snprintf(b, n, "%lu.%03lu.%03lu", (unsigned long)(hz / 1000000u), (unsigned long)(hz / 1000u % 1000u), (unsigned long)(hz % 1000u));
 }
 
-/* ---- the key line, 210 to 228 ---- */
+/* ---- the key line, 228 to 240 (drawBar) ---- */
 static void bar_draw(void)
 {
     const mv_colours_t *c = C();
     if (!bar_on && !pmr171_key_labels)
     {
-        rect(0, 210, W, 18, col(c->bg));
+        rect(0, 228, W, 12, col(c->bg));
         return;
     }
     const uint16_t bg = col(c->strip);
-    rect(0, 210, W, 18, bg);
+    rect(0, 228, W, 12, bg);
     if (s.msg)
     {
-        text(4, 222, s.msg, col(c->amb), bg, F11, 0, W - 8);
+        text(4, 237, s.msg, col(c->amb), bg, F11, 0, W - 8);
         return;
     }
     const um_pair_t *p;
@@ -118,8 +119,8 @@ static void bar_draw(void)
     {
         if (x + Pmr171Font_Width(p[i].key, F11B) + 4 + Pmr171Font_Width(p[i].what, F11) > W - 4)
             break;
-        x = text(x, 222, p[i].key, col(c->fg), bg, F11B, 0, W) + 4;
-        x = text(x, 222, p[i].what, col(c->dim), bg, F11, 0, W) + 10;
+        x = text(x, 237, p[i].key, col(c->amb), bg, F11B, 0, W) + 4;
+        x = text(x, 237, p[i].what, col(c->dim), bg, F11, 0, W) + 10;
     }
 }
 
@@ -132,6 +133,19 @@ static void dec_strip(void)
     int x = text(4, 11, is_vfo_b() ? "VFO B" : "VFO A", col(c->fg), bg, F11, 0, W) + 7;
     text(x, 11, mode_name(), col(c->amb), bg, F11, 0, W);
 }
+/* the VFO line's right: the S-label (sLabel), from UHSDR's S count as the main view's */
+static void dec_sm(bool force)
+{
+    const mv_colours_t *c = C();
+    const uint8_t n = sm.s_count > 0 ? (uint8_t)sm.s_count : 1u;
+    if (!force && n == shown_sm)
+        return;
+    shown_sm = n;
+    char b[8];
+    mv_s_label_count(n, b);
+    rect(240, 22, W - 240, 18, col(c->bg));
+    text(316, 37, b, col(c->fg), col(c->bg), F11B, 2, W);
+}
 static void dec_freq(void)
 {
     const mv_colours_t *c = C();
@@ -140,6 +154,7 @@ static void dec_freq(void)
     fmt_hz(b, sizeof b, shown_hz);
     rect(0, 16, W, 24, col(c->bg));
     text(4, 37, b, col(c->fg), col(c->bg), F28B, 0, W - 8);
+    dec_sm(true);
 }
 static void dec_stats(bool force)
 {
@@ -257,6 +272,12 @@ static void ft_list(void)
         text(4, y + 11, b, fg, sel ? col(c->amb) : bg, sel ? F11B : F11, 0, 205);
     }
 }
+static void ft_tx(void)
+{
+    const mv_colours_t *c = C();
+    rect(0, 206, W, 22, col(c->panel));   /* the sending line: receive only, so always off */
+    text(4, 220, s.odd ? "TX odd: off" : "TX even: off", col(c->dim), col(c->panel), F11B, 0, W - 8);
+}
 static void draw_ft8(void)
 {
     const mv_colours_t *c = C();
@@ -267,7 +288,7 @@ static void draw_ft8(void)
     text(214, 26, "QSO", col(c->dim), col(c->bg), F11, 0, W);
     rect(209, 16, 1, 190, col(c->faint));
     text(214, 40, "(none yet)", col(c->dim), col(c->bg), F11, 0, W - 216);
-    text(214, 54, "Receive only", col(c->dim), col(c->bg), F11, 0, W - 216);
+    ft_tx();
     ft_load();
     ft_list();
 }
@@ -287,7 +308,9 @@ static void open_screen(void)
         return;
     up = true;
     Pmr171MainView_Hide(true);
-    draw();
+    bar_on = true;   /* labelsOn: the key line for 5 s from the key that opened it */
+    bar_ms = UK_BAR_MS;
+    draw();   /* its first fill waits out any panel DMA run (the driver's CS wait) */
 }
 static void close_screen(void)
 {
@@ -328,7 +351,7 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
     UiDriver_LcdBlankingStartTimer();
     s.max_scroll = (uint8_t)um_text_max_scroll(&txt, TEXT_ROWS);
     s.lines = ft_n;
-    const uint8_t sort_was = s.sort;
+    const uint8_t sort_was = s.sort, odd_was = s.odd;
     const um_out_t o = um_press(&s, key, is_long, arg);
     switch (o.act)
     {
@@ -344,6 +367,8 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
     case UM_A_SEL: ft_list(); break;
     default: break;   /* UM_A_MSG: a key that sends did nothing; the key line says so */
     }
+    if (s.odd != odd_was && s.home == UM_H_FT8)
+        ft_tx();   /* A/B: the slot sends would use */
     bar_on = true;
     bar_ms = UK_BAR_MS;
     bar_draw();
@@ -414,6 +439,7 @@ void Pmr171UiModes_Poll(bool home_free)
     {
         if ((uint32_t)df.tune_new != shown_hz) dec_freq();
         dec_stats(false);
+        dec_sm(false);
         return;
     }
     const um_slot_t sl = slot_now();
