@@ -64,6 +64,7 @@ static volatile uint32_t tap_rate, tap_seen;
 /* the list being sent, a part a pass */
 static bool list_pending;
 static int list_i;
+static uint32_t list_gen;   /* lists done: the FT8 screen redraws on a new one */
 
 /* the clock: offsets from the local clock (HAL_GetTick) to UTC's time of day */
 static bool rtc_ok, link_ok, rtc_seen;
@@ -422,6 +423,7 @@ void Pmr171Ft8_Tick(void)
         if (r >= 0) {
             list_i = 0;
             list_pending = true;
+            list_gen++;
 #ifndef PMR171_RX_ONLY
             dec_busy = false;
             int n;
@@ -431,4 +433,13 @@ void Pmr171Ft8_Tick(void)
         }
     }
     if (list_pending) push_part();
+}
+
+const struct fx_decode *Pmr171Ft8_Decodes(int *n, uint32_t *gen)
+{
+    *gen = list_gen;
+    *n = 0;
+    if (!E || !list_gen)
+        return NULL;
+    return fx_list(E, n);
 }

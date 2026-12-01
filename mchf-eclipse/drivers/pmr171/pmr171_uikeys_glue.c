@@ -10,6 +10,7 @@
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_uiapps_glue.h"
+#include "pmr171_uimodes_glue.h"
 #if defined(PMR171_CAT)
 #include "pmr171_oproto_glue.h"
 #endif
@@ -89,7 +90,7 @@ bool Pmr171UiKeys_TakeTurn(int32_t d)
         return true;
     }
     push(UK_TURN, false, (int)d);   /* the key line shows; a typed frequency closes */
-    return st.panel != UK_P_NONE || Pmr171UiApps_Up();   /* in an apps screen, a list or panel the knob moves or changes, never tunes */
+    return st.panel != UK_P_NONE || Pmr171UiApps_Up() || Pmr171UiModes_TakesTurn();   /* in an apps screen or FT8's list, a list or panel the knob moves or changes, never tunes */
 }
 
 bool Pmr171UiKeys_Covers(void) { return ready && (st.panel != UK_P_NONE || Pmr171UiApps_Up()); }
@@ -465,6 +466,8 @@ void Pmr171UiKeys_Poll(void)
                 menu_key(k, l, a);
             continue;
         }
+        if (Pmr171UiModes_Up() && !Pmr171UiApps_Up() && !Pmr171UiModes_Key(k, l, a))
+            continue;   /* the text or FT8 screen's own key (pmr171_uimodes_glue.c); else its main-screen job */
         if (Pmr171UiApps_Up())
         {
             if (!Pmr171UiApps_Key(k, l, a))
@@ -479,6 +482,9 @@ void Pmr171UiKeys_Poll(void)
     }
     st.bar_always = pmr171_key_labels;
     Pmr171UiApps_Poll(!ts.menu_mode && st.panel == UK_P_NONE && !st.entry_on && Pmr171MainView_Active());
+    Pmr171UiModes_Poll(!ts.menu_mode && st.panel == UK_P_NONE && !st.entry_on && Pmr171MainView_Active() && !Pmr171UiApps_Up());
+    if (Pmr171UiModes_Up())
+        return;   /* its own key line */
     if (ts.menu_mode || !Pmr171MainView_Active() || Pmr171UiApps_Up())
         return;
     const bool on = uk_bar_on(&st);
