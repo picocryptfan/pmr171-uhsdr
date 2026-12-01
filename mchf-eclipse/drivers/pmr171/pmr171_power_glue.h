@@ -28,6 +28,25 @@ typedef struct {
 } pmr171_diag_t;
 extern volatile pmr171_diag_t pmr171_diag;
 
+/* panel-diag, read over SWD by symbol (`pmr171_lcdlog`): what the panel was sent and what it
+ * answers. Commands come from UiLcdHy28_St7789_BusWrite (path 0), UiLcdHy28_WriteIndexSpi (1)
+ * and the read-back after the start-up (2). */
+#define PMR171_LCDLOG_MAGIC 0x4C434C47u  /* "LCLG" once a command was sent */
+#define PMR171_LCDLOG_N     48u
+typedef struct {
+    uint32_t magic;
+    uint32_t cmds;         /* commands sent, all paths */
+    uint32_t index_cmds;   /* of those, through UiLcdHy28_WriteIndexSpi */
+    uint32_t rd_id;        /* RDDID (0x04) reply, raw bytes 0-3 at bits 0, 8, 16, 24 */
+    uint32_t rd_st;        /* RDDST (0x09) reply, raw bytes 0-3 */
+    uint32_t rd_misc;      /* RDDST byte 4 | RDDPM (0x0A) bytes 0, 1 << 8 | read done << 24 | SPI2 failed: RDDID << 25, RDDST << 26, RDDPM << 27 */
+    uint32_t restart_tick; /* HAL_GetTick() when the 5 s re-start began, 0 if not run */
+    uint32_t restart_cmds; /* cmds when the re-start began */
+    uint32_t log[PMR171_LCDLOG_N][2]; /* first commands: byte | path << 8 | data bytes after it << 10 (saturating); HAL_GetTick() */
+    uint16_t counts[256];  /* every command byte value, all time, saturating */
+} pmr171_lcdlog_t;
+extern volatile pmr171_lcdlog_t pmr171_lcdlog;
+
 void Pmr171Power_HoldEarly(void);  /* main(), before HAL_Init: PC13 high */
 int  Pmr171Power_Poll(void);       /* each main loop pass: 1 when a 3 s hold asks for off */
 void Pmr171Power_DimTick(void);    /* the dimming handler, each audio interrupt */
