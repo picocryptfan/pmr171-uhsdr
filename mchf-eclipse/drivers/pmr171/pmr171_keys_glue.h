@@ -26,6 +26,7 @@ typedef struct {
     uint32_t last;    /* the last key event: code | kind << 8 (1 short, 2 long) | 1 << 16 from the panel */
     uint32_t count;   /* key events since start */
     uint32_t seen;    /* one bit per code that has made an event */
+    uint32_t timing;  /* the last event: held ms (low 16) | ms since the event before (high 16), capped */
 } pmr171_keylog_t;
 extern volatile pmr171_keylog_t pmr171_keylog;
 
