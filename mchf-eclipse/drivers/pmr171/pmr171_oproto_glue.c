@@ -458,16 +458,18 @@ int Pmr171Oproto_LinkState(int port, const char **client)
 }
 
 /* Our key glue's short press of RIGHT (allow) or LEFT: since ui-keys these keys reach UHSDR's
- * key handling (Pmr171Oproto_Key) no more. A short press is reported on its release, before
- * the long-press time, so it began no earlier than now less OP_PANEL_PRESS_MS: the prompt's
- * guard (OPCTL_KEY_GUARD_MS after it was drawn) is checked against that earliest start. */
-#define OP_PANEL_PRESS_MS 2000u
+ * key handling (Pmr171Oproto_Key) no more. As there, only the panel's own press counts, never
+ * a link's LEFT or RIGHT; the prompt's guard (OPCTL_KEY_GUARD_MS after it was drawn) is
+ * checked against when the key glue saw the press begin. */
 int Pmr171Oproto_PanelKey(int allow)
 {
-    const uint8_t k = allow ? OPCTL_KEY_ALLOW : OPCTL_KEY_REFUSE;
+    const uint8_t k = allow ? OPCTL_KEY_ALLOW : OPCTL_KEY_REFUSE, code = allow ? KEY_RIGHT : KEY_LEFT;
+    uint32_t began;
     if (!inited)
         return 0;
-    const uint32_t now = HAL_GetTick(), began = now - OP_PANEL_PRESS_MS;
+    if (!Pmr171Keys_FromPanel(code) || !Pmr171Keys_Began(code, &began))
+        return 0;                           /* the link's own LEFT or RIGHT: a plain key, never the prompt's */
+    const uint32_t now = HAL_GetTick();
     if (shown_what == 3)                    /* the mic's prompt is up, no port's */
         return Pmr171Bt_MicAnswer(allow, began, 0, now) ? 1 : key_in(k, began, false, now) ? 1 : 0;
     return key_in(k, began, false, now) ? 1 : 0;
