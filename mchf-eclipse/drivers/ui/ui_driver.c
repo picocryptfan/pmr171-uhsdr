@@ -6155,6 +6155,7 @@ static bool startUpError = false;
 #define SU_RED    0xFBCDu   /* #ff7b6b */
 #define SU_ROW0   84u       /* the first check's top; a row every 16 px */
 #define SU_END    224u      /* the licence line below */
+#define SU_CHARS  43u       /* (304 - 16) px of P171 Mono 11 at 6.6 px a character */
 #ifndef PMR171_FORK_COMMIT
 #define PMR171_FORK_COMMIT ""   /* the Makefile sets it from git */
 #endif
@@ -6190,9 +6191,12 @@ static void Pmr171_StartupStrip(const char* state, uint16_t clr, bool model)
 static void Pmr171_StartupRow(uint16_t y, const char* label, const char* status, uint16_t clr)
 {
     const bool bad = clr == SU_RED;
+    char l[SU_CHARS + 5];
+    snprintf(l, sizeof l, "%s", label);
+    if (strlen(l) > SU_CHARS) { strcpy(l + SU_CHARS - 1, "\xE2\x80\xA6"); }   /* cut short: the panel wraps text past x 320 */
+    UiLcdHy28_DrawFullRect(8, y, 12, 297, SU_BG);
     if (bad) { UiLcdHy28_DrawFullRect(8, y, 12, 3, SU_RED); }   /* a bar too: it reads without colour */
-    Pmr171Font_Print(16, y, label, bad ? SU_RED : SU_FG, SU_BG, P171_FONT_11);
-    UiLcdHy28_DrawFullRect(150, y, 12, 155, SU_BG);
+    Pmr171Font_Print(16, y, l, bad ? SU_RED : SU_FG, SU_BG, P171_FONT_11);
     if (status[0]) { Pmr171Font_PrintRight(304, y, status, clr, SU_BG, P171_FONT_11); }
 }
 /* A line of its own below the five checks: UHSDR's problems, the firmware change */
