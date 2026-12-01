@@ -1926,7 +1926,7 @@ static void UiSpectrum_DrawFrequencyBar()
 
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 bool Pmr171UiKeys_Covers(void);   // pmr171_uikeys_glue.c
-bool Pmr171UiModes_Up(void);      // pmr171_uimodes_glue.c
+_Bool Pmr171UiModes_Up(void);     // pmr171_uimodes_glue.c (_Bool as its header: bool is int in UHSDR files)
 #endif
 void UiSpectrum_Redraw()
 {
