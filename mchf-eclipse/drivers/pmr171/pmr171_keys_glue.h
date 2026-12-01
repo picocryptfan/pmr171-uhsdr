@@ -18,4 +18,15 @@ void     Pmr171Keys_EncoderInit(void);
 void     Pmr171Keys_EncoderEdge(void);
 uint32_t Pmr171Keys_EncoderCount(void);
 
+/* Read over SWD by symbol (`pmr171_keylog`, tools/swd/run.py's key-code row), so the
+ * keys with no name yet are named on the radio. Written only by Pmr171Keys_Scan. */
+#define PMR171_KEYLOG_MAGIC 0x4B455953u   /* "KEYS" */
+typedef struct {
+    uint32_t magic;
+    uint32_t last;    /* the last key event: code | kind << 8 (1 short, 2 long) | 1 << 16 from the panel */
+    uint32_t count;   /* key events since start */
+    uint32_t seen;    /* one bit per code that has made an event */
+} pmr171_keylog_t;
+extern volatile pmr171_keylog_t pmr171_keylog;
+
 #endif
