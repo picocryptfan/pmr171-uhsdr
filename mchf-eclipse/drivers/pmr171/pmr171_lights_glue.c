@@ -3,6 +3,7 @@
 #include "uhsdr_board.h"
 #include "pmr171_full_pins.h"
 #include "pmr171_meters_glue.h"
+#include "pmr171_expander_glue.h"
 #include "pmr171_lights_glue.h"
 
 uint8_t pmr171_key_led   = LIGHTS_KEYLED_DEFAULT;
@@ -14,6 +15,7 @@ static struct lights_fan fan;
 static volatile uint8_t fan_level = LIGHTS_FAN_FULL;  /* the interrupt's copy; full until a reading */
 static volatile uint8_t ready;                        /* PG12 set up: the tick may drive it */
 static uint32_t fan_ms;
+static struct lights_key key;
 
 void Pmr171Lights_Tick(void)
 {
@@ -45,8 +47,18 @@ void Pmr171Lights_Poll(void)
         GPIO_ResetBits(PMR171_FULL_FAN_PORT, PMR171_FULL_FAN_PIN);
         HAL_GPIO_Init(PMR171_FULL_FAN_PORT, &g);
         lights_fan_init(&fan);
+        lights_key_init(&key);
         fan_ms = now - 1000u;
         ready = 1;
+    }
+    /* The key light: KEY-LED on and the screen awake (UHSDR's blanking is the stock's
+     * sleep). The board row takes every model for now: the glue reads no model id. */
+    const struct lights_board *b = lights_board(LIGHTS_ANY, LIGHTS_ANY);
+    if (b && b->keyled_exp != LIGHTS_EXP_NONE) {
+        const int lv = lights_key_step(&key, pmr171_key_led, ts.lcd_blanking_flag, now);
+        if (lv >= 0)
+            lights_key_result(&key, lv,
+                              expander_set_bit(&pmr171_expanders, b->keyled_exp, b->keyled_pin, lv) == EXP_OK, now);
     }
     if (now - fan_ms < 1000u)
         return;
