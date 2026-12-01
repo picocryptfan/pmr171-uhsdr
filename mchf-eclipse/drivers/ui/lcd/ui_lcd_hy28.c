@@ -933,6 +933,38 @@ static inline void UiLcdHy28_SpiSendByte(uint8_t byte)
     byte = SPI_DISPLAY->DR;
 #endif
 }
+#ifdef PMR171_BOARD
+/* Pixels in one polled SPI transfer per 64, not one HAL call per byte: the same
+ * HAL_SPI_TransmitReceive as UiLcdHy28_SpiSendByte, high byte first, with its
+ * diag counts. The wire time is then the SPI clock's (8 MHz: 1 us a byte). */
+static void UiLcdHy28_Pmr171_SpiPixels(const uint16_t* pixel, uint32_t len)
+{
+    static uint16_t tx[64], rx[64];
+    const bool data = (PMR171_BOOT_LCD_DC_PORT->ODR & PMR171_BOOT_LCD_DC_PIN) != 0;
+    while (len)
+    {
+        const uint32_t n = len < 64u ? len : 64u;
+        for (uint32_t i = 0; i < n; i++)
+        {
+            tx[i] = (uint16_t)(pixel[i] << 8 | pixel[i] >> 8);
+        }
+        const HAL_StatusTypeDef st = HAL_SPI_TransmitReceive(&hspi2, (uint8_t*)tx, (uint8_t*)rx, (uint16_t)(n * 2u), SPI_TIMEOUT);
+        pmr171_diag.lcd_bytes += n * 2u;
+        if (data)
+        {
+            UiLcdHy28_Pmr171_LogData(n * 2u);
+        }
+        if (st != HAL_OK)
+        {
+            const uint32_t e = (pmr171_diag.lcd_errors & 0xFFFFu) + 1u;
+            pmr171_diag.lcd_errors = (e > 0xFFFFu ? 0xFFFFu : e) | (uint32_t)st << 16
+                                     | (hspi2.ErrorCode & 0xFFu) << 24;
+        }
+        pixel += n;
+        len -= n;
+    }
+}
+#endif
 /*
 static inline void UiLcdHy28_SpiSendByteFast(uint8_t byte)
 {
@@ -1226,6 +1258,13 @@ static void UiLcdHy28_SetActiveWindow(uint16_t XLeft, uint16_t XRight, uint16_t 
 
 static void UiLcdHy28_BulkWrite(uint16_t* pixel, uint32_t len)
 {
+#ifdef PMR171_BOARD
+    if (UiLcdHy28_SpiDisplayUsed())
+    {
+        UiLcdHy28_Pmr171_SpiPixels(pixel, len);
+        return;
+    }
+#endif
 
 // if we are not using SPI DMA, we send the data as it comes
 // if we are using SPI DMA, we do this only if we are NOT using SPI
