@@ -5,6 +5,7 @@
  * Receive only: no auto reply or heartbeat goes out (js8-tx).
  *
  * Licence: GNU GPLv3 */
+#include <stdio.h>
 #include <string.h>
 #include "uhsdr_board.h"
 #include "arena.h"
@@ -120,6 +121,27 @@ const struct js8_station *Pmr171Js8_Station(uint32_t *m)
 {
     if (m) *m = msgs;
     return J ? &st : NULL;
+}
+
+/* the screen's decode list: a frame as JS8Call shows it, the raw air text when it won't unpack */
+int Pmr171Js8_Line(int i, char *out, size_t n)
+{
+    if (!J || i < 0 || i >= nlist) return -1;
+    struct js8_air a;
+    memcpy(a.text, list[i].text, sizeof a.text);
+    a.i3 = list[i].i3;
+    struct js8_frame f;
+    if (js8_frame_unpack(&a, &f) != 0) { snprintf(out, n, "%s", list[i].text); return 0; }
+    const char *c = f.cmd >= 0 ? js8_cmd_name(f.cmd) : NULL;
+    char num[8] = "";
+    if (f.num != JS8_NO_NUM) snprintf(num, sizeof num, " %+d", f.num);
+    switch (f.kind) {
+    case JS8_K_HEARTBEAT: snprintf(out, n, "%s %s %s", f.cq ? "CQ" : "HB", f.call, f.grid); break;
+    case JS8_K_COMPOUND: snprintf(out, n, "%s %s", f.call, f.grid); break;
+    case JS8_K_COMPOUND_DIRECTED: case JS8_K_DIRECTED: snprintf(out, n, "%s: %s%s%s", f.from, f.to, c ? c : "", num); break;
+    default: snprintf(out, n, "%s", f.text); break;
+    }
+    return 0;
 }
 
 uint32_t Pmr171Js8_SliceMax(void) { return slice_max; }

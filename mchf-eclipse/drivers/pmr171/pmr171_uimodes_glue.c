@@ -21,6 +21,7 @@
 #include "pmr171_uiapps_glue.h"
 #include "pmr171_uimodes_glue.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_js8_ui.h"
 #include "pmr171_font.h"
 #include "mainview.h"
 #include "uikeys.h"
@@ -46,7 +47,7 @@ static uint32_t bar_ms, last_ms, shown_hz, ft_gen, tick_ms;
 static uint8_t mode_was = 0xFFu, shown_s = 0xFFu, shown_sm = 0xFFu;
 static uint16_t shown_bar = 0xFFFFu;
 static char shown_stats[48], shown_strip[48];
-static bool msg_shown;
+static bool msg_shown, js8_was;
 void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force);   /* ui_spectrum.c */
 static void ft_tx(void);
 /* the decoders' characters: one writer (the decoder, the audio interrupt for some), one reader (Poll) */
@@ -93,7 +94,7 @@ static const char *mode_name(void)
     case UM_M_CW: return "CW";
     case UM_M_RTTY: return "RTTY";
     case UM_M_PSK: return "PSK31";
-    default: return pmr171_ft8_mode == 2u ? "FT4" : "FT8";
+    default: return Pmr171Js8Ui_On() ? "JS8" : pmr171_ft8_mode == 2u ? "FT4" : "FT8";
     }
 }
 static void fmt_hz(char *b, size_t n, uint32_t hz)
@@ -139,7 +140,7 @@ static void bar_draw(void)
     const uint16_t bg = col(c->strip);
     rect(0, 228, W, 12, bg);
     const um_pair_t *p;
-    const size_t n = um_bar(&s, &p);
+    const size_t n = s.home == UM_H_FT8 && Pmr171Js8Ui_On() ? Pmr171Js8Ui_Bar(&p) : um_bar(&s, &p);   /* JS8: its own screen */
     int x = 4;
     for (size_t i = 0; i < n; i++)
     {
@@ -323,6 +324,7 @@ static void ft_list(void)
 }
 static void ft_tx(void)
 {
+    if (Pmr171Js8Ui_On()) { Pmr171Js8Ui_Line(); return; }
     const mv_colours_t *c = C();
     rect(0, 206, W, 22, col(c->panel));   /* the sending line: receive only, so always off */
     text(4, 220, s.odd ? "TX odd: off" : "TX even: off", col(c->dim), col(c->panel), F11B, 0, W - 8);
@@ -348,7 +350,7 @@ static void draw(void)
     if (c == NULL)
         return;
     rect(0, 0, W, 240, col(c->bg));
-    if (s.home == UM_H_TEXT) draw_dec(); else draw_ft8();
+    if (s.home == UM_H_TEXT) draw_dec(); else if (Pmr171Js8Ui_On()) Pmr171Js8Ui_Draw(s.sel, s.sort); else draw_ft8();
     bar_draw();
 }
 static void open_screen(void)
@@ -399,9 +401,10 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
     }
     UiDriver_LcdBlankingStartTimer();
     s.max_scroll = (uint8_t)um_text_max_scroll(&txt, TEXT_ROWS);
-    s.lines = ft_n;
+    s.lines = Pmr171Js8Ui_On() ? (uint8_t)Pmr171Js8Ui_Lines() : ft_n;
     const uint8_t sort_was = s.sort, odd_was = s.odd;
     const um_out_t o = um_press(&s, key, is_long, arg);
+    if (s.odd != odd_was && Pmr171Js8Ui_On()) { s.odd = odd_was; s.msg = "JS8 has no even or odd slots"; }   /* A/B: FT8's */
     switch (o.act)
     {
     case UM_A_PASS:
@@ -409,11 +412,12 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
             close_screen();   /* the apps, a typed frequency or a panel: over the main view */
         return true;
     case UM_A_TEXT: dec_rows(); break;
-    case UM_A_LIST:
+    case UM_A_LIST: case UM_A_SEL:
+        if (s.home == UM_H_FT8 && Pmr171Js8Ui_On()) { Pmr171Js8Ui_List(s.sel, s.sort); break; }
+        if (o.act == UM_A_SEL) { ft_list(); break; }
         if (s.sort != sort_was) { um_ft8_order(ft_l, ft_n, s.sort, ft_idx); const um_slot_t sl = slot_now(); ft_strip(&sl); }
         ft_list();
         break;
-    case UM_A_SEL: ft_list(); break;
     default: break;   /* UM_A_MSG: a key that sends did nothing; the key line says so */
     }
     if (s.odd != odd_was && s.home == UM_H_FT8)
@@ -455,9 +459,10 @@ void Pmr171UiModes_Poll(bool home_free)
     const uint32_t now = HAL_GetTick(), dt = now - last_ms;
     last_ms = now;
     const uint8_t m = mode_now();
-    if (m != mode_was)
+    if (m != mode_was || Pmr171Js8Ui_On() != js8_was)
     {
         mode_was = m;
+        js8_was = Pmr171Js8Ui_On();
         um_set_mode(&s, m);
         um_text_init(&txt, txt.cols);   /* each mode's text starts clean */
         shown_stats[0] = 0;
@@ -493,6 +498,7 @@ void Pmr171UiModes_Poll(bool home_free)
         UiSpectrum_Pmr171Zoom(0, 40, W, 40, col(C()->amb), false);
         return;
     }
+    if (Pmr171Js8Ui_On()) { (void)Pmr171Js8Ui_Tick(s.sel, s.sort); return; }
     const um_slot_t sl = slot_now();
     if (sl.left_s != shown_s) ft_strip(&sl);
     if ((uint16_t)(W * sl.permille / 1000) != shown_bar) ft_bar(&sl);
