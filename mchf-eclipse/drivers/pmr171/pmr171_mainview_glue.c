@@ -10,6 +10,7 @@
 #include "audio_agc.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_mainview_glue.h"
+#include "pmr171_font.h"
 #include "pmr171_uikeys_glue.h"
 #pragma weak Pmr171UiKeys_Message   /* panelsim builds the main view without the key map */
 #pragma weak Pmr171UiKeys_Bar
@@ -18,6 +19,9 @@
 
 #define MV_FONT_SMALL 4   /* 8x8: the mockup's 8 and 9 px text */
 #define MV_CW         8
+#define MV_F_STRIP    P171_FONT_9    /* the strip and the key line words: 9 px */
+#define MV_F_KEY      P171_FONT_9B   /* the key line keys: 9 px semibold */
+#define MV_F_SCALE    P171_FONT_8    /* the S-meter scale: 8 px */
 
 uint8_t pmr171_mainview_variant_a;
 static LcdLayout layout;
@@ -94,13 +98,22 @@ void Pmr171MainView_ApplyLayout(void)
 
 static uint16_t strip_end;   /* items stop short of the clock and volts */
 
+/* the cell top that puts a font's baseline at base rows into a band y0, h tall, the cell inside it */
+static uint16_t text_top(uint16_t y0, uint16_t h, uint8_t base, uint8_t f)
+{
+    int top = (int)y0 + base - Pmr171Font_Ascent(f);
+    const int fh = Pmr171Font_Height(f);
+    if (top + fh > (int)y0 + h) { top = (int)y0 + h - fh; }
+    return (uint16_t)(top < (int)y0 ? y0 : top);
+}
+
 static void strip_text(uint16_t* x, uint16_t y, const char* s, uint16_t c, uint16_t bg)
 {
-    if (s[0] == 0 || *x + UiLcdHy28_TextWidth(s, MV_FONT_SMALL) > strip_end) { return; }
-    UiLcdHy28_PrintText(*x, y, s, c, bg, MV_FONT_SMALL);
-    *x += UiLcdHy28_TextWidth(s, MV_FONT_SMALL);
+    if (s[0] == 0 || *x + Pmr171Font_Width(s, MV_F_STRIP) > strip_end) { return; }
+    Pmr171Font_Print(*x, y, s, c, bg, MV_F_STRIP);
+    *x += Pmr171Font_Width(s, MV_F_STRIP);
     const uint16_t gap = *x + 7 > strip_end ? (uint16_t)(strip_end > *x ? strip_end - *x : 0) : 7;
-    if (gap) { UiLcdHy28_DrawFullRect(*x, y, 8, gap, bg); }   /* the gap only, never under text */
+    if (gap) { UiLcdHy28_DrawFullRect(*x, y, Pmr171Font_Height(MV_F_STRIP), gap, bg); }   /* the gap only, never under text */
     *x += 7;
 }
 
@@ -127,22 +140,23 @@ void Pmr171MainView_Refresh(void)
     /* the strip: VFO, mode, filter width, NR and NB */
     /* drawn over in place, never cleared first: a clear shows on the panel as a flash.
      * Fills go only where no text is drawn: above and below the text line, the gaps. */
-    uint16_t x = m->pad, y = m->strip.y + (m->strip.h - 8) / 2;
+    const uint16_t fh = Pmr171Font_Height(MV_F_STRIP);   /* the mockup's 9 px text, baseline 11 of 16 */
+    uint16_t x = m->pad, y = text_top(m->strip.y, m->strip.h, (uint8_t)(m->strip.h * 11 / 16), MV_F_STRIP);
     const uint16_t s_end = m->strip.x + m->strip.w;
     if (y > m->strip.y) { UiLcdHy28_DrawFullRect(m->strip.x, m->strip.y, y - m->strip.y, m->strip.w, C(strip)); }
-    if (y + 8 < m->strip.y + m->strip.h) { UiLcdHy28_DrawFullRect(m->strip.x, y + 8, m->strip.y + m->strip.h - (y + 8), m->strip.w, C(strip)); }
-    if (x > m->strip.x) { UiLcdHy28_DrawFullRect(m->strip.x, y, 8, x - m->strip.x, C(strip)); }
+    if (y + fh < m->strip.y + m->strip.h) { UiLcdHy28_DrawFullRect(m->strip.x, y + fh, m->strip.y + m->strip.h - (y + fh), m->strip.w, C(strip)); }
+    if (x > m->strip.x) { UiLcdHy28_DrawFullRect(m->strip.x, y, fh, x - m->strip.x, C(strip)); }
     const bool vfo_b = get_active_vfo() == VFO_B;
     const uint16_t sb = C(strip);
     uint16_t rx = s_end - m->pad;   /* the clock, only while a running RTC gives a real time */
     if (clk_h >= 0 && ts.rtc_present)
     {
         snprintf(st, sizeof st, "%02d:%02d", clk_h, clk_m);
-        rx -= UiLcdHy28_TextWidth(st, MV_FONT_SMALL);
-        UiLcdHy28_PrintText(rx, y, st, C(dim), sb, MV_FONT_SMALL);
-        UiLcdHy28_DrawFullRect(rx + UiLcdHy28_TextWidth(st, MV_FONT_SMALL), y, 8, m->pad, sb);
+        rx -= Pmr171Font_Width(st, MV_F_STRIP);
+        Pmr171Font_Print(rx, y, st, C(dim), sb, MV_F_STRIP);
+        UiLcdHy28_DrawFullRect(rx + Pmr171Font_Width(st, MV_F_STRIP), y, fh, m->pad, sb);
     }
-    else { UiLcdHy28_DrawFullRect(rx, y, 8, m->pad, sb); }
+    else { UiLcdHy28_DrawFullRect(rx, y, fh, m->pad, sb); }
     strip_end = rx - 7;
     strip_text(&x, y, vfo_b ? "VFO B" : "VFO A", C(fg), sb);
     strip_text(&x, y, mode_name(), C(amb), sb);
@@ -155,7 +169,7 @@ void Pmr171MainView_Refresh(void)
     UiDriver_Power2String(pw, sizeof pw, ts.power);
     snprintf(st, sizeof st, "PA %s", pw);
     strip_text(&x, y, st, C(dim), sb);
-    if (x < rx) { UiLcdHy28_DrawFullRect(x, y, 8, rx - x, sb); }   /* what an item that got shorter left */
+    if (x < rx) { UiLcdHy28_DrawFullRect(x, y, fh, rx - x, sb); }   /* what an item that got shorter left */
     Pmr171MainView_StepMark();
     /* the VFO line's labels: the other VFO (TX in split) and the step */
     const bool split = is_splitmode();
@@ -171,8 +185,8 @@ void Pmr171MainView_Refresh(void)
 }
 
 static const struct { const char* s; int dbm; } scale[] = {
-    /* the mockup's "+20" ... "+60" lose the plus to fit 8 px glyphs; red marks them over S9 */
-    { "1", -121 }, { "3", -109 }, { "5", -97 }, { "7", -85 }, { "9", -73 }, { "20", -53 }, { "40", -33 }, { "60", -13 },
+    /* the mockup's labels; red marks them over S9 */
+    { "1", -121 }, { "3", -109 }, { "5", -97 }, { "7", -85 }, { "9", -73 }, { "+20", -53 }, { "+40", -33 }, { "+60", -13 },
 };
 
 void Pmr171MainView_SMeterScale(void)
@@ -181,17 +195,18 @@ void Pmr171MainView_SMeterScale(void)
     if (m == NULL) { return; }
     const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y;
     UiLcdHy28_DrawFullRect(m->smeter.x, y, m->smeter.h, m->smeter.w, Black);
-    UiLcdHy28_PrintText(m->smeter.x, y + 8, "S", C(dim), Black, MV_FONT_SMALL);
+    Pmr171Font_Print(m->smeter.x, text_top(y, m->smeter.h, 16, MV_F_SCALE), "S", C(dim), Black, MV_F_SCALE);   /* baseline 34 */
+    const uint16_t ly = text_top(y, m->smeter.h, 7, MV_F_SCALE);   /* the labels' baseline 25 */
     int last_end = -1;
     for (size_t i = 0; i < sizeof scale / sizeof scale[0]; i++)
     {
         const uint16_t xx = x0 + (uint16_t)(mv_smeter_milli(scale[i].dbm) * w / 1000u);
-        const uint16_t tw = UiLcdHy28_TextWidth(scale[i].s, MV_FONT_SMALL);
+        const uint16_t tw = Pmr171Font_Width(scale[i].s, MV_F_SCALE);
         int lx = xx - tw / 2;
-        if (lx + (int)strlen(scale[i].s) * MV_CW > 320) { lx = 320 - (int)strlen(scale[i].s) * MV_CW; }
+        if (lx + tw > 320) { lx = 320 - tw; }
         if (lx > last_end)
         {
-            UiLcdHy28_PrintText(lx, y, scale[i].s, col(scale[i].dbm > -73 ? MV_RED : MV_DIM), Black, MV_FONT_SMALL);
+            Pmr171Font_Print(lx, ly, scale[i].s, col(scale[i].dbm > -73 ? MV_RED : MV_DIM), Black, MV_F_SCALE);
             last_end = lx + tw;
         }
         UiLcdHy28_DrawFullRect(xx > 319 ? 319 : xx, y + 9, 2, 1, C(faint));
@@ -252,21 +267,19 @@ static void keybar_draw(void)
     const char* msg = Pmr171UiKeys_Message != NULL ? Pmr171UiKeys_Message() : NULL;   /* a key's message, for the key line's 5 s */
     if (msg != NULL)
     {
-        UiLcdHy28_PrintText(m->pad, m->keybar.y + (m->keybar.h - 8) / 2, msg, C(fg), C(strip), MV_FONT_SMALL);
+        Pmr171Font_Print(m->pad, text_top(m->keybar.y, m->keybar.h, 9, MV_F_STRIP), msg, C(fg), C(strip), MV_F_STRIP);
         return;
     }
     const mv_key_t* k = Pmr171UiKeys_Bar != NULL ? Pmr171UiKeys_Bar(&n) : mv_keys(MV_VIEW_MAIN, &n);   /* the keys for the screen, list or typing shown */
-    const unsigned cw = UiLcdHy28_TextWidth("0", MV_FONT_SMALL);
+    const unsigned cw = Pmr171Font_Width("0000000000000000", MV_F_KEY) / 16 + 1;   /* whole pixels, never under a string's width */
     unsigned gap = mv_keys_gap(k, n, cw, m->pad, m->keybar.w);
     if (gap == 0) { n = mv_keys_fit(k, n, cw, m->pad, m->keybar.w); gap = 10; }
     uint16_t x = m->pad;
-    const uint16_t y = m->keybar.y + (m->keybar.h - 8) / 2;
+    const uint16_t yk = text_top(m->keybar.y, m->keybar.h, 9, MV_F_KEY), y = text_top(m->keybar.y, m->keybar.h, 9, MV_F_STRIP);   /* baseline 237 */
     for (size_t i = 0; i < n; i++)
     {
-        UiLcdHy28_PrintText(x, y, k[i].key, C(amb), C(strip), MV_FONT_SMALL);
-        x += UiLcdHy28_TextWidth(k[i].key, MV_FONT_SMALL) + 4;
-        UiLcdHy28_PrintText(x, y, k[i].what, C(dim), C(strip), MV_FONT_SMALL);
-        x += UiLcdHy28_TextWidth(k[i].what, MV_FONT_SMALL) + gap;
+        x = Pmr171Font_Print(x, yk, k[i].key, C(amb), C(strip), MV_F_KEY) + 4;
+        x = Pmr171Font_Print(x, y, k[i].what, C(dim), C(strip), MV_F_STRIP) + gap;
     }
 }
 
