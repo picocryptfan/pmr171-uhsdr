@@ -349,12 +349,43 @@ void SystemClock_Config(void)
 
 /* MPU Configuration */
 
+#ifdef PMR171_BOARD
+/* MPU regions 3-15 that an earlier stage (the stock bootloader) left on: each would outrank
+ * our regions 0-2, bank 2's included, so MPU_Config records and turns them off. Read over
+ * SWD by the diag row (store-review-3): [0] 0x4D << 24 | MPU_TYPE's region count << 16 |
+ * bit r set for each region r found on; [1 + 2 * (r - 3)] its RBAR, [2 + 2 * (r - 3)] its RASR. */
+#define PMR171_MPU_LEFT_WORDS (1u + 2u * 13u)
+volatile uint32_t pmr171_mpu_left[PMR171_MPU_LEFT_WORDS] __attribute__((used));
+#endif
+
 void MPU_Config(void)
 {
   MPU_Region_InitTypeDef MPU_InitStruct;
 
   /* Disables the MPU */
   HAL_MPU_Disable();
+
+#ifdef PMR171_BOARD
+  {
+    const uint32_t count = (MPU->TYPE & MPU_TYPE_DREGION_Msk) >> MPU_TYPE_DREGION_Pos;
+    uint32_t on = 0;
+    for (uint32_t r = 3; r < count && r < 16u; r++)
+    {
+      MPU->RNR = r;
+      const uint32_t rasr = MPU->RASR;
+      if (rasr & MPU_RASR_ENABLE_Msk)
+      {
+        pmr171_mpu_left[1u + 2u * (r - 3u)] = MPU->RBAR;
+        pmr171_mpu_left[2u + 2u * (r - 3u)] = rasr;
+        MPU->RASR = 0;
+        on |= 1u << r;
+      }
+    }
+    pmr171_mpu_left[0] = 0x4Du << 24 | (count & 0xFFu) << 16 | on;
+    __DSB();
+    __ISB();
+  }
+#endif
     /**Initializes and configures the Region and the memory to be protected 
     */
   MPU_InitStruct.Enable = MPU_REGION_ENABLE;
