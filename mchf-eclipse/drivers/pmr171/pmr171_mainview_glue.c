@@ -98,7 +98,10 @@ static void strip_text(uint16_t* x, uint16_t y, const char* s, uint16_t c, uint1
 {
     if (s[0] == 0 || *x + UiLcdHy28_TextWidth(s, MV_FONT_SMALL) > strip_end) { return; }
     UiLcdHy28_PrintText(*x, y, s, c, bg, MV_FONT_SMALL);
-    *x += UiLcdHy28_TextWidth(s, MV_FONT_SMALL) + 7;
+    *x += UiLcdHy28_TextWidth(s, MV_FONT_SMALL);
+    const uint16_t gap = *x + 7 > strip_end ? (uint16_t)(strip_end > *x ? strip_end - *x : 0) : 7;
+    if (gap) { UiLcdHy28_DrawFullRect(*x, y, 8, gap, bg); }   /* the gap only, never under text */
+    *x += 7;
 }
 
 static const char* mode_name(void)
@@ -122,17 +125,24 @@ void Pmr171MainView_Refresh(void)
     if (m == NULL || ts.Layout != &layout) { return; }
     char w[8], st[16];
     /* the strip: VFO, mode, filter width, NR and NB */
-    UiLcdHy28_DrawFullRect(m->strip.x, m->strip.y, m->strip.h, m->strip.w, C(strip));
+    /* drawn over in place, never cleared first: a clear shows on the panel as a flash.
+     * Fills go only where no text is drawn: above and below the text line, the gaps. */
     uint16_t x = m->pad, y = m->strip.y + (m->strip.h - 8) / 2;
+    const uint16_t s_end = m->strip.x + m->strip.w;
+    if (y > m->strip.y) { UiLcdHy28_DrawFullRect(m->strip.x, m->strip.y, y - m->strip.y, m->strip.w, C(strip)); }
+    if (y + 8 < m->strip.y + m->strip.h) { UiLcdHy28_DrawFullRect(m->strip.x, y + 8, m->strip.y + m->strip.h - (y + 8), m->strip.w, C(strip)); }
+    if (x > m->strip.x) { UiLcdHy28_DrawFullRect(m->strip.x, y, 8, x - m->strip.x, C(strip)); }
     const bool vfo_b = get_active_vfo() == VFO_B;
     const uint16_t sb = C(strip);
-    uint16_t rx = m->strip.x + m->strip.w - m->pad;   /* the clock, only while a running RTC gives a real time */
+    uint16_t rx = s_end - m->pad;   /* the clock, only while a running RTC gives a real time */
     if (clk_h >= 0 && ts.rtc_present)
     {
         snprintf(st, sizeof st, "%02d:%02d", clk_h, clk_m);
         rx -= UiLcdHy28_TextWidth(st, MV_FONT_SMALL);
         UiLcdHy28_PrintText(rx, y, st, C(dim), sb, MV_FONT_SMALL);
+        UiLcdHy28_DrawFullRect(rx + UiLcdHy28_TextWidth(st, MV_FONT_SMALL), y, 8, m->pad, sb);
     }
+    else { UiLcdHy28_DrawFullRect(rx, y, 8, m->pad, sb); }
     strip_end = rx - 7;
     strip_text(&x, y, vfo_b ? "VFO B" : "VFO A", C(fg), sb);
     strip_text(&x, y, mode_name(), C(amb), sb);
@@ -145,6 +155,7 @@ void Pmr171MainView_Refresh(void)
     UiDriver_Power2String(pw, sizeof pw, ts.power);
     snprintf(st, sizeof st, "PA %s", pw);
     strip_text(&x, y, st, C(dim), sb);
+    if (x < rx) { UiLcdHy28_DrawFullRect(x, y, 8, rx - x, sb); }   /* what an item that got shorter left */
     Pmr171MainView_StepMark();
     /* the VFO line's labels: the other VFO (TX in split) and the step */
     const bool split = is_splitmode();
@@ -152,8 +163,11 @@ void Pmr171MainView_Refresh(void)
     UiLcdHy28_PrintText(m->vfo.x, m->vfo.y, lbl, col(split ? MV_AMB : MV_DIM), Black, 0);
     if (df.tuning_step >= 1000) { snprintf(st, sizeof st, "STEP %lu kHz", (unsigned long)(df.tuning_step / 1000)); }
     else { snprintf(st, sizeof st, "STEP %lu Hz", (unsigned long)df.tuning_step); }
-    UiLcdHy28_DrawFullRect(m->step_x, m->vfo.y, 12, 13 * MV_CW, Black);
-    UiLcdHy28_PrintText(m->step_x, m->vfo.y + 2, st, C(dim), Black, MV_FONT_SMALL);
+    char pad[16];
+    snprintf(pad, sizeof pad, "%-13.13s", st);   /* spaces cover a longer old label: no clear */
+    UiLcdHy28_DrawFullRect(m->step_x, m->vfo.y, 2, 13 * MV_CW, Black);
+    UiLcdHy28_DrawFullRect(m->step_x, m->vfo.y + 10, 2, 13 * MV_CW, Black);
+    UiLcdHy28_PrintText(m->step_x, m->vfo.y + 2, pad, C(dim), Black, MV_FONT_SMALL);
 }
 
 static const struct { const char* s; int dbm; } scale[] = {
@@ -209,8 +223,9 @@ static void vfo_right(void)
     snprintf(s_last, sizeof s_last, "%s", s);
     s_last_col = c;
     const uint16_t r = m->vfo.x + m->vfo.w;
-    UiLcdHy28_DrawFullRect(r - 10 * MV_CW, m->vfo.y, 12, 10 * MV_CW, Black);
-    UiLcdHy28_PrintTextRight(r, m->vfo.y, s, c, Black, 0);
+    char p[16];
+    snprintf(p, sizeof p, "%10.10s", s);   /* spaces cover a longer old value: no clear */
+    UiLcdHy28_PrintTextRight(r, m->vfo.y, p, c, Black, 0);
 }
 
 void Pmr171MainView_SMeter(uint8_t count)

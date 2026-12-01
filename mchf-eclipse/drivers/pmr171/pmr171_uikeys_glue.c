@@ -139,11 +139,46 @@ static void draw_entry(void)
         return;
     char t[UK_ENTRY_MAX + 8];
     snprintf(t, sizeof t, "%s kHz", st.entry);
-    UiLcdHy28_DrawFullRect(m->freq.x, m->freq.y, m->freq.h, m->freq.w, col(m->col->bg));
-    UiLcdHy28_PrintText(m->freq.x, m->freq.y, t, col(m->col->amb), col(m->col->bg), FONT_BIG);
+    /* drawn over in place; fills only right of and under the text (a clear first flashes) */
+    const uint16_t bg = col(m->col->bg), tw = UiLcdHy28_TextWidth(t, FONT_BIG);
+    UiLcdHy28_PrintText(m->freq.x, m->freq.y, t, col(m->col->amb), bg, FONT_BIG);
+    if (tw < m->freq.w)
+        UiLcdHy28_DrawFullRect(m->freq.x + tw, m->freq.y, m->freq.h, m->freq.w - tw, bg);
+    if (m->freq.h > 24)
+        UiLcdHy28_DrawFullRect(m->freq.x, m->freq.y + 24, m->freq.h - 24, tw < m->freq.w ? tw : m->freq.w, bg);
 }
 
-/* The band list, as the mockup's drawPop for a list. */
+static int list_drawn = -1;   /* the row drawn as selected; -1 while the list is not drawn */
+
+/* One row of the band list, drawn over in place: fills only where no text goes. */
+static void list_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
+{
+    const uk_band_t* b = &uk_bands[st.band[i]];
+    const int yy = y + 18 + i * rh;
+    const bool sel = i == st.row;
+    const uint16_t bg = sel ? col(c->ambd) : col(c->panel);
+    char t[24], nm[40];
+    const bool now = df.tune_new >= b->lo && df.tune_new <= b->hi;
+    snprintf(t, sizeof t, "%lu.%03lu%s", (unsigned long)(b->hz / 1000000u),
+             (unsigned long)(b->hz / 1000u % 1000u), now ? "  now" : "");
+    const int cw = UiLcdHy28_TextWidth("0", FONT_SMALL), fx = x + w - 8 - UiLcdHy28_TextWidth(t, FONT_SMALL);
+    int n = cw > 0 ? (fx - (x + 8)) / cw : 0;
+    if (n > 38) n = 38;
+    if (n < 0) n = 0;
+    snprintf(nm, sizeof nm, "%-*s", n, b->name);
+    const int nx = x + 8 + UiLcdHy28_TextWidth(nm, FONT_SMALL);
+    UiLcdHy28_DrawFullRect(x + 2, yy, 3, w - 4, bg);
+    UiLcdHy28_DrawFullRect(x + 2, yy + 11, rh - 11, w - 4, bg);
+    UiLcdHy28_DrawFullRect(x + 2, yy + 3, 8, 6, bg);
+    UiLcdHy28_DrawFullRect(x + w - 8, yy + 3, 8, 6, bg);
+    if (fx > nx)
+        UiLcdHy28_DrawFullRect(nx, yy + 3, 8, fx - nx, bg);
+    UiLcdHy28_PrintText(x + 8, yy + 3, nm, col(c->fg), bg, FONT_SMALL);
+    UiLcdHy28_PrintText(fx, yy + 3, t, sel ? col(c->amb) : col(c->dim), bg, FONT_SMALL);
+}
+
+/* The band list, as the mockup's drawPop for a list. Opened: the whole list; a row
+ * move: only the two rows that changed. */
 static void draw_list(void)
 {
     const mv_layout_t* m = Pmr171MainView_Layout();
@@ -154,6 +189,16 @@ static void draw_list(void)
     int y = 228 - h;
     if (y > 56) y = 56;
     if (y < 18) y = 18;
+    if (list_drawn >= 0 && list_drawn < st.nb)
+    {
+        if (list_drawn != st.row)
+        {
+            list_row(c, list_drawn, x, y, w, rh);
+            list_row(c, st.row, x, y, w, rh);
+        }
+        list_drawn = st.row;
+        return;
+    }
     UiLcdHy28_DrawFullRect(x - 1, y - 1, h + 2, w + 2, col(c->amb));
     UiLcdHy28_DrawFullRect(x, y, h, w, col(c->panel));
     UiLcdHy28_DrawFullRect(x, y, 16, w, col(c->amb));
@@ -161,25 +206,14 @@ static void draw_list(void)
     const char* tip = "MENU tunes there";
     UiLcdHy28_PrintText(x + w - 6 - UiLcdHy28_TextWidth(tip, FONT_SMALL), y + 4, tip, col(c->bg), col(c->amb), FONT_SMALL);
     for (int i = 0; i < st.nb; i++)
-    {
-        const uk_band_t* b = &uk_bands[st.band[i]];
-        const int yy = y + 18 + i * rh;
-        const bool sel = i == st.row;
-        const uint16_t bg = sel ? col(c->ambd) : col(c->panel);
-        UiLcdHy28_DrawFullRect(x + 2, yy, rh, w - 4, bg);
-        char t[24];
-        const bool now = df.tune_new >= b->lo && df.tune_new <= b->hi;
-        snprintf(t, sizeof t, "%lu.%03lu%s", (unsigned long)(b->hz / 1000000u),
-                 (unsigned long)(b->hz / 1000u % 1000u), now ? "  now" : "");
-        UiLcdHy28_PrintText(x + 8, yy + 3, b->name, col(c->fg), bg, FONT_SMALL);
-        UiLcdHy28_PrintText(x + w - 8 - UiLcdHy28_TextWidth(t, FONT_SMALL), yy + 3, t,
-                            sel ? col(c->amb) : col(c->dim), bg, FONT_SMALL);
-    }
+        list_row(c, i, x, y, w, rh);
+    list_drawn = st.row;
 }
 
 /* The list closed: the main view redrawn under it. */
 static void uncover(void)
 {
+    list_drawn = -1;
     Pmr171MainView_DrawFrame();
     Pmr171MainView_SMeterScale();
     Pmr171MainView_Refresh();
@@ -215,7 +249,7 @@ static void apply(unsigned key, bool is_long, int arg)
     case UK_A_SET_FREQ: case UK_A_SET_BAND: tune_to(o.hz); break;
     case UK_A_LIST_ROW: draw_list(); break;
     case UK_A_PANEL:
-        if (st.panel == UK_P_BAND) draw_list();
+        if (st.panel == UK_P_BAND) { list_drawn = -1; draw_list(); }   /* opened: the whole list */
         else st.msg = "That panel comes in a later image";
         break;
     case UK_A_APPS:        UiDriver_Pmr171Action(P171_UA_MENU); break;
