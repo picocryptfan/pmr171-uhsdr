@@ -47,7 +47,7 @@ static uint8_t mode_was = 0xFFu, shown_s = 0xFFu, shown_sm = 0xFFu;
 static uint16_t shown_bar = 0xFFFFu;
 static char shown_stats[48], shown_strip[48];
 static bool msg_shown;
-void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, bool force);   /* ui_spectrum.c */
+void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force);   /* ui_spectrum.c */
 static void ft_tx(void);
 /* the decoders' characters: one writer (the decoder, the audio interrupt for some), one reader (Poll) */
 static volatile uint8_t rq[256];

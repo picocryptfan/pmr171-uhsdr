@@ -1980,7 +1980,7 @@ void UiSpectrum_Redraw()
 // The text screen's small spectrum (the mockup's vDec): the centre eighth of the newest waterfall lines, zoomed
 // into x..x+w by y..y+h, newest at the top, with the passband edges in edge. Draws only when a new line is in,
 // or always with force.
-void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, bool force)
+void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force)   // uint8_t: bool is int here, _Bool in the glue
 {
     static uint32_t drawn_line = 0xFFFFFFFFu;
     const uint16_t ww = slayout.wfall.w, cw = ww / 8, sx = (ww - cw) / 2;
