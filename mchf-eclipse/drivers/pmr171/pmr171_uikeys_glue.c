@@ -9,6 +9,7 @@
 #include "pmr171_meters_glue.h"
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
+#include "pmr171_font.h"
 #include "uikeys.h"
 #include "keys.h"
 #include <stdio.h>
@@ -150,6 +151,15 @@ static void draw_entry(void)
 
 static int list_drawn = -1;   /* the row drawn as selected; -1 while the list is not drawn */
 
+/* the cell top that puts a font's baseline at base rows into a band y0, h tall, the cell inside it */
+static int band_top(int y0, int h, int base, uint8_t f)
+{
+    int top = y0 + base - Pmr171Font_Ascent(f);
+    if (top + Pmr171Font_Height(f) > y0 + h)
+        top = y0 + h - Pmr171Font_Height(f);
+    return top < y0 ? y0 : top;
+}
+
 /* One row of the band list, drawn over in place: fills only where no text goes. */
 static void list_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
 {
@@ -161,20 +171,24 @@ static void list_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
     const bool now = df.tune_new >= b->lo && df.tune_new <= b->hi;
     snprintf(t, sizeof t, "%lu.%03lu%s", (unsigned long)(b->hz / 1000000u),
              (unsigned long)(b->hz / 1000u % 1000u), now ? "  now" : "");
-    const int cw = UiLcdHy28_TextWidth("0", FONT_SMALL), fx = x + w - 8 - UiLcdHy28_TextWidth(t, FONT_SMALL);
+    const uint8_t f = sel ? P171_FONT_10B : P171_FONT_10;   /* the mockup's 10 px, semibold on the chosen row */
+    const int fh = Pmr171Font_Height(f), ty = band_top(yy, rh, rh - 4, f);
+    const int cw = Pmr171Font_Width("0000000000000000", f) / 16 + 1, fx = x + w - 8 - Pmr171Font_Width(t, f);
     int n = cw > 0 ? (fx - (x + 8)) / cw : 0;
     if (n > 38) n = 38;
     if (n < 0) n = 0;
     snprintf(nm, sizeof nm, "%-*s", n, b->name);
-    const int nx = x + 8 + UiLcdHy28_TextWidth(nm, FONT_SMALL);
-    UiLcdHy28_DrawFullRect(x + 2, yy, 3, w - 4, bg);
-    UiLcdHy28_DrawFullRect(x + 2, yy + 11, rh - 11, w - 4, bg);
-    UiLcdHy28_DrawFullRect(x + 2, yy + 3, 8, 6, bg);
-    UiLcdHy28_DrawFullRect(x + w - 8, yy + 3, 8, 6, bg);
+    const int nx = x + 8 + Pmr171Font_Width(nm, f);
+    if (ty > yy)
+        UiLcdHy28_DrawFullRect(x + 2, yy, ty - yy, w - 4, bg);
+    if (ty + fh < yy + rh)
+        UiLcdHy28_DrawFullRect(x + 2, ty + fh, yy + rh - ty - fh, w - 4, bg);
+    UiLcdHy28_DrawFullRect(x + 2, ty, fh, 6, bg);
+    UiLcdHy28_DrawFullRect(x + w - 8, ty, fh, 6, bg);
     if (fx > nx)
-        UiLcdHy28_DrawFullRect(nx, yy + 3, 8, fx - nx, bg);
-    UiLcdHy28_PrintText(x + 8, yy + 3, nm, col(c->fg), bg, FONT_SMALL);
-    UiLcdHy28_PrintText(fx, yy + 3, t, sel ? col(c->amb) : col(c->dim), bg, FONT_SMALL);
+        UiLcdHy28_DrawFullRect(nx, ty, fh, fx - nx, bg);
+    Pmr171Font_Print(x + 8, ty, nm, col(c->fg), bg, f);
+    Pmr171Font_Print(fx, ty, t, sel ? col(c->amb) : col(c->dim), bg, f);
 }
 
 /* The band list, as the mockup's drawPop for a list. Opened: the whole list; a row
@@ -202,9 +216,8 @@ static void draw_list(void)
     UiLcdHy28_DrawFullRect(x - 1, y - 1, h + 2, w + 2, col(c->amb));
     UiLcdHy28_DrawFullRect(x, y, h, w, col(c->panel));
     UiLcdHy28_DrawFullRect(x, y, 16, w, col(c->amb));
-    UiLcdHy28_PrintText(x + 6, y + 4, "Band", col(c->bg), col(c->amb), FONT_SMALL);
-    const char* tip = "MENU tunes there";
-    UiLcdHy28_PrintText(x + w - 6 - UiLcdHy28_TextWidth(tip, FONT_SMALL), y + 4, tip, col(c->bg), col(c->amb), FONT_SMALL);
+    Pmr171Font_Print(x + 6, band_top(y, 16, 12, P171_FONT_10B), "Band", col(c->bg), col(c->amb), P171_FONT_10B);   /* drawPop's title, baseline 12 */
+    Pmr171Font_PrintRight(x + w - 6, band_top(y, 16, 12, P171_FONT_9), "MENU tunes there", col(c->bg), col(c->amb), P171_FONT_9);
     for (int i = 0; i < st.nb; i++)
         list_row(c, i, x, y, w, rh);
     list_drawn = st.row;
