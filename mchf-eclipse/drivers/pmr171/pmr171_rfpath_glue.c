@@ -15,14 +15,16 @@ static uint8_t rfpath_a;
 
 /* For an SWD read of the band path on tuning (docs/reports/expander-rx.md): the calls from
  * RadioManagement_SetHWFiltersForFrequency, the variant reads that failed, rfp_apply's last
- * result (0 OK, -1 none yet) and the frequency it was given. */
+ * result (0 OK, -1 none yet) and the frequency it was given; then the variant (docs/reports/rx-fix.md):
+ * the row 0 read's state (rfpath_ready), A, the saved model and the model used (0xFF: none). */
 volatile struct
 {
     uint32_t calls;
     uint32_t variant_fails;
     int32_t last_apply;
     uint32_t last_hz;
-} pmr171_rfpath_diag = { 0, 0, -1, 0 };
+    uint32_t variant;
+} pmr171_rfpath_diag = { 0, 0, -1, 0, 0xFF000000u };
 
 static void Pmr171RfPath_Wait(void *ctx, unsigned ms)
 {
@@ -49,14 +51,12 @@ static int Pmr171RfPath_Variant(rfp_variant_t *v)
             pmr171_rfpath_diag.variant_fails++;
         }
     }
-    if (rfpath_ready != 1 || pmr171_rfpath_model > 7)
-    {
-        return 0;
-    }
-    v->a = rfpath_a;
-    v->b = pmr171_rfpath_model;
-    v->region = 0; /* the stock's "ALL"; with no flags set it only matters for model 0 */
-    return 1;
+    // a saved model outside 0-7 (the 0xFF older images saved as their default) gives this board's own
+    const int ok = rfpath_ready == 1
+        && rfp_variant_for(rfpath_a, pmr171_rfpath_model, PMR171_RFPATH_MODEL_DEFAULT, v) == RFP_OK;
+    pmr171_rfpath_diag.variant = (uint32_t)rfpath_ready | (uint32_t)rfpath_a << 8
+        | (uint32_t)pmr171_rfpath_model << 16 | (uint32_t)(ok ? v->b : 0xFFu) << 24;
+    return ok;
 }
 
 int Pmr171RfPath_SetFrequency(uint32_t hz)
