@@ -807,7 +807,11 @@ void UiDriver_DebugInfo_DisplayEnable(bool enable)
 
 void UiDriver_SpectrumChangeLayoutParameters()
 {
+#ifndef PMR171_BOARD
 	UiSpectrum_WaterfallClearData();
+#endif
+	// PMR-171: the waterfall keeps its lines over a mode or filter change, as the stock's
+	// does; clearing them showed as a black flash
 	AudioDriver_SetProcessingChain(ts.dmod_mode, false);
 
 

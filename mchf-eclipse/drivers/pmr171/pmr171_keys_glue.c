@@ -12,6 +12,7 @@
 #include "keys.h"
 #if defined(PMR171_CAT)
 #include "pmr171_uikeys_glue.h"
+#include "uikeys.h"
 #endif
 #include "ui_rotary.h"
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
@@ -89,6 +90,7 @@ int32_t  Pmr171Oproto_LinkTurn(void);
 uint32_t Pmr171Keys_Physical(void) { return km_phys; }
 int Pmr171Keys_FromPanel(uint8_t code) { return keys_from_panel(&km_state, code); }
 static uint32_t km_last_tick;
+volatile pmr171_keylog_t pmr171_keylog __attribute__((used)) = { PMR171_KEYLOG_MAGIC, 0, 0, 0 };
 
 /* Stock key code to UHSDR button: only names the trace backs (likely); the rest
  * stay unmapped until the SWD read with keys held. */
@@ -139,27 +141,38 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     /* the panel's LEFT takes control back: the link's keys stay out while it is down */
     const keys_event_t ev = keys_step_src(&km_state, &keys_default_timing, bits, link, 1ul << KEY_LEFT,
                                           (uint16_t)(dt > 1000u ? 1000u : dt));
-    uint32_t stable = km_state.stable, buttons = 0, ours = 0;
-#if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    Pmr171ChanUi_KeyEvent((uint8_t)ev.kind, ev.code);
-    if (Pmr171ChanUi_OwnsKeys())   /* channel mode has MENU, LEFT and RIGHT, not UHSDR */
-        ours = (1ul << KEY_MENU) | (1ul << KEY_LEFT) | (1ul << KEY_RIGHT);
-#endif
-#if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    if (!Pmr171ChanUi_OwnsKeys())    /* the main screen: our key map has the keys, UHSDR's buttons none */
+    if (ev.kind != KEYS_EV_NONE && ev.code < 32u)
     {
-        ours |= Pmr171UiKeys_Owned(stable);
-        if (ev.kind != KEYS_EV_NONE)
-            Pmr171UiKeys_Event(ev.kind == KEYS_EV_LONG, ev.code);
+        pmr171_keylog.last = ev.code | (uint32_t)ev.kind << 8
+                             | (uint32_t)(keys_from_panel(&km_state, ev.code) != 0) << 16;
+        pmr171_keylog.seen |= 1ul << ev.code;
+        pmr171_keylog.count++;
     }
+    uint32_t stable = km_state.stable, buttons = 0, pass = 0xffffffffu, uh = 0;
+    for (unsigned i = 0; i < sizeof km_buttons / sizeof km_buttons[0]; i++)
+        uh |= 1ul << km_buttons[i].code;
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    /* Each event goes to one handler (uikeys.h uk_route): our map on the main screen,
+     * channel mode, or UHSDR's buttons in its menu. */
+    const unsigned who = Pmr171ChanUi_OwnsKeys() ? (unsigned)UK_S_CHAN : Pmr171UiKeys_Who(stable);
+    if (ev.kind != KEYS_EV_NONE)
+        switch (uk_route(who, ev.code, ev.kind == KEYS_EV_LONG, uh)) {
+        case UK_R_CHAN: Pmr171ChanUi_KeyEvent((uint8_t)ev.kind, ev.code); break;
+        case UK_R_OURS: Pmr171UiKeys_Event(ev.kind == KEYS_EV_LONG, ev.code); break;
+        default: break;   /* UHSDR reads its buttons below; the rest do nothing */
+        }
+    pass = uk_uhsdr_mask(who, uh);
 #else
     (void)ev;
 #endif
     for (unsigned i = 0; i < sizeof km_buttons / sizeof km_buttons[0]; i++)
-        if (stable & ~ours & (1ul << km_buttons[i].code))
+        if (stable & pass & (1ul << km_buttons[i].code))
             buttons |= 1ul << km_buttons[i].button;
+    /* UHSDR's raw key read (UiDriver_IsButtonPressed, Keypad_IsKeyPressed) takes key bits
+     * as button numbers: given the stock codes, code 10 read as F1 and opened its menu on
+     * every MENU or knob press. It gets the buttons instead, so both reads agree. */
     if (raw)
-        *raw = stable;
+        *raw = buttons;
     return buttons;
 }
 
