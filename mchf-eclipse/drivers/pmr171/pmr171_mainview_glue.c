@@ -6,6 +6,7 @@
 #include "ui_spectrum.h"
 #include "radio_management.h"
 #include "audio_driver.h"
+#include "pmr171_power_glue.h"   /* pmr171_diag */
 #include "audio_filter.h"
 #include "audio_agc.h"
 #include "pmr171_rfpath_glue.h"
@@ -136,7 +137,7 @@ void Pmr171MainView_Refresh(void)
 {
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL || ts.Layout != &layout) { return; }
-    char w[8], st[16];
+    char w[16], st[24];
     /* the strip: VFO, mode, filter width, NR and NB */
     /* drawn over in place, never cleared first: a clear shows on the panel as a flash.
      * Fills go only where no text is drawn: above and below the text line, the gaps. */
@@ -165,6 +166,10 @@ void Pmr171MainView_Refresh(void)
     static const char* const agc[] = { "AGC-vL", "AGC-L", "AGC-S", "AGC-M", "AGC-F", "AGC off" };
     strip_text(&x, y, agc_wdsp_conf.mode < 6 ? agc[agc_wdsp_conf.mode] : "", C(dim), sb);
     strip_text(&x, y, nr && nb ? "NR+NB" : nr ? "NR" : nb ? "NB" : "", C(dim), sb);
+    pmr171_diag.rx_set = ts.dmod_mode | (uint32_t)ts.dsp.active << 8 | (uint32_t)agc_wdsp_conf.mode << 16
+            | (uint32_t)ts.dsp.nb_setting << 24;
+    pmr171_diag.rx_store = (pmr171_diag.rx_store & 0xFFFF0000u)
+            | (ts.filters_p ? (FilterInfo[ts.filters_p->id].width & 0xFFFFu) : 0);
     char pw[12];
     UiDriver_Power2String(pw, sizeof pw, ts.power);
     snprintf(st, sizeof st, "PA %s", pw);
@@ -175,8 +180,7 @@ void Pmr171MainView_Refresh(void)
     const bool split = is_splitmode();
     const char* lbl = split ? (vfo_b ? "TX A" : "TX B") : (vfo_b ? "A" : "B");
     UiLcdHy28_PrintText(m->vfo.x, m->vfo.y, lbl, col(split ? MV_AMB : MV_DIM), Black, 0);
-    if (df.tuning_step >= 1000) { snprintf(st, sizeof st, "STEP %lu kHz", (unsigned long)(df.tuning_step / 1000)); }
-    else { snprintf(st, sizeof st, "STEP %lu Hz", (unsigned long)df.tuning_step); }
+    snprintf(st, sizeof st, "STEP %s", mv_fmt_step(df.tuning_step, w));
     char pad[16];
     snprintf(pad, sizeof pad, "%-13.13s", st);   /* spaces cover a longer old label: no clear */
     UiLcdHy28_DrawFullRect(m->step_x, m->vfo.y, 2, 13 * MV_CW, Black);

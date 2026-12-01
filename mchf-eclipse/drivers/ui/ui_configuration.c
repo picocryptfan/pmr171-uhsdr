@@ -74,6 +74,10 @@ uint8_t pmr171_rs232 = PMR171_RS232_STOCK; // EEPROM_PMR171_RS232: the RS-232 CA
 
 #include "uhsdr_hw_i2c.h"
 #include "uhsdr_rtc.h"
+#ifdef PMR171_BOARD
+#include "pmr171_power_glue.h"   /* pmr171_diag */
+#include "mainview.h"           /* mv_cfg_has_record */
+#endif
 
 // a page transfer copies ids 0 to NB_OF_VAR - 1 only (uhsdr_flash.c): an id at NB_OF_VAR or above would be lost
 #if (MAX_VAR_ADDR >= NB_OF_VAR)
@@ -801,14 +805,24 @@ void UiReadSettingEEPROM_Filter(bool load_default)
     if (load_default)
     {
         // A fresh config starts SSB on the 3.2k BPF, the nearest path to the owner's
-        // 650 Hz-3.2 kHz on the stock (docs/reports/audio-ear.md)
-        for (uint16_t p = 0; p < AUDIO_FILTER_PATH_NUM; p++)
+        // 650 Hz-3.2 kHz on the stock (docs/reports/audio-ear.md); CW 500 Hz, AM 6 kHz
+        // (rx-sound: the stock's first path, 300 Hz, sounds muffled)
+        static const struct { uint8_t fm; uint8_t id; const char* name; } dflt[] =
         {
-            if (FilterPathInfo[p].id == AUDIO_3P2KHZ
-                    && strcmp(FilterPathInfo[p].name, "BPF") == 0)
+            { FILTER_MODE_SSB, AUDIO_3P2KHZ, "BPF" }, { FILTER_MODE_CW, AUDIO_500HZ, NULL },
+            { FILTER_MODE_AM, AUDIO_6P0KHZ, NULL },
+        };
+        for (size_t d = 0; d < sizeof dflt / sizeof dflt[0]; d++)
+        {
+            for (uint16_t p = 0; p < AUDIO_FILTER_PATH_NUM; p++)
             {
-                ts.filter_path_mem[FILTER_MODE_SSB][0] = p;
-                break;
+                if (FilterPathInfo[p].id == dflt[d].id
+                        && (FilterPathInfo[p].mode & (1u << dflt[d].fm)) != 0
+                        && (dflt[d].name == NULL || strcmp(FilterPathInfo[p].name, dflt[d].name) == 0))
+                {
+                    ts.filter_path_mem[dflt[d].fm][0] = p;
+                    break;
+                }
             }
         }
     }
@@ -1054,7 +1068,18 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
 
     uint32_t value32;
 
-
+#ifdef PMR171_BOARD
+    /* rx-sound: a store without our record (blank, the stock's sectors after a restore)
+     * or no store at all gives every setting its default at once */
+    {
+        uint16_t n = 0;
+        const uint16_t st = ConfigStorage_ReadVariable(EEPROM_NUMBER_OF_ENTRIES, &n);
+        const bool rec = mv_cfg_has_record(ts.configstore_in_use == CONFIGSTORE_IN_USE_FLASH, st, n, EEPROM_FIRST_UNUSED);
+        if (!rec) { load_eeprom_defaults = true; }
+        pmr171_diag.rx_store = (pmr171_diag.rx_store & 0xFFFFu) | (rec ? 1u << 16 : 0) | 1u << 17
+                | (uint32_t)(uint8_t)ts.configstore_in_use << 24;
+    }
+#endif
 
     UiConfiguration_ReadConfigEntries(load_eeprom_defaults, UiConfiguration_NeedsDefaultIndex());
 #ifdef PMR171_BOARD
