@@ -21,12 +21,10 @@ typedef struct
 
 enum
 {
-    P171_FONT_8,
-    P171_FONT_9,
-    P171_FONT_9B,
     P171_FONT_10,
-    P171_FONT_10B,
-    P171_FONT_26B,
+    P171_FONT_11,
+    P171_FONT_11B,
+    P171_FONT_28B,
     P171_FONT_COUNT
 };
 
