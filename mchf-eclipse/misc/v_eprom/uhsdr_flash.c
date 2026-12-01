@@ -146,7 +146,7 @@ static void pmr171_flash_unlock(void)
 }
 /* Read over SWD by the diag row: [0] Flash_Init's result (low 16, 0 ok) | the unlock bits
  * above << 16; [1] the last save's result (low 16, 0 ok) | saves since start << 16;
- * [2] the last failed flash step (PMR171_ST_*, 0 none) | where << 8 (the flash word's index
+ * [2] the first failed flash step since start (PMR171_ST_*, 0 none) | where << 8 (the flash word's index
  * from sector 10 for a program, the sector for an erase); [3] bank 2's error bits then
  * (SR2's, at their own places) | the HAL's error code for bank 2 >> 12 (bits 0-8). */
 volatile uint32_t pmr171_store_state[4] __attribute__((used)) = { 0xFFFFu, 0xFFFFu, 0u, 0u };
@@ -183,12 +183,26 @@ static bool pmr171_flash_idle(void)
     return false;
 }
 
+/* [2]-[3] keep the first failure since start: a later failure or a note never covers it
+ * (store-12: the channel import's read-back failure hid Flash_Init's). A note (a read-back
+ * passed on a re-read or after a re-issue) is kept only over no failure. */
+#define PMR171_RB_PASSED   (1u << 30)
+#define PMR171_RB_REISSUED (1u << 31)
+static void pmr171_keep(uint32_t f, uint32_t e)
+{
+    const uint32_t cur = pmr171_store_state[2];
+    if ((cur & 0xFFu) == 0 || (cur & PMR171_RB_PASSED))
+    {
+        pmr171_store_state[2] = f;
+        pmr171_store_state[3] = e;
+    }
+}
+
 /* hal_err: the HAL's error code, read by Flash_Erase or Flash_Program (the only functions
  * the layout check lets touch pFlash), 0 when the HAL call returned OK */
 static HAL_StatusTypeDef pmr171_flash_fail(uint32_t step, uint32_t where, uint32_t sr, uint32_t hal_err)
 {
-    pmr171_store_state[2] = step | (where & 0x3FFFu) << 8;
-    pmr171_store_state[3] = (sr & PMR171_SR_ERRS) | ((hal_err >> 12) & 0x1FFu);
+    pmr171_keep(step | (where & 0x3FFFu) << 8, (sr & PMR171_SR_ERRS) | ((hal_err >> 12) & 0x1FFu));
     return HAL_ERROR;
 }
 
@@ -433,14 +447,19 @@ static bool pmr171_fw_blank(uint32_t addr)
  * bad read is kept in pmr171_store_state, on a failure and on a pass by a re-read (that one
  * only over no failure): [2] step 8 | where << 8 | 1 << 22 if unreadable | the first word
  * that differs (0-7) << 23 | reads made << 26 | 1 << 30 passed on a re-read; [3] the value
- * read at that word, or, unreadable, SR2's ECC bits and CFSR's bus fault bits (8-15). */
+ * read at that word, or, unreadable, SR2's ECC bits and CFSR's bus fault bits (8-15).
+ * Bit 31: the program was issued again (store-12, Flash_Program). The words go to *f and
+ * *e (0 for a pass on the first read); the caller keeps them. */
 #define PMR171_READBACK_TRIES 4u
 #define PMR171_RB_UNREADABLE  (1u << 22)
-#define PMR171_RB_PASSED      (1u << 30)
-static HAL_StatusTypeDef pmr171_readback(uint32_t addr, const uint32_t* words, uint32_t where)
+#define PMR171_ISSUES         2u
+static HAL_StatusTypeDef pmr171_readback(uint32_t addr, const uint32_t* words, uint32_t where,
+                                         uint32_t* f, uint32_t* e)
 {
     uint32_t p[PMR171_FW_WORDS];
     uint32_t note = 0, ev = 0;
+    *f = 0;
+    *e = 0;
     for (uint32_t t = 1; t <= PMR171_READBACK_TRIES; t++)
     {
         uint32_t bad, val;
@@ -459,10 +478,10 @@ static HAL_StatusTypeDef pmr171_readback(uint32_t addr, const uint32_t* words, u
             }
             if (i == PMR171_FW_WORDS)
             {
-                if (t > 1 && ((pmr171_store_state[2] & 0xFFu) == 0 || (pmr171_store_state[2] & PMR171_RB_PASSED)))
+                if (t > 1)
                 {
-                    pmr171_store_state[2] = PMR171_ST_READBACK | (where & 0x3FFFu) << 8 | note | t << 26 | PMR171_RB_PASSED;
-                    pmr171_store_state[3] = ev;
+                    *f = PMR171_ST_READBACK | (where & 0x3FFFu) << 8 | note | t << 26 | PMR171_RB_PASSED;
+                    *e = ev;
                 }
                 return HAL_OK;
             }
@@ -475,8 +494,8 @@ static HAL_StatusTypeDef pmr171_readback(uint32_t addr, const uint32_t* words, u
             ev = val;
         }
     }
-    pmr171_store_state[2] = PMR171_ST_READBACK | (where & 0x3FFFu) << 8 | note | PMR171_READBACK_TRIES << 26;
-    pmr171_store_state[3] = ev;
+    *f = PMR171_ST_READBACK | (where & 0x3FFFu) << 8 | note | PMR171_READBACK_TRIES << 26;
+    *e = ev;
     return HAL_ERROR;
 }
 
@@ -506,12 +525,40 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
     {
         buf[i] = words[i];
     }
-    const HAL_StatusTypeDef hal = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
-    retval = pmr171_flash_done(hal, hal != HAL_OK ? pFlash.ErrorCode : 0u,
-                               PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, where);
-    if (retval == HAL_OK)
+    /* store-12: on image N's first start every second program left its word erased, with the
+     * HAL's OK and no error bit in SR2 (sector 10's valid mark, the channel store's word 2).
+     * A word that still reads erased, readable, after every read-back read was never
+     * programmed, so it may take the program again: once, kept in [2] (bit 31) pass or fail. */
+    uint32_t f = 0, e = 0, f1 = 0, e1 = 0;
+    for (uint32_t issue = 1; ; issue++)
     {
-        retval = pmr171_readback(toAddress, words, where);
+        const HAL_StatusTypeDef hal = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
+        retval = pmr171_flash_done(hal, hal != HAL_OK ? pFlash.ErrorCode : 0u,
+                                   PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, where);
+        if (retval != HAL_OK)
+        {
+            return retval;
+        }
+        retval = pmr171_readback(toAddress, words, where, &f, &e);
+        if (issue == 1)
+        {
+            f1 = f;
+            e1 = e;
+        }
+        else
+        {
+            f = f1 | PMR171_RB_REISSUED | (retval == HAL_OK ? PMR171_RB_PASSED : 0u);
+            e = e1;
+        }
+        if (retval == HAL_OK || issue >= PMR171_ISSUES || !pmr171_fw_blank(toAddress)
+            || pmr171_flash_ready(PMR171_ST_PROGRAM_BUSY, where) != HAL_OK)
+        {
+            break;
+        }
+    }
+    if (f != 0)
+    {
+        pmr171_keep(f, e);
     }
     return retval;
 }
