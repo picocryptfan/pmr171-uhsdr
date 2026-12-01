@@ -2590,6 +2590,14 @@ void UiDriver_UpdateFrequency(bool force_update, enum UpdateFrequencyMode_t mode
 				UiDriver_DisplayBandForFreq(dial_freq);
 				// check which band in which we are currently tuning and update the display
 
+#ifdef PMR171_BOARD
+				if (Pmr171MainView_Active())   // vfoLine: the other VFO, the TX one in amber in split
+				{
+					UiDriver_UpdateLcdFreq(is_splitmode() ? RadioManagement_GetTXDialFrequency() : vfo[is_vfo_b() ? VFO_A : VFO_B].band[ts.band->band_mode].dial_value,
+							is_splitmode() ? Pmr171MainView_Amber() : Pmr171MainView_Dim(), UFM_SECONDARY);
+				}
+				else
+#endif
 				UiDriver_UpdateLcdFreq(RadioManagement_GetRXDialFrequency() ,White, UFM_SECONDARY);
 				// set mode parameter to UFM_SECONDARY to update secondary display (it shows real RX frequency if RIT is being used)
 				// color argument is not being used by secondary display
@@ -2648,6 +2656,10 @@ static void UiDriver_UpdateFreqDisplay(uint64_t dial_freq, uint32_t pos_x_loc, u
     const uint16_t group_space = 3* font_width + font_width/2;
 
     const uint16_t x_right = pos_x_loc + (9* font_width);
+#ifdef PMR171_BOARD
+    // the main view: nothing left of the panel, and the VFO line's frequency stays right of "TX B "
+    const int32_t x_min = Pmr171MainView_Active() && pos_x_loc == ts.Layout->TUNE_SFREQ.x && pos_y_loc == ts.Layout->TUNE_SFREQ.y ? (int32_t)pos_x_loc : 0;
+#endif
 
     for (uint32_t idx = 3; idx < MAX_DIGITS; idx+=3)
     {
@@ -2656,7 +2668,7 @@ static void UiDriver_UpdateFreqDisplay(uint64_t dial_freq, uint32_t pos_x_loc, u
 
         digit[0] = '.';
 #ifdef PMR171_BOARD
-        if ((int32_t)x_right - digit_group * (int32_t)group_space + font_width / 2 + 1 < 0) { continue; }   // left of the panel
+        if ((int32_t)x_right - digit_group * (int32_t)group_space + font_width / 2 + 1 < x_min) { continue; }   // left of the panel or the VFO line's label
 #endif
         uint32_t dot_clr = noshow?Black:color;
         if (digit_font != 5)
@@ -2680,7 +2692,7 @@ static void UiDriver_UpdateFreqDisplay(uint64_t dial_freq, uint32_t pos_x_loc, u
         uint32_t digit_clr = noshow?Black:color;
         // Update segment
 #ifdef PMR171_BOARD
-        if ((int32_t)x_right - digit_idx * (int32_t)font_width - digit_group * (int32_t)group_space < 0) { continue; }   // the 1 GHz digit: left of the panel
+        if ((int32_t)x_right - digit_idx * (int32_t)font_width - digit_group * (int32_t)group_space < x_min) { continue; }   // the 1 GHz cell
 #endif
         UiLcdHy28_PrintText(x_right -  digit_idx * font_width - (digit_group * group_space), pos_y_loc, digit, digit_clr, Black, digit_font);
     }

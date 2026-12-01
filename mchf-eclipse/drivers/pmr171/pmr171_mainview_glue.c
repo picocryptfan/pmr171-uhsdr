@@ -284,6 +284,7 @@ uint8_t Pmr171MainView_Meter(void) { return meter; }
 void Pmr171MainView_Dbm(int dbm) { s_dbm = (int16_t)dbm; }
 bool Pmr171MainView_Active(void) { return Pmr171MainView_Layout() != NULL && ts.Layout == &layout; }
 uint16_t Pmr171MainView_Amber(void) { return Pmr171MainView_Layout() != NULL ? C(amb) : Orange; }
+uint16_t Pmr171MainView_Dim(void) { return Pmr171MainView_Layout() != NULL ? C(dim) : Grey; }
 
 bool Pmr171MainView_Encoder(uint8_t row, uint8_t column, const char* label, bool active, const char* value)
 {

@@ -45,6 +45,7 @@ uint8_t Pmr171MainView_Meter(void);
 void Pmr171MainView_Dbm(int dbm);
 bool Pmr171MainView_Active(void);
 uint16_t Pmr171MainView_Amber(void);
+uint16_t Pmr171MainView_Dim(void);
 /* UHSDR's encoder boxes stay off in the main view: their values are kept here for ui-keys' panels */
 bool Pmr171MainView_Encoder(uint8_t row, uint8_t column, const char* label, bool active, const char* value);
 const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char** label, bool* active);
