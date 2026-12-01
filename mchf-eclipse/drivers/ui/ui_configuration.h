@@ -657,7 +657,11 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_APRS_PATH                     546     // PMR-171: APRS PATH 0 none, 1 WIDE1-1, 2 WIDE1-1,WIDE2-1 (1 by default)
 #define EEPROM_PMR171_APRS_SYM                      547     // PMR-171: APRS SYMBOL 0 car, 1 house, 2 walker, 3 bicycle, 4 truck, 5 boat (car by default)
 #define EEPROM_PMR171_KISS_TNC                      548     // PMR-171: KISS TNC, frames from a KISS program sent on the air (off by default)
-#define EEPROM_FIRST_UNUSED                         549		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_KEY_LABELS                    549     // PMR-171 SET: Key labels, 0 hide after 5 s, 1 always on (0 by default)
+#define EEPROM_PMR171_LINKED_VIEW                   550     // PMR-171 SET: Linked view, 0 when linked, 1 never (0 by default)
+#define EEPROM_PMR171_APPS_ORDER                    551     // PMR-171 SET: Apps shown, 0 all, 1 used ones first, stored only (0 by default)
+#define EEPROM_PMR171_CLOCK_SRC                     552     // PMR-171 SET: Clock, 0 from GPS, 1 from the laptop, 2 set by hand (0 by default)
+#define EEPROM_FIRST_UNUSED                         553		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

@@ -29,6 +29,8 @@ bool Pmr171UiKeys_TakeTurn(int32_t detents);
 void Pmr171UiKeys_Poll(void);
 /* True while the band list covers the spectrum (its redraw waits). */
 bool Pmr171UiKeys_Covers(void);
+void Pmr171UiKeys_SetStep(unsigned i);   /* SET's step row: uk_steps index */
+void Pmr171UiKeys_Uncover(void);         /* the main view drawn again whole */
 /* The key line: a message, or NULL and the pairs. */
 const char* Pmr171UiKeys_Message(void);
 const mv_key_t* Pmr171UiKeys_Bar(size_t* n);

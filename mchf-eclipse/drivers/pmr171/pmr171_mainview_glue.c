@@ -38,6 +38,7 @@ static int8_t clk_h = -1, clk_m = -1;
 static uint16_t step_ul_x;
 static char s_last[16];
 static uint16_t s_last_col;
+static bool hidden;   /* Pmr171MainView_Hide: an apps screen covers the main view */
 static uint8_t meter, s_count;   /* the VFO line's right (vfoLine): 0 S units, 1 dBm, 2 supply */
 static int16_t s_dbm = -127;
 static void vfo_left(void);
@@ -142,6 +143,7 @@ static const char* mode_name(void)
 
 void Pmr171MainView_Refresh(void)
 {
+    if (hidden) return;   /* an apps screen covers the main view */
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL || ts.Layout != &layout) { return; }
     char w[16], st[24];
@@ -198,6 +200,7 @@ static const struct { const char* s; int dbm; } scale[] = {
 
 void Pmr171MainView_SMeterScale(void)
 {
+    if (hidden) return;   /* an apps screen covers the main view */
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL) { return; }
     const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y;
@@ -226,6 +229,7 @@ void Pmr171MainView_SMeterScale(void)
    a supply warning shows the supply whatever the choice. No current sensor is read yet: volts only. */
 static void vfo_right(void)
 {
+    if (hidden) return;
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL || ts.Layout != &layout) { return; }
     char s[16];
@@ -252,6 +256,7 @@ static void vfo_right(void)
 
 void Pmr171MainView_SMeter(uint8_t count)
 {
+    if (hidden) return;
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL) { return; }
     const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y + 11;
@@ -266,6 +271,7 @@ void Pmr171MainView_SMeter(uint8_t count)
 
 static void keybar_draw(void)
 {
+    if (hidden) return;
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL) { return; }
     if (!keybar_on)
@@ -307,6 +313,7 @@ bool Pmr171MainView_KeyBarOn(void) { return keybar_on; }
 
 void Pmr171MainView_DrawFrame(void)
 {
+    if (hidden) return;   /* an apps screen covers the main view */
     Pmr171MainView_SMeterScale();
     keybar_draw();
     Pmr171MainView_Refresh();
@@ -314,6 +321,7 @@ void Pmr171MainView_DrawFrame(void)
 
 void Pmr171MainView_StepMark(void)
 {
+    if (hidden) return;   /* an apps screen covers the main view */
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL || ts.Layout != &layout) { return; }
     const uint16_t y = m->freq.y + Pmr171Font_Ascent(MV_F_FREQ) + 1;   /* bigFreq's underline: 1 px under the baseline, 2 rows */
@@ -328,6 +336,7 @@ void Pmr171MainView_StepMark(void)
 
 void Pmr171MainView_Voltage(const char* digits, uint16_t colour)
 {
+    if (hidden) return;
     snprintf(volts, sizeof volts, "%s", digits);
     volts_col = colour;
     const mv_layout_t* m = Pmr171MainView_Layout();
@@ -338,6 +347,7 @@ void Pmr171MainView_Voltage(const char* digits, uint16_t colour)
 void Pmr171MainView_NextMeter(void) { meter = (uint8_t)((meter + 1) % 3); vfo_right(); }
 uint8_t Pmr171MainView_Meter(void) { return meter; }
 void Pmr171MainView_Dbm(int dbm) { s_dbm = (int16_t)dbm; }
+void Pmr171MainView_Hide(bool on) { hidden = on; }
 bool Pmr171MainView_Active(void) { return Pmr171MainView_Layout() != NULL && ts.Layout == &layout; }
 uint16_t Pmr171MainView_Amber(void) { return Pmr171MainView_Layout() != NULL ? C(amb) : Orange; }
 static uint16_t vfo_freq_min;   /* the VFO line frequency's first digit */
@@ -355,6 +365,7 @@ static uint8_t vfo_font = MV_F_VFO;
 /* vfoLine's left: "B 7.074.000" dim, or "TX B 7.074.000" amber and semibold in split, over in place */
 static void vfo_left(void)
 {
+    if (hidden) return;
     const mv_layout_t* m = M;
     if (m == NULL) { return; }
     const bool split = is_splitmode(), vfo_b = is_vfo_b();
@@ -376,6 +387,7 @@ static void vfo_left(void)
  * leaves it to UHSDR's digits (no main view) */
 bool Pmr171MainView_Freq(uint64_t hz, uint16_t colour, bool vfo_line)
 {
+    if (hidden) return true;   /* drawn by no one while an apps screen is up */
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL || ts.Layout != &layout) { return false; }
     if (vfo_line) { vfo_hz = hz; vfo_hz_set = true; vfo_left(); return true; }
@@ -394,7 +406,7 @@ bool Pmr171MainView_Encoder(uint8_t row, uint8_t column, const char* label, bool
         snprintf(enc[row][column].value, sizeof enc[row][column].value, "%s", value);
         enc[row][column].active = active;
     }
-    return Pmr171MainView_Active();
+    return hidden || Pmr171MainView_Active();
 }
 
 const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char** label, bool* active)
@@ -407,6 +419,7 @@ const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char*
 
 void Pmr171MainView_Clock(uint8_t h, uint8_t mi)
 {
+    if (hidden) return;
     if (h == clk_h && mi == clk_m) { return; }
     clk_h = (int8_t)h; clk_m = (int8_t)mi;
     Pmr171MainView_Refresh();
