@@ -12,6 +12,7 @@
 #define PMR171_RFPATH_GLUE_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 #define PMR171_RFPATH_MODEL_UNSET 0xFFu
 /* The model table: the receive filter model each board ships as (enum cat_model). The
@@ -23,6 +24,14 @@
 
 /* Both defined in radio_management.c, which tools/panelsim compiles without the
  * expanders: the setting, and the switch Pmr171RfPath_Init installs (NULL before). */
+/* The model's name, keyed by the model id; NULL for an id not in the table (the TBR-119 and Q900 ids are not known yet).
+   The start-up view and the early boot screen both use it. */
+static inline const char* Pmr171_ModelName(uint8_t id)
+{
+    static const struct { uint8_t id; const char* name; } models[] = { { PMR171_RFPATH_MODEL_PMR171, "PMR-171" } };
+    for (size_t i = 0; i < sizeof models / sizeof *models; i++) { if (models[i].id == id) { return models[i].name; } }
+    return NULL;
+}
 extern uint8_t pmr171_rfpath_model; /* 0-7, or PMR171_RFPATH_MODEL_UNSET */
 extern int (*pmr171_rfpath_switch)(uint32_t hz);
 /* Whether pmr171_rfpath_switch(hz) would move a relay or path bit (the TX relay rule);

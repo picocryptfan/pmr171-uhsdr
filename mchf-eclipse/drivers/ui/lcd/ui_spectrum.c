@@ -244,6 +244,12 @@ static const scope_scaling_info_t scope_scaling_factors[SCOPE_SCALE_NUM+1] =
 #else
 #define SCOPE_BG Black
 #endif
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+static bool pmr171_data_only;   // the text or FT8 screen is up: the FFT and the waterfall lines run, nothing here is drawn
+#define SPECTRUM_DRAWS (!pmr171_data_only)
+#else
+#define SPECTRUM_DRAWS true
+#endif
 static void     UiSpectrum_DrawFrequencyBar();
 static void		UiSpectrum_CalculateDBm();
 
@@ -1212,7 +1218,7 @@ static void UiSpectrum_DrawWaterfall()
     sd.wfall_line_update++;                                 // update waterfall line count
     sd.wfall_line_update %= ts.waterfall.vert_step_size;    // clip it to number of lines per iteration
 
-    if(!sd.wfall_line_update)                               // if it's count is zero, it's time to move the waterfall up
+    if(!sd.wfall_line_update && SPECTRUM_DRAWS)             // if it's count is zero, it's time to move the waterfall up
     {
     	    // can't use modulo here, doesn't work if we use uint16_t,
     	    // since it 0-1 == 65536 and not -1 (it is an unsigned integer after all)
@@ -1607,7 +1613,7 @@ static void UiSpectrum_RedrawSpectrum()
 
         if (is_RedrawActive)
         {   //continue if there is no objection to display spectrum or waterfall
-            if(ts.dial_moved)
+            if(ts.dial_moved && SPECTRUM_DRAWS)   // kept set while not drawn: the bar is drawn when the spectrum is back
             {
                 ts.dial_moved = 0;	// Dial moved - reset indicator
                 UiSpectrum_DrawFrequencyBar();	// redraw frequency bar on the bottom of the display
@@ -1652,7 +1658,7 @@ static void UiSpectrum_RedrawSpectrum()
     case 5:	// rescale waterfall horizontally, apply brightness/contrast, process pallate and put vertical line on screen, if enabled.
     	if (is_RedrawActive)		//this is needed for overwrite prevention if menu was drawn when sd.state>4
     	{
-    		if(sd.RedrawType&Redraw_SCOPE)
+    		if((sd.RedrawType&Redraw_SCOPE) && SPECTRUM_DRAWS)
     		{
     			UiSpectrum_DrawScope(sd.Old_PosData, sd.FFT_Samples);
     		}
@@ -1926,12 +1932,13 @@ static void UiSpectrum_DrawFrequencyBar()
 
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 bool Pmr171UiKeys_Covers(void);   // pmr171_uikeys_glue.c
-bool Pmr171UiModes_Up(void);      // pmr171_uimodes_glue.c
+_Bool Pmr171UiModes_Up(void);     // pmr171_uimodes_glue.c (_Bool as its header: bool is int in UHSDR files)
 #endif
 void UiSpectrum_Redraw()
 {
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    if (Pmr171UiKeys_Covers() || Pmr171UiModes_Up()) { return; }   // the band list, or the text or FT8 screen, is over the spectrum
+    if (Pmr171UiKeys_Covers()) { return; }   // the band list is over the spectrum
+    pmr171_data_only = Pmr171UiModes_Up();   // the text or FT8 screen: the data work runs (the small spectrum, the S-meter), no draws
 #endif
     // Only in RX mode and NOT while powering down or in menu mode or if displaying memory information
     if (
@@ -1968,6 +1975,38 @@ void UiSpectrum_Redraw()
 
 
 
+
+#ifdef PMR171_BOARD
+// The text screen's small spectrum (the mockup's vDec): the centre eighth of the newest waterfall lines, zoomed
+// into x..x+w by y..y+h, newest at the top, with the passband edges in edge. Draws only when a new line is in,
+// or always with force.
+void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force)   // uint8_t: bool is int here, _Bool in the glue
+{
+    static uint32_t drawn_line = 0xFFFFFFFFu;
+    const uint16_t ww = slayout.wfall.w, cw = ww / 8, sx = (ww - cw) / 2;
+    if (w == 0 || h == 0 || cw == 0 || sd.wfall_size == 0 || ts.txrx_mode != TRX_MODE_RX) { return; }
+    if (!force && sd.wfall_line == drawn_line) { return; }
+    drawn_line = sd.wfall_line;
+    float32_t bw_px, left_px;
+    UiSpectrum_CalculateDisplayFilterBW(&bw_px, &left_px);
+    const int32_t ea = (int32_t)((left_px - sx) * w / cw), eb = (int32_t)((left_px + bw_px - sx) * w / cw);
+    uint16_t buf[w];
+    UiLcdHy28_BulkPixel_OpenWrite(x, w, y, h);
+    uint32_t lptr = sd.wfall_line % sd.wfall_size;
+    for (uint16_t r = 0; r < h; r++)
+    {
+        lptr = lptr ? lptr - 1 : sd.wfall_size - 1u;   // the main waterfall's order: the newest complete line first
+        const uint8_t* const line = &sd.waterfall[lptr * ww];
+        for (uint16_t i = 0; i < w; i++)
+        {
+            const uint8_t v = r < sd.wfall_size ? line[sx + (uint32_t)i * cw / w] : 0;
+            buf[i] = (i == ea || i == eb) ? edge : sd.waterfall_colours[v < NUMBER_WATERFALL_COLOURS ? v : NUMBER_WATERFALL_COLOURS - 1];
+        }
+        UiLcdHy28_BulkPixel_PutBuffer(buf, w);
+    }
+    UiLcdHy28_BulkPixel_CloseWrite();
+}
+#endif
 
 //void ui_spectrum_init_cw_snap_display (bool visible)
 void UiSpectrum_InitCwSnapDisplay (bool visible)

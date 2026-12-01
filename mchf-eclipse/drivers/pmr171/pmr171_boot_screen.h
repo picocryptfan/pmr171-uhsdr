@@ -10,6 +10,7 @@
 #define PMR171_BOOT_SCREEN_H
 
 #include "ui_lcd_st7789.h"
+#include "pmr171_rfpath_glue.h"   /* the model table */
 
 extern const sFONT GL_Font16x24, GL_Font8x12;
 
@@ -33,7 +34,9 @@ static char* pmr171_boot_put_u32(char* p, uint32_t v)
 static inline void Pmr171_BootScreen_Draw(const St7789_Bus* bus)
 {
     St7789_Init(bus);
-    St7789_DrawText(bus, 8, 8, "PMR-171", PMR171_BOOT_FG, PMR171_BOOT_BG, &GL_Font16x24);
+    /* before the settings are read: this build's board, from the start-up view's model table */
+    const char* model = Pmr171_ModelName(PMR171_RFPATH_MODEL_DEFAULT);
+    St7789_DrawText(bus, 8, 8, model != NULL ? model : "open firmware", PMR171_BOOT_FG, PMR171_BOOT_BG, &GL_Font16x24);
     St7789_DrawText(bus, 8, 32, "open firmware", PMR171_BOOT_FG, PMR171_BOOT_BG, &GL_Font16x24);
     St7789_DrawText(bus, 8, 64, "boot test, TX compiled out", PMR171_BOOT_DIM, PMR171_BOOT_BG, &GL_Font8x12);
     St7789_DrawText(bus, 8, 80, "built " __DATE__ " " __TIME__, PMR171_BOOT_DIM, PMR171_BOOT_BG, &GL_Font8x12);
