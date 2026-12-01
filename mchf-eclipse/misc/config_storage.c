@@ -125,7 +125,11 @@ uint16_t ConfigStorage_ReadVariable(uint16_t addr, uint16_t *value)
         break;
     }
     default:
+#ifdef PMR171_BOARD
+        retval = 1;     /* no store: nothing read, the caller takes the default (rx-sound) */
+#else
         retval = 0;
+#endif
     }
     return retval;
 }

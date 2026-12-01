@@ -25,6 +25,9 @@ typedef struct {
     /* panel-fix */
     uint32_t exp0_in;    /* after the panel reset: exp 0 input port | read status << 16 | read done << 24 */
     uint32_t spi2_cfg2;  /* SPI2 CFG2 after the panel start-up (AFCNTR, bit 31: pins driven between transfers) */
+    /* rx-sound: what the receiver runs with, set at each strip redraw */
+    uint32_t rx_set;     /* demod mode | ts.dsp.active << 8 | AGC mode << 16 | NB setting << 24 */
+    uint32_t rx_store;   /* filter width Hz | our record found << 16 | settings loaded << 17 | configstore_in_use << 24 */
 } pmr171_diag_t;
 extern volatile pmr171_diag_t pmr171_diag;
 
