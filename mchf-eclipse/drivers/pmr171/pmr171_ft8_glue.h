@@ -5,9 +5,9 @@
 #include <stddef.h>
 struct oproto_msg;
 
-extern uint8_t pmr171_ft8_mode;         /* EEPROM_PMR171_FT8: 0 off (default), 1 FT8, 2 FT4 */
+extern uint8_t pmr171_ft8_mode;         /* EEPROM_PMR171_FT8: 0 off (default), 1 FT8, 2 FT4, 3-6 JS8 Normal, Fast, Turbo, Slow */
 #define FT8_MODE_DEFAULT 0u
-#define FT8_MODE_MAX     2u
+#define FT8_MODE_MAX     6u
 
 extern uint8_t pmr171_ft8_wd;           /* EEPROM_PMR171_FT8_WD: the TX watchdog, minutes */
 extern uint16_t pmr171_ft8_station[8];  /* EEPROM_PMR171_FT8_STATION: callsign (12 bytes), grid (4), 2 an id */

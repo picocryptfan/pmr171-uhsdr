@@ -1,0 +1,234 @@
+/* PMR-171: JS8's own screen (the mockup's vJs8): the strip with the submode and the
+ * slot, the last slot's decodes, the stations heard and the messages to our call.
+ * Receive only: nothing here keys. P171 Mono, the main view's colours. */
+#include "uhsdr_board.h"
+#include "ui_driver.h"
+#include "ui_lcd_hy28.h"
+#include "radio_management.h"
+#include "pmr171_mainview_glue.h"
+#include "pmr171_ft8_glue.h"
+#include "pmr171_js8_glue.h"
+#include "pmr171_js8_ui.h"
+#include "pmr171_font.h"
+#include "mainview.h"
+#include "js8_station.h"
+#include <stdio.h>
+#include <string.h>
+
+#define W 320
+#define F11  P171_FONT_11
+#define F11B P171_FONT_11B
+#define ROWS 11u       /* the decodes: tops 29 to 189, 16 px apart, as the FT8 view */
+#define MAXL 48u
+#define ACT_ROWS 6u    /* heard: baselines 40 to 100 */
+#define MSG_N 3u       /* to us: baselines 132 to 192, two lines each */
+
+static const struct { const char *name; uint32_t ms; } SUB[4] = {
+    { "Normal", 15000u }, { "Fast", 10000u }, { "Turbo", 6000u }, { "Slow", 30000u } };
+static const um_pair_t bar[] = { { "knob", "pick" }, { "◀▶", "sort" }, { "MENU hold", "apps" } };   /* receive only */
+
+static char lt[MAXL][40];
+static um_ft8_line_t ln[MAXL];
+static uint8_t idx[MAXL], n_l, shown_s = 0xFFu, shown_sort = 0xFFu;
+static uint16_t shown_bar = 0xFFFFu;
+static uint32_t gen_l = 0xFFFFFFFFu;
+
+static const mv_colours_t *C(void) { const mv_layout_t *m = Pmr171MainView_Layout(); return m ? m->col : NULL; }
+static uint16_t col(uint32_t rgb) { return mv_rgb565(rgb); }
+static void rect(int x, int y, int w, int h, uint16_t c) { if (w > 0 && h > 0) UiLcdHy28_DrawFullRect((uint16_t)x, (uint16_t)y, (uint16_t)h, (uint16_t)w, c); }
+/* x and the baseline, cut to maxw; align 0 left, 2 right. The x after it. */
+static int text(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_t f, int align, int maxw)
+{
+    char b[72];
+    snprintf(b, sizeof b, "%s", t);
+    size_t l = strlen(b);
+    while (l > 0 && Pmr171Font_Width(b, f) > maxw)
+    {
+        do { b[--l] = 0; } while (l > 0 && (b[l] & 0xC0) == 0x80);
+    }
+    const int w = Pmr171Font_Width(b, f), top = base - Pmr171Font_Ascent(f);
+    const int x0 = align == 2 ? x - w : x;
+    if (x0 < 0 || top < 0)
+        return x;
+    Pmr171Font_Print((uint16_t)x0, (uint16_t)top, b, fg, bg, f);
+    return x0 + w;
+}
+
+bool Pmr171Js8Ui_On(void) { return pmr171_ft8_mode >= JS8_MODE_FIRST && pmr171_ft8_mode < JS8_MODE_FIRST + 4u; }
+static unsigned sub(void) { return Pmr171Js8Ui_On() ? pmr171_ft8_mode - JS8_MODE_FIRST : 0u; }
+static um_slot_t slot_now(void)
+{
+    uint8_t clk;
+    uint32_t utc, cyc;
+    (void)Pmr171Ft8_State(&clk, &utc, &cyc);
+    return um_ft8_slot((int64_t)utc, SUB[sub()].ms);
+}
+static void strip(const um_slot_t *sl, uint8_t sort)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->strip);
+    char b[24], ck[6];
+    rect(0, 0, W, 14, bg);
+    Pmr171MainView_ClockText(ck);
+    int end = W - 4;
+    if (ck[0])
+    {
+        (void)text(W - 4, 11, ck, col(c->dim), bg, F11, 2, W);
+        end = W - 4 - Pmr171Font_Width(ck, F11) - 7;
+    }
+    int x = text(4, 11, "JS8", col(c->amb), bg, F11, 0, W) + 7;
+    x = text(x, 11, SUB[sub()].name, col(c->amb), bg, F11, 0, W) + 7;
+    const uint32_t hz = (uint32_t)df.tune_new;
+    snprintf(b, sizeof b, "%lu.%03lu.%03lu", (unsigned long)(hz / 1000000u), (unsigned long)(hz / 1000u % 1000u), (unsigned long)(hz % 1000u));
+    x = text(x, 11, b, col(c->fg), bg, F11, 0, W) + 7;
+    x = text(x, 11, "RX", col(c->fg), bg, F11, 0, W) + 7;
+    snprintf(b, sizeof b, "%u s", (unsigned)sl->left_s);
+    x = text(x, 11, b, col(c->dim), bg, F11, 0, W) + 7;
+    snprintf(b, sizeof b, "sort: %s", um_sort_name[sort % UM_SORTS]);
+    if (x < end) (void)text(x, 11, b, col(c->dim), bg, F11, 0, end - x);
+    shown_s = sl->left_s;
+    shown_sort = sort;
+}
+static void progress(const um_slot_t *sl)
+{
+    const mv_colours_t *c = C();
+    const int w = W * sl->permille / 1000;
+    rect(0, 14, w, 2, col(c->amb));
+    rect(w, 14, W - w, 2, col(c->strip));
+    shown_bar = (uint16_t)w;
+}
+static void load(uint8_t sort)
+{
+    int n = 0;
+    uint32_t g = 0;
+    const struct js8_rx *d = Pmr171Js8_Decodes(&n, &g);
+    gen_l = g;
+    n_l = 0;
+    for (int i = 0; d && i < n && n_l < MAXL; i++)
+    {
+        if (Pmr171Js8_Line(i, lt[n_l], sizeof lt[n_l]) < 0)
+            continue;
+        ln[n_l] = (um_ft8_line_t){ d[i].snr, d[i].hz, lt[n_l] };
+        n_l++;
+    }
+    um_ft8_order(ln, n_l, sort, idx);
+}
+static void list(uint8_t sel)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg);
+    if (n_l && sel >= n_l) sel = (uint8_t)(n_l - 1u);
+    const unsigned first = sel >= ROWS ? sel - (ROWS - 1u) : 0u;
+    const struct js8_station *st = Pmr171Js8_Station(NULL);
+    const char *me = st && st->mycall[0] ? st->mycall : NULL;
+    char b[64];
+    for (unsigned i = 0; i < ROWS; i++)
+    {
+        const int y = 29 + (int)i * 16;
+        const unsigned k = first + i;
+        const bool on = k == sel && k < n_l;
+        rect(0, y, 209, 16, on ? col(c->amb) : bg);
+        if (k >= n_l)
+        {
+            if (k == 0) (void)text(4, y + 11, "No decodes yet", col(c->dim), bg, F11, 0, 205);
+            continue;
+        }
+        const um_ft8_line_t *l = &ln[idx[k]];
+        um_ft8_row(b, sizeof b, l);
+        const bool mine = me && strstr(l->text, me) != NULL;
+        const uint16_t fg = on ? bg : mine ? col(c->red) : strncmp(l->text, "CQ ", 3) == 0 ? col(c->amb) : col(c->fg);
+        (void)text(4, y + 11, b, fg, on ? col(c->amb) : bg, on || mine ? F11B : F11, 0, 205);
+    }
+}
+/* the right column: the stations heard, newest first, then the messages to us, newest first */
+static void side(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg);
+    const struct js8_station *st = Pmr171Js8_Station(NULL);
+    char b[24];
+    rect(210, 16, W - 210, 190, bg);
+    (void)text(214, 26, "Heard", col(c->dim), bg, F11, 0, W - 216);
+    const int na = st ? st->nact : 0;
+    uint8_t o[JS8_ACT_N];
+    for (int i = 0; i < na; i++)
+    {
+        int j = i;
+        for (; j > 0 && st->act[o[j - 1]].last_ms < st->act[i].last_ms; j--) o[j] = o[j - 1];
+        o[j] = (uint8_t)i;
+    }
+    for (unsigned i = 0; i < ACT_ROWS && (int)i < na; i++)
+    {
+        const struct js8_heard *h = &st->act[o[i]];
+        snprintf(b, sizeof b, "%d", (int)h->snr);
+        (void)text(W - 4, 40 + (int)i * 12, b, col(c->dim), bg, F11, 2, W);
+        (void)text(214, 40 + (int)i * 12, h->call, col(c->fg), bg, F11, 0, W - 250);
+    }
+    if (na == 0) (void)text(214, 40, "(none yet)", col(c->dim), bg, F11, 0, W - 216);
+    snprintf(b, sizeof b, "To %s", st && st->mycall[0] ? st->mycall : "us");
+    (void)text(214, 118, b, col(c->dim), bg, F11, 0, W - 216);
+    const int nm = st ? st->ninbox : 0;
+    for (unsigned i = 0; i < MSG_N && (int)i < nm; i++)
+    {
+        const struct js8_mail *m = &st->inbox[nm - 1 - (int)i];
+        const char *cmd = m->cmd >= 0 ? js8_cmd_name(m->cmd) : NULL;
+        const char *t = m->text[0] ? m->text : cmd ? cmd + (cmd[0] == ' ') : "";
+        (void)text(214, 132 + (int)i * 24, m->from, col(c->amb), bg, F11B, 0, W - 216);
+        (void)text(214, 144 + (int)i * 24, t, col(c->fg), bg, F11, 0, W - 216);
+    }
+    if (nm == 0) (void)text(214, 132, "(none yet)", col(c->dim), bg, F11, 0, W - 216);
+}
+
+void Pmr171Js8Ui_Line(void)
+{
+    const mv_colours_t *c = C();
+    rect(0, 206, W, 22, col(c->panel));
+    (void)text(4, 220, "Receive only: no heartbeat, no replies", col(c->dim), col(c->panel), F11B, 0, W - 8);
+}
+void Pmr171Js8Ui_Draw(uint8_t sel, uint8_t sort)
+{
+    const mv_colours_t *c = C();
+    if (c == NULL)
+        return;
+    const um_slot_t sl = slot_now();
+    strip(&sl, sort);
+    progress(&sl);
+    (void)text(4, 26, " dB   Hz  text", col(c->dim), col(c->bg), F11, 0, 205);
+    rect(209, 16, 1, 190, col(c->faint));
+    load(sort);
+    list(sel);
+    side();
+    Pmr171Js8Ui_Line();
+}
+unsigned Pmr171Js8Ui_Tick(uint8_t sel, uint8_t sort)
+{
+    if (C() == NULL)
+        return n_l;
+    const um_slot_t sl = slot_now();
+    if (sl.left_s != shown_s || sort != shown_sort) strip(&sl, sort);
+    if ((uint16_t)(W * sl.permille / 1000) != shown_bar) progress(&sl);
+    int n;
+    uint32_t g;
+    (void)Pmr171Js8_Decodes(&n, &g);
+    if (g != gen_l)
+    {
+        load(sort);
+        list(sel);
+        side();
+    }
+    return n_l;
+}
+void Pmr171Js8Ui_List(uint8_t sel, uint8_t sort)
+{
+    if (C() == NULL)
+        return;
+    if (sort != shown_sort)
+    {
+        um_ft8_order(ln, n_l, sort, idx);
+        const um_slot_t sl = slot_now();
+        strip(&sl, sort);
+    }
+    list(sel);
+}
+unsigned Pmr171Js8Ui_Lines(void) { return n_l; }
+size_t Pmr171Js8Ui_Bar(const um_pair_t **p) { *p = bar; return sizeof bar / sizeof bar[0]; }

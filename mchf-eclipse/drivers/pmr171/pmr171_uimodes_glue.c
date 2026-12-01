@@ -4,7 +4,7 @@
 **  and vFt8 (docs/screen-mockup.html). The lines, stats, slot and keys are
 **  ../../firmware/uimodes; the text comes from UHSDR's CW, RTTY and PSK decoders
 **  (UiDriver_TextMsgPutChar), the decodes from the FT8 glue. Nothing here transmits:
-**  the keys that send, call or answer do nothing and the key line says so.
+**  the keys that send, call or answer do nothing: the key line leaves them off, a press says so.
 **  License:   GNU GPLv3
 ************************************************************************************/
 #include "uhsdr_board.h"
@@ -15,11 +15,13 @@
 #include "psk.h"
 #include "cw_decoder.h"
 #include "audio_driver.h"
+#include "audio_filter.h"
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_uiapps_glue.h"
 #include "pmr171_uimodes_glue.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_js8_ui.h"
 #include "pmr171_font.h"
 #include "mainview.h"
 #include "uikeys.h"
@@ -32,6 +34,7 @@
 #define F11  P171_FONT_11
 #define F11B P171_FONT_11B
 #define F28B P171_FONT_28B
+#define F17B P171_FONT_17B   /* the S-label: the nearest to the mockup's 15 px bold */
 #define TEXT_ROWS 10u       /* baselines 103 to 211, 12 px apart */
 #define TEXT_TOP  103
 #define FT_ROWS   11u       /* tops 29 to 189, 16 px apart */
@@ -43,7 +46,10 @@ static bool ready, up, bar_on;
 static uint32_t bar_ms, last_ms, shown_hz, ft_gen, tick_ms;
 static uint8_t mode_was = 0xFFu, shown_s = 0xFFu, shown_sm = 0xFFu;
 static uint16_t shown_bar = 0xFFFFu;
-static char shown_stats[48];
+static char shown_stats[48], shown_strip[48];
+static bool msg_shown, js8_was;
+void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force);   /* ui_spectrum.c */
+static void ft_tx(void);
 /* the decoders' characters: one writer (the decoder, the audio interrupt for some), one reader (Poll) */
 static volatile uint8_t rq[256];
 static volatile uint8_t rq_h, rq_t;
@@ -88,7 +94,7 @@ static const char *mode_name(void)
     case UM_M_CW: return "CW";
     case UM_M_RTTY: return "RTTY";
     case UM_M_PSK: return "PSK31";
-    default: return pmr171_ft8_mode == 2u ? "FT4" : "FT8";
+    default: return Pmr171Js8Ui_On() ? "JS8" : pmr171_ft8_mode == 2u ? "FT4" : "FT8";
     }
 }
 static void fmt_hz(char *b, size_t n, uint32_t hz)
@@ -97,9 +103,35 @@ static void fmt_hz(char *b, size_t n, uint32_t hz)
 }
 
 /* ---- the key line, 228 to 240 (drawBar) ---- */
+/* a key's message, on its own line above the key line (the mockup's send line, 216-228) */
+static void msg_draw(void)
+{
+    const mv_colours_t *c = C();
+    if (s.msg)
+    {
+        rect(0, 216, W, 12, col(c->strip));
+        text(4, 225, s.msg, col(c->amb), col(c->strip), F11, 0, W - 8);
+        msg_shown = true;
+    }
+    else if (msg_shown)
+    {
+        msg_shown = false;
+        if (s.home == UM_H_FT8) ft_tx(); else rect(0, 216, W, 12, col(c->bg));
+    }
+}
+/* the strip's clock at its right, as the main view draws it (only while the RTC runs); returns where items stop */
+static int strip_clock(const char *ck, uint16_t bg)
+{
+    if (!ck[0])
+        return W - 4;
+    const int x = text(W - 4, 11, ck, col(C()->dim), bg, F11, 2, W);
+    (void)x;
+    return W - 4 - Pmr171Font_Width(ck, F11) - 7;
+}
 static void bar_draw(void)
 {
     const mv_colours_t *c = C();
+    msg_draw();
     if (!bar_on && !pmr171_key_labels)
     {
         rect(0, 228, W, 12, col(c->bg));
@@ -107,13 +139,8 @@ static void bar_draw(void)
     }
     const uint16_t bg = col(c->strip);
     rect(0, 228, W, 12, bg);
-    if (s.msg)
-    {
-        text(4, 237, s.msg, col(c->amb), bg, F11, 0, W - 8);
-        return;
-    }
     const um_pair_t *p;
-    const size_t n = um_bar(&s, &p);
+    const size_t n = s.home == UM_H_FT8 && Pmr171Js8Ui_On() ? Pmr171Js8Ui_Bar(&p) : um_bar(&s, &p);   /* JS8: its own screen */
     int x = 4;
     for (size_t i = 0; i < n; i++)
     {
@@ -125,13 +152,34 @@ static void bar_draw(void)
 }
 
 /* ---- the text screen (vDec) ---- */
-static void dec_strip(void)
+static void seg(int *x, int end, const char *t, uint16_t fg, uint16_t bg)
+{
+    if (t[0] && *x < end)
+        *x = text(*x, 11, t, fg, bg, F11, 0, end - *x) + 7;
+}
+/* the mockup's strip: VFO, mode, filter width, AFC, NR/NB, the clock; redrawn when one changes */
+static void dec_strip(bool force)
 {
     const mv_colours_t *c = C();
+    char wd[16] = "", ck[6], sig[sizeof shown_strip];
+    if (ts.filters_p)
+        mv_fmt_width(FilterInfo[ts.filters_p->id].width, wd);
+    Pmr171MainView_ClockText(ck);
+    const bool nr = (ts.dsp.active & DSP_NR_ENABLE) != 0, nb = (ts.dsp.active & DSP_NB_ENABLE) != 0;
+    const char *nx = nr && nb ? "NR+NB" : nr ? "NR" : nb ? "NB" : "";
+    snprintf(sig, sizeof sig, "%d%s|%s|%s|%s", is_vfo_b(), mode_name(), wd, nx, ck);
+    if (!force && strcmp(sig, shown_strip) == 0)
+        return;
+    memcpy(shown_strip, sig, sizeof sig);
     const uint16_t bg = col(c->strip);
     rect(0, 0, W, 16, bg);
-    int x = text(4, 11, is_vfo_b() ? "VFO B" : "VFO A", col(c->fg), bg, F11, 0, W) + 7;
-    text(x, 11, mode_name(), col(c->amb), bg, F11, 0, W);
+    const int end = strip_clock(ck, bg);
+    int x = 4;
+    seg(&x, end, is_vfo_b() ? "VFO B" : "VFO A", col(c->fg), bg);
+    seg(&x, end, mode_name(), col(c->amb), bg);
+    seg(&x, end, wd, col(c->fg), bg);
+    seg(&x, end, "AFC off", col(c->dim), bg);   /* UHSDR has no AFC: the mockup's "AFC +0 Hz" would be made up */
+    seg(&x, end, nx, col(c->dim), bg);
 }
 /* the VFO line's right: the S-label (sLabel), from UHSDR's S count as the main view's */
 static void dec_sm(bool force)
@@ -144,7 +192,7 @@ static void dec_sm(bool force)
     char b[8];
     mv_s_label_count(n, b);
     rect(240, 22, W - 240, 18, col(c->bg));
-    text(316, 37, b, col(c->fg), col(c->bg), F11B, 2, W);
+    text(316, 37, b, col(c->fg), col(c->bg), F17B, 2, W);
 }
 static void dec_freq(void)
 {
@@ -190,10 +238,10 @@ static void dec_rows(void) { for (unsigned r = 0; r < TEXT_ROWS; r++) dec_row(r)
 static void draw_dec(void)
 {
     const mv_colours_t *c = C();
-    dec_strip();
+    dec_strip(true);
     dec_freq();
-    rect(0, 40, W, 40, col(c->panel));   /* the mockup's small spectrum: not drawn yet */
-    text(4, 64, "Spectrum: in a later image", col(c->faint), col(c->panel), F11, 0, W - 8);
+    rect(0, 40, W, 40, col(c->panel));
+    UiSpectrum_Pmr171Zoom(0, 40, W, 40, col(c->amb), true);   /* the mockup's small spectrum */
     dec_stats(true);
     dec_rows();
 }
@@ -211,8 +259,10 @@ static void ft_strip(const um_slot_t *sl)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->strip);
-    char b[24];
+    char b[24], ck[6];
     rect(0, 0, W, 14, bg);
+    Pmr171MainView_ClockText(ck);
+    const int end = strip_clock(ck, bg);
     int x = text(4, 11, mode_name(), col(c->amb), bg, F11, 0, W) + 7;
     fmt_hz(b, sizeof b, (uint32_t)df.tune_new);
     x = text(x, 11, b, col(c->fg), bg, F11, 0, W) + 7;
@@ -221,7 +271,7 @@ static void ft_strip(const um_slot_t *sl)
     snprintf(b, sizeof b, "%u s", (unsigned)sl->left_s);
     x = text(x, 11, b, col(c->dim), bg, F11, 0, W) + 7;
     snprintf(b, sizeof b, "sort: %s", um_sort_name[s.sort % UM_SORTS]);
-    text(x, 11, b, col(c->dim), bg, F11, 0, W - x);
+    if (x < end) text(x, 11, b, col(c->dim), bg, F11, 0, end - x);
     shown_s = sl->left_s;
 }
 static void ft_bar(const um_slot_t *sl)
@@ -274,6 +324,7 @@ static void ft_list(void)
 }
 static void ft_tx(void)
 {
+    if (Pmr171Js8Ui_On()) { Pmr171Js8Ui_Line(); return; }
     const mv_colours_t *c = C();
     rect(0, 206, W, 22, col(c->panel));   /* the sending line: receive only, so always off */
     text(4, 220, s.odd ? "TX odd: off" : "TX even: off", col(c->dim), col(c->panel), F11B, 0, W - 8);
@@ -299,7 +350,7 @@ static void draw(void)
     if (c == NULL)
         return;
     rect(0, 0, W, 240, col(c->bg));
-    if (s.home == UM_H_TEXT) draw_dec(); else draw_ft8();
+    if (s.home == UM_H_TEXT) draw_dec(); else if (Pmr171Js8Ui_On()) Pmr171Js8Ui_Draw(s.sel, s.sort); else draw_ft8();
     bar_draw();
 }
 static void open_screen(void)
@@ -350,9 +401,10 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
     }
     UiDriver_LcdBlankingStartTimer();
     s.max_scroll = (uint8_t)um_text_max_scroll(&txt, TEXT_ROWS);
-    s.lines = ft_n;
+    s.lines = Pmr171Js8Ui_On() ? (uint8_t)Pmr171Js8Ui_Lines() : ft_n;
     const uint8_t sort_was = s.sort, odd_was = s.odd;
     const um_out_t o = um_press(&s, key, is_long, arg);
+    if (s.odd != odd_was && Pmr171Js8Ui_On()) { s.odd = odd_was; s.msg = "JS8 has no even or odd slots"; }   /* A/B: FT8's */
     switch (o.act)
     {
     case UM_A_PASS:
@@ -360,11 +412,12 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
             close_screen();   /* the apps, a typed frequency or a panel: over the main view */
         return true;
     case UM_A_TEXT: dec_rows(); break;
-    case UM_A_LIST:
+    case UM_A_LIST: case UM_A_SEL:
+        if (s.home == UM_H_FT8 && Pmr171Js8Ui_On()) { Pmr171Js8Ui_List(s.sel, s.sort); break; }
+        if (o.act == UM_A_SEL) { ft_list(); break; }
         if (s.sort != sort_was) { um_ft8_order(ft_l, ft_n, s.sort, ft_idx); const um_slot_t sl = slot_now(); ft_strip(&sl); }
         ft_list();
         break;
-    case UM_A_SEL: ft_list(); break;
     default: break;   /* UM_A_MSG: a key that sends did nothing; the key line says so */
     }
     if (s.odd != odd_was && s.home == UM_H_FT8)
@@ -406,9 +459,10 @@ void Pmr171UiModes_Poll(bool home_free)
     const uint32_t now = HAL_GetTick(), dt = now - last_ms;
     last_ms = now;
     const uint8_t m = mode_now();
-    if (m != mode_was)
+    if (m != mode_was || Pmr171Js8Ui_On() != js8_was)
     {
         mode_was = m;
+        js8_was = Pmr171Js8Ui_On();
         um_set_mode(&s, m);
         um_text_init(&txt, txt.cols);   /* each mode's text starts clean */
         shown_stats[0] = 0;
@@ -438,10 +492,13 @@ void Pmr171UiModes_Poll(bool home_free)
     if (s.home == UM_H_TEXT)
     {
         if ((uint32_t)df.tune_new != shown_hz) dec_freq();
+        dec_strip(false);
         dec_stats(false);
         dec_sm(false);
+        UiSpectrum_Pmr171Zoom(0, 40, W, 40, col(C()->amb), false);
         return;
     }
+    if (Pmr171Js8Ui_On()) { (void)Pmr171Js8Ui_Tick(s.sel, s.sort); return; }
     const um_slot_t sl = slot_now();
     if (sl.left_s != shown_s) ft_strip(&sl);
     if ((uint16_t)(W * sl.permille / 1000) != shown_bar) ft_bar(&sl);
