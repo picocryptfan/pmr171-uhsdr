@@ -16,6 +16,7 @@
 #include "uhsdr_board.h"
 #ifdef PMR171_BOARD
 #include "pmr171_mainview_glue.h"
+#include "pmr171_uimodes_glue.h"
 #endif
 #ifdef PMR171_BOARD
 #include "pmr171_expander_glue.h"
@@ -627,6 +628,9 @@ void UiDriver_TextMsgDisplay()
 
 void UiDriver_TextMsgPutChar(char ch)
 {
+#ifdef PMR171_BOARD
+    Pmr171UiModes_Char(ch);   /* the text screen's copy (pmr171_uimodes_glue.c) */
+#endif
     if (ch=='\n' || ch == '\r')
     {
         ui_txt_msg_idx=0;
