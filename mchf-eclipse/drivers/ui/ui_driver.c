@@ -6193,6 +6193,7 @@ static void Pmr171_StartupRow(uint16_t y, const char* label, const char* status,
     const bool bad = clr == SU_RED;
     char l[SU_CHARS + 5];
     snprintf(l, sizeof l, "%s", label);
+    for (char* c = l; *c; c++) { if (*c == '\n') { *c = ' '; } }   /* one line a row */
     if (strlen(l) > SU_CHARS) { strcpy(l + SU_CHARS - 1, "\xE2\x80\xA6"); }   /* cut short: the panel wraps text past x 320 */
     UiLcdHy28_DrawFullRect(8, y, 12, 297, SU_BG);
     if (bad) { UiLcdHy28_DrawFullRect(8, y, 12, 3, SU_RED); }   /* a bar too: it reads without colour */
