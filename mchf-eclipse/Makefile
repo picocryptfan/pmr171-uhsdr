@@ -234,6 +234,7 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_fm_glue.c $(PMR171_FW)/fmchip/fmchip.c   # broadcast FM, the RDA5807-class chip on the expander bus
     INC_DIRS += -I$(PMR171_FW)/fmchip
     SRC += drivers/pmr171/pmr171_mainview_glue.c $(PMR171_FW)/mainview/mainview.c   # the main view: layout table, strip, S-meter, key labels
+    SRC += drivers/pmr171/pmr171_font.c drivers/pmr171/pmr171_font_tables.c   # the main view's antialiased text (tools/fonts/)
     INC_DIRS += -I$(PMR171_FW)/mainview
     SRC += drivers/pmr171/pmr171_uikeys_glue.c $(PMR171_FW)/uikeys/uikeys.c   # our key map on the main screen, the hand mic keys
     INC_DIRS += -I$(PMR171_FW)/uikeys
