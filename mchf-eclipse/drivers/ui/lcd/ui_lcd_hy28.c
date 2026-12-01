@@ -2605,6 +2605,7 @@ static void UiLcdHy28_SetCursorA_SSD1289( unsigned short Xpos, unsigned short Yp
  * which UHSDR's generic SPI path (WriteDataOnly) already does. */
 static void UiLcdHy28_St7789_BusWrite(bool is_data, const uint8_t* bytes, uint32_t len)
 {
+    PMR171_SPI_WAIT();    // a pixel run still going out must end before D/C moves (panel-dma-review)
     // D/C first, then the select, as the boot test that lit the panel (panel-fix image C)
     if (is_data)
     {
