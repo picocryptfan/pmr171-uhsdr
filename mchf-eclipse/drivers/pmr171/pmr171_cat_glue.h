@@ -56,4 +56,10 @@ extern uint8_t pmr171_hvol;  /* stored and kept in range only: the stock applies
  * HandlePttOnOff's release runs and no CAT key-up outlives them. The program's next
  * PTT on keys again only through the TX check. */
 void CatDriver_DropPtt(void);
+/* The quick panels: a receive panel control (rxp_ctl_t) or CW panel control (cwp_ctl_t:
+ * KEY, STF and SPEED only) read as CAT reads it and set as CAT sets it. */
+int32_t Pmr171Cat_RxGet(int c);
+void Pmr171Cat_RxSet(int c, int32_t v);
+int32_t Pmr171Cat_CwGet(int c);
+void Pmr171Cat_CwSet(int c, int32_t v);
 #endif /* PMR171_CAT_GLUE_H */

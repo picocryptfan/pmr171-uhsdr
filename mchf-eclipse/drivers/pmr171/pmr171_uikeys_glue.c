@@ -10,6 +10,8 @@
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_font.h"
+#include "pmr171_cat_glue.h"
+#include "ui_menu.h"
 #include "uikeys.h"
 #include "keys.h"
 #include <stdio.h>
@@ -64,8 +66,8 @@ unsigned Pmr171UiKeys_Who(uint32_t stable)
 
 void Pmr171UiKeys_Event(bool is_long, uint8_t code)
 {
-    if (uhsdr_has || ts.menu_mode)
-        return;
+    if (ts.menu_mode && !uhsdr_has)
+        return;   /* the key that opened UHSDR's menu: nothing more */
     int a = 0;
     const unsigned k = uk_key_of_code(code, &a);
     if (k < UK_KEYS)
@@ -74,13 +76,18 @@ void Pmr171UiKeys_Event(bool is_long, uint8_t code)
 
 bool Pmr171UiKeys_TakeTurn(int32_t d)
 {
-    if (!ready || ts.menu_mode || d == 0)
+    if (!ready || d == 0 || (ts.menu_mode && !uhsdr_has))
         return false;
+    if (ts.menu_mode)
+    {
+        push(UK_TURN, false, (int)d);   /* UHSDR's menu: the knob moves between rows */
+        return true;
+    }
     push(UK_TURN, false, (int)d);   /* the key line shows; a typed frequency closes */
-    return st.panel == UK_P_BAND;
+    return st.panel != UK_P_NONE;   /* in a list or panel the knob moves or changes, never tunes */
 }
 
-bool Pmr171UiKeys_Covers(void) { return ready && st.panel == UK_P_BAND; }
+bool Pmr171UiKeys_Covers(void) { return ready && st.panel != UK_P_NONE; }
 const char* Pmr171UiKeys_Message(void) { return ready ? st.msg : NULL; }
 
 const mv_key_t* Pmr171UiKeys_Bar(size_t* n)
@@ -149,7 +156,7 @@ static void draw_entry(void)
         UiLcdHy28_DrawFullRect(m->freq.x, m->freq.y + 24, m->freq.h - 24, tw < m->freq.w ? tw : m->freq.w, bg);
 }
 
-static int list_drawn = -1;   /* the row drawn as selected; -1 while the list is not drawn */
+static int list_drawn = -1;   /* the row drawn as selected; -1 while no list or panel is drawn */
 
 /* the cell top that puts a font's baseline at base rows into a band y0, h tall, the cell inside it */
 static int band_top(int y0, int h, int base, uint8_t f)
@@ -160,24 +167,20 @@ static int band_top(int y0, int h, int base, uint8_t f)
     return top < y0 ? y0 : top;
 }
 
-/* One row of the band list, drawn over in place: fills only where no text goes. */
-static void list_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
+/* One row of the band list or a panel, drawn over in place: fills only where no text goes. */
+static void pop_row(const mv_colours_t* c, int i, int x, int y, int w, int rh, const char* label, const char* t)
 {
-    const uk_band_t* b = &uk_bands[st.band[i]];
     const int yy = y + 18 + i * rh;
     const bool sel = i == st.row;
     const uint16_t bg = sel ? col(c->ambd) : col(c->panel);
-    char t[24], nm[40];
-    const bool now = df.tune_new >= b->lo && df.tune_new <= b->hi;
-    snprintf(t, sizeof t, "%lu.%03lu%s", (unsigned long)(b->hz / 1000000u),
-             (unsigned long)(b->hz / 1000u % 1000u), now ? "  now" : "");
+    char nm[40];
     const uint8_t f = sel ? P171_FONT_10B : P171_FONT_10;   /* the mockup's 10 px, semibold on the chosen row */
     const int fh = Pmr171Font_Height(f), ty = band_top(yy, rh, rh - 4, f);
     const int cw = Pmr171Font_Width("0000000000000000", f) / 16 + 1, fx = x + w - 8 - Pmr171Font_Width(t, f);
     int n = cw > 0 ? (fx - (x + 8)) / cw : 0;
     if (n > 38) n = 38;
     if (n < 0) n = 0;
-    snprintf(nm, sizeof nm, "%-*s", n, b->name);
+    snprintf(nm, sizeof nm, "%-*s", n, label);
     const int nx = x + 8 + Pmr171Font_Width(nm, f);
     if (ty > yy)
         UiLcdHy28_DrawFullRect(x + 2, yy, ty - yy, w - 4, bg);
@@ -191,6 +194,99 @@ static void list_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
     Pmr171Font_Print(fx, ty, t, sel ? col(c->amb) : col(c->dim), bg, f);
 }
 
+static void list_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
+{
+    const uk_band_t* b = &uk_bands[st.band[i]];
+    char t[24];
+    const bool now = df.tune_new >= b->lo && df.tune_new <= b->hi;
+    snprintf(t, sizeof t, "%lu.%03lu%s", (unsigned long)(b->hz / 1000000u),
+             (unsigned long)(b->hz / 1000u % 1000u), now ? "  now" : "");
+    pop_row(c, i, x, y, w, rh, b->name, t);
+}
+
+/* drawPop's top for n rows rh tall */
+static int pop_y(int n, int rh)
+{
+    const int y = 228 - (18 + n * rh + 4);
+    return y > 56 ? 56 : y < 18 ? 18 : y;
+}
+
+/* drawPop's frame and title bar */
+static void pop_frame(const mv_colours_t* c, int n, int rh, const char* title, const char* right)
+{
+    const int h = 18 + n * rh + 4, x = 24, w = 272, y = pop_y(n, rh);
+    UiLcdHy28_DrawFullRect(x - 1, y - 1, h + 2, w + 2, col(c->amb));
+    UiLcdHy28_DrawFullRect(x, y, h, w, col(c->panel));
+    UiLcdHy28_DrawFullRect(x, y, 16, w, col(c->amb));
+    Pmr171Font_Print(x + 6, band_top(y, 16, 12, P171_FONT_10B), title, col(c->bg), col(c->amb), P171_FONT_10B);   /* drawPop's title, baseline 12 */
+    Pmr171Font_PrintRight(x + w - 6, band_top(y, 16, 12, P171_FONT_9), right, col(c->bg), col(c->amb), P171_FONT_9);
+}
+
+/* One panel row; a value with nothing behind it in this image is marked with a star. */
+static void panel_row(const mv_colours_t* c, const uk_panel_t* p, int i, int y)
+{
+    char t[36];
+    uk_row_text(&p->row[i], st.val[st.panel][i], t, sizeof t - 2);
+    if (p->row[i].src == UK_SRC_NONE)
+        strcat(t, " *");
+    pop_row(c, i, 24, y, 272, 14, p->row[i].label, t);
+}
+
+/* A panel, as the mockup's drawPop. Opened: the whole panel; then only the row whose
+ * value changed (only >= 0) and the two rows a row move changes, each drawn over. */
+static void draw_panel(int only)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    const uk_panel_t* p = uk_panel(st.panel);
+    if (m == NULL || p == NULL)
+        return;
+    const int y = pop_y(p->nrows, 14);
+    if (list_drawn >= 0 && list_drawn < p->nrows)
+    {
+        if (only >= 0 && only < p->nrows)
+            panel_row(m->col, p, only, y);
+        if (list_drawn != st.row)
+        {
+            panel_row(m->col, p, list_drawn, y);
+            panel_row(m->col, p, st.row, y);
+        }
+        list_drawn = st.row;
+        return;
+    }
+    pop_frame(m->col, p->nrows, 14, p->title, "MENU closes");
+    for (int i = 0; i < p->nrows; i++)
+        panel_row(m->col, p, i, y);
+    list_drawn = st.row;
+}
+
+/* A panel opened: its bound rows read from UHSDR, kept in the row's range. */
+static void panel_load(void)
+{
+    const uk_panel_t* p = uk_panel(st.panel);
+    for (unsigned i = 0; p != NULL && i < p->nrows; i++)
+    {
+        const uk_row_t* r = &p->row[i];
+        if (r->src == UK_SRC_RX || r->src == UK_SRC_CW)
+        {
+            const int32_t v = r->src == UK_SRC_RX ? Pmr171Cat_RxGet(r->ctl) : Pmr171Cat_CwGet(r->ctl);
+            st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, v, 0);
+        }
+    }
+}
+
+/* A value changed: applied as CAT applies it; a row with nothing behind it is stored only. */
+static void panel_set(unsigned i)
+{
+    const uk_panel_t* p = uk_panel(st.panel);
+    if (p == NULL || i >= p->nrows)
+        return;
+    const uk_row_t* r = &p->row[i];
+    if (r->src == UK_SRC_RX)
+        Pmr171Cat_RxSet(r->ctl, st.val[st.panel][i]);
+    else if (r->src == UK_SRC_CW)
+        Pmr171Cat_CwSet(r->ctl, st.val[st.panel][i]);
+}
+
 /* The band list, as the mockup's drawPop for a list. Opened: the whole list; a row
  * move: only the two rows that changed. */
 static void draw_list(void)
@@ -199,10 +295,7 @@ static void draw_list(void)
     if (m == NULL)
         return;
     const mv_colours_t* c = m->col;
-    const int rh = 13, h = 18 + st.nb * rh + 4, x = 24, w = 272;
-    int y = 228 - h;
-    if (y > 56) y = 56;
-    if (y < 18) y = 18;
+    const int rh = 13, x = 24, w = 272, y = pop_y(st.nb, rh);
     if (list_drawn >= 0 && list_drawn < st.nb)
     {
         if (list_drawn != st.row)
@@ -213,11 +306,7 @@ static void draw_list(void)
         list_drawn = st.row;
         return;
     }
-    UiLcdHy28_DrawFullRect(x - 1, y - 1, h + 2, w + 2, col(c->amb));
-    UiLcdHy28_DrawFullRect(x, y, h, w, col(c->panel));
-    UiLcdHy28_DrawFullRect(x, y, 16, w, col(c->amb));
-    Pmr171Font_Print(x + 6, band_top(y, 16, 12, P171_FONT_10B), "Band", col(c->bg), col(c->amb), P171_FONT_10B);   /* drawPop's title, baseline 12 */
-    Pmr171Font_PrintRight(x + w - 6, band_top(y, 16, 12, P171_FONT_9), "MENU tunes there", col(c->bg), col(c->amb), P171_FONT_9);
+    pop_frame(c, st.nb, rh, "Band", "MENU tunes there");
     for (int i = 0; i < st.nb; i++)
         list_row(c, i, x, y, w, rh);
     list_drawn = st.row;
@@ -244,7 +333,7 @@ static void apply(unsigned key, bool is_long, int arg)
     limits();
     const uk_out_t o = uk_press(&st, key, is_long, arg);
     UiDriver_LcdBlankingStartTimer();
-    if (o.closed == 1)
+    if (o.closed == 1 || o.closed == 3)
         uncover();
     else if (o.closed == 2)
         UiDriver_FrequencyUpdateLOandDisplay(true);
@@ -261,8 +350,11 @@ static void apply(unsigned key, bool is_long, int arg)
     case UK_A_ENTRY: case UK_A_ENTRY_EDIT: draw_entry(); break;
     case UK_A_SET_FREQ: case UK_A_SET_BAND: tune_to(o.hz); break;
     case UK_A_LIST_ROW: draw_list(); break;
+    case UK_A_PANEL_ROW: draw_panel(-1); break;
+    case UK_A_PANEL_SET: panel_set((unsigned)o.arg); draw_panel((int)o.arg); break;
     case UK_A_PANEL:
         if (st.panel == UK_P_BAND) { list_drawn = -1; draw_list(); }   /* opened: the whole list */
+        else if (uk_panel(st.panel)) { list_drawn = -1; panel_load(); draw_panel(-1); }
         else st.msg = "That panel comes in a later image";
         break;
     case UK_A_APPS:        UiDriver_Pmr171Action(P171_UA_MENU); break;
@@ -276,6 +368,21 @@ static void apply(unsigned key, bool is_long, int arg)
     case UK_A_METER:       Pmr171MainView_NextMeter(); break;
     default:               st.msg = "Not in this image yet"; break;
     }
+}
+
+/* UHSDR's menu, until ui-apps: our keys as its encoders 2 and 3 and its F1 (uikeys.h
+ * uk_menu_key); its own button reads get nothing (uk_uhsdr_mask). */
+static void menu_key(unsigned k, bool is_long, int a)
+{
+    int d = 0;
+    switch (uk_menu_key(k, is_long, a, &d))
+    {
+    case UK_M_ROW:   UiMenu_RenderChangeItem((int16_t)d); break;        /* encoder 2 */
+    case UK_M_VALUE: UiMenu_RenderChangeItemValue((int16_t)d); break;   /* encoder 3 */
+    case UK_M_CLOSE: UiDriver_Pmr171Action(P171_UA_MENU); break;        /* F1: UiAction_ToggleMenuMode */
+    default: break;
+    }
+    UiDriver_LcdBlankingStartTimer();
 }
 
 void Pmr171UiKeys_Poll(void)
@@ -292,7 +399,11 @@ void Pmr171UiKeys_Poll(void)
         const int a = q[qt].arg;
         qt = (uint8_t)((qt + 1u) & 7u);
         if (ts.menu_mode)
+        {
+            if (uhsdr_has)
+                menu_key(k, l, a);
             continue;
+        }
         apply(k, l, a);
         pressed = true;
     }

@@ -522,6 +522,49 @@ static uint8_t glue_fill_status(uint8_t out[27])
     return cat_status_encode(&s, out);
 }
 
+/* The quick panels (pmr171_uikeys_glue): a receive or CW panel control's value as
+ * 0x2E reads it, and set through the same path as CAT, kept in its range first. */
+int32_t Pmr171Cat_RxGet(int c)
+{
+    switch (c) {
+    case RXP_RFG:  return pmr171_rfg;
+    case RXP_AMP:  return pmr171_ab;
+    case RXP_IFG:  return agc_wdsp_conf.thresh;
+    case RXP_AGC:  return agc_wdsp_conf.mode;
+    case RXP_SQL:  return ts.fm_sql_threshold;
+    case RXP_NR:   return ts.dsp.nr_strength;
+    case RXP_NB:   return ts.dsp.nb_setting;
+    case RXP_PEAK: return ts.dsp.peak_frequency;
+    case RXP_BAS:  return ts.dsp.bass_gain;
+    case RXP_TRB:  return ts.dsp.treble_gain;
+    case RXP_SVOL: return ts.rx_gain[RX_AUDIO_SPKR].value;
+    case RXP_HVOL: return pmr171_hvol;
+    default:       return 0;
+    }
+}
+
+void Pmr171Cat_RxSet(int c, int32_t v)
+{
+    if (c >= 0 && c < RXP_COUNT)
+        glue_rx_ctl((rxp_ctl_t)c, rxp_clamp(rx_row(), (rxp_ctl_t)c, pmr171_ab, v));
+}
+
+int32_t Pmr171Cat_CwGet(int c)
+{
+    switch (c) {
+    case CWP_KEY:   return cw_key_mode();
+    case CWP_STF:   return (int32_t)ts.cw_sidetone_freq;
+    case CWP_SPEED: return ts.cw_keyer_speed;
+    default:        return 0;
+    }
+}
+
+void Pmr171Cat_CwSet(int c, int32_t v)
+{
+    if (c == CWP_KEY || c == CWP_STF || c == CWP_SPEED)
+        glue_cw_ctl((cwp_ctl_t)c, cwp_clamp(cw_row(), (cwp_ctl_t)c, v));
+}
+
 /* 0x2E: the 30 bytes in the stock's order (enum cat_param_pos), each the byte its
  * level command takes. Bytes with no UHSDR field yet (CMP, 14-20) report 0. */
 static uint8_t glue_fill_params(uint8_t out[30])
