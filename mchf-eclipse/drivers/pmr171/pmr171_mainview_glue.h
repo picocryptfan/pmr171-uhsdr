@@ -45,6 +45,11 @@ uint8_t Pmr171MainView_Meter(void);
 void Pmr171MainView_Dbm(int dbm);
 bool Pmr171MainView_Active(void);
 uint16_t Pmr171MainView_Amber(void);
+uint16_t Pmr171MainView_Dim(void);
+/* vfoLine: the label at the line's left, then one space and the frequency (no blank cells); moves
+ * TUNE_SFREQ.x to put the frequency's first digit there.  Call before drawing that frequency. */
+void Pmr171MainView_VfoFreqAt(uint64_t freq);
+uint16_t Pmr171MainView_VfoFreqMin(void);   /* the first digit's x: nothing of the frequency left of it */
 /* UHSDR's encoder boxes stay off in the main view: their values are kept here for ui-keys' panels */
 bool Pmr171MainView_Encoder(uint8_t row, uint8_t column, const char* label, bool active, const char* value);
 const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char** label, bool* active);
