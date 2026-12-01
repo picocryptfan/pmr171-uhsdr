@@ -145,8 +145,87 @@ static void pmr171_flash_unlock(void)
     pmr171_unlock_seen = before | ((FLASH->CR2 & FLASH_CR_LOCK) ? 4u : 0u);
 }
 /* Read over SWD by the diag row: [0] Flash_Init's result (low 16, 0 ok) | the unlock bits
- * above << 16; [1] the last save's result (low 16, 0 ok) | saves since start << 16. */
-volatile uint32_t pmr171_store_state[2] __attribute__((used)) = { 0xFFFFu, 0xFFFFu };
+ * above << 16; [1] the last save's result (low 16, 0 ok) | saves since start << 16;
+ * [2] the last failed flash step (PMR171_ST_*, 0 none) | where << 8 (the flash word's index
+ * from sector 10 for a program, the sector for an erase); [3] bank 2's error bits then
+ * (SR2's, at their own places) | the HAL's error code for bank 2 >> 12 (bits 0-8). */
+volatile uint32_t pmr171_store_state[4] __attribute__((used)) = { 0xFFFFu, 0xFFFFu, 0u, 0u };
+
+/* HAL 1.2.0's FLASH_WaitForLastOperation waited only while BSY, QW and WBNE were all set, which
+ * they never are together: it returned with the operation still running and cleared PG under
+ * it (the store's first boot on the radio, 1 Dec 2026, stopped after one flash word). The HAL
+ * is fixed too; the store still waits for bank 2 itself, before and after each erase and
+ * program, and keeps the step and error bits of the last failure. */
+enum
+{
+    PMR171_ST_LOCKED = 1, PMR171_ST_GUARD, PMR171_ST_ERASE, PMR171_ST_ERASE_BUSY,
+    PMR171_ST_NOT_BLANK, PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, PMR171_ST_READBACK,
+};
+extern FLASH_ProcessTypeDef pFlash;            /* the HAL's: its last error code */
+#ifndef PMR171_FLASH_SR2
+#define PMR171_FLASH_SR2() (FLASH->SR2)
+#endif
+#define PMR171_SR_BUSY (FLASH_SR_BSY | FLASH_SR_WBNE | FLASH_SR_QW)
+#define PMR171_SR_ERRS (FLASH_SR_WRPERR | FLASH_SR_PGSERR | FLASH_SR_STRBERR | FLASH_SR_INCERR \
+                        | FLASH_SR_OPERR | FLASH_SR_RDPERR | FLASH_SR_RDSERR | FLASH_SR_SNECCERR \
+                        | FLASH_SR_DBECCERR)
+#define PMR171_WAIT_MAX 0x10000000u            /* polls: seconds, past a sector erase's longest */
+
+static bool pmr171_flash_idle(void)
+{
+    for (uint32_t n = 0; n < PMR171_WAIT_MAX; n++)
+    {
+        if ((PMR171_FLASH_SR2() & PMR171_SR_BUSY) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static HAL_StatusTypeDef pmr171_flash_fail(uint32_t step, uint32_t where, uint32_t sr, bool hal)
+{
+    pmr171_store_state[2] = step | (where & 0x3FFFu) << 8;
+    pmr171_store_state[3] = (sr & PMR171_SR_ERRS) | (hal ? (pFlash.ErrorCode >> 12) & 0x1FFu : 0u);
+    return HAL_ERROR;
+}
+
+/* before an erase or program: bank 2 unlocked and idle, and no error bits left over */
+static HAL_StatusTypeDef pmr171_flash_ready(uint32_t busy, uint32_t where)
+{
+    if (FLASH->CR2 & FLASH_CR_LOCK)
+    {
+        return pmr171_flash_fail(PMR171_ST_LOCKED, where, 0, false);
+    }
+    if (!pmr171_flash_idle())
+    {
+        return pmr171_flash_fail(busy, where, FLASH->SR2, false);
+    }
+    pmr171_ecc_clear();
+    const uint32_t sr = FLASH->SR2 & PMR171_SR_ERRS;
+    if (sr != 0)
+    {
+        FLASH->CCR2 = sr;                      /* the clear bits sit where the flags do */
+        __DSB();
+    }
+    return HAL_OK;
+}
+
+/* after one: waits for bank 2 to finish, then takes its error bits */
+static HAL_StatusTypeDef pmr171_flash_done(HAL_StatusTypeDef hal, uint32_t step, uint32_t busy, uint32_t where)
+{
+    if (!pmr171_flash_idle())
+    {
+        return pmr171_flash_fail(busy, where, FLASH->SR2, false);
+    }
+    const uint32_t sr = FLASH->SR2 & PMR171_SR_ERRS;
+    if (sr != 0)
+    {
+        FLASH->CCR2 = sr;
+        __DSB();
+    }
+    return hal != HAL_OK || sr != 0 ? pmr171_flash_fail(step, where, sr, hal != HAL_OK) : HAL_OK;
+}
 uint32_t Pmr171Flash_EccCount(void)
 {
     return pmr171_ecc_seen;
@@ -161,9 +240,12 @@ HAL_StatusTypeDef Flash_Erase(uint32_t sector)
 if ((FLASH->OPTCR & FLASH_OPTCR_SWAP_BANK) != 0
     || !pmr171_flash_sector_writable(sector))
 {
+    return pmr171_flash_fail(PMR171_ST_GUARD, sector, 0, false);
+}
+if (pmr171_flash_ready(PMR171_ST_ERASE_BUSY, sector) != HAL_OK)
+{
     return HAL_ERROR;
 }
-pmr171_ecc_clear();
 #endif
 FLASH_EraseInitTypeDef flashEraseOp;
 uint32_t sectorError = 0;
@@ -180,7 +262,11 @@ flashEraseOp.Sector = sector % PMR171_SECTORS_PER_BANK;
 flashEraseOp.Banks = FLASH_BANK_1;
 #endif
 
+#if defined(PMR171_BOARD)
+return pmr171_flash_done(HAL_FLASHEx_Erase(&flashEraseOp, &sectorError), PMR171_ST_ERASE, PMR171_ST_ERASE_BUSY, sector);
+#else
 return HAL_FLASHEx_Erase(&flashEraseOp, &sectorError);
+#endif
 
 }
 /**
@@ -333,23 +419,32 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
 {
     static uint32_t buf[PMR171_FW_WORDS] __attribute__((aligned(32)));
     HAL_StatusTypeDef retval = HAL_ERROR;
-    pmr171_ecc_clear();
+    const uint32_t where = (toAddress - (FLASH_BANK1_BASE + PAGE0_ID * FLASH_SECTOR_SIZE)) / PMR171_FW_BYTES;
 
     // with the banks swapped the window would sit on bank 2's sectors: refuse, as Flash_Erase does
-    if ((FLASH->OPTCR & FLASH_OPTCR_SWAP_BANK) == 0
-        && (toAddress % PMR171_FW_BYTES) == 0
-        && pmr171_flash_writable(toAddress, PMR171_FW_BYTES)
-        && pmr171_fw_blank(toAddress))
+    if ((FLASH->OPTCR & FLASH_OPTCR_SWAP_BANK) != 0
+        || (toAddress % PMR171_FW_BYTES) != 0
+        || !pmr171_flash_writable(toAddress, PMR171_FW_BYTES))
     {
-        for (uint32_t i = 0; i < PMR171_FW_WORDS; i++)
-        {
-            buf[i] = words[i];
-        }
-        retval = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
-        if (retval == HAL_OK && !pmr171_fw_equals(toAddress, words))
-        {
-            retval = HAL_ERROR;
-        }
+        return pmr171_flash_fail(PMR171_ST_GUARD, where, 0, false);
+    }
+    if (pmr171_flash_ready(PMR171_ST_PROGRAM_BUSY, where) != HAL_OK)
+    {
+        return HAL_ERROR;
+    }
+    if (!pmr171_fw_blank(toAddress))
+    {
+        return pmr171_flash_fail(PMR171_ST_NOT_BLANK, where, 0, false);
+    }
+    for (uint32_t i = 0; i < PMR171_FW_WORDS; i++)
+    {
+        buf[i] = words[i];
+    }
+    retval = pmr171_flash_done(HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf),
+                               PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, where);
+    if (retval == HAL_OK && !pmr171_fw_equals(toAddress, words))
+    {
+        retval = pmr171_flash_fail(PMR171_ST_READBACK, where, 0, false);
     }
     return retval;
 }
@@ -657,7 +752,8 @@ uint16_t Flash_Init(void)
 {
     uint16_t res;
     pmr171_flash_unlock();
-    res = Flash_InitA();
+    /* bank 2 still locked: no erase or program is tried (store-review 5) */
+    res = (FLASH->CR2 & FLASH_CR_LOCK) ? pmr171_flash_fail(PMR171_ST_LOCKED, 0, 0, false) : Flash_InitA();
     HAL_FLASH_Lock();
     pmr171_store_state[0] = res | pmr171_unlock_seen << 16;
     return res;
