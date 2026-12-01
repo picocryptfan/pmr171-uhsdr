@@ -11,6 +11,8 @@
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
+#pragma weak Pmr171UiKeys_Message   /* panelsim builds the main view without the key map */
+#pragma weak Pmr171UiKeys_Bar
 #include <stdio.h>
 #include <string.h>
 
@@ -232,13 +234,13 @@ static void keybar_draw(void)
     if (!keybar_on) { UiLcdHy28_DrawFullRect(m->keybar.x, m->keybar.y, m->keybar.h, m->keybar.w, Black); return; }
     UiLcdHy28_DrawFullRect(m->keybar.x, m->keybar.y, m->keybar.h, m->keybar.w, C(strip));
     size_t n;
-    const char* msg = Pmr171UiKeys_Message();   /* a key's message, for the key line's 5 s */
+    const char* msg = Pmr171UiKeys_Message != NULL ? Pmr171UiKeys_Message() : NULL;   /* a key's message, for the key line's 5 s */
     if (msg != NULL)
     {
         UiLcdHy28_PrintText(m->pad, m->keybar.y + (m->keybar.h - 8) / 2, msg, C(fg), C(strip), MV_FONT_SMALL);
         return;
     }
-    const mv_key_t* k = Pmr171UiKeys_Bar(&n);   /* the keys for the screen, list or typing shown */
+    const mv_key_t* k = Pmr171UiKeys_Bar != NULL ? Pmr171UiKeys_Bar(&n) : mv_keys(MV_VIEW_MAIN, &n);   /* the keys for the screen, list or typing shown */
     const unsigned cw = UiLcdHy28_TextWidth("0", MV_FONT_SMALL);
     unsigned gap = mv_keys_gap(k, n, cw, m->pad, m->keybar.w);
     if (gap == 0) { n = mv_keys_fit(k, n, cw, m->pad, m->keybar.w); gap = 10; }
