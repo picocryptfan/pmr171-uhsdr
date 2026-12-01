@@ -7,7 +7,6 @@
 #ifndef PMR171_UIKEYS_GLUE_H
 #define PMR171_UIKEYS_GLUE_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "mainview.h"

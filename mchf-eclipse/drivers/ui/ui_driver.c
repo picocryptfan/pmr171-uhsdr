@@ -2962,6 +2962,7 @@ void UiDriver_KeyboardProcessOldClicks()
 
     Keypad_Scan(); // update all key states
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    void Pmr171UiKeys_Poll(void);   // pmr171_uikeys_glue.h
     Pmr171UiKeys_Poll();   // our key map acts on the main screen (pmr171_uikeys_glue.c)
 #endif
 
