@@ -4951,7 +4951,11 @@ static void UiDriver_HandleTXMeters()
 
 static void UiDriver_CreateVoltageDisplay() {
 	// Create voltage
+#ifdef PMR171_BOARD
+	Pmr171MainView_Voltage("--.-", COL_PWR_IND);   // the strip's right
+#else
 	UiLcdHy28_PrintTextCentered (ts.Layout->PWR_IND.x,ts.Layout->PWR_IND.y,ts.Layout->LEFTBOXES_IND.w,   "--.- V",  COL_PWR_IND,Black,0);
+#endif
 }
 
 static bool UiDriver_SaveConfiguration()
