@@ -5,6 +5,7 @@
 #include "pmr171_aprs_glue.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_oproto_glue.h"
+#include "pmr171_js8_glue.h"
 #include "usb_device.h"
 #include "audio_driver.h"
 #include "audio_filter.h"
@@ -36,9 +37,9 @@
 #define OP_RESERVE     256u       /* CDC room a stream frame leaves for replies */
 #define OP_NOTICE_MS   3000u      /* how long "control taken back" stays up */
 #ifdef PMR171_RX_ONLY
-#define OP_CAPS        0x1AE4Fu   /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8, 15 PACKET, 16 GPS */
+#define OP_CAPS        0x3AE4Fu   /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8, 15 PACKET, 16 GPS, 17 JS8 */
 #else
-#define OP_CAPS        0x1EE4Fu   /* and 14 FT8 sending */
+#define OP_CAPS        0x3EE4Fu   /* and 14 FT8 sending */
 #endif
 #define LK_HOLD_MS     5000u      /* a link's held key is let go after this */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
@@ -790,6 +791,29 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         struct oproto_msg a = { .type = OP_FT8_STATE };
         a.u.ft8.mode = Pmr171Ft8_State(&a.u.ft8.clock, &a.u.ft8.utc_ms, &a.u.ft8.slice_cycles);
         reply_send(&a, seq);
+        break;
+    }
+    case OP_JS8_CTL: {                      /* the link lets it through only in control */
+        Pmr171Js8_SetCtl(m->u.js8_ctl.mode, m->u.js8_ctl.offset_ms);
+        P->ft8_on = true;
+        struct oproto_msg a = { .type = OP_JS8_CTL };
+        Pmr171Js8_Ctl(&a.u.js8_ctl.mode, &a.u.js8_ctl.offset_ms);
+        reply_send(&a, seq);
+        break;
+    }
+    case OP_JS8_TABLE: {                    /* an ask: listen-only too, and the session's JS8 pushes start */
+        if (!m->u.js8_table.ask) { send_error(OPE_BAD_VALUE, m->type, seq); break; }
+        P->ft8_on = true;
+        static uint8_t rows[400];
+        int at = 0;
+        for (int part = 0; part < 8; part++) {      /* the inbox's 16 at most fit in 8 */
+            struct oproto_msg a = { .type = OP_JS8_TABLE };
+            a.u.js8_table.table = m->u.js8_table.table;
+            a.u.js8_table.flags = Pmr171Js8_TablePart(a.u.js8_table.table, &at, rows, sizeof rows, &a.u.js8_table.n, &a.u.js8_table.len);
+            a.u.js8_table.rows = rows;
+            reply_send(&a, seq);
+            if (a.u.js8_table.flags & OPROTO_FT8_LAST) break;
+        }
         break;
     }
     case OP_FT8_STATION: {                  /* the link lets these through only in control */
