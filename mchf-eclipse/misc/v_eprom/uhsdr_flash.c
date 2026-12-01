@@ -341,6 +341,10 @@ static inline const volatile uint32_t* pmr171_flash_ptr(uint32_t addr)
 #define PMR171_PROBE_START ((uint32_t)0x08140000)   /* sector 10 */
 #define PMR171_PROBE_END   ((uint32_t)0x081E0000)   /* exclusive: sector 14, read only, is the last */
 
+/* why the last read was unreadable: SR2's ECC bits and the bus fault status (CFSR 8-15),
+ * each at its own place; kept by the read-back as evidence (rx-readback) */
+static uint32_t pmr171_read_why;
+
 /* loads the first per words of each of nfw flash words from addr (any load reads the
  * whole flash word and checks its ECC) under one guard; false: one is unreadable */
 static bool pmr171_fw_read_n(uint32_t addr, uint32_t nfw, uint32_t* out, uint32_t per)
@@ -368,7 +372,10 @@ static bool pmr171_fw_read_n(uint32_t addr, uint32_t nfw, uint32_t* out, uint32_
     SCB->CCR &= ~SCB_CCR_BFHFNMIGN_Msk;
     __DSB();
     __ISB();
-    const bool bad = (FLASH->SR2 & FLASH_SR_DBECCERR) != 0 || (SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk) != 0;
+    const uint32_t why = (FLASH->SR2 & (FLASH_SR_SNECCERR | FLASH_SR_DBECCERR))
+                       | (SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk);
+    const bool bad = (why & (FLASH_SR_DBECCERR | SCB_CFSR_BUSFAULTSR_Msk)) != 0;
+    pmr171_read_why = why;
     pmr171_ecc_clear();
     SCB->CFSR = SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk;
     __enable_fault_irq();
@@ -417,6 +424,62 @@ static bool pmr171_fw_blank(uint32_t addr)
     return true;
 }
 
+/* The read-back (rx-readback). Image K's first program landed (read over SWD after), yet
+ * its read-back failed. Bank 2 isn't cacheable (MPU_Config, built with PMR171_BOARD) and
+ * both sides of the compare hold the same words, so what is left is a first read after the
+ * program that comes back flagged (ECC or bus fault status) or not yet the new word: the
+ * code can't tell which. A bad read is read again once bank 2 is idle, up to
+ * PMR171_READBACK_TRIES reads in all; a word that never reads right still fails. The first
+ * bad read is kept in pmr171_store_state, on a failure and on a pass by a re-read (that one
+ * only over no failure): [2] step 8 | where << 8 | 1 << 22 if unreadable | the first word
+ * that differs (0-7) << 23 | reads made << 26 | 1 << 30 passed on a re-read; [3] the value
+ * read at that word, or, unreadable, SR2's ECC bits and CFSR's bus fault bits (8-15). */
+#define PMR171_READBACK_TRIES 4u
+#define PMR171_RB_UNREADABLE  (1u << 22)
+#define PMR171_RB_PASSED      (1u << 30)
+static HAL_StatusTypeDef pmr171_readback(uint32_t addr, const uint32_t* words, uint32_t where)
+{
+    uint32_t p[PMR171_FW_WORDS];
+    uint32_t note = 0, ev = 0;
+    for (uint32_t t = 1; t <= PMR171_READBACK_TRIES; t++)
+    {
+        uint32_t bad, val;
+        (void)pmr171_flash_idle();
+        if (!pmr171_fw_read(addr, p, PMR171_FW_WORDS))
+        {
+            bad = PMR171_RB_UNREADABLE;
+            val = pmr171_read_why;
+        }
+        else
+        {
+            uint32_t i = 0;
+            while (i < PMR171_FW_WORDS && p[i] == words[i])
+            {
+                i++;
+            }
+            if (i == PMR171_FW_WORDS)
+            {
+                if (t > 1 && ((pmr171_store_state[2] & 0xFFu) == 0 || (pmr171_store_state[2] & PMR171_RB_PASSED)))
+                {
+                    pmr171_store_state[2] = PMR171_ST_READBACK | (where & 0x3FFFu) << 8 | note | t << 26 | PMR171_RB_PASSED;
+                    pmr171_store_state[3] = ev;
+                }
+                return HAL_OK;
+            }
+            bad = i << 23;
+            val = p[i];
+        }
+        if (t == 1)
+        {
+            note = bad;
+            ev = val;
+        }
+    }
+    pmr171_store_state[2] = PMR171_ST_READBACK | (where & 0x3FFFu) << 8 | note | PMR171_READBACK_TRIES << 26;
+    pmr171_store_state[3] = ev;
+    return HAL_ERROR;
+}
+
 /* programs one whole, aligned, still erased flash word, and reads it back */
 static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words)
 {
@@ -446,9 +509,9 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
     const HAL_StatusTypeDef hal = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
     retval = pmr171_flash_done(hal, hal != HAL_OK ? pFlash.ErrorCode : 0u,
                                PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, where);
-    if (retval == HAL_OK && !pmr171_fw_equals(toAddress, words))
+    if (retval == HAL_OK)
     {
-        retval = pmr171_flash_fail(PMR171_ST_READBACK, where, 0, 0u);
+        retval = pmr171_readback(toAddress, words, where);
     }
     return retval;
 }
