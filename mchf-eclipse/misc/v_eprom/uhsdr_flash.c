@@ -168,7 +168,7 @@ extern FLASH_ProcessTypeDef pFlash;            /* the HAL's: its last error code
 #define PMR171_SR_BUSY (FLASH_SR_BSY | FLASH_SR_WBNE | FLASH_SR_QW)
 #define PMR171_SR_ERRS (FLASH_SR_WRPERR | FLASH_SR_PGSERR | FLASH_SR_STRBERR | FLASH_SR_INCERR \
                         | FLASH_SR_OPERR | FLASH_SR_RDPERR | FLASH_SR_RDSERR | FLASH_SR_SNECCERR \
-                        | FLASH_SR_DBECCERR | FLASH_SR_CRCRDERR)
+                        | FLASH_SR_DBECCERR)
 #define PMR171_WAIT_MAX 0x10000000u            /* polls: seconds, past a sector erase's longest */
 
 static bool pmr171_flash_idle(void)
