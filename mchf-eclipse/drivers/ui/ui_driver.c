@@ -7877,6 +7877,9 @@ void UiDriver_TaskHandler_MainTasks()
 				}
 
 //				UiLcdHy28_PrintTextCentered(ts.Layout->DEMOD_MODE_MASK.x - 41,ts.Layout->DEMOD_MODE_MASK.y,ts.Layout->DEMOD_MODE_MASK.w-6,txt,AGC_fg_clr,AGC_bg_clr,0);
+#ifdef PMR171_BOARD
+				if (!Pmr171MainView_Active())   // the main view shows AGC in its strip: this box sat in the spectrum (photo, 1 Dec 2026)
+#endif
 				UiLcdHy28_PrintTextCentered(ts.Layout->AGC_MASK.x,ts.Layout->AGC_MASK.y,ts.Layout->AGC_MASK.w,txt,AGC_fg_clr,AGC_bg_clr,0);
 				// display CW decoder WPM speed
 				if(ts.cw_decoder_enable && ts.dmod_mode == DEMOD_CW)

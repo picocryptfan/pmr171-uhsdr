@@ -89,12 +89,15 @@ void Pmr171MainView_ApplyLayout(void)
     layout.PWR_IND.x = m->strip.x + m->strip.w - m->pad - 5 * MV_CW;   /* volts: the strip's right */
     layout.PWR_IND.y = m->strip.y + (m->strip.h - 8) / 2;
     layout.SpectrumWindow.x = m->spec.x; layout.SpectrumWindow.y = m->spec.y;
-    layout.SpectrumWindow.w = m->spec.w; layout.SpectrumWindow.h = m->spec.h + m->wfall.h;
+    /* vMain: below the top area a third spectrum, the rest waterfall, to the waterfall's end
+       (the last row; the key line draws over it while shown) */
+    const uint16_t end = m->wfall.y + m->wfall.h, spec_h = (uint16_t)((end - m->spec.y + 1) / 3);
+    layout.SpectrumWindow.w = m->spec.w; layout.SpectrumWindow.h = end - m->spec.y;
     layout.SpectrumWindowPadding = 0;
     layout.BOTTOM_BAR.y = m->keybar.y;
     ts.Layout = &layout;
     ts.spectrum_size = SPECTRUM_BIG;                       /* no title row */
-    ts.graticulePowerupYpos = m->spec.y + m->spec.h - 16;  /* the 16 px labels end the spectrum */
+    ts.graticulePowerupYpos = m->spec.y + spec_h - 16;     /* the 16 px labels end the spectrum */
 }
 
 static uint16_t strip_end;   /* items stop short of the clock and volts */
@@ -265,7 +268,12 @@ static void keybar_draw(void)
 {
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL) { return; }
-    if (!keybar_on) { UiLcdHy28_DrawFullRect(m->keybar.x, m->keybar.y, m->keybar.h, m->keybar.w, Black); return; }
+    if (!keybar_on)
+    {
+        /* under the waterfall its next line gives the rows back: no clear */
+        if (m->wfall.y + m->wfall.h <= m->keybar.y) { UiLcdHy28_DrawFullRect(m->keybar.x, m->keybar.y, m->keybar.h, m->keybar.w, Black); }
+        return;
+    }
     UiLcdHy28_DrawFullRect(m->keybar.x, m->keybar.y, m->keybar.h, m->keybar.w, C(strip));
     size_t n;
     const char* msg = Pmr171UiKeys_Message != NULL ? Pmr171UiKeys_Message() : NULL;   /* a key's message, for the key line's 5 s */
@@ -288,6 +296,13 @@ static void keybar_draw(void)
 }
 
 void Pmr171MainView_SetKeyBar(bool on) { keybar_on = on; keybar_draw(); }
+
+uint16_t Pmr171MainView_WaterfallRows(uint16_t y, uint16_t h)
+{
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL || ts.Layout != &layout || !keybar_on || m->keybar.y <= y || m->keybar.y >= y + h) { return h; }
+    return m->keybar.y - y;   /* the key line covers the rest */
+}
 bool Pmr171MainView_KeyBarOn(void) { return keybar_on; }
 
 void Pmr171MainView_DrawFrame(void)

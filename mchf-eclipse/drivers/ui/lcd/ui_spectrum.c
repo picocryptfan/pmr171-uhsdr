@@ -696,6 +696,7 @@ void UiSpectrum_Clear()
     UiLcdHy28_DrawFullRect(slayout.full.x, slayout.full.y, slayout.full.h, slayout.full.w, Black);
 #ifdef PMR171_BOARD
     UiLcdHy28_DrawFullRect(slayout.scope.x, slayout.scope.y, slayout.scope.h, slayout.scope.w, SCOPE_BG);
+    if (Pmr171MainView_KeyBarOn()) { Pmr171MainView_SetKeyBar(true); }   // the key line sits over the waterfall's last rows
 #endif
     // Clear screen under spectrum scope by drawing a single, black block (faster with SPI!)
     ts.VirtualKeysShown_flag=false;	//if virtual keypad was shown, switch it off
@@ -1219,7 +1220,12 @@ static void UiSpectrum_DrawWaterfall()
         // the location of any of the display data - as long as we "blindly" write precisely the correct number of pixels per
         // line and the number of lines.
 
-        UiLcdHy28_BulkPixel_OpenWrite(slayout.wfall.x, slayout.wfall.w, slayout.wfall.y, slayout.wfall.h);
+#ifdef PMR171_BOARD
+        const uint16_t wf_h = Pmr171MainView_WaterfallRows(slayout.wfall.y, slayout.wfall.h);   // the key line's rows stay its own
+#else
+        const uint16_t wf_h = slayout.wfall.h;
+#endif
+        UiLcdHy28_BulkPixel_OpenWrite(slayout.wfall.x, slayout.wfall.w, slayout.wfall.y, wf_h);
 
         uint16_t spectrum_pixel_buf[slayout.wfall.w];
 
@@ -1228,7 +1234,7 @@ static void UiSpectrum_DrawWaterfall()
         uint8_t doubleLine=doubleLineStart;
 
         // we update the display unless there is a ptt request, in this case we skip to the end.
-        for(uint16_t lcnt = 0; ts.ptt_req == false && lcnt < slayout.wfall.h;)                 // set up counter for number of lines defining height of waterfall
+        for(uint16_t lcnt = 0; ts.ptt_req == false && lcnt < wf_h;)                 // set up counter for number of lines defining height of waterfall
         {
             uint8_t  * const waterfallline_ptr = &sd.waterfall[lptr*slayout.wfall.w];
 
@@ -1268,11 +1274,21 @@ static void UiSpectrum_DrawWaterfall()
 
 
             uint16_t* pixel_buf_ptr = &spectrum_pixel_buf[0];
+            uint16_t pad_colour = Black;
+#ifdef PMR171_BOARD
+            // a line shifted by tuning: the uncovered side takes the line's mean level, never black
+            if (pixel_count)
+            {
+                uint32_t sum = 0;
+                for (uint16_t i = 0; i < pixel_count; i++) { sum += waterfallline_ptr[pixel_start + i]; }
+                pad_colour = sd.waterfall_colours[sum / pixel_count];
+            }
+#endif
 
             // fill from the left border with black pixels
             for(uint16_t i = 0; i < left_padding_count; i++)
             {
-                *pixel_buf_ptr++ = Black;
+                *pixel_buf_ptr++ = pad_colour;
             }
 
             for(uint16_t idx = pixel_start, i = 0; i < pixel_count; i++,idx++)
@@ -1283,7 +1299,7 @@ static void UiSpectrum_DrawWaterfall()
             // fill to the right border with black pixels
             for(uint16_t i = 0; i < right_padding_count; i++)
             {
-                *pixel_buf_ptr++ = Black;
+                *pixel_buf_ptr++ = pad_colour;
             }
 
             for (uint16_t idx = 0; idx < sd.marker_num; idx ++)
@@ -1301,7 +1317,7 @@ static void UiSpectrum_DrawWaterfall()
             {
                 UiLcdHy28_BulkPixel_PutBuffer(spectrum_pixel_buf, slayout.wfall.w);
                 lcnt++;
-                if(lcnt==slayout.wfall.h)	//preventing the window overlap if doubling oversize the display window
+                if(lcnt==wf_h)	//preventing the window overlap if doubling oversize the display window
                 {
                 	break;
                 }
