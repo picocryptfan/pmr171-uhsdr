@@ -1127,6 +1127,9 @@ static void UiSpectrum_InitSpectrumDisplayData()
     }*/
 
     sd.repeatWaterfallLine = slayout.wfall.h/(sd.wfall_size);
+#ifdef PMR171_BOARD
+    if (sd.wfall_size >= slayout.wfall.h) { sd.repeatWaterfallLine = 0; }   // one data line per row, each drawn once
+#endif
 
     //no need for this variable because we have slayout.wfall.h
     //sd.wfall_disp_lines = sd.wfall_size * (sd.doubleWaterfallLine==true? 2:1);
@@ -1465,6 +1468,29 @@ static void UiSpectrum_ScaleFFT2SpectrumWidth(float32_t samples[], uint16_t from
     while(idx_new < to_len);
 }
 
+#ifdef PMR171_BOARD
+/* Each screen column its own bins: the strongest of the bins it covers, never a
+ * blend or a repeated pixel. Times the bins per column, so the scale stays the one
+ * db_scale was set for (the summing downscale above). In place: column c reads
+ * bins from c * from_len / to_len >= c on, so never one already written. */
+static void UiSpectrum_Pmr171MaxBins(float32_t samples[], uint16_t from_len, uint16_t to_len)
+{
+    const float32_t gain = (float32_t)from_len / (float32_t)to_len;
+    for (uint32_t c = 0; c < to_len; c++)
+    {
+        const uint32_t a = c * from_len / to_len;
+        uint32_t b = ((c + 1u) * from_len + to_len - 1u) / to_len;
+        if (b > from_len) { b = from_len; }
+        float32_t m = samples[a];
+        for (uint32_t k = a + 1u; k < b; k++)
+        {
+            if (samples[k] > m) { m = samples[k]; }
+        }
+        samples[c] = m * gain;
+    }
+}
+#endif
+
 // Spectrum Display code rewritten by C. Turner, KA7OEI, September 2014, May 2015
 // Waterfall Display code written by C. Turner, KA7OEI, May 2015 entirely from "scratch"
 // - which is to say that I did not borrow any of it
@@ -1605,7 +1631,11 @@ static void UiSpectrum_RedrawSpectrum()
     		if (sd.spec_len != slayout.scope.w)
     		{
     			// in place downscaling (!)
+#ifdef PMR171_BOARD
+    			UiSpectrum_Pmr171MaxBins(sd.FFT_Samples,sd.spec_len, slayout.scope.w);
+#else
     			UiSpectrum_ScaleFFT2SpectrumWidth(sd.FFT_Samples,sd.spec_len, slayout.scope.w);
+#endif
     		}
 
     		// Adjust the sliding window so that the lowest signal is always black
@@ -1913,7 +1943,7 @@ void UiSpectrum_Redraw()
             if(ts.waterfall.speed > 0)  // is it time to update the scan, or is this scope to be disabled?
             {
                 //ts.waterfall.scheduler = (ts.waterfall.speed)*(sd.doubleWaterfallLine?50:25); // we need to use half the speed if in double line drawing mode
-            	ts.waterfall.scheduler = (ts.waterfall.speed)*(10*(sd.repeatWaterfallLine)); // we need to use half the speed if in double line drawing mode
+            	ts.waterfall.scheduler = (ts.waterfall.speed)*(10*(sd.repeatWaterfallLine ? sd.repeatWaterfallLine : 1)); // we need to use half the speed if in double line drawing mode
                 sd.RedrawType|=Redraw_WATERFALL;
             }
         }

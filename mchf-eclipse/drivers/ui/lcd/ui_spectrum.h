@@ -169,6 +169,11 @@ enum
 #define INIT_SPEC_AGC_LEVEL					-80	// Initial offset for AGC level for spectrum/waterfall display
 
 #define	NUMBER_WATERFALL_COLOURS			64		// number of colors in the waterfall table
+#ifdef PMR171_BOARD
+#define SPECTRUM_WFALL_LINES 120   // the largest waterfall height of the PMR-171 family's layouts (firmware/mainview)
+#else
+#define SPECTRUM_WFALL_LINES (WATERFALL_HEIGHT+10)
+#endif
 
 
 #ifdef USE_DISP_320_240
@@ -249,8 +254,12 @@ typedef struct SpectrumDisplay
     // uint8_t (*waterfall)[SPECTRUM_WIDTH];	//pointer to waterfall memory
     uint8_t repeatWaterfallLine;				//line repeating count for waterfall size grater than number of data lines in waterfall array
     // uint8_t  waterfall[WATERFALL_MAX_LINES*SPECTRUM_WIDTH];    // circular buffer used for storing waterfall data - remember to increase this if the waterfall is made larger!
+#ifdef PMR171_BOARD
+    uint8_t  waterfall[SPECTRUM_WFALL_LINES*320];     // one data line per row of the PMR-171's 320 by 120 waterfall
+#else
     uint8_t  waterfall[(WATERFALL_HEIGHT+10)*256];    // circular buffer used for storing waterfall data - remember to increase this if the waterfall is made larger!
-    uint32_t waterfall_frequencies[(WATERFALL_HEIGHT+10)]; // we reserve hopefully enough frequency stores here. We store for each line in waterfall the center frequency of it.
+#endif
+    uint32_t waterfall_frequencies[SPECTRUM_WFALL_LINES]; // we reserve hopefully enough frequency stores here. We store for each line in waterfall the center frequency of it.
     //uint8_t wfall_DrawDirection;	//0=upward (water fountain), 1=downward (real waterfall)
     uint32_t wfall_line;        // pointer to current line of waterfall data
     uint32_t wfall_size;        // vertical size of the waterfall data (number of stored fft results)
