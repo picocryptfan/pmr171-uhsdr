@@ -10,8 +10,19 @@
 
 static rfp_state_t pmr171_rfpath;
 
-static uint8_t rfpath_ready; /* 0: not started, 1: A read, 2: A unknown */
+static uint8_t rfpath_ready; /* 0: A not read yet, read again at the next call; 1: A read; 2: A not in the tables */
 static uint8_t rfpath_a;
+
+/* For an SWD read of the band path on tuning (docs/reports/expander-rx.md): the calls from
+ * RadioManagement_SetHWFiltersForFrequency, the variant reads that failed, rfp_apply's last
+ * result (0 OK, -1 none yet) and the frequency it was given. */
+volatile struct
+{
+    uint32_t calls;
+    uint32_t variant_fails;
+    int32_t last_apply;
+    uint32_t last_hz;
+} pmr171_rfpath_diag = { 0, 0, -1, 0 };
 
 static void Pmr171RfPath_Wait(void *ctx, unsigned ms)
 {
@@ -23,10 +34,20 @@ static int Pmr171RfPath_Variant(rfp_variant_t *v)
 {
     if (rfpath_ready == 0)
     {
-        uint16_t in = 0;
-        rfp_init(&pmr171_rfpath, &pmr171_expanders, Pmr171RfPath_Wait, NULL);
-        rfpath_ready = (expander_read_inputs(&pmr171_expanders, 6, &in) == EXP_OK
-                        && rfp_variant_a_from_inputs(in, &rfpath_a) == RFP_OK) ? 1 : 2;
+        // row 0's inputs (0x26), as the stock; a failed read is not kept: the next call reads again
+        const rfp_status_t r = rfp_variant_a_read(&pmr171_expanders, &rfpath_a);
+        if (r == RFP_OK)
+        {
+            rfpath_ready = 1;
+        }
+        else if (r == RFP_BAD_VARIANT)
+        {
+            rfpath_ready = 2;
+        }
+        else
+        {
+            pmr171_rfpath_diag.variant_fails++;
+        }
     }
     if (rfpath_ready != 1 || pmr171_rfpath_model > 7)
     {
@@ -42,11 +63,13 @@ int Pmr171RfPath_SetFrequency(uint32_t hz)
 {
     rfp_variant_t v;
     rfp_target_t t;
+    pmr171_rfpath_diag.calls++;
+    pmr171_rfpath_diag.last_hz = hz;
     if (!Pmr171RfPath_Variant(&v) || rfp_target(hz, &v, 0, &t) != RFP_OK)
     {
         return 0;
     }
-    rfp_apply(&pmr171_rfpath, &t);
+    pmr171_rfpath_diag.last_apply = (int32_t)rfp_apply(&pmr171_rfpath, &t);
     return pmr171_rfpath.changed;
 }
 
@@ -73,6 +96,7 @@ void Pmr171RfPath_Exp4Rx(uint32_t hz)
 
 void Pmr171RfPath_Init(void)
 {
+    rfp_init(&pmr171_rfpath, &pmr171_expanders, Pmr171RfPath_Wait, NULL); // after Pmr171Expander_Init
     pmr171_rfpath_switch = Pmr171RfPath_SetFrequency;
     pmr171_rfpath_would_switch = Pmr171RfPath_WouldSwitch;
 }
@@ -92,5 +116,5 @@ int Pmr171RfPath_Selection(uint32_t hz, uint8_t *bpf_entry, uint8_t *lpf)
 
 uint8_t Pmr171RfPath_LowPass(void)
 {
-    return rfpath_ready ? rfp_lpf_setting(&pmr171_rfpath) : RFP_LPF_UNKNOWN;
+    return rfp_lpf_setting(&pmr171_rfpath);
 }

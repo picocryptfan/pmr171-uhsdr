@@ -40,14 +40,13 @@ static void fm_close(void);
 
 static pmr171_fm_result_t fm_open(void)
 {
-    uint16_t in = 0;
     uint8_t a = 0;
     if (pmr171_fm_open)
         return closing ? PMR171_FM_IO : PMR171_FM_OK;
     if (ts.txrx_mode != TRX_MODE_RX)
         return last_error = PMR171_FM_IN_TX;
     row = NULL;
-    if (expander_read_inputs(&pmr171_expanders, 6, &in) == EXP_OK && rfp_variant_a_from_inputs(in, &a) == RFP_OK)
+    if (rfp_variant_a_read(&pmr171_expanders, &a) == RFP_OK) // row 0's inputs (0x26), as the stock
         row = fmchip_audio_for(pmr171_rfpath_model, a);
     if (!row)
         return last_error = PMR171_FM_NO_MODEL;
