@@ -737,6 +737,33 @@ static inline uint16_t pmr171_trace_y(const float32_t *fft, uint16_t i, uint16_t
 #define PMR171_TRACE_RESET(i)
 #endif
 
+#ifdef PMR171_BOARD
+/* An overlay's box (the main view's alert) back to the scope's background, grid and centre line;
+   its columns' trace is drawn again whole on the next frame. */
+void UiSpectrum_Pmr171Repaint(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+{
+    const uint16_t sx = slayout.scope.x, sx1 = slayout.scope.x + slayout.scope.w;
+    const uint16_t sy = slayout.scope.y, sy1 = slayout.scope.y + slayout.scope.h;
+    const uint16_t x0 = x > sx ? x : sx, x1 = x + w < sx1 ? x + w : sx1, y0 = y > sy ? y : sy, y1 = y + h < sy1 ? y + h : sy1;
+    if (x0 >= x1 || y0 >= y1) { return; }
+    UiLcdHy28_DrawFullRect(x0, y0, y1 - y0, x1 - x0, SCOPE_BG);
+    for (int i = 0; i < sd.upper_horiz_gridline; i++)
+    {
+        if (sd.horz_grid_id[i] >= y0 && sd.horz_grid_id[i] < y1) { UiLcdHy28_DrawStraightLine(x0, sd.horz_grid_id[i], x1 - x0, LCD_DIR_HORIZONTAL, sd.scope_grid_colour_active); }
+    }
+    for (uint16_t c = x0; c < x1; c++)
+    {
+        if (UiSpectrum_Draw_XposIsOnVertGrid(c - sx)) { UiLcdHy28_DrawStraightLine(c, y0, y1 - y0, LCD_DIR_VERTICAL, sd.scope_grid_colour_active); }
+        for (uint16_t idx = 0; idx < sd.marker_num; idx++)
+        {
+            if (c == sd.marker_line_pos_prev[idx]) { UiLcdHy28_DrawStraightLine(c, y0, y1 - y0, LCD_DIR_VERTICAL, sd.scope_centre_grid_colour_active); }
+        }
+        sd.Old_PosData[c - sx] = sd.scope_ystart + sd.scope_size;
+        PMR171_TRACE_RESET(c - sx);
+    }
+}
+#endif
+
 static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
 {
 
@@ -1733,13 +1760,16 @@ static void UiSpectrum_RedrawSpectrum()
     		{
     			UiSpectrum_DrawScope(sd.Old_PosData, sd.FFT_Samples);
 #ifdef PMR171_BOARD
-    			if (Pmr171MainView_Active()) { UiSpectrum_DrawFrequencyBar(); }   // the edge labels lie on the trace: after it
+    			if (Pmr171MainView_Active()) { UiSpectrum_DrawFrequencyBar(); Pmr171MainView_AlertDraw(true); }   // the edge labels and the alert lie on the trace: after it
 #endif
     		}
 
     		if(sd.RedrawType&Redraw_WATERFALL)
     		{
     			UiSpectrum_DrawWaterfall();
+#ifdef PMR171_BOARD
+    			if (Pmr171MainView_Active()) { Pmr171MainView_AlertDraw(false); }   // with no scope the alert lies on the waterfall's top
+#endif
     		}
 
 

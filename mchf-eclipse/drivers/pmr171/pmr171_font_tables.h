@@ -27,6 +27,8 @@ enum
     P171_FONT_28B,
     P171_FONT_17B,
     P171_FONT_53B,
+    P171_FONT_16,
+    P171_FONT_16B,
     P171_FONT_COUNT
 };
 
