@@ -336,7 +336,7 @@ static void draw(void)
 static void scan_tick(void)
 {
     const bool fm = ts.dmod_mode == DEMOD_FM;
-    const struct scan_in in = { HAL_GetTick(), chanui_carrier(fm, ads.fm_conf.squelched, sm.s_count, pmr171_scan_slevel),
+    const struct scan_in in = { HAL_GetTick(), chanui_scan_signal(fm, ads.fm_conf.squelched, ts.fm_sql_threshold == 0, sm.s_count, pmr171_scan_slevel),
                                 ts.ptt_req || ts.txrx_mode == TRX_MODE_TX, sc_key };
     sc_key = SCAN_KEY_NONE;
     const struct scan_out o = scan_step(&cui_scan, &in);
