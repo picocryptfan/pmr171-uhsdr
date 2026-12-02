@@ -63,7 +63,7 @@ static void auto_reply(const char *reply, uint32_t now);
 
 bool Pmr171Js8_Open(struct arena *a, uint8_t mode, uint32_t rate)
 {
-    if (J || mode < JS8_MODE_FIRST || mode > FT8_MODE_MAX || rate < JS8_RATE || rate % JS8_RATE) return false;
+    if (J || mode < JS8_MODE_FIRST || mode > JS8_MODE_FIRST + 3u || rate < JS8_RATE || rate % JS8_RATE) return false;
     struct js8_cfg c;
     enum arena_rc rc;
     js8_cfg_default(&c, (enum js8_sub)(mode - JS8_MODE_FIRST));
@@ -256,7 +256,7 @@ void Pmr171Js8_SetCtl(uint8_t mode, int16_t offset_ms)
     uint32_t utc, cyc;
     const uint8_t now_mode = Pmr171Ft8_State(&clk, &utc, &cyc);
     if (mode) Pmr171Ft8_SetMode((uint8_t)(JS8_MODE_FIRST + mode - 1u));
-    else if (now_mode >= JS8_MODE_FIRST) Pmr171Ft8_SetMode(0);
+    else if (now_mode >= JS8_MODE_FIRST && now_mode <= JS8_MODE_FIRST + 3u) Pmr171Ft8_SetMode(0);
 }
 
 void Pmr171Js8_Ctl(uint8_t *mode, int16_t *offset_ms)
@@ -264,7 +264,7 @@ void Pmr171Js8_Ctl(uint8_t *mode, int16_t *offset_ms)
     uint8_t clk;
     uint32_t utc, cyc;
     const uint8_t m = Pmr171Ft8_State(&clk, &utc, &cyc);
-    *mode = m >= JS8_MODE_FIRST ? (uint8_t)(m - JS8_MODE_FIRST + 1u) : 0u;
+    *mode = m >= JS8_MODE_FIRST && m <= JS8_MODE_FIRST + 3u ? (uint8_t)(m - JS8_MODE_FIRST + 1u) : 0u;
     *offset_ms = drift;
 }
 

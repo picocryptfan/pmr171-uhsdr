@@ -2789,7 +2789,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     case CONFIG_PMR171_FT8:         // FT8 or FT4 decoding, off by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_ft8_mode, 0, FT8_MODE_MAX, FT8_MODE_DEFAULT, 1);
         {
-            static const char *const ft8_names[FT8_MODE_MAX + 1] = { "OFF", "FT8", "FT4", "JS8", "JS8 FAST", "JS8 TURBO", "JS8 SLOW" };
+            static const char *const ft8_names[FT8_MODE_MAX + 1] = { "OFF", "FT8", "FT4", "JS8", "JS8 FAST", "JS8 TURBO", "JS8 SLOW", "WSPR" };
             txt_ptr = ft8_names[pmr171_ft8_mode <= FT8_MODE_MAX ? pmr171_ft8_mode : 0];
         }
         break;
