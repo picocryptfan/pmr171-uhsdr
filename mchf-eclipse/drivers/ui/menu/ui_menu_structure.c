@@ -158,6 +158,15 @@ const MenuDescriptor confGroup[] =
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_USB_SDR, NULL, "USB/SDR", UiMenuDesc("What the radio sends the PC over USB audio in receive: USB sends the receive audio (the default), SDR sends I/Q. Independent of the TX audio source. The stock firmware has it on a long press of RF.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RS232, NULL, "RS-232 CAT", UiMenuDesc("CAT on the RS-232 jack, the same commands as over USB, 8N1. STOCK is the stock firmware's 9600 baud, the default. OFF frees the port.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_MODE_KEYS, NULL, "MODE Key List", UiMenuDesc("The modes a MODE press steps through, a bit per mode in hex: LSB 1, USB 2, CW 4, AM 8, FM 10, RTTY 20, PSK31 40, FT8 80, JS8 100. Every mode (1FF) by default; at least one stays on. MODE twice opens the list to tick them.") },
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_RANGE, NULL, "Scan Range", UiMenuDesc("What a scan covers in VFO mode: the band (the default), between two channels, or the channels list.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_FROM, NULL, "Scan From Channel", UiMenuDesc("The first channel of a scan between two channels. 1 by default.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_TO, NULL, "Scan To Channel", UiMenuDesc("The last channel of a scan between two channels. 1000 by default.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_ON_SIG, NULL, "Scan On a Signal", UiMenuDesc("WAIT DROP (the default): wait until the signal drops, then the wait time, then go on. STAY TIME: stay the time on a signal, then go on. STOP: stop there.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_WAIT, NULL, "Scan Wait After", UiMenuDesc("After a signal drops, the scan waits this long before it goes on. 2 s by default.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_TIME, NULL, "Scan Time on Signal", UiMenuDesc("With STAY TIME, the scan leaves a signal after this long. 5 s by default.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_PRIO, NULL, "Scan Priority Channel", UiMenuDesc("OFF by default. When set, a scan checks this channel every 3 s for a moment and stops there if it is busy.") },
+#endif
 #ifdef PMR171_CAT
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_IMPORT, NULL, "Import Channels", UiMenuDesc("Copies the stock firmware's channels in again, replacing every channel stored now. Press DEFLT to do it. Sector 14 is only read. Not during TX.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_ON, NULL, "FM Radio", UiMenuDesc("Broadcast FM, 87.5-108 MHz, on the speaker. OFF at every start-up. While it is on, PTT, CAT and every other TX request is refused.") },

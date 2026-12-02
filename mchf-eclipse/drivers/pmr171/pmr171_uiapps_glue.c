@@ -18,6 +18,7 @@
 #include "pmr171_font.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_gps_glue.h"
+#include "pmr171_chanui_glue.h"
 #if defined(PMR171_CAT)
 #include "pmr171_oproto_glue.h"
 #include "pmr171_bt_glue.h"
@@ -36,7 +37,12 @@ _Static_assert(UA_ID_APPS_ORDER == EEPROM_PMR171_APPS_ORDER, "SET's apps order i
 _Static_assert(UA_ID_CLOCK == EEPROM_PMR171_CLOCK_SRC, "SET's clock id");
 _Static_assert(UA_ID_END == UK_ID_MODE_KEYS, "SET's ids end where the MODE key's press list begins");
 _Static_assert(UK_ID_MODE_KEYS == EEPROM_PMR171_MODE_KEYS, "the MODE key's press list id");
-_Static_assert(UK_ID_MODE_KEYS + 1u == EEPROM_FIRST_UNUSED, "the ids end at the first unused one");
+_Static_assert(UK_ID_MODE_KEYS + 1u == UA_ID_SCAN_FIRST, "the scan ids follow the MODE key's");
+_Static_assert(UA_ID_SCAN_RANGE == EEPROM_PMR171_SCAN_RANGE && UA_ID_SCAN_FROM == EEPROM_PMR171_SCAN_FROM
+               && UA_ID_SCAN_TO == EEPROM_PMR171_SCAN_TO && UA_ID_SCAN_ON_SIG == EEPROM_PMR171_SCAN_ON_SIG
+               && UA_ID_SCAN_WAIT == EEPROM_PMR171_SCAN_WAIT && UA_ID_SCAN_TIME == EEPROM_PMR171_SCAN_TIME
+               && UA_ID_SCAN_PRIO == EEPROM_PMR171_SCAN_PRIO && UA_ID_SCAN_LEVEL == EEPROM_PMR171_SCAN_SLEVEL, "SET's scan ids");
+_Static_assert(UA_ID_SCAN_END == EEPROM_FIRST_UNUSED, "the ids end at the first unused one");
 _Static_assert(UK_STEPS == 7, "SET's step row has seven choices");
 
 #define W 320
@@ -171,6 +177,14 @@ static int32_t row_get(void *ctx, unsigned row)
     case UA_R_REGION:    return pmr171_region;
     case UA_R_CLOCK:     return pmr171_clock_src;
     case UA_R_MODEKEY:   return (int32_t)uk_mode_preset_of(pmr171_mode_keys);   /* the presets, then "your own list" */
+    case UA_R_SCAN_RANGE:  return pmr171_scan_range;
+    case UA_R_SCAN_FROM:   return pmr171_scan_from;
+    case UA_R_SCAN_TO:     return pmr171_scan_to;
+    case UA_R_SCAN_ON_SIG: return pmr171_scan_on_sig;
+    case UA_R_SCAN_WAIT:   return pmr171_scan_wait;
+    case UA_R_SCAN_TIME:   return pmr171_scan_time;
+    case UA_R_SCAN_LEVEL:  return pmr171_scan_slevel;
+    case UA_R_SCAN_PRIO:   return pmr171_scan_prio;
     default:             return 0;
     }
 }
@@ -200,6 +214,15 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         if (v) ts.tx_disable |= TX_DISABLE_ALWAYS; else ts.tx_disable &= ~TX_DISABLE_ALWAYS;
         break;
     case UA_R_MODEKEY:   if ((unsigned)v < UK_MODE_PRESETS) pmr171_mode_keys = uk_mode_preset[v]; break;   /* your own list: kept */
+    case UA_R_CWKEYER:     break;   /* one choice: the knob opens the panel */
+    case UA_R_SCAN_RANGE:  pmr171_scan_range = (uint8_t)v; break;
+    case UA_R_SCAN_FROM:   pmr171_scan_from = (uint16_t)v; break;
+    case UA_R_SCAN_TO:     pmr171_scan_to = (uint16_t)v; break;
+    case UA_R_SCAN_ON_SIG: pmr171_scan_on_sig = (uint8_t)v; break;
+    case UA_R_SCAN_WAIT:   pmr171_scan_wait = (uint8_t)v; break;
+    case UA_R_SCAN_TIME:   pmr171_scan_time = (uint8_t)v; break;
+    case UA_R_SCAN_LEVEL:  pmr171_scan_slevel = (uint8_t)v; break;
+    case UA_R_SCAN_PRIO:   pmr171_scan_prio = (uint16_t)v; break;
     case UA_R_TXRANGE:
         if (Pmr171TxPolicy_SetTxRange((uint8_t)v) != TXP_OK) { refused = "The TX policy refused that range"; return 1; }
         break;
@@ -217,10 +240,25 @@ static int row_set(void *ctx, unsigned row, int32_t v)
 
 static const ua_io_t io = { row_get, row_set, NULL };
 
+#define SET_SHOWN 12u   /* the rows that fit above the help lines */
+static unsigned set_top;
+/* Keeps the selected row in view: true when the window moved. */
+static bool set_scroll(void)
+{
+    unsigned t = set_top;
+    if (s.row < t) t = s.row;
+    else if (s.row >= t + SET_SHOWN) t = s.row - SET_SHOWN + 1u;
+    const bool moved = t != set_top;
+    set_top = t;
+    return moved;
+}
+
 static void set_row(unsigned i)
 {
     const mv_colours_t *c = C();
-    const int y = 16 + (int)i * 14;
+    if (i < set_top || i >= set_top + SET_SHOWN)
+        return;
+    const int y = 16 + (int)(i - set_top) * 14;
     const bool sel = i == s.row;
     const uint16_t bg = sel ? col(c->amb) : col(c->bg), ink = col(c->bg);
     char v[40];
@@ -261,6 +299,7 @@ static void set_help(void)
 static void draw_set(void)
 {
     strip("SET", "settings", NULL);
+    set_scroll();
     for (unsigned i = 0; i < UA_SET_ROWS; i++)
         set_row(i);
     set_help();
@@ -596,11 +635,19 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     {
     case UA_A_DRAW:   draw(); break;
     case UA_A_SEL:    tile((unsigned)o.arg % UA_PER_PAGE); tile(s.app % UA_PER_PAGE); (void)was; apps_bottom(); break;
-    case UA_A_ROW:    set_row((unsigned)o.arg); set_row(s.row); set_help(); break;
+    case UA_A_ROW:
+        if (set_scroll()) { for (unsigned i = 0; i < UA_SET_ROWS; i++) set_row(i); }
+        else { set_row((unsigned)o.arg); set_row(s.row); }
+        set_help();
+        break;
     case UA_A_VALUE:  set_row((unsigned)o.arg); set_help(); break;
     case UA_A_MARKER: swr_graph(); break;
     case UA_A_HOME:   home(); return false;
     case UA_A_PASS:   home(); return true;
+    case UA_A_CW_PANEL:    /* SET's CW keyer row: the CW keyer panel over the home screen */
+        home();
+        Pmr171UiKeys_OpenPanel(UK_P_CW);
+        return false;
     case UA_A_MODE_LIST:   /* SET's MODE key row: the mode list over the home screen */
         home();
         Pmr171UiKeys_OpenModes();

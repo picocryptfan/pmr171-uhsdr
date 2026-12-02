@@ -24,6 +24,8 @@
 #include <string.h>
 
 uint8_t pmr171_scan_slevel = PMR171_SCAN_SLEVEL_DEFAULT;
+uint8_t pmr171_scan_range = 0, pmr171_scan_on_sig = 0, pmr171_scan_wait = 2, pmr171_scan_time = 5;
+uint16_t pmr171_scan_from = 1, pmr171_scan_to = 1000, pmr171_scan_prio = 0;
 
 static struct chanui cui;
 static uint8_t cui_ready, cui_dirty, cui_label_shown;
@@ -133,6 +135,9 @@ static void scan_begin(bool mem)
 {
     struct scan_cfg c;
     scan_defaults(&c);
+    c.resume = pmr171_scan_on_sig <= SCAN_RESUME_STOP ? pmr171_scan_on_sig : SCAN_RESUME_CARRIER;   /* SET's scan rows */
+    c.hang_ms = 1000u * (pmr171_scan_wait ? pmr171_scan_wait : 2u);
+    c.time_ms = 1000u * (pmr171_scan_time ? pmr171_scan_time : 5u);
     const uint32_t now = HAL_GetTick();
     int e;
     if (mem) {
@@ -173,16 +178,16 @@ static void act(enum chanui_act a)
 void Pmr171ChanUi_KeyEvent(uint8_t kind, uint8_t code)
 {
     uint8_t k = 0xFF;
-    const bool lg = kind == KEYS_EV_LONG;
+    const bool lg = kind == KEYS_EV_LONG || kind == KEYS_EV_REPEAT;
     if (kind == KEYS_EV_NONE) return;
     switch (code) {
-    case KEY_AF:    if (lg) k = CUI_K_AF_LONG; break;
+    case KEY_BAND:  if (lg) k = CUI_K_AF_LONG; break;   /* BAND held: channel mode (the owner) */
     case KEY_UP:    k = lg ? CUI_K_UP_LONG : CUI_K_UP; break;
     case KEY_DOWN:  k = lg ? CUI_K_DOWN_LONG : CUI_K_DOWN; break;
     case KEY_LEFT:  k = lg ? CUI_K_LEFT_LONG : CUI_K_LEFT; break;
     case KEY_RIGHT: k = lg ? CUI_K_RIGHT_LONG : CUI_K_RIGHT; break;
     case KEY_MENU:  k = lg ? CUI_K_MENU_LONG : CUI_K_MENU; break;
-    default: break;
+    default:        k = CUI_K_OTHER; break;   /* only while scanning (uk_route): stops it */
     }
     if (k == 0xFF || (uint8_t)(q_head + 1u - q_tail) > QN) return;
     q_key[q_head % QN] = k;
@@ -192,6 +197,8 @@ void Pmr171ChanUi_KeyEvent(uint8_t kind, uint8_t code)
 void Pmr171ChanUi_Turn(int32_t detents) { q_turn += detents; }
 
 int Pmr171ChanUi_OwnsKeys(void) { return cui_ready && chanui_owns_keys(&cui); }
+
+int Pmr171ChanUi_Scanning(void) { return cui_ready && cui.scanning; }
 
 static void draw(void)
 {
