@@ -6173,7 +6173,7 @@ static void Pmr171_StartupSet(int i, const char* status, uint16_t clr)
 static void Pmr171_StartupStrip(const char* state, uint16_t clr, bool model)
 {
     UiLcdHy28_DrawFullRect(0, 0, 16, 320, SU_STRIP);
-    Pmr171Font_Print(4, 1, state, clr, SU_STRIP, P171_FONT_11);
+    Pmr171Font_Print(4, 1, state, clr, SU_STRIP, P171_FONT_14);
     if (model)      /* the setting is loaded by now */
     {
         char m[16];
@@ -6181,7 +6181,7 @@ static void Pmr171_StartupStrip(const char* state, uint16_t clr, bool model)
         snprintf(m, sizeof m, "model %u", id);
         const char* name = Pmr171_ModelName(id);   /* the model table, pmr171_rfpath_glue.h */
         if (name != NULL) { snprintf(m, sizeof m, "%s", name); }
-        Pmr171Font_PrintRight(316, 1, m, SU_DIM, SU_STRIP, P171_FONT_11);
+        Pmr171Font_PrintRight(316, 1, m, SU_DIM, SU_STRIP, P171_FONT_14);
     }
 }
 static void Pmr171_StartupRow(uint16_t y, const char* label, const char* status, uint16_t clr)
@@ -6193,8 +6193,8 @@ static void Pmr171_StartupRow(uint16_t y, const char* label, const char* status,
     if (strlen(l) > SU_CHARS) { strcpy(l + SU_CHARS - 1, "\xE2\x80\xA6"); }   /* cut short: the panel wraps text past x 320 */
     UiLcdHy28_DrawFullRect(8, y, 12, 297, SU_BG);
     if (bad) { UiLcdHy28_DrawFullRect(8, y, 12, 3, SU_RED); }   /* a bar too: it reads without colour */
-    Pmr171Font_Print(16, y, l, bad ? SU_RED : SU_FG, SU_BG, P171_FONT_11);
-    if (status[0]) { Pmr171Font_PrintRight(304, y, status, clr, SU_BG, P171_FONT_11); }
+    Pmr171Font_Print(16, y, l, bad ? SU_RED : SU_FG, SU_BG, P171_FONT_14);
+    if (status[0]) { Pmr171Font_PrintRight(304, y, status, clr, SU_BG, P171_FONT_14); }
 }
 /* A line of its own below the five checks: UHSDR's problems, the firmware change */
 static void Pmr171_StartupLine(const char* label, const char* status, uint16_t clr)
@@ -6215,7 +6215,7 @@ static void Pmr171_StartupScreen(void)
     Pmr171Font_Print(44, 24, "Open firmware", SU_FG, SU_BG, P171_FONT_28B);
     int n = snprintf(tx, sizeof tx, "version %s", UiMenu_GetSystemInfo(&clr, INFO_FW_VERSION));
     if (PMR171_FORK_COMMIT[0] && n > 0 && (size_t)n < sizeof tx) { snprintf(tx + n, sizeof tx - n, "   fork %s", PMR171_FORK_COMMIT); }
-    Pmr171Font_Print(16, 58, tx, SU_DIM, SU_BG, P171_FONT_10);
+    Pmr171Font_Print(16, 58, tx, SU_DIM, SU_BG, P171_FONT_13);
     UiLcdHy28_DrawFullRect(16, 76, 1, 288, SU_FAINT);
     for (int i = 0; i < SU_CHECKS; i++) { Pmr171_StartupSet(i, "\xE2\x80\xA6", SU_DIM); Pmr171_StartupRow(SU_ROW0 + 16 * i, su_label[i], su_status[i], SU_DIM); }
     /* what each check says when it doesn't run */
@@ -6227,7 +6227,7 @@ static void Pmr171_StartupScreen(void)
 #endif
     Pmr171_StartupSet(SU_PA, RadioManagement_IsTxDisabled() ? "TX off" : "not checked", SU_DIM);
     Pmr171_StartupSet(SU_PANEL, "ok", SU_DIM);
-    Pmr171Font_Print(16, 226, "based on UHSDR, GPLv3", SU_DIM, SU_BG, P171_FONT_10);
+    Pmr171Font_Print(16, 226, "based on UHSDR, GPLv3", SU_DIM, SU_BG, P171_FONT_13);
     startUpScreen_nextLineY = SU_ROW0 + 16 * SU_CHECKS;
 }
 /* The five checks, once they have run */

@@ -21,9 +21,9 @@ typedef struct
 
 enum
 {
-    P171_FONT_10,
-    P171_FONT_11,
-    P171_FONT_11B,
+    P171_FONT_13,
+    P171_FONT_14,
+    P171_FONT_14B,
     P171_FONT_28B,
     P171_FONT_17B,
     P171_FONT_53B,

@@ -68,7 +68,11 @@ enum
 
 #define DB_DIV_ADJUST_MIN                   DB_DIV_5
 #define DB_DIV_ADJUST_MAX                   S_3_DIV
+#ifdef PMR171_BOARD
+#define DB_DIV_ADJUST_DEFAULT               DB_DIV_20   // the mockup's drawSpec: 80 dB in the 60-row scope
+#else
 #define DB_DIV_ADJUST_DEFAULT               DB_DIV_10
+#endif
 
 
 // Enumeration to select which waterfall palette to use

@@ -230,7 +230,7 @@ static void draw_entry(void)
     snprintf(t, sizeof t, "%s_", st.entry);
     /* bigFreq's entry: the digits in 28 px semibold amber, "kHz" 11 px dim on the same baseline;
      * drawn over in place, fills only where no text goes (a clear first flashes) */
-    const uint8_t fb = P171_FONT_28B, fk = P171_FONT_11;
+    const uint8_t fb = P171_FONT_28B, fk = P171_FONT_14;
     const uint16_t bg = col(m->col->bg), fh = Pmr171Font_Height(fb), kh = Pmr171Font_Height(fk);
     const uint16_t kt = m->freq.y + Pmr171Font_Ascent(fb) - Pmr171Font_Ascent(fk), right = m->freq.x + m->freq.w;
     const uint16_t x = Pmr171Font_Print(m->freq.x, m->freq.y, t, col(m->col->amb), bg, fb);
@@ -260,7 +260,7 @@ static void pop_row(const mv_colours_t* c, int i, int x, int y, int w, int rh, c
     const bool sel = i == st.row;
     const uint16_t bg = sel ? col(c->ambd) : col(c->panel);
     char nm[40];
-    const uint8_t f = sel ? P171_FONT_11B : P171_FONT_11;   /* the mockup's 10 px, semibold on the chosen row */
+    const uint8_t f = sel ? P171_FONT_14B : P171_FONT_14;   /* the mockup's 10 px, semibold on the chosen row */
     const int fh = Pmr171Font_Height(f), ty = band_top(yy, rh, rh - 4, f);
     const int cw = Pmr171Font_Width("0000000000000000", f) / 16 + 1, fx = x + w - 8 - Pmr171Font_Width(t, f);
     int n = cw > 0 ? (fx - (x + 8)) / cw : 0;
@@ -312,8 +312,8 @@ static void pop_frame(const mv_colours_t* c, int n, int rh, const char* title, c
     UiLcdHy28_DrawFullRect(x - 1, y - 1, h + 2, w + 2, col(c->amb));
     UiLcdHy28_DrawFullRect(x, y, h, w, col(c->panel));
     UiLcdHy28_DrawFullRect(x, y, 16, w, col(c->amb));
-    Pmr171Font_Print(x + 6, band_top(y, 16, 12, P171_FONT_11B), title, col(c->bg), col(c->amb), P171_FONT_11B);   /* drawPop's title, baseline 12 */
-    Pmr171Font_PrintRight(x + w - 6, band_top(y, 16, 12, P171_FONT_11), right, col(c->bg), col(c->amb), P171_FONT_11);
+    Pmr171Font_Print(x + 6, band_top(y, 16, 12, P171_FONT_14B), title, col(c->bg), col(c->amb), P171_FONT_14B);   /* drawPop's title, baseline 12 */
+    Pmr171Font_PrintRight(x + w - 6, band_top(y, 16, 12, P171_FONT_14), right, col(c->bg), col(c->amb), P171_FONT_14);
 }
 
 /* One panel row; a value with nothing behind it in this image is marked with a star

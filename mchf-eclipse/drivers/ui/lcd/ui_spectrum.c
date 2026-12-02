@@ -1876,9 +1876,9 @@ static void UiSpectrum_DrawFrequencyBar()
         const uint16_t y = slayout.graticule.y + slayout.graticule.h - 11;
         UiLcdHy28_DrawFullRect(slayout.graticule.x, slayout.graticule.y, slayout.graticule.h, slayout.graticule.w, SCOPE_BG);
         snprintf(txt, sizeof txt, "%lu.%03lu", (unsigned long)(lo / 1000), (unsigned long)(lo % 1000));
-        Pmr171Font_Print(slayout.graticule.x + 3, y, txt, Pmr171MainView_Dim(), SCOPE_BG, P171_FONT_10);   // P171 Mono 10 px, baseline 3 rows up
+        Pmr171Font_Print(slayout.graticule.x + 3, y, txt, Pmr171MainView_Dim(), SCOPE_BG, P171_FONT_13);   // P171 Mono 10 px, baseline 3 rows up
         snprintf(txt, sizeof txt, "%lu.%03lu", (unsigned long)(hi / 1000), (unsigned long)(hi % 1000));
-        Pmr171Font_PrintRight(slayout.graticule.x + slayout.graticule.w - 3, y, txt, Pmr171MainView_Dim(), SCOPE_BG, P171_FONT_10);
+        Pmr171Font_PrintRight(slayout.graticule.x + slayout.graticule.w - 3, y, txt, Pmr171MainView_Dim(), SCOPE_BG, P171_FONT_13);
         return;
     }
 #endif
