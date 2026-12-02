@@ -2614,6 +2614,17 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_scan_time, 1, 30, 5, 1);
         snprintf(options, 32, "%u s", (unsigned)pmr171_scan_time);
         break;
+    case CONFIG_PMR171_SCREEN_LAYOUT: // the main view's layout, also NR hold (pmr171_mainview_glue.h)
+    {
+        extern uint8_t pmr171_mv_disp;
+        extern void Pmr171MainView_SetDisplay(uint8_t d);
+        extern const char* Pmr171MainView_DisplayName(uint8_t d);
+        uint8_t v = pmr171_mv_disp;
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &v, 0, 4, 0, 1);
+        if (var_change) { Pmr171MainView_SetDisplay(v); }
+        snprintf(options, 32, "%s", Pmr171MainView_DisplayName(pmr171_mv_disp));
+        break;
+    }
     case CONFIG_PMR171_SCAN_PRIO:
     {
         uint32_t t = pmr171_scan_prio;

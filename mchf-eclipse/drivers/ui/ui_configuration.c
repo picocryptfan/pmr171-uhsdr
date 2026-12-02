@@ -17,6 +17,7 @@
 #include "pmr171_chanui_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_modekey_glue.h"
+extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layout, config id 561 */
 #include "pmr171_bt_glue.h"
 #endif
 #include "config_storage.h"
@@ -350,6 +351,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_SCAN_WAIT, &pmr171_scan_wait, 2, 1, 10},
     { ConfigEntry_UInt8, EEPROM_PMR171_SCAN_TIME, &pmr171_scan_time, 5, 1, 30},
     { ConfigEntry_UInt16, EEPROM_PMR171_SCAN_PRIO, &pmr171_scan_prio, 0, 0, 1000},
+    { ConfigEntry_UInt8, EEPROM_PMR171_SCREEN_LAYOUT, &pmr171_mv_disp, 0, 0, 4},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_VOL, &pmr171_bt_vol, PMR171_BT_VOL_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_MIC, &pmr171_bt_mic, PMR171_BT_MIC_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_MUSIC_VOL, &pmr171_bt_music_vol, PMR171_BT_MUSIC_DEFAULT, 0, PMR171_BT_LEVEL_MAX},

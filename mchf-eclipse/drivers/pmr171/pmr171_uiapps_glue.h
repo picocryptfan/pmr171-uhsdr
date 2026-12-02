@@ -12,6 +12,7 @@
 
 /* SET's new settings (ui_configuration.c, EEPROM_PMR171_KEY_LABELS to _CLOCK_SRC) */
 extern uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_apps_order, pmr171_clock_src;
+extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layout, config id 561 */
 
 bool Pmr171UiApps_Up(void);      /* one of our screens covers the main view */
 void Pmr171UiApps_Open(void);    /* hold MENU on the main screen */

@@ -8088,7 +8088,7 @@ int UiDriver_Pmr171Action(int action)
     case P171_UA_SWAP:     UiAction_ToggleVfoAB(); break;
     case P171_UA_COPY:     UiAction_CopyVfoAB(); break;
     case P171_UA_VFOMEM:   UiAction_ToggleVfoMem(); break;
-    case P171_UA_DISPLAY:  UiAction_ToggleWaterfallScopeDisplay(); break;
+    case P171_UA_DISPLAY:  Pmr171MainView_NextDisplay(); break;   /* the five layouts, config id 561 */
     default: return 0;
     }
     return 1;

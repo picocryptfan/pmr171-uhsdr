@@ -42,7 +42,8 @@ _Static_assert(UA_ID_SCAN_RANGE == EEPROM_PMR171_SCAN_RANGE && UA_ID_SCAN_FROM =
                && UA_ID_SCAN_TO == EEPROM_PMR171_SCAN_TO && UA_ID_SCAN_ON_SIG == EEPROM_PMR171_SCAN_ON_SIG
                && UA_ID_SCAN_WAIT == EEPROM_PMR171_SCAN_WAIT && UA_ID_SCAN_TIME == EEPROM_PMR171_SCAN_TIME
                && UA_ID_SCAN_PRIO == EEPROM_PMR171_SCAN_PRIO && UA_ID_SCAN_LEVEL == EEPROM_PMR171_SCAN_SLEVEL, "SET's scan ids");
-_Static_assert(UA_ID_SCAN_END == EEPROM_FIRST_UNUSED, "the ids end at the first unused one");
+_Static_assert(UA_ID_LAYOUT == UA_ID_SCAN_END && UA_ID_LAYOUT == EEPROM_PMR171_SCREEN_LAYOUT, "the layout id follows the scan's");
+_Static_assert(UA_ID_LAYOUT + 1u == EEPROM_FIRST_UNUSED, "the ids end at the first unused one");
 _Static_assert(UK_STEPS == 7, "SET's step row has seven choices");
 
 #define W 320
@@ -168,6 +169,7 @@ static int32_t row_get(void *ctx, unsigned row)
     case UA_R_BRIGHT:    return ts.lcd_backlight_brightness;
     case UA_R_SLEEP:     return (ts.lcd_backlight_blanking & LCD_BLANKING_ENABLE) ? (ts.lcd_backlight_blanking & LCD_BLANKING_TIMEMASK) : 0;
     case UA_R_KEYLABELS: return pmr171_key_labels;
+    case UA_R_LAYOUT:    return pmr171_mv_disp;
     case UA_R_BEEP:      return (ts.flags2 & FLAGS2_KEY_BEEP_ENABLE) ? ts.beep_loudness : 0;
     case UA_R_STEP:      { const int i = uk_step_index(df.tuning_step); return i < 0 ? 2 : i; }
     case UA_R_LINKED:    return pmr171_linked_view;
@@ -203,6 +205,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         UiDriver_LcdBlankingStartTimer();
         break;
     case UA_R_KEYLABELS: pmr171_key_labels = (uint8_t)v; break;
+    case UA_R_LAYOUT:    Pmr171MainView_SetDisplay((uint8_t)v); break;
     case UA_R_BEEP:      /* the beep flag follows the volume, as UHSDR's menu sets it */
         ts.beep_loudness = (uint8_t)v;
         if (v) ts.flags2 |= FLAGS2_KEY_BEEP_ENABLE; else ts.flags2 &= ~FLAGS2_KEY_BEEP_ENABLE;

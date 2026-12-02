@@ -669,7 +669,8 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_SCAN_WAIT                     558     // PMR-171 scan: seconds after a signal drops, 1-10 (2)
 #define EEPROM_PMR171_SCAN_TIME                     559     // PMR-171 scan: seconds on a signal, 1-30 (5)
 #define EEPROM_PMR171_SCAN_PRIO                     560     // PMR-171 scan: the priority channel, 0 off (default)
-#define EEPROM_FIRST_UNUSED                         561		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_SCREEN_LAYOUT                 561     // PMR-171: the main view's layout, 0 1/3 (default), 1 2/5, 2 1/2, 3 waterfall only, 4 spectrum only
+#define EEPROM_FIRST_UNUSED                         562		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

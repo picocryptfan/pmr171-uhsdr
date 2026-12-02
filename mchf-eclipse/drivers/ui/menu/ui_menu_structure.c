@@ -166,6 +166,7 @@ const MenuDescriptor confGroup[] =
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_WAIT, NULL, "Scan Wait After", UiMenuDesc("After a signal drops, the scan waits this long before it goes on. 2 s by default.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_TIME, NULL, "Scan Time on Signal", UiMenuDesc("With STAY TIME, the scan leaves a signal after this long. 5 s by default.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_PRIO, NULL, "Scan Priority Channel", UiMenuDesc("OFF by default. When set, a scan checks this channel every 3 s for a moment and stops there if it is busy.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCREEN_LAYOUT, NULL, "Screen Layout", UiMenuDesc("1/3 by default: the spectrum's share of the screen under the frequency (1/3, 2/5, 1/2), or the waterfall or spectrum alone. Holding NR steps it too.") },
 #endif
 #ifdef PMR171_CAT
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_IMPORT, NULL, "Import Channels", UiMenuDesc("Copies the stock firmware's channels in again, replacing every channel stored now. Press DEFLT to do it. Sector 14 is only read. Not during TX.") },
