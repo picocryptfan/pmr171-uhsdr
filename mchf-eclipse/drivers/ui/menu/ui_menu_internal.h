@@ -362,6 +362,7 @@ enum
     CONFIG_PMR171_APRS_PATH,
     CONFIG_PMR171_APRS_SYM,
     CONFIG_PMR171_KISS_TNC,
+    CONFIG_PMR171_MODE_KEYS,    // the MODE key's press list (config id 553), last for the same reason
 #endif
     MAX_RADIO_CONFIG_ITEM   // Number of radio configuration menu items - This must ALWAYS remain as the LAST item!
 };

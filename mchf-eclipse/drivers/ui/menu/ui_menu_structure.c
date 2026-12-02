@@ -157,6 +157,7 @@ const MenuDescriptor confGroup[] =
 #ifdef PMR171_BOARD
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_USB_SDR, NULL, "USB/SDR", UiMenuDesc("What the radio sends the PC over USB audio in receive: USB sends the receive audio (the default), SDR sends I/Q. Independent of the TX audio source. The stock firmware has it on a long press of RF.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RS232, NULL, "RS-232 CAT", UiMenuDesc("CAT on the RS-232 jack, the same commands as over USB, 8N1. STOCK is the stock firmware's 9600 baud, the default. OFF frees the port.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_MODE_KEYS, NULL, "MODE Key List", UiMenuDesc("The modes a MODE press steps through, a bit per mode in hex: LSB 1, USB 2, CW 4, AM 8, FM 10, RTTY 20, PSK31 40, FT8 80, JS8 100. Every mode (1FF) by default; at least one stays on. MODE twice opens the list to tick them.") },
 #ifdef PMR171_CAT
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_IMPORT, NULL, "Import Channels", UiMenuDesc("Copies the stock firmware's channels in again, replacing every channel stored now. Press DEFLT to do it. Sector 14 is only read. Not during TX.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_ON, NULL, "FM Radio", UiMenuDesc("Broadcast FM, 87.5-108 MHz, on the speaker. OFF at every start-up. While it is on, PTT, CAT and every other TX request is refused.") },
