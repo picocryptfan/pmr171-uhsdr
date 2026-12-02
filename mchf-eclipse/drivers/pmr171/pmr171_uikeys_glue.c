@@ -154,6 +154,7 @@ uint8_t Pmr171UiKeys_BandMode(uint32_t hz)
     /* the band path's glue keeps variant A to itself: the any-A rows answer (all rows are, today) */
     switch (uk_band_mode(pmr171_rfpath_model, UK_BM_ANY, hz)) {
     case UK_BM_FM:  return DEMOD_FM;
+    case UK_BM_AM:  return DEMOD_AM;
     case UK_BM_USB: return DEMOD_USB;
     default:        return DEMOD_LSB;
     }
@@ -162,18 +163,19 @@ uint8_t Pmr171UiKeys_BandMode(uint32_t hz)
 /* The band list or a typed frequency onto another band: UHSDR's band memory, as its band
  * keys use it (UiDriver_ChangeBand): the old band keeps the dial and mode heard there, the
  * new one loads its own (a band the store holds nothing for has Pmr171UiKeys_BandMode's),
- * then the frequency asked for. Not during TX; the general-coverage band has no memory. */
+ * then the frequency asked for. Not during TX. The old band keeps its mode also when the
+ * move is to general coverage, which has no memory: there the mode stays, but entering
+ * the air band from outside it gives AM. */
 static void band_to(uint64_t hz)
 {
     if (hz < st.lo) hz = st.lo;
     if (hz > st.hi) hz = st.hi;
     const BandInfo* nb = RadioManagement_GetBand((uint32_t)hz);
-    if (ts.txrx_mode != TRX_MODE_TX && !RadioManagement_IsGenericBand(nb) && nb->band_mode < MAX_BANDS
-        && nb->band_mode != ts.band->band_mode)
+    const uint8_t cur = ts.band->band_mode;
+    if (ts.txrx_mode != TRX_MODE_TX && nb->band_mode != cur)
     {
         const vfo_name_t v = get_active_vfo();
-        const uint8_t cur = ts.band->band_mode;
-        if (cur < MAX_BANDS && ts.cat_band_index == 255)
+        if (cur < MAX_BANDS && !RadioManagement_IsGenericBand(ts.band) && ts.cat_band_index == 255)
         {
             vfo[v].band[cur].dial_value = df.tune_new;
             vfo[v].band[cur].decod_mode = ts.dmod_mode;
@@ -181,8 +183,12 @@ static void band_to(uint64_t hz)
         }
         else
             ts.cat_band_index = 255;
-        UiDriver_SelectBandMemory(v, nb->band_mode);
+        if (!RadioManagement_IsGenericBand(nb) && nb->band_mode < MAX_BANDS)
+            UiDriver_SelectBandMemory(v, nb->band_mode);
     }
+    if (ts.txrx_mode != TRX_MODE_TX && RadioManagement_IsGenericBand(nb)
+        && Pmr171UiKeys_BandMode((uint32_t)hz) == DEMOD_AM && Pmr171UiKeys_BandMode(df.tune_new) != DEMOD_AM)
+        RadioManagement_SetDemodMode(DEMOD_AM);
     tune_to(hz);
 }
 

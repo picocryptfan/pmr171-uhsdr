@@ -43,7 +43,7 @@ const mv_key_t* Pmr171UiKeys_Bar(size_t* n);
 /* The hand mic's key as a panel code bit (ADC3 inputs 7 and 10), 0 for none or in TX. */
 uint32_t Pmr171UiKeys_MicRaw(void);
 /* The DEMOD_ mode a band memory loads when the store holds none for it (firmware/uikeys
- * uk_band_mode): LSB below 10 MHz, USB above, FM on 2 m and 70 cm. */
+ * uk_band_mode): LSB below 10 MHz, USB above, FM on 2 m and 70 cm, AM on the air band. */
 uint8_t Pmr171UiKeys_BandMode(uint32_t hz);
 
 #endif
