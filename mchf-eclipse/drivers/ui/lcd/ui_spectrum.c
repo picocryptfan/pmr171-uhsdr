@@ -1931,7 +1931,7 @@ static void UiSpectrum_DrawFrequencyBar()
         static uint16_t shown_x[2], shown_w[2], shown_y;
         if (slayout.scope.h < 11) { shown_w[0] = shown_w[1] = 0; return; }   // the waterfall alone: no scope, no labels
         const float32_t half = sd.hz_per_pixel * (float32_t)slayout.scope.w / 2.0f;
-        const float32_t fc = (float32_t)RadioManagement_GetRXDialFrequency();   // the centre line
+        const float32_t fc = (float32_t)RadioManagement_GetRXDialFrequency() + (ts.dmod_mode == DEMOD_CW ? RadioManagement_GetCWDialOffset() : 0) + (sd.magnify == 0 ? AudioDriver_GetTranslateFreq() : 0);   // the centre line: the LO, as the bar below counts it
         const uint32_t lo = fc > half ? (uint32_t)((fc - half) / 1000.0f + 0.5f) : 0;   // kHz
         const uint32_t hi = (uint32_t)((fc + half) / 1000.0f + 0.5f);
         const uint16_t y = slayout.scope.y + slayout.scope.h - 11;   // vMain's drawSpec: in the scope's bottom rows, redrawn after each scope frame
