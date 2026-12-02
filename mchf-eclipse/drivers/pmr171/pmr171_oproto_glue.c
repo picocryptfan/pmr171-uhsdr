@@ -950,7 +950,10 @@ static void streams_poll(uint32_t now)
             return;
         struct oproto_msg m = { .type = OP_SPECTRUM };
         m.u.spectrum.frame = P->spec_frame++;
-        m.u.spectrum.centre_hz = df.tune_new + freq_delta();
+        /* the points' middle, in rx_hz's terms: Pmr171Spectrum_Read centres them on the receive
+           point (the dial plus the CW dial offset), as the radio's labels count it (ui_spectrum.c) */
+        m.u.spectrum.centre_hz = df.tune_new + freq_delta()
+            + (uint32_t)(ts.dmod_mode == DEMOD_CW ? RadioManagement_GetCWDialOffset() : 0);
         m.u.spectrum.span_hz = IQ_SAMPLE_RATE >> sd.magnify;
         UiSpectrum_Pmr171Scale(&m.u.spectrum.floor_dbm_x10, &m.u.spectrum.step_x10);   /* dB re full scale, not dBm */
         m.u.spectrum.count = n;
