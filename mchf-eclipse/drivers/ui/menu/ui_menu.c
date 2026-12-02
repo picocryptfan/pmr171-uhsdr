@@ -53,6 +53,7 @@
 #include "pmr171_aprs_glue.h"
 #include "pmr171_dec_glue.h"
 #include "pmr171_gps_glue.h"
+#include "pmr171_modekey_glue.h"
 #include "vox.h"
 #include "bandpull.h"
 #endif   /* the open protocol reads values through the step helpers */
@@ -2765,6 +2766,14 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             snprintf(options, 32, "%3u s", pmr171_tot_timer);
         }
         break;
+    case CONFIG_PMR171_MODE_KEYS:   // the MODE key's press list (config id 553): 1 to every mode, never none
+    {
+        uint32_t keys = pmr171_mode_keys;
+        var_change = UiDriverMenuItemChangeUInt32(var, mode, &keys, 1, PMR171_MODE_KEYS_ALL, PMR171_MODE_KEYS_DEF, 1);
+        pmr171_mode_keys = (uint16_t)keys;   /* the next MODE press reads it (pmr171_uikeys_glue.c) */
+        snprintf(options, 32, "%03X", (unsigned)pmr171_mode_keys);
+        break;
+    }
     case CONFIG_PMR171_RS232:       // RS-232 CAT: OFF, STOCK (9600, the default) or a baud
     {
         static const char *const rs232_names[PMR171_RS232_MAX + 1] = {
