@@ -19,6 +19,7 @@
 #include "pmr171_font.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_cat_glue.h"
+#include "pmr171_menu_glue.h"
 #include "ui_menu.h"
 #include "uikeys.h"
 #include "rxpanel.h"
@@ -323,7 +324,10 @@ static void pop_frame(const mv_colours_t* c, int n, int rh, const char* title, c
 static void panel_row(const mv_colours_t* c, const uk_panel_t* p, int i, int y)
 {
     char t[36];
-    uk_row_text(&p->row[i], st.val[st.panel][i], t, sizeof t - 2);
+    if (p->row[i].src == UK_SRC_MENU)
+        Pmr171Menu_ModeText(p->row[i].ctl, t, sizeof t - 2);   /* UHSDR's own words (SV, the tone in Hz) */
+    else
+        uk_row_text(&p->row[i], st.val[st.panel][i], t, sizeof t - 2);
     if (p->row[i].src == UK_SRC_NONE)
         strcat(t, " *");
     pop_row(c, i, 24, y, 272, 14, p->row[i].label, t);
@@ -397,6 +401,10 @@ static void panel_load(void)
         {
             st.val[st.panel][i] = (int16_t)uk_spec_from_uhsdr(r->ctl, spec_get(r->ctl));
         }
+        else if (r->src == UK_SRC_MENU)
+        {
+            st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Menu_ModeGet(r->ctl), 0);
+        }
     }
 }
 
@@ -413,6 +421,11 @@ static void panel_set(unsigned i)
         Pmr171Cat_CwSet(r->ctl, st.val[st.panel][i]);
     else if (r->src == UK_SRC_SPEC)
         spec_set(r->ctl, st.val[st.panel][i]);
+    else if (r->src == UK_SRC_MENU)
+    {
+        Pmr171Menu_ModeSet(r->ctl, st.val[st.panel][i]);
+        st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Menu_ModeGet(r->ctl), 0);   /* what UHSDR took */
+    }
 }
 
 /* The band list, as the mockup's drawPop for a list. Opened: the whole list; a row

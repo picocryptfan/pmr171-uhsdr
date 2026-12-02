@@ -26,4 +26,10 @@ void Pmr171Menu_PushReset(void);
 /* For ui_menu.c's step helpers and UiMenu_DisplayValue. */
 void Pmr171Menu_Probe(int32_t value, int32_t lo, int32_t hi);
 int  Pmr171Menu_Quiet(void);
+/* The mode panels' UHSDR rows (uikeys UK_SRC_MENU, ctl a uk_menu_item): the value, a change
+ * made one encoder step at a time through the item's own handler (none while transmitting),
+ * and the menu's own text for it. */
+int32_t Pmr171Menu_ModeGet(unsigned ctl);
+void Pmr171Menu_ModeSet(unsigned ctl, int32_t v);
+void Pmr171Menu_ModeText(unsigned ctl, char *buf, unsigned n);
 #endif
