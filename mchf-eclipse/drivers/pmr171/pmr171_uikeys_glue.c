@@ -21,6 +21,8 @@
 #include "pmr171_cat_glue.h"
 #include "ui_menu.h"
 #include "uikeys.h"
+#include "rxpanel.h"
+#include "pmr171_chanui_glue.h"
 #include "keys.h"
 #include <stdio.h>
 #include <string.h>
@@ -467,6 +469,8 @@ static void uncover(void)
 
 void Pmr171UiKeys_Uncover(void) { uncover(); }
 
+static int32_t mute_vol = -1;   /* the speaker volume AF hold muted */
+
 static void apply(unsigned key, uint8_t kind, int arg)
 {
     st.asleep = ts.lcd_blanking_flag;
@@ -487,7 +491,10 @@ static void apply(unsigned key, uint8_t kind, int arg)
         return;   /* nothing sends in this image: the key line says so */
     switch (o.act)
     {
-    case UK_A_NONE: case UK_A_WAKE: case UK_A_TUNE: case UK_A_CLOSE:
+    case UK_A_TUNE:   /* ◀ ▶: one step, as the stock; the knob tunes through UHSDR's own dial path */
+        if (key == UK_LR) tune_by((int64_t)o.arg * (int64_t)uk_steps[st.step]);
+        break;
+    case UK_A_NONE: case UK_A_WAKE: case UK_A_CLOSE:
     case UK_A_ENTRY_CANCEL: case UK_A_BAD_FREQ:
         break;   /* the knob tunes through UHSDR's own dial path */
     case UK_A_TUNE10:   tune_by((int64_t)o.arg * 10 * (int64_t)uk_steps[st.step]); break;
@@ -517,6 +524,11 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_VFO_MEM:     UiDriver_Pmr171Action(P171_UA_VFOMEM); break;
     case UK_A_DISPLAY:     UiDriver_Pmr171Action(P171_UA_DISPLAY); break;
     case UK_A_METER:       Pmr171MainView_NextMeter(); break;
+    case UK_A_SCAN:        Pmr171ChanUi_KeyEvent(KEYS_EV_LONG, o.arg > 0 ? KEY_RIGHT : KEY_LEFT); break;   /* the scan engine (chanui) */
+    case UK_A_MUTE:
+        if (o.arg) { mute_vol = Pmr171Cat_RxGet(RXP_SVOL); Pmr171Cat_RxSet(RXP_SVOL, 0); st.msg = "Muted: hold AF"; }
+        else Pmr171Cat_RxSet(RXP_SVOL, mute_vol > 0 ? mute_vol : 16);
+        break;
     default:               st.msg = "Not in this image yet"; break;
     }
 }
