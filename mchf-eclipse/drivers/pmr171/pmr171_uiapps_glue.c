@@ -247,6 +247,10 @@ static int row_set(void *ctx, unsigned row, int32_t v)
 
 static const ua_io_t io = { row_get, row_set, NULL };
 
+/* SET's rows for the menu items (ui_menu.c): the same value and the same set as the SET page. */
+int32_t Pmr171UiApps_RowGet(unsigned row) { return row_get(NULL, row); }
+void Pmr171UiApps_RowSet(unsigned row, int32_t v) { (void)row_set(NULL, row, v); }
+
 #define SET_RH    16     /* a row: the 14 px font's 16 rows (ascent 13), so no row cuts the one above */
 #define SET_HELP  160    /* the help panel's top: 9 rows from y 16 fit above it */
 #define SET_SHOWN 9u     /* the rows that fit above the help lines */

@@ -366,6 +366,8 @@ enum
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     CONFIG_PMR171_SCAN_RANGE, CONFIG_PMR171_SCAN_FROM, CONFIG_PMR171_SCAN_TO,   // the scan settings (keys-1b), after the rest
     CONFIG_PMR171_SCAN_ON_SIG, CONFIG_PMR171_SCAN_WAIT, CONFIG_PMR171_SCAN_TIME, CONFIG_PMR171_SCAN_PRIO, CONFIG_PMR171_SCREEN_LAYOUT,
+    CONFIG_PMR171_KEY_LABELS, CONFIG_PMR171_LINKED_VIEW, CONFIG_PMR171_APPS_SHOWN,   // SET's rows (uiapps ua_menu_rows, this order), after the rest
+    CONFIG_PMR171_CLOCK, CONFIG_PMR171_TUNE_STEP, CONFIG_PMR171_FM_SQL,
 #endif
 #endif
     MAX_RADIO_CONFIG_ITEM   // Number of radio configuration menu items - This must ALWAYS remain as the LAST item!

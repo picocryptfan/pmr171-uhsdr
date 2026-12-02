@@ -51,6 +51,8 @@
 #include "pmr171_vox_glue.h"
 #include "pmr171_ft8_glue.h"
 #include "pmr171_aprs_glue.h"
+#include "uiapps.h"
+#include "pmr171_uiapps_glue.h"
 #include "pmr171_dec_glue.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_modekey_glue.h"
@@ -2623,6 +2625,30 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &v, 0, 4, 0, 1);
         if (var_change) { Pmr171MainView_SetDisplay(v); }
         snprintf(options, 32, "%s", Pmr171MainView_DisplayName(pmr171_mv_disp));
+        break;
+    }
+    case CONFIG_PMR171_KEY_LABELS:  // SET's rows: the SET page's value, range and text (uiapps ua_rows)
+    case CONFIG_PMR171_LINKED_VIEW:
+    case CONFIG_PMR171_APPS_SHOWN:
+    case CONFIG_PMR171_CLOCK:
+    case CONFIG_PMR171_TUNE_STEP:
+    {
+        _Static_assert(CONFIG_PMR171_TUNE_STEP - CONFIG_PMR171_KEY_LABELS + 1 == UA_MENU_ROWS, "ua_menu_rows follows these ids");
+        const unsigned row = ua_menu_rows[select - CONFIG_PMR171_KEY_LABELS];
+        uint8_t v = (uint8_t)Pmr171UiApps_RowGet(row);
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &v, (uint8_t)ua_rows[row].lo, (uint8_t)ua_rows[row].hi,
+                                                 (uint8_t)ua_menu_row_default(row), 1);
+        if (var_change) { Pmr171UiApps_RowSet(row, v); }
+        ua_row_text(row, Pmr171UiApps_RowGet(row), options, 32);
+        break;
+    }
+    case CONFIG_PMR171_FM_SQL:      // ts.fm_sql_threshold, as rxpanel's RXP_SQL sets it (0-20, 12 its default)
+    {
+        _Static_assert(FM_SQUELCH_MAX == 20, "rxpanel's RXP_SQL range");
+        uint8_t v = ts.fm_sql_threshold > FM_SQUELCH_MAX ? FM_SQUELCH_MAX : ts.fm_sql_threshold;
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &v, 0, FM_SQUELCH_MAX, 12, 1);
+        if (var_change) { ts.fm_sql_threshold = v; }
+        snprintf(options, 32, "%u", (unsigned)v);
         break;
     }
     case CONFIG_PMR171_SCAN_PRIO:
