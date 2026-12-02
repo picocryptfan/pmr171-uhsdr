@@ -61,6 +61,14 @@ uint8_t Pmr171Font_Ascent(uint8_t font) { return font_of(font)->ascent; }
 
 uint16_t pmr171_text_lost;
 
+#ifdef PMR171_PANELSIM
+/* panelsim records each print's box, so its check can find text a later draw covers in part */
+void Pmr171Sim_Text(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const char* s, uint16_t bg);
+#define SIM_TEXT(x, y, w, h, s, bg) Pmr171Sim_Text(x, y, w, h, s, bg)
+#else
+#define SIM_TEXT(x, y, w, h, s, bg) ((void)0)
+#endif
+
 uint16_t Pmr171Font_Print(uint16_t x, uint16_t y, const char* s, uint16_t fg, uint16_t bg, uint8_t font)
 {
     const p171_font_t* f = font_of(font);
@@ -68,6 +76,12 @@ uint16_t Pmr171Font_Print(uint16_t x, uint16_t y, const char* s, uint16_t fg, ui
     if (s == NULL || y >= max_y) { return x; }
     const uint8_t h = (uint16_t)y + f->height > max_y ? (uint8_t)(max_y - y) : f->height;
     if (h < f->height) { pmr171_text_lost++; }
+#ifdef PMR171_PANELSIM
+    {
+        const uint16_t tw = Pmr171Font_Width(s, font);
+        SIM_TEXT(x, y, x >= max_x ? 0 : tw > max_x - x ? max_x - x : tw, h, s, bg);
+    }
+#endif
     uint16_t pal[16];
     for (uint8_t a = 0; a < 16; a++) { pal[a] = Pmr171Font_Blend(fg, bg, a); }
 
@@ -101,6 +115,7 @@ uint16_t Pmr171Font_Print(uint16_t x, uint16_t y, const char* s, uint16_t fg, ui
         UiLcdHy28_BulkPixel_CloseWrite();
         x0 = x1;
     }
+    SIM_TEXT(0, 0, 0, 0, NULL, 0);   /* the print's end */
     return x0;
 }
 

@@ -45,6 +45,7 @@ static uint16_t step_ul_x;
 static char s_last[16];
 static uint16_t s_last_col;
 static bool hidden;   /* Pmr171MainView_Hide: an apps screen covers the main view */
+static bool popup;    /* Pmr171MainView_Popup: a popup is up; hidden too, but its key bar draws */
 static uint8_t meter, s_count;   /* the VFO line's right (vfoLine): 0 S units, 1 dBm, 2 supply */
 static int16_t s_dbm = -127;
 static void vfo_left(void);
@@ -282,7 +283,7 @@ void Pmr171MainView_SMeter(uint8_t count)
 
 static void keybar_draw(void)
 {
-    if (hidden) return;
+    if (hidden && !popup) return;
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL) { return; }
     if (!keybar_on)
@@ -434,6 +435,7 @@ void Pmr171MainView_NextMeter(void) { meter = (uint8_t)((meter + 1) % 3); vfo_ri
 uint8_t Pmr171MainView_Meter(void) { return meter; }
 void Pmr171MainView_Dbm(int dbm) { s_dbm = (int16_t)dbm; }
 void Pmr171MainView_Hide(bool on) { hidden = on; }
+void Pmr171MainView_Popup(bool on) { popup = on; hidden = on; }
 bool Pmr171MainView_Active(void) { return Pmr171MainView_Layout() != NULL && ts.Layout == &layout; }
 uint16_t Pmr171MainView_Amber(void) { return Pmr171MainView_Layout() != NULL ? C(amb) : Orange; }
 static uint16_t vfo_freq_min;   /* the VFO line frequency's first digit */

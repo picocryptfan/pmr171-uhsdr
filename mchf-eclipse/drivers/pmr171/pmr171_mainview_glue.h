@@ -53,6 +53,7 @@ void Pmr171MainView_NextMeter(void);
 uint8_t Pmr171MainView_Meter(void);
 void Pmr171MainView_Dbm(int dbm);
 bool Pmr171MainView_Active(void);
+void Pmr171MainView_Popup(bool on);  /* a popup is up: no part draws (it would cover the popup) but the key bar */
 void Pmr171MainView_Hide(bool on);   /* an apps screen covers the main view: its draws stop */
 uint16_t Pmr171MainView_Amber(void);
 uint16_t Pmr171MainView_Dim(void);

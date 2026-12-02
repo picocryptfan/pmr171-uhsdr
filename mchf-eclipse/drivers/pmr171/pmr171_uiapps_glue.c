@@ -247,7 +247,9 @@ static int row_set(void *ctx, unsigned row, int32_t v)
 
 static const ua_io_t io = { row_get, row_set, NULL };
 
-#define SET_SHOWN 12u   /* the rows that fit above the help lines */
+#define SET_RH    16     /* a row: the 14 px font's 16 rows (ascent 13), so no row cuts the one above */
+#define SET_HELP  160    /* the help panel's top: 9 rows from y 16 fit above it */
+#define SET_SHOWN 9u     /* the rows that fit above the help lines */
 static unsigned set_top;
 /* Keeps the selected row in view: true when the window moved. */
 static bool set_scroll(void)
@@ -265,7 +267,7 @@ static void set_row(unsigned i)
     const mv_colours_t *c = C();
     if (i < set_top || i >= set_top + SET_SHOWN)
         return;
-    const int y = 16 + (int)(i - set_top) * 14;
+    const int y = 16 + (int)(i - set_top) * SET_RH;
     const bool sel = i == s.row;
     const uint16_t bg = sel ? col(c->amb) : col(c->bg), ink = col(c->bg);
     char v[40];
@@ -274,9 +276,9 @@ static void set_row(unsigned i)
         strcat(v, " *");
     if (i == UA_R_REGION && pmr171_tx_range == TXP_RANGE_REGIONAL && pmr171_region == TXP_REGION_NONE)
         snprintf(v, sizeof v, "no region: TX refused");
-    rect(0, y, W, 14, bg);
-    text(6, y + 10, ua_rows[i].label, sel ? ink : col(c->fg), bg, F11, 0);
-    text(314, y + 10, v, sel ? ink : (i == UA_R_TXLOCK || i == UA_R_TXRANGE) ? col(c->amb) : col(c->dim), bg, sel ? F11B : F11, 2);
+    rect(0, y, W, SET_RH, bg);
+    text(6, y + 13, ua_rows[i].label, sel ? ink : col(c->fg), bg, F11, 0);
+    text(314, y + 13, v, sel ? ink : (i == UA_R_TXLOCK || i == UA_R_TXRANGE) ? col(c->amb) : col(c->dim), bg, sel ? F11B : F11, 2);
 }
 
 static void set_help(void)
@@ -285,19 +287,27 @@ static void set_help(void)
     const uint16_t bg = col(c->panel);
     const char *h = s.msg ? s.msg : ua_row_help(s.row, row_get(NULL, s.row));
     char line[48];
-    rect(0, 172, W, 56, bg);
-    for (int n = 0; n < 4 && *h; n++)   /* the mockup's wrap(46) */
+    rect(0, SET_HELP, W, 228 - SET_HELP, bg);
+    for (int n = 0; n < 4 && *h; n++)   /* lines 16 px apart, wrapped at a space to fit 308 px */
     {
-        size_t l = strlen(h), cut = l;
-        if (l > 46)
+        size_t l = strlen(h), cut = l < sizeof line - 1 ? l : sizeof line - 1;
+        for (;;)
         {
-            cut = 46;
-            while (cut > 0 && h[cut] != ' ') cut--;
-            if (cut == 0) cut = 46;
+            memcpy(line, h, cut);
+            line[cut] = 0;
+            if (Pmr171Font_Width(line, F11) <= 308) break;
+            size_t sp = cut;
+            while (sp > 0 && h[sp] != ' ') sp--;
+            if (sp == 0) break;   /* one word wider than the line: text() cuts it and counts it */
+            cut = sp;
         }
-        memcpy(line, h, cut);
-        line[cut] = 0;
-        text(6, 186 + n * 12, line, s.msg ? col(c->amb) : col(c->fg), bg, F11, 0);
+        if (cut < l && h[cut] != ' ')   /* cut inside a word: back to its start */
+        {
+            size_t sp = cut;
+            while (sp > 0 && h[sp] != ' ') sp--;
+            if (sp > 0) { cut = sp; line[cut] = 0; }
+        }
+        text(6, SET_HELP + 15 + n * 16, line, s.msg ? col(c->amb) : col(c->fg), bg, F11, 0);
         h += cut;
         while (*h == ' ') h++;
     }
