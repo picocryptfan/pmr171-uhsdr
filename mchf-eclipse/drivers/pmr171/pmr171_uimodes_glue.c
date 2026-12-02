@@ -22,6 +22,7 @@
 #include "pmr171_uimodes_glue.h"
 #include "pmr171_ft8_glue.h"
 #include "pmr171_js8_ui.h"
+#include "pmr171_wspr_ui.h"
 #include "pmr171_font.h"
 #include "mainview.h"
 #include "uikeys.h"
@@ -49,7 +50,7 @@ static uint32_t bar_ms, last_ms, shown_hz, ft_gen, tick_ms;
 static uint8_t mode_was = 0xFFu, shown_s = 0xFFu, shown_sm = 0xFFu;
 static uint16_t shown_bar = 0xFFFFu;
 static char shown_stats[48], shown_strip[48];
-static bool msg_shown, js8_was;
+static bool msg_shown, js8_was, wspr_was;
 static um_fdv_t fdv;          /* FreeDV: the text channel's messages and who was heard */
 static pmr171_fdv_t fdv_now;  /* FreeDV: sync, SNR, BER, sending, the submode */
 void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force);   /* ui_spectrum.c */
@@ -161,7 +162,8 @@ static void bar_draw(void)
     const uint16_t bg = col(c->strip);
     rect(0, 224, W, 16, bg);
     const um_pair_t *p;
-    const size_t n = s.home == UM_H_FT8 && Pmr171Js8Ui_On() ? Pmr171Js8Ui_Bar(&p) : um_bar(&s, &p);   /* JS8: its own screen */
+    const size_t n = s.home == UM_H_FT8 && Pmr171Js8Ui_On() ? Pmr171Js8Ui_Bar(&p)
+                   : s.home == UM_H_FT8 && Pmr171WsprUi_On() ? Pmr171WsprUi_Bar(&p) : um_bar(&s, &p);   /* JS8, WSPR: their own screens */
     /* as the mockup's drawBar: the gap between items 10 down to 4, then the space from a key to its action 4 down to 2,
        until all fit; else the widest spacing and the items that fit */
     size_t k = n;
@@ -458,6 +460,7 @@ static void ft_list(void)
 static void ft_tx(void)
 {
     if (Pmr171Js8Ui_On()) { Pmr171Js8Ui_Line(); return; }
+    if (Pmr171WsprUi_On()) { Pmr171WsprUi_Line(); return; }   /* its status line */
     const mv_colours_t *c = C();
     rect(0, 208, W, 16, col(c->panel));   /* the sending line: receive only, so always off */
     text(4, 220, s.odd ? "TX odd: off" : "TX even: off", col(c->dim), col(c->panel), F11B, 0, W - 8);
@@ -483,7 +486,7 @@ static void draw(void)
     if (c == NULL)
         return;
     rect(0, 0, W, 240, col(c->bg));
-    if (s.home == UM_H_TEXT) draw_dec(); else if (s.home == UM_H_FDV) draw_fdv(); else if (Pmr171Js8Ui_On()) Pmr171Js8Ui_Draw(s.sel, s.sort); else draw_ft8();
+    if (s.home == UM_H_TEXT) draw_dec(); else if (s.home == UM_H_FDV) draw_fdv(); else if (Pmr171Js8Ui_On()) Pmr171Js8Ui_Draw(s.sel, s.sort); else if (Pmr171WsprUi_On()) Pmr171WsprUi_Draw(s.sel); else draw_ft8();
     bar_draw();
 }
 static void open_screen(void)
@@ -535,10 +538,15 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
     UiDriver_LcdBlankingStartTimer();
     s.max_scroll = (uint8_t)um_text_max_scroll(&txt, TEXT_ROWS);
     if (s.home == UM_H_FDV) s.max_scroll = fdv.n > FDV_ROWS ? (uint8_t)(fdv.n - FDV_ROWS) : 0u;
-    s.lines = Pmr171Js8Ui_On() ? (uint8_t)Pmr171Js8Ui_Lines() : ft_n;
+    s.lines = Pmr171Js8Ui_On() ? (uint8_t)Pmr171Js8Ui_Lines() : Pmr171WsprUi_On() ? (uint8_t)Pmr171WsprUi_Lines() : ft_n;   /* WSPR: sel is the top row shown */
     const uint8_t sort_was = s.sort, odd_was = s.odd;
     const um_out_t o = um_press(&s, key, is_long, arg);
     if (s.odd != odd_was && Pmr171Js8Ui_On()) { s.odd = odd_was; s.msg = "JS8 has no even or odd slots"; }   /* A/B: FT8's */
+    if (s.home == UM_H_FT8 && Pmr171WsprUi_On())   /* A/B and the sort are FT8's */
+    {
+        if (s.odd != odd_was) { s.odd = odd_was; s.msg = "WSPR has no even or odd slots to pick"; }
+        if (s.sort != sort_was) { s.sort = sort_was; s.msg = "WSPR lists the newest first"; }
+    }
     switch (o.act)
     {
     case UM_A_PASS:
@@ -548,6 +556,7 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
     case UM_A_TEXT: if (s.home == UM_H_FDV) { fdv_list(); fdv_status(true); } else dec_rows(); break;
     case UM_A_LIST: case UM_A_SEL:
         if (s.home == UM_H_FT8 && Pmr171Js8Ui_On()) { Pmr171Js8Ui_List(s.sel, s.sort); break; }
+        if (s.home == UM_H_FT8 && Pmr171WsprUi_On()) { Pmr171WsprUi_List(s.sel); break; }
         if (o.act == UM_A_SEL) { ft_list(); break; }
         if (s.sort != sort_was) { um_ft8_order(ft_l, ft_n, s.sort, ft_idx); const um_slot_t sl = slot_now(); ft_strip(&sl); }
         ft_list();
@@ -606,10 +615,11 @@ void Pmr171UiModes_Poll(bool home_free)
     const uint32_t now = HAL_GetTick(), dt = now - last_ms;
     last_ms = now;
     const uint8_t m = mode_now();
-    if (m != mode_was || Pmr171Js8Ui_On() != js8_was)
+    if (m != mode_was || Pmr171Js8Ui_On() != js8_was || Pmr171WsprUi_On() != wspr_was)
     {
         mode_was = m;
         js8_was = Pmr171Js8Ui_On();
+        wspr_was = Pmr171WsprUi_On();
         um_set_mode(&s, m);
         um_text_init(&txt, txt.cols);   /* each mode's text starts clean */
         um_fdv_init(&fdv);
@@ -654,6 +664,11 @@ void Pmr171UiModes_Poll(bool home_free)
         dec_stats(false);
         dec_sm(false);
         UiSpectrum_Pmr171Zoom(0, 50, W, 40, col(C()->amb), false);
+        return;
+    }
+    if (Pmr171WsprUi_On())
+    {
+        Pmr171WsprUi_Tick(s.sel, s.msg == NULL);   /* the status line waits out a key's message */
         return;
     }
     if (Pmr171Js8Ui_On())
