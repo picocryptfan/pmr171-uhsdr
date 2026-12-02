@@ -68,7 +68,7 @@ int Pmr171ModeKey_Set(unsigned m)
 #else
     case UK_MD_FDV:  return 0;   /* not in this image */
 #endif
-    default: break;   /* USB, FT8, JS8 */
+    default: break;   /* USB, FT8, JS8, WSPR */
     }
     Pmr171Ft8_SetMode(uk_mode_523(m, last_ft, last_js));
     if (dm == DEMOD_DIGI)
@@ -78,5 +78,14 @@ int Pmr171ModeKey_Set(unsigned m)
         ts.digital_mode = dig;
     }
     UiDriver_SetDemodMode(dm);
+    if (m == UK_MD_WSPR)
+    {
+        const uint32_t dial = uk_wspr_dial(df.tune_new);   /* the band's WSPR dial; none leaves it */
+        if (dial)
+        {
+            df.tune_new = dial;
+            UiDriver_FrequencyUpdateLOandDisplay(true);
+        }
+    }
     return 1;
 }
