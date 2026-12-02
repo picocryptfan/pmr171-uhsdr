@@ -43,6 +43,7 @@ static uint16_t volts_col = White;
 static int8_t clk_h = -1, clk_m = -1;
 static uint16_t step_ul_x;
 static char s_last[16];
+static uint16_t step_end, s_start;   /* the step's text end and the S label's first x on screen: each clears only its own old pixels */
 static uint16_t s_last_col;
 static bool hidden;   /* Pmr171MainView_Hide: an apps screen covers the main view */
 static bool popup;    /* Pmr171MainView_Popup: a popup is up; hidden too, but its key bar draws */
@@ -199,9 +200,12 @@ void Pmr171MainView_Refresh(void)
     /* the VFO line: the other VFO (TX in split) and the step, baseline 10 of the band */
     vfo_left();
     snprintf(st, sizeof st, "STEP %s", mv_fmt_step(df.tuning_step, w));
-    char pad[16];
-    snprintf(pad, sizeof pad, "%-12.12s", st);   /* spaces cover a longer old label: no clear; "STEP 100 kHz" is 12 */
-    Pmr171Font_Print(m->step_x, text_top(m->vfo.y, m->vfo.h, 15, MV_F_VFO), pad, C(dim), Black, MV_F_VFO);
+    const uint16_t sy = text_top(m->vfo.y, m->vfo.h, 15, MV_F_VFO);
+    const uint16_t e = Pmr171Font_Print(m->step_x, sy, st, C(dim), Black, MV_F_VFO);   /* its own box: never under the S label */
+    uint16_t to = step_end;   /* a longer old label: cleared to its end, never into the S label */
+    if (s_start && to > s_start) { to = s_start; }
+    if (to > e) { UiLcdHy28_DrawFullRect(e, sy, Pmr171Font_Height(MV_F_VFO), to - e, Black); }
+    step_end = e;
 }
 
 static const struct { const char* s; int dbm; } scale[] = {
@@ -260,9 +264,10 @@ static void vfo_right(void)
     snprintf(s_last, sizeof s_last, "%s", s);
     s_last_col = c;
     const uint16_t r = m->vfo.x + m->vfo.w;
-    char p[16];
-    snprintf(p, sizeof p, "%7.7s", s);   /* spaces cover a longer old value: no clear */
-    Pmr171Font_PrintRight(r, text_top(m->vfo.y, m->vfo.h, 15, MV_F_VFOB), p, c, Black, MV_F_VFOB);
+    const uint16_t sy = text_top(m->vfo.y, m->vfo.h, 15, MV_F_VFOB);
+    const uint16_t from = s_start > step_end ? s_start : step_end;   /* the old value's box, not over the step */
+    if (s_start && from < r && from != r - Pmr171Font_Width(s, MV_F_VFOB)) { UiLcdHy28_DrawFullRect(from, sy, Pmr171Font_Height(MV_F_VFOB), r - from, Black); }   /* a value of another width: its old box cleared whole first */
+    s_start = Pmr171Font_PrintRight(r, sy, s, c, Black, MV_F_VFOB);   /* its own box: never over the step */
 }
 
 void Pmr171MainView_SMeter(uint8_t count)

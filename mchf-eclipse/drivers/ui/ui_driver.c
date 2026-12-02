@@ -6204,7 +6204,7 @@ static void Pmr171_StartupRow(uint16_t y, const char* label, const char* status,
         do { n--; } while (n > 0 && (l[n] & 0xC0) == 0x80);
         strcpy(l + n, "\xE2\x80\xA6");
     }
-    UiLcdHy28_DrawFullRect(8, y, 12, 297, SU_BG);
+    UiLcdHy28_DrawFullRect(8, y, 16, 297, SU_BG);   /* the font's 16 rows: a shorter clear leaves old pixels */
     if (bad) { UiLcdHy28_DrawFullRect(8, y, 12, 3, SU_RED); }   /* a bar too: it reads without colour */
     Pmr171Font_Print(16, y, l, bad ? SU_RED : SU_FG, SU_BG, P171_FONT_14);
     if (status[0]) { Pmr171Font_PrintRight(304, y, status, clr, SU_BG, P171_FONT_14); }
@@ -6212,7 +6212,7 @@ static void Pmr171_StartupRow(uint16_t y, const char* label, const char* status,
 /* A line of its own below the five checks: UHSDR's problems, the firmware change */
 static void Pmr171_StartupLine(const char* label, const char* status, uint16_t clr)
 {
-    if (startUpScreen_nextLineY + 12 > SU_END) { return; }   /* full: the strip still says why it waits */
+    if (startUpScreen_nextLineY + 16 > SU_END) { return; }   /* full: the strip still says why it waits */
     char l[SU_CHARS + 5];
     snprintf(l, sizeof l, "%s", label);
     for (char* c = l; *c; c++) { if (*c == '\n') { *c = ' '; } }
@@ -6229,7 +6229,7 @@ static void Pmr171_StartupLine(const char* label, const char* status, uint16_t c
             cut = i;
         }
     }
-    if (cut && startUpScreen_nextLineY + 16 + 12 <= SU_END)
+    if (cut && startUpScreen_nextLineY + 16 + 16 <= SU_END)
     {
         l[cut] = 0;
         Pmr171_StartupRow(startUpScreen_nextLineY, l, "", clr);
