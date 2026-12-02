@@ -79,7 +79,7 @@ const mv_layout_t* Pmr171MainView_Layout(void)
             const mv_colours_t* c = M->col;
             scope.bg = mv_rgb565(c->panel); scope.fill = mv_rgb565(c->trace_fill);
             scope.top = mv_rgb565(c->fg); scope.passband = mv_rgb565(c->passband);
-            scope.grid = mv_rgb565(c->faint); scope.centre = mv_rgb565(c->amb); scope.tx = mv_rgb565(c->red);
+            scope.grid = mv_rgb565(c->faint); scope.centre = mv_rgb565(c->ambl); scope.tx = mv_rgb565(c->red);
         }
     }
     if (M != NULL && cur_disp != pmr171_mv_disp)
