@@ -313,6 +313,19 @@ bool Pmr171MainView_KeyBarOn(void) { return keybar_on; }
 void Pmr171MainView_DrawFrame(void)
 {
     if (hidden) return;   /* an apps screen covers the main view */
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m != NULL && ts.Layout == &layout)
+    {   /* the top area's rows no item draws, before the items: an earlier layout's pixels
+           (R3's amber line in rows 62-66) stay otherwise. The frequency's own cell is left alone. */
+        const uint16_t y0 = m->strip.y + m->strip.h, y1 = m->vfo.y, fx = m->freq.x + m->freq.w, W = m->strip.w;
+        const uint16_t sx = m->smeter.x, sy = m->smeter.y, sx1 = sx + m->smeter.w, sy1 = sy + m->smeter.h;
+        if (m->freq.x > 0) { UiLcdHy28_DrawFullRect(0, y0, y1 - y0, m->freq.x, Black); }
+        if (sy > y0) { UiLcdHy28_DrawFullRect(fx, y0, sy - y0, W - fx, Black); }
+        if (y1 > sy1) { UiLcdHy28_DrawFullRect(fx, sy1, y1 - sy1, W - fx, Black); }
+        if (sx > fx) { UiLcdHy28_DrawFullRect(fx, sy, m->smeter.h, sx - fx, Black); }
+        if (W > sx1) { UiLcdHy28_DrawFullRect(sx1, sy, m->smeter.h, W - sx1, Black); }
+        if (m->spec.y > y1) { UiLcdHy28_DrawFullRect(0, y1, m->spec.y - y1, W, Black); }   /* the VFO line's box to the scope */
+    }
     Pmr171MainView_SMeterScale();
     keybar_draw();
     Pmr171MainView_Refresh();
