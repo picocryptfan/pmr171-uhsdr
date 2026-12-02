@@ -32,6 +32,15 @@ static um_ft8_line_t ln[MAXL];
 static uint8_t idx[MAXL], n_l, shown_s = 0xFFu, shown_sort = 0xFFu;
 static uint16_t shown_bar = 0xFFFFu;
 static uint32_t gen_l = 0xFFFFFFFFu;
+static uint32_t shown_tx = 0xFFFFFFFFu;
+/* the send's state as one number: 0 nothing sends; a change redraws the strip and the line */
+static uint32_t tx_key(void)
+{
+    uint8_t r, f, n;
+    const char *t;
+    bool a;
+    return Pmr171Js8_TxView(&r, &f, &n, &t, &a) ? 1u + r + ((uint32_t)f << 8) + ((uint32_t)n << 16) + (a ? 1u << 24 : 0u) : 0u;
+}
 
 static const mv_colours_t *C(void) { const mv_layout_t *m = Pmr171MainView_Layout(); return m ? m->col : NULL; }
 static uint16_t col(uint32_t rgb) { return mv_rgb565(rgb); }
@@ -81,11 +90,23 @@ static void strip(const um_slot_t *sl, uint8_t sort)
     const uint32_t hz = (uint32_t)df.tune_new;
     snprintf(b, sizeof b, "%lu.%03lu.%03lu", (unsigned long)(hz / 1000000u), (unsigned long)(hz / 1000u % 1000u), (unsigned long)(hz % 1000u));
     x = text(x, 11, b, col(c->fg), bg, F11, 0, W) + 7;
-    x = text(x, 11, "RX", col(c->fg), bg, F11, 0, W) + 7;
+    uint8_t run, fr, frs;
+    const char *on_air;
+    bool ar;
+    const bool tx = Pmr171Js8_TxView(&run, &fr, &frs, &on_air, &ar);
+    if (tx)   /* the mark: red keyed, amber waiting for its slot; then frame n of m */
+    {
+        const uint16_t mk = col(run >= 2u ? c->red : c->amb);
+        x = text(x, 11, "TX", mk, bg, F11B, 0, W) + 4;
+        snprintf(b, sizeof b, "%u/%u", (unsigned)fr, (unsigned)frs);
+        x = text(x, 11, b, mk, bg, F11, 0, W) + 7;
+    }
+    else
+        x = text(x, 11, "RX", col(c->fg), bg, F11, 0, W) + 7;
     snprintf(b, sizeof b, "%u s", (unsigned)sl->left_s);
     x = text(x, 11, b, col(c->dim), bg, F11, 0, W) + 7;
     snprintf(b, sizeof b, "sort: %s", um_sort_name[sort % UM_SORTS]);
-    if (x < end) (void)text(x, 11, b, col(c->dim), bg, F11, 0, end - x);
+    if (x < end) (void)text(x, 11, tx ? on_air : b, col(tx ? c->fg : c->dim), bg, F11, 0, end - x);
     shown_s = sl->left_s;
     shown_sort = sort;
 }
@@ -183,7 +204,22 @@ void Pmr171Js8Ui_Line(void)
 {
     const mv_colours_t *c = C();
     rect(0, 206, W, 22, col(c->panel));
+    uint8_t run, fr, frs;
+    const char *on_air;
+    bool ar;
+    if (Pmr171Js8_TxView(&run, &fr, &frs, &on_air, &ar))   /* the text on the air in full, AUTO for an automatic reply */
+    {
+        char b[16];
+        snprintf(b, sizeof b, "%s %u/%u", ar ? "AUTO" : "TX", (unsigned)fr, (unsigned)frs);
+        const int x = text(4, 220, b, col(run >= 2u ? c->red : c->amb), col(c->panel), F11B, 0, W - 8) + 7;
+        (void)text(x, 220, on_air, col(c->fg), col(c->panel), F11B, 0, W - 4 - x);
+        return;
+    }
+#ifdef PMR171_RX_ONLY
     (void)text(4, 220, "Receive only: no heartbeat, no replies", col(c->dim), col(c->panel), F11B, 0, W - 8);
+#else
+    (void)text(4, 220, "Sends from the phone or laptop", col(c->dim), col(c->panel), F11B, 0, W - 8);
+#endif
 }
 void Pmr171Js8Ui_Draw(uint8_t sel, uint8_t sort)
 {
@@ -191,6 +227,7 @@ void Pmr171Js8Ui_Draw(uint8_t sel, uint8_t sort)
     if (c == NULL)
         return;
     const um_slot_t sl = slot_now();
+    shown_tx = tx_key();
     strip(&sl, sort);
     progress(&sl);
     (void)text(4, 26, " dB   Hz  text", col(c->dim), col(c->bg), F11, 0, 205);
@@ -205,7 +242,9 @@ unsigned Pmr171Js8Ui_Tick(uint8_t sel, uint8_t sort)
     if (C() == NULL)
         return n_l;
     const um_slot_t sl = slot_now();
-    if (sl.left_s != shown_s || sort != shown_sort) strip(&sl, sort);
+    const uint32_t k = tx_key();
+    if (sl.left_s != shown_s || sort != shown_sort || k != shown_tx) strip(&sl, sort);
+    if (k != shown_tx) { shown_tx = k; Pmr171Js8Ui_Line(); }
     if ((uint16_t)(W * sl.permille / 1000) != shown_bar) progress(&sl);
     int n;
     uint32_t g;
