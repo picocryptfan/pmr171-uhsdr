@@ -31,6 +31,10 @@ void Pmr171MainView_SetKeyBar(bool on);
 /* the waterfall rows to draw from y, h tall: those above the key line while it shows */
 uint16_t Pmr171MainView_WaterfallRows(uint16_t y, uint16_t h);
 bool Pmr171MainView_KeyBarOn(void);
+/* The five layouts (mainview.h mv_disp): set (SET, the menu), step (NR hold), their names */
+void Pmr171MainView_SetDisplay(uint8_t d);
+void Pmr171MainView_NextDisplay(void);
+const char* Pmr171MainView_DisplayName(uint8_t d);
 
 /* The spectrum's colours from the layout row (ui_spectrum.c under PMR171_BOARD). */
 typedef struct { uint16_t bg, fill, top, passband, grid, centre, tx; } pmr171_mv_scope_t;

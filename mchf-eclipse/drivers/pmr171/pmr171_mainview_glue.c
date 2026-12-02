@@ -30,6 +30,10 @@
 uint8_t pmr171_mainview_variant_a;
 static LcdLayout layout;
 static const mv_layout_t* M;
+uint8_t pmr171_mv_disp;               /* the layout (mainview.h mv_disp), config id 561; NR hold steps it */
+static mv_layout_t cur;               /* M with this layout's spectrum and waterfall */
+static uint8_t cur_disp = 0xff;
+static bool disp_pending;             /* set while the main view was covered: applied on its next frame */
 static bool keybar_on = true;
 static pmr171_mv_scope_t scope = { Black, White, White, Black, Grey, White, Red };
 static char volts[8] = "";
@@ -74,7 +78,12 @@ const mv_layout_t* Pmr171MainView_Layout(void)
             scope.grid = mv_rgb565(c->faint); scope.centre = mv_rgb565(c->amb); scope.tx = mv_rgb565(c->red);
         }
     }
-    return M;
+    if (M != NULL && cur_disp != pmr171_mv_disp)
+    {
+        cur = *M; cur_disp = pmr171_mv_disp;
+        mv_disp_boxes(M, cur_disp, &cur.spec, &cur.wfall);   /* the table's area, split as the layout says */
+    }
+    return M != NULL ? &cur : NULL;
 }
 
 void Pmr171MainView_ApplyLayout(void)
@@ -94,15 +103,16 @@ void Pmr171MainView_ApplyLayout(void)
     layout.PWR_IND.x = m->strip.x + m->strip.w - m->pad - 5 * MV_CW;   /* volts: the strip's right */
     layout.PWR_IND.y = m->strip.y + (m->strip.h - 8) / 2;
     layout.SpectrumWindow.x = m->spec.x; layout.SpectrumWindow.y = m->spec.y;
-    /* vMain: below the top area a third spectrum, the rest waterfall, to the waterfall's end
-       (the last row; the key line draws over it while shown) */
-    const uint16_t end = m->wfall.y + m->wfall.h, spec_h = m->spec.h;   /* the table's share (MV_SPEC_SHARE) */
+    /* vMain: below the top area the layout's spectrum, then the waterfall to the last row (the key
+       line draws over it while shown); the spectrum alone ends at the key line (mv_disp_boxes) */
+    const uint16_t end = m->wfall.y + m->wfall.h, spec_h = m->spec.h;
     layout.SpectrumWindow.w = m->spec.w; layout.SpectrumWindow.h = end - m->spec.y;
     layout.SpectrumWindowPadding = 0;
     layout.BOTTOM_BAR.y = m->keybar.y;
     ts.Layout = &layout;
     ts.spectrum_size = SPECTRUM_BIG;                       /* no title row */
     ts.graticulePowerupYpos = m->spec.y + spec_h;          /* no band: the scope's own rows end at the waterfall (graticule.h 0) */
+    UiDriver_SetSpectrumMode(spec_h == 0 ? SPECTRUM_WATERFALL : m->wfall.h == 0 ? SPECTRUM_SCOPE : SPECTRUM_DUAL);   /* the layout's */
 }
 
 static uint16_t strip_end;   /* items stop short of the clock and volts */
@@ -302,6 +312,30 @@ static void keybar_draw(void)
 
 void Pmr171MainView_SetKeyBar(bool on) { keybar_on = on; keybar_draw(); }
 
+const char* Pmr171MainView_DisplayName(uint8_t d) { return mv_disp[d < MV_DISP_N ? d : 0].name; }
+
+/* resize UHSDR's scope and waterfall to the layout and clear their rows */
+static void disp_apply(void)
+{
+    disp_pending = false;
+    Pmr171MainView_ApplyLayout();
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL || ts.Layout != &layout) { return; }
+    UiLcdHy28_DrawFullRect(m->spec.x, m->spec.y, 240 - m->spec.y, m->spec.w, Black);   /* the old scope's and waterfall's rows */
+    UiSpectrum_ResetSpectrum();
+    UiSpectrum_Init();
+    keybar_draw();
+}
+
+void Pmr171MainView_SetDisplay(uint8_t d)
+{
+    pmr171_mv_disp = d < MV_DISP_N ? d : 0;
+    disp_pending = true;
+    if (!hidden && Pmr171MainView_Active()) { disp_apply(); }   /* else on the main view's next frame */
+}
+
+void Pmr171MainView_NextDisplay(void) { Pmr171MainView_SetDisplay(mv_disp_next(pmr171_mv_disp)); }
+
 uint16_t Pmr171MainView_WaterfallRows(uint16_t y, uint16_t h)
 {
     const mv_layout_t* m = Pmr171MainView_Layout();
@@ -312,6 +346,7 @@ bool Pmr171MainView_KeyBarOn(void) { return keybar_on; }
 
 void Pmr171MainView_DrawFrame(void)
 {
+    if (disp_pending && !hidden && Pmr171MainView_Active()) { disp_apply(); }   /* a layout set from SET or the menu */
     if (hidden) return;   /* an apps screen covers the main view */
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m != NULL && ts.Layout == &layout)

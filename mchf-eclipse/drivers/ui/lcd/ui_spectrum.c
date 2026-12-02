@@ -1183,9 +1183,22 @@ static void UiSpectrum_InitSpectrumDisplayData()
         sd.repeatWaterfallLine = 0;
     }*/
 
-    sd.repeatWaterfallLine = slayout.wfall.h/(sd.wfall_size);
 #ifdef PMR171_BOARD
-    if (sd.wfall_size >= slayout.wfall.h) { sd.repeatWaterfallLine = 0; }   // one data line per row, each drawn once
+    // The buffer holds SPECTRUM_WFALL_LINES lines of the waterfall's width. A taller waterfall (alone: 173 rows)
+    // draws each line the same whole number of times, from as many lines as that needs (87, each twice).
+    // No waterfall (the spectrum alone) keeps one line, never drawn: no division by 0.
+    if (sd.wfall_size == 0) { sd.wfall_size = 1; }
+    sd.repeatWaterfallLine = 0;   // one data line per row, each drawn once
+    if (slayout.wfall.h > sd.wfall_size && slayout.wfall.w != 0)
+    {
+        const uint32_t cap = sizeof(sd.waterfall) / slayout.wfall.w;
+        const uint32_t rep = (slayout.wfall.h + cap - 1) / cap;
+        sd.wfall_size = (slayout.wfall.h + rep - 1) / rep;
+        if (sd.wfall_size > cap) { sd.wfall_size = cap; }
+        sd.repeatWaterfallLine = rep - 1;
+    }
+#else
+    sd.repeatWaterfallLine = slayout.wfall.h/(sd.wfall_size);
 #endif
 
     //no need for this variable because we have slayout.wfall.h
@@ -1884,6 +1897,7 @@ static void UiSpectrum_DrawFrequencyBar()
 #ifdef PMR171_BOARD
     if (Pmr171MainView_Active())   // drawSpec: the edge frequencies in the spectrum's bottom row, no kHz scale
     {
+        if (slayout.scope.h < 11) { return; }   // the waterfall alone: no scope, no labels
         const float32_t half = sd.hz_per_pixel * (float32_t)slayout.scope.w / 2.0f;
         const float32_t fc = (float32_t)RadioManagement_GetRXDialFrequency();   // the centre line
         const uint32_t lo = fc > half ? (uint32_t)((fc - half) / 1000.0f + 0.5f) : 0;   // kHz
