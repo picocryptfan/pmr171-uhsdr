@@ -350,48 +350,6 @@ void Pmr171Fdv_PanelSet(unsigned ctl, int32_t v)
     if (f_FREEDV != NULL) FreeDV_Squelch_Update(&freedv_conf);
 }
 #endif
-#ifdef PMR171_BOARD
-#include "pmr171_fdv.h"
-static int8_t pmr171_sql_lvl = -2;   /* the squelch level kept while the squelch is off */
-void Pmr171Fdv_Get(pmr171_fdv_t* f)
-{
-    static float snr;
-    memset(f, 0, sizeof *f);
-    f->sub = freedv_conf.mode;
-    f->tx = ts.txrx_mode == TRX_MODE_TX;
-    if (f_FREEDV == NULL)
-        return;
-    int sync = 0;
-    float est = 0;
-    freedv_get_modem_stats(f_FREEDV, &sync, &est);
-    snr = 0.9f * snr + 0.1f * est;   /* calmer, as FreeDv_DisplaySnr */
-    const int32_t s = (int32_t)(snr + (snr >= 0 ? 0.5f : -0.5f));
-    f->snr = (int8_t)(s > 99 ? 99 : s < -99 ? -99 : s);
-    f->sync = sync != 0;
-    const int64_t bits = freedv_get_total_bits(f_FREEDV), err = freedv_get_total_bit_errors(f_FREEDV);
-    f->ber_x100 = bits > 0 ? (uint16_t)((100 * err + bits / 2) / bits) : 0;
-}
-int32_t Pmr171Fdv_PanelGet(unsigned ctl)
-{
-    const int on = FreeDV_Is_Squelch_Enable(&freedv_conf);
-    if (ctl == PMR171_FDV_SUB) return freedv_conf.mode;
-    if (ctl == PMR171_FDV_SQL) return on ? 1 : 0;
-    return on ? FreeDV_Get_Squelch_SNR(&freedv_conf) : pmr171_sql_lvl;
-}
-void Pmr171Fdv_PanelSet(unsigned ctl, int32_t v)
-{
-    if (ctl == PMR171_FDV_SUB)
-    {
-        if (v >= 0 && v < freedv_modes_num) FreeDV_SetMode((uint8_t)v, false);   /* as the menu's FreeDV mode */
-        return;
-    }
-    if (ctl == PMR171_FDV_LVL) pmr171_sql_lvl = (int8_t)v;
-    const int on = ctl == PMR171_FDV_SQL ? v != 0 : FreeDV_Is_Squelch_Enable(&freedv_conf);
-    if (on) FreeDV_Set_Squelch_SNR(&freedv_conf, pmr171_sql_lvl);
-    else freedv_conf.squelch_snr_thresh = FDV_SQUELCH_OFF;
-    if (f_FREEDV != NULL) FreeDV_Squelch_Update(&freedv_conf);
-}
-#endif
 freedv_mode_desc_t freedv_modes[] =
 {
         { "1600", "FD1600", FREEDV_MODE_1600 },
