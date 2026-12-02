@@ -35,9 +35,10 @@
 #define F11B P171_FONT_14B
 #define F28B P171_FONT_28B
 #define F17B P171_FONT_17B   /* the S-label: the nearest to the mockup's 15 px bold */
-#define TEXT_ROWS 10u       /* baselines 103 to 211, 12 px apart */
-#define TEXT_TOP  103
-#define FT_ROWS   11u       /* tops 29 to 189, 16 px apart */
+#define TEXT_ROWS 7u        /* tops 112 to 208, 16 px apart: the 14 px text's cell; the last under a key's message */
+#define TEXT_TOP  112
+#define FT_ROWS   10u       /* tops 38 to 182, 16 px apart */
+#define SB 14               /* the strip's baseline: the strip 0 to 20, as the mockup's strip() */
 #define FT_MAX    48u
 
 static um_state_t s;
@@ -50,6 +51,7 @@ static char shown_stats[48], shown_strip[48];
 static bool msg_shown, js8_was;
 void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force);   /* ui_spectrum.c */
 static void ft_tx(void);
+static void dec_row(unsigned r);
 /* the decoders' characters: one writer (the decoder, the audio interrupt for some), one reader (Poll) */
 static volatile uint8_t rq[256];
 static volatile uint8_t rq_h, rq_t;
@@ -67,14 +69,19 @@ static int text(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_
     char b[72];
     snprintf(b, sizeof b, "%s", t);
     size_t l = strlen(b);
+    const size_t l0 = l;
     while (l > 0 && Pmr171Font_Width(b, f) > maxw)
     {
         do { b[--l] = 0; } while (l > 0 && (b[l] & 0xC0) == 0x80);
     }
     const int w = Pmr171Font_Width(b, f), top = base - Pmr171Font_Ascent(f);
     const int x0 = align == 2 ? x - w : x;
+    if (l < l0) pmr171_text_lost++;   /* cut to fit */
     if (x0 < 0 || top < 0)
+    {
+        pmr171_text_lost++;
         return x;
+    }
     Pmr171Font_Print((uint16_t)x0, (uint16_t)top, b, fg, bg, f);
     return x0 + w;
 }
@@ -103,20 +110,20 @@ static void fmt_hz(char *b, size_t n, uint32_t hz)
 }
 
 /* ---- the key line, 228 to 240 (drawBar) ---- */
-/* a key's message, on its own line above the key line (the mockup's send line, 216-228) */
+/* a key's message, on its own line above the key line (the mockup's send line, 208-224) */
 static void msg_draw(void)
 {
     const mv_colours_t *c = C();
     if (s.msg)
     {
-        rect(0, 216, W, 12, col(c->strip));
-        text(4, 225, s.msg, col(c->amb), col(c->strip), F11, 0, W - 8);
+        rect(0, 208, W, 16, col(c->strip));
+        text(4, 221, s.msg, col(c->amb), col(c->strip), F11, 0, W - 8);
         msg_shown = true;
     }
     else if (msg_shown)
     {
         msg_shown = false;
-        if (s.home == UM_H_FT8) ft_tx(); else rect(0, 216, W, 12, col(c->bg));
+        if (s.home == UM_H_FT8) ft_tx(); else if (s.home == UM_H_TEXT) dec_row(TEXT_ROWS - 1u); else rect(0, 208, W, 16, col(c->bg));
     }
 }
 /* the strip's clock at its right, as the main view draws it (only while the RTC runs); returns where items stop */
@@ -124,9 +131,16 @@ static int strip_clock(const char *ck, uint16_t bg)
 {
     if (!ck[0])
         return W - 4;
-    const int x = text(W - 4, 11, ck, col(C()->dim), bg, F11, 2, W);
+    const int x = text(W - 4, SB, ck, col(C()->dim), bg, F11, 2, W);
     (void)x;
     return W - 4 - Pmr171Font_Width(ck, F11) - 7;
+}
+static int bar_end(const um_pair_t *p, size_t n, int gap, int kw)
+{
+    int x = 4;
+    for (size_t i = 0; i < n; i++)
+        x += (i ? gap : 0) + Pmr171Font_Width(p[i].key, F11B) + kw + Pmr171Font_Width(p[i].what, F11);
+    return x;
 }
 static void bar_draw(void)
 {
@@ -134,28 +148,36 @@ static void bar_draw(void)
     msg_draw();
     if (!bar_on && !pmr171_key_labels)
     {
-        rect(0, 228, W, 12, col(c->bg));
+        rect(0, 224, W, 16, col(c->bg));
         return;
     }
     const uint16_t bg = col(c->strip);
-    rect(0, 228, W, 12, bg);
+    rect(0, 224, W, 16, bg);
     const um_pair_t *p;
     const size_t n = s.home == UM_H_FT8 && Pmr171Js8Ui_On() ? Pmr171Js8Ui_Bar(&p) : um_bar(&s, &p);   /* JS8: its own screen */
+    /* as the mockup's drawBar: the gap between items 10 down to 4, then the space from a key to its action 4 down to 2,
+       until all fit; else the widest spacing and the items that fit */
+    size_t k = n;
+    int gap = 10, kw = 4;
+    while (gap > 4 && bar_end(p, k, gap, kw) > W) gap--;
+    while (kw > 2 && bar_end(p, k, gap, kw) > W) kw--;
+    if (bar_end(p, k, gap, kw) > W) { gap = 10; kw = 4; while (k && bar_end(p, k, gap, kw) > W) k--; }
+    if (k < n) pmr171_text_lost++;   /* the key bar not in full */
     int x = 4;
-    for (size_t i = 0; i < n; i++)
+    for (size_t i = 0; i < k; i++)
     {
-        if (x + Pmr171Font_Width(p[i].key, F11B) + 4 + Pmr171Font_Width(p[i].what, F11) > W - 4)
-            break;
-        x = text(x, 237, p[i].key, col(c->amb), bg, F11B, 0, W) + 4;
-        x = text(x, 237, p[i].what, col(c->dim), bg, F11, 0, W) + 10;
+        x = text(x, 237, p[i].key, col(c->amb), bg, F11B, 0, W) + kw;
+        x = text(x, 237, p[i].what, col(c->dim), bg, F11, 0, W) + gap;
     }
 }
 
 /* ---- the text screen (vDec) ---- */
 static void seg(int *x, int end, const char *t, uint16_t fg, uint16_t bg)
 {
-    if (t[0] && *x < end)
-        *x = text(*x, 11, t, fg, bg, F11, 0, end - *x) + 7;
+    if (t[0] && *x >= end)
+        pmr171_text_lost++;   /* a part left out */
+    else if (t[0])
+        *x = text(*x, SB, t, fg, bg, F11, 0, end - *x) + 7;
 }
 /* the mockup's strip: VFO, mode, filter width, AFC, NR/NB, the clock; redrawn when one changes */
 static void dec_strip(bool force)
@@ -172,7 +194,7 @@ static void dec_strip(bool force)
         return;
     memcpy(shown_strip, sig, sizeof sig);
     const uint16_t bg = col(c->strip);
-    rect(0, 0, W, 16, bg);
+    rect(0, 0, W, 20, bg);
     const int end = strip_clock(ck, bg);
     int x = 4;
     seg(&x, end, is_vfo_b() ? "VFO B" : "VFO A", col(c->fg), bg);
@@ -191,8 +213,8 @@ static void dec_sm(bool force)
     shown_sm = n;
     char b[8];
     mv_s_label_count(n, b);
-    rect(240, 22, W - 240, 18, col(c->bg));
-    text(316, 37, b, col(c->fg), col(c->bg), F17B, 2, W);
+    rect(240, 20, W - 240, 30, col(c->bg));
+    text(316, 44, b, col(c->fg), col(c->bg), F17B, 2, W);
 }
 static void dec_freq(void)
 {
@@ -200,8 +222,8 @@ static void dec_freq(void)
     char b[20];
     shown_hz = (uint32_t)df.tune_new;
     fmt_hz(b, sizeof b, shown_hz);
-    rect(0, 16, W, 24, col(c->bg));
-    text(4, 37, b, col(c->fg), col(c->bg), F28B, 0, W - 8);
+    rect(0, 20, W, 30, col(c->bg));
+    text(4, 44, b, col(c->fg), col(c->bg), F28B, 0, W - 8);
     dec_sm(true);
 }
 static void dec_stats(bool force)
@@ -218,14 +240,16 @@ static void dec_stats(bool force)
     if (!force && strcmp(b, shown_stats) == 0)
         return;
     memcpy(shown_stats, b, sizeof b);
-    rect(0, 80, W, 12, col(c->strip));
-    text(4, 89, b, col(c->dim), col(c->strip), F11, 0, W - 8);
+    rect(0, 90, W, 16, col(c->strip));
+    text(4, 103, b, col(c->dim), col(c->strip), F11, 0, W - 8);
 }
 static void dec_row(unsigned r)
 {
     const mv_colours_t *c = C();
-    const int y = TEXT_TOP + (int)r * 12;
-    rect(0, y - 10, W, 12, col(c->bg));
+    if (r == TEXT_ROWS - 1u && msg_shown)
+        return;   /* under a key's message */
+    const int y = TEXT_TOP + (int)r * 16 + 13;   /* the baseline */
+    rect(0, y - 13, W, 16, col(c->bg));
     text(4, y, um_text_row(&txt, TEXT_ROWS, s.scroll, r), col(c->fg), col(c->bg), F11, 0, W - 8);
     if (r == 0 && s.scroll)
     {
@@ -240,8 +264,8 @@ static void draw_dec(void)
     const mv_colours_t *c = C();
     dec_strip(true);
     dec_freq();
-    rect(0, 40, W, 40, col(c->panel));
-    UiSpectrum_Pmr171Zoom(0, 40, W, 40, col(c->amb), true);   /* the mockup's small spectrum */
+    rect(0, 50, W, 40, col(c->panel));
+    UiSpectrum_Pmr171Zoom(0, 50, W, 40, col(c->amb), true);   /* the mockup's small spectrum */
     dec_stats(true);
     dec_rows();
 }
@@ -260,26 +284,25 @@ static void ft_strip(const um_slot_t *sl)
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->strip);
     char b[24], ck[6];
-    rect(0, 0, W, 14, bg);
     Pmr171MainView_ClockText(ck);
-    const int end = strip_clock(ck, bg);
-    int x = text(4, 11, mode_name(), col(c->amb), bg, F11, 0, W) + 7;
+    rect(0, 0, W, 20, bg);
+    const int end = strip_clock(ck, bg);   /* the clock at the right; the sort shows in the list's order */
+    int x = 4;
+    seg(&x, end, mode_name(), col(c->amb), bg);
     fmt_hz(b, sizeof b, (uint32_t)df.tune_new);
-    x = text(x, 11, b, col(c->fg), bg, F11, 0, W) + 7;
-    x = text(x, 11, "RX", col(c->fg), bg, F11, 0, W) + 7;
-    x = text(x, 11, sl->odd ? "odd" : "even", col(c->dim), bg, F11, 0, W) + 7;
+    seg(&x, end, b, col(c->fg), bg);
+    seg(&x, end, "RX", col(c->fg), bg);
+    seg(&x, end, sl->odd ? "odd" : "even", col(c->dim), bg);
     snprintf(b, sizeof b, "%u s", (unsigned)sl->left_s);
-    x = text(x, 11, b, col(c->dim), bg, F11, 0, W) + 7;
-    snprintf(b, sizeof b, "sort: %s", um_sort_name[s.sort % UM_SORTS]);
-    if (x < end) text(x, 11, b, col(c->dim), bg, F11, 0, end - x);
+    seg(&x, end, b, col(c->dim), bg);
     shown_s = sl->left_s;
 }
 static void ft_bar(const um_slot_t *sl)
 {
     const mv_colours_t *c = C();
     const int w = W * sl->permille / 1000;
-    rect(0, 14, w, 2, col(c->amb));
-    rect(w, 14, W - w, 2, col(c->strip));
+    rect(0, 20, w, 2, col(c->amb));
+    rect(w, 20, W - w, 2, col(c->strip));
     shown_bar = (uint16_t)w;
 }
 static void ft_load(void)
@@ -307,26 +330,26 @@ static void ft_list(void)
     char b[64];
     for (unsigned i = 0; i < FT_ROWS; i++)
     {
-        const int y = 29 + (int)i * 16;
+        const int y = 38 + (int)i * 16;
         const unsigned k = first + i;
         const bool sel = k == s.sel && k < ft_n;
-        rect(0, y, 209, 16, sel ? col(c->amb) : bg);
+        rect(0, y, 216, 16, sel ? col(c->amb) : bg);
         if (k >= ft_n)
         {
-            if (k == 0) text(4, y + 11, "No decodes yet", col(c->dim), bg, F11, 0, 205);
+            if (k == 0) text(4, y + 13, "No decodes yet", col(c->dim), bg, F11, 0, 210);
             continue;
         }
         const um_ft8_line_t *l = &ft_l[ft_idx[k]];
         um_ft8_row(b, sizeof b, l);
         const uint16_t fg = sel ? bg : strncmp(l->text, "CQ ", 3) == 0 ? col(c->amb) : col(c->fg);
-        text(4, y + 11, b, fg, sel ? col(c->amb) : bg, sel ? F11B : F11, 0, 205);
+        text(4, y + 13, b, fg, sel ? col(c->amb) : bg, sel ? F11B : F11, 0, 210);
     }
 }
 static void ft_tx(void)
 {
     if (Pmr171Js8Ui_On()) { Pmr171Js8Ui_Line(); return; }
     const mv_colours_t *c = C();
-    rect(0, 206, W, 22, col(c->panel));   /* the sending line: receive only, so always off */
+    rect(0, 208, W, 16, col(c->panel));   /* the sending line: receive only, so always off */
     text(4, 220, s.odd ? "TX odd: off" : "TX even: off", col(c->dim), col(c->panel), F11B, 0, W - 8);
 }
 static void draw_ft8(void)
@@ -335,10 +358,10 @@ static void draw_ft8(void)
     const um_slot_t sl = slot_now();
     ft_strip(&sl);
     ft_bar(&sl);
-    text(4, 26, " dB   Hz  message", col(c->dim), col(c->bg), F11, 0, 205);
-    text(214, 26, "QSO", col(c->dim), col(c->bg), F11, 0, W);
-    rect(209, 16, 1, 190, col(c->faint));
-    text(214, 40, "(none yet)", col(c->dim), col(c->bg), F11, 0, W - 216);
+    text(4, 35, " dB   Hz  message", col(c->dim), col(c->bg), F11, 0, 210);
+    text(221, 35, "QSO", col(c->dim), col(c->bg), F11, 0, W);
+    rect(216, 22, 1, 186, col(c->faint));
+    text(221, 51, "(none yet)", col(c->dim), col(c->bg), F11, 0, W - 223);
     ft_tx();
     ft_load();
     ft_list();
@@ -375,7 +398,7 @@ static void init_once(void)
     if (ready)
         return;
     um_init(&s);
-    um_text_init(&txt, (unsigned)((W - 8) / Pmr171Font_Width("0", F11)));
+    um_text_init(&txt, (unsigned)((W - 8) * 10 / Pmr171Font_Width("0000000000", F11)));   /* ten: the advance is not a whole pixel */
     ready = true;
     last_ms = HAL_GetTick();
 }
@@ -495,7 +518,7 @@ void Pmr171UiModes_Poll(bool home_free)
         dec_strip(false);
         dec_stats(false);
         dec_sm(false);
-        UiSpectrum_Pmr171Zoom(0, 40, W, 40, col(C()->amb), false);
+        UiSpectrum_Pmr171Zoom(0, 50, W, 40, col(C()->amb), false);
         return;
     }
     if (Pmr171Js8Ui_On()) { (void)Pmr171Js8Ui_Tick(s.sel, s.sort); return; }

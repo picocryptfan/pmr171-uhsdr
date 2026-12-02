@@ -21,6 +21,9 @@ uint16_t Pmr171Font_Width(const char* s, uint8_t font);
 uint16_t Pmr171Font_Chars(const char* s);   /* characters, UTF-8 sequences counted once */
 uint8_t Pmr171Font_Height(uint8_t font);
 uint8_t Pmr171Font_Ascent(uint8_t font);
+/* text lost: glyphs Print cut at the panel's edge, and prints a screen refused or cut to fit;
+ * panelsim fails a scene with any */
+extern uint16_t pmr171_text_lost;
 uint16_t Pmr171Font_Blend(uint16_t fg, uint16_t bg, uint8_t alpha);   /* alpha 0 (bg) .. 15 (fg), RGB565 */
 
 #endif
