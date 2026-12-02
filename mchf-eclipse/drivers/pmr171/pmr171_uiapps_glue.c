@@ -43,7 +43,7 @@ _Static_assert(UA_ID_SCAN_RANGE == EEPROM_PMR171_SCAN_RANGE && UA_ID_SCAN_FROM =
                && UA_ID_SCAN_WAIT == EEPROM_PMR171_SCAN_WAIT && UA_ID_SCAN_TIME == EEPROM_PMR171_SCAN_TIME
                && UA_ID_SCAN_PRIO == EEPROM_PMR171_SCAN_PRIO && UA_ID_SCAN_LEVEL == EEPROM_PMR171_SCAN_SLEVEL, "SET's scan ids");
 _Static_assert(UA_ID_LAYOUT == UA_ID_SCAN_END && UA_ID_LAYOUT == EEPROM_PMR171_SCREEN_LAYOUT, "the layout id follows the scan's");
-_Static_assert(UA_ID_LAYOUT + 1u == EEPROM_FIRST_UNUSED, "the ids end at the first unused one");
+_Static_assert(UA_ID_LAYOUT + 1u == EEPROM_PMR171_FDV_SQL && EEPROM_PMR171_FDV_SQL + 1u == EEPROM_FIRST_UNUSED, "FreeDV squelch follows the layout id, then the first unused one");
 _Static_assert(UK_STEPS == 7, "SET's step row has seven choices");
 
 #define W 320
