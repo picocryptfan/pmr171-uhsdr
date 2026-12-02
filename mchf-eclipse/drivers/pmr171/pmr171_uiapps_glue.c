@@ -364,7 +364,7 @@ static void links_bottom(void)
     snprintf(t, sizeof t, "In control: %s", h ? h : "only the radio keys");
     rect(0, 192, W, 32, bg);   /* two 16-row lines, 192-223, above the key bar */
     text(6, 205, t, col(c->fg), bg, F11, 0);
-    text(6, 221, "Only one can tune at a time; radio keys always work.", col(c->dim), bg, F10, 0);
+    text(6, 221, "One tunes at a time; radio keys work.", col(c->dim), bg, F10, 0);
 }
 
 static void draw_links(void)
