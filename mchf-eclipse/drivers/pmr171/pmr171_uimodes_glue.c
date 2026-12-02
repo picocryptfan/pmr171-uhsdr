@@ -135,11 +135,11 @@ static int strip_clock(const char *ck, uint16_t bg)
     (void)x;
     return W - 4 - Pmr171Font_Width(ck, F11) - 7;
 }
-static int bar_end(const um_pair_t *p, size_t n, int gap)
+static int bar_end(const um_pair_t *p, size_t n, int gap, int kw)
 {
     int x = 4;
     for (size_t i = 0; i < n; i++)
-        x += (i ? gap : 0) + Pmr171Font_Width(p[i].key, F11B) + 4 + Pmr171Font_Width(p[i].what, F11);
+        x += (i ? gap : 0) + Pmr171Font_Width(p[i].key, F11B) + kw + Pmr171Font_Width(p[i].what, F11);
     return x;
 }
 static void bar_draw(void)
@@ -155,16 +155,18 @@ static void bar_draw(void)
     rect(0, 224, W, 16, bg);
     const um_pair_t *p;
     const size_t n = s.home == UM_H_FT8 && Pmr171Js8Ui_On() ? Pmr171Js8Ui_Bar(&p) : um_bar(&s, &p);   /* JS8: its own screen */
-    /* as the mockup's drawBar: the gap 10 down to 1 until all fit, else gap 10 and the items that fit */
+    /* as the mockup's drawBar: the gap between items 10 down to 4, then the space from a key to its action 4 down to 2,
+       until all fit; else the widest spacing and the items that fit */
     size_t k = n;
-    int gap = 10;
-    while (gap > 1 && bar_end(p, k, gap) > W) gap--;
-    if (bar_end(p, k, gap) > W) { gap = 10; while (k && bar_end(p, k, gap) > W) k--; }
+    int gap = 10, kw = 4;
+    while (gap > 4 && bar_end(p, k, gap, kw) > W) gap--;
+    while (kw > 2 && bar_end(p, k, gap, kw) > W) kw--;
+    if (bar_end(p, k, gap, kw) > W) { gap = 10; kw = 4; while (k && bar_end(p, k, gap, kw) > W) k--; }
     if (k < n) pmr171_text_lost++;   /* the key bar not in full */
     int x = 4;
     for (size_t i = 0; i < k; i++)
     {
-        x = text(x, 237, p[i].key, col(c->amb), bg, F11B, 0, W) + 4;
+        x = text(x, 237, p[i].key, col(c->amb), bg, F11B, 0, W) + kw;
         x = text(x, 237, p[i].what, col(c->dim), bg, F11, 0, W) + gap;
     }
 }

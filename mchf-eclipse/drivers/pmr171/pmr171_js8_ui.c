@@ -167,8 +167,10 @@ static void load(uint8_t sort)
     }
     um_ft8_order(ln, n_l, sort, idx);
 }
+static char sel_full[64];   /* the selected row's text when the list clips it, shown in full on the bottom line; else empty */
 static void list(uint8_t sel)
 {
+    char full[sizeof sel_full] = "";
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->bg);
     if (n_l && sel >= n_l) sel = (uint8_t)(n_l - 1u);
@@ -192,6 +194,13 @@ static void list(uint8_t sel)
         const bool mine = me && strstr(l->text, me) != NULL;
         const uint16_t fg = on ? bg : mine ? col(c->red) : strncmp(l->text, "CQ ", 3) == 0 ? col(c->amb) : col(c->fg);
         clip(4, y + 13, b, fg, on ? col(c->amb) : bg, on || mine ? F11B : F11, 210);   /* the columns fixed, the text to the pane's edge */
+        if (on && Pmr171Font_Width(b, F11B) > 210)
+            snprintf(full, sizeof full, "%s", l->text);
+    }
+    if (strcmp(full, sel_full) != 0)   /* the bottom line follows the selection: its text in full, or the hint back */
+    {
+        memcpy(sel_full, full, sizeof sel_full);
+        Pmr171Js8Ui_Line();
     }
 }
 /* the right column: the stations heard, newest first, then the messages to us, newest first */
@@ -263,6 +272,11 @@ void Pmr171Js8Ui_Line(void)
         snprintf(b, sizeof b, "%s %u/%u", ar ? "AUTO" : "TX", (unsigned)fr, (unsigned)frs);
         const int x = text(4, 220, b, col(run >= 2u ? c->red : c->amb), col(c->panel), F11B, 0, W - 8) + 7;
         (void)text(x, 220, on_air, col(c->fg), col(c->panel), F11B, 0, W - 4 - x);
+        return;
+    }
+    if (sel_full[0])   /* the selected row, clipped in the list: its text in full, ending in a clip mark if longer still */
+    {
+        clip(4, 220, sel_full, col(c->fg), col(c->panel), F11B, W - 8);
         return;
     }
 #ifdef PMR171_RX_ONLY
