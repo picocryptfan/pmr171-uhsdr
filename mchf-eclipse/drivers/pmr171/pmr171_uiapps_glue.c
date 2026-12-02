@@ -34,7 +34,9 @@ _Static_assert(UA_ID_KEY_LABELS == EEPROM_PMR171_KEY_LABELS, "SET's key labels i
 _Static_assert(UA_ID_LINKED_VIEW == EEPROM_PMR171_LINKED_VIEW, "SET's linked view id");
 _Static_assert(UA_ID_APPS_ORDER == EEPROM_PMR171_APPS_ORDER, "SET's apps order id");
 _Static_assert(UA_ID_CLOCK == EEPROM_PMR171_CLOCK_SRC, "SET's clock id");
-_Static_assert(UA_ID_END == EEPROM_FIRST_UNUSED, "SET's ids end at the first unused one");
+_Static_assert(UA_ID_END == UK_ID_MODE_KEYS, "SET's ids end where the MODE key's press list begins");
+_Static_assert(UK_ID_MODE_KEYS == EEPROM_PMR171_MODE_KEYS, "the MODE key's press list id");
+_Static_assert(UK_ID_MODE_KEYS + 1u == EEPROM_FIRST_UNUSED, "the ids end at the first unused one");
 _Static_assert(UK_STEPS == 7, "SET's step row has seven choices");
 
 #define W 320
