@@ -14,6 +14,7 @@
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_uiapps_glue.h"
+#include "pmr171_modekey_glue.h"
 #include "pmr171_font.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_gps_glue.h"
@@ -167,6 +168,7 @@ static int32_t row_get(void *ctx, unsigned row)
     case UA_R_TXRANGE:   return pmr171_tx_range;
     case UA_R_REGION:    return pmr171_region;
     case UA_R_CLOCK:     return pmr171_clock_src;
+    case UA_R_MODEKEY:   return (int32_t)uk_mode_preset_of(pmr171_mode_keys);   /* the presets, then "your own list" */
     default:             return 0;
     }
 }
@@ -195,6 +197,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case UA_R_TXLOCK:    /* the value the TX policy reads; it opens no path to TX */
         if (v) ts.tx_disable |= TX_DISABLE_ALWAYS; else ts.tx_disable &= ~TX_DISABLE_ALWAYS;
         break;
+    case UA_R_MODEKEY:   if ((unsigned)v < UK_MODE_PRESETS) pmr171_mode_keys = uk_mode_preset[v]; break;   /* your own list: kept */
     case UA_R_TXRANGE:
         if (Pmr171TxPolicy_SetTxRange((uint8_t)v) != TXP_OK) { refused = "The TX policy refused that range"; return 1; }
         break;
