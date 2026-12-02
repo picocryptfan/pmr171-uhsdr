@@ -322,8 +322,7 @@ static void disp_apply(void)
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL || ts.Layout != &layout) { return; }
     UiLcdHy28_DrawFullRect(m->spec.x, m->spec.y, 240 - m->spec.y, m->spec.w, Black);   /* the old scope's and waterfall's rows */
-    UiSpectrum_ResetSpectrum();
-    UiSpectrum_Init();
+    UiSpectrum_Init();   /* lays the spectrum out (sets sd.Slayout), then resets the split itself: a reset before it read a NULL sd.Slayout when the first frame applied a layout */
     keybar_draw();
 }
 
