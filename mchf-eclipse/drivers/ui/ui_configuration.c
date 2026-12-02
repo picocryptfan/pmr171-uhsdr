@@ -343,6 +343,13 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_TX_RANGE, &pmr171_tx_range, TXP_RANGE_FILTERS, 0, TXP_RANGE_COUNT - 1},
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     { ConfigEntry_UInt8, EEPROM_PMR171_SCAN_SLEVEL, &pmr171_scan_slevel, PMR171_SCAN_SLEVEL_DEFAULT, 1, PMR171_SCAN_SLEVEL_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_SCAN_RANGE, &pmr171_scan_range, 0, 0, 2},
+    { ConfigEntry_UInt16, EEPROM_PMR171_SCAN_FROM, &pmr171_scan_from, 1, 1, 1000},
+    { ConfigEntry_UInt16, EEPROM_PMR171_SCAN_TO, &pmr171_scan_to, 1000, 1, 1000},
+    { ConfigEntry_UInt8, EEPROM_PMR171_SCAN_ON_SIG, &pmr171_scan_on_sig, 0, 0, 2},
+    { ConfigEntry_UInt8, EEPROM_PMR171_SCAN_WAIT, &pmr171_scan_wait, 2, 1, 10},
+    { ConfigEntry_UInt8, EEPROM_PMR171_SCAN_TIME, &pmr171_scan_time, 5, 1, 30},
+    { ConfigEntry_UInt16, EEPROM_PMR171_SCAN_PRIO, &pmr171_scan_prio, 0, 0, 1000},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_VOL, &pmr171_bt_vol, PMR171_BT_VOL_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_MIC, &pmr171_bt_mic, PMR171_BT_MIC_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_MUSIC_VOL, &pmr171_bt_music_vol, PMR171_BT_MUSIC_DEFAULT, 0, PMR171_BT_LEVEL_MAX},

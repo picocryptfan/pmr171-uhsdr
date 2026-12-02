@@ -457,6 +457,21 @@ void Pmr171UiKeys_OpenModes(void)
     bar_shown = true;
 }
 
+/* SET's CW keyer row: a quick panel over the home screen, as right on CW in the Modes list. */
+void Pmr171UiKeys_OpenPanel(unsigned panel)
+{
+    init_once();
+    uk_panel_open(&st, panel);
+    if (st.panel != panel)
+        return;
+    UiDriver_LcdBlankingStartTimer();
+    list_drawn = -1;
+    panel_load();
+    draw_panel(-1);
+    Pmr171MainView_SetKeyBar(true);
+    bar_shown = true;
+}
+
 static void uncover(void)
 {
     list_drawn = -1;

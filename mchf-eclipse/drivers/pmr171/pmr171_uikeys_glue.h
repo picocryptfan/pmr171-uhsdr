@@ -29,6 +29,7 @@ void Pmr171UiKeys_Double(uint8_t code);
 uint32_t Pmr171UiKeys_DoubleCodes(void);
 /* SET's MODE key row: the mode list, as MODE twice opens it. */
 void Pmr171UiKeys_OpenModes(void);
+void Pmr171UiKeys_OpenPanel(unsigned panel);   /* SET's CW keyer row: a uk_panel over the home screen */
 /* The knob's detents; true when ours took them (the band list is open). */
 bool Pmr171UiKeys_TakeTurn(int32_t detents);
 /* Main loop: act on the queued keys, the key line's 5 s. */

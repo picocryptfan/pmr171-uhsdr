@@ -363,6 +363,10 @@ enum
     CONFIG_PMR171_APRS_SYM,
     CONFIG_PMR171_KISS_TNC,
     CONFIG_PMR171_MODE_KEYS,    // the MODE key's press list (config id 553), last for the same reason
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    CONFIG_PMR171_SCAN_RANGE, CONFIG_PMR171_SCAN_FROM, CONFIG_PMR171_SCAN_TO,   // the scan settings (keys-1b), after the rest
+    CONFIG_PMR171_SCAN_ON_SIG, CONFIG_PMR171_SCAN_WAIT, CONFIG_PMR171_SCAN_TIME, CONFIG_PMR171_SCAN_PRIO,
+#endif
 #endif
     MAX_RADIO_CONFIG_ITEM   // Number of radio configuration menu items - This must ALWAYS remain as the LAST item!
 };

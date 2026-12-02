@@ -24,6 +24,8 @@
 #include <string.h>
 
 uint8_t pmr171_scan_slevel = PMR171_SCAN_SLEVEL_DEFAULT;
+uint8_t pmr171_scan_range = 0, pmr171_scan_on_sig = 0, pmr171_scan_wait = 2, pmr171_scan_time = 5;
+uint16_t pmr171_scan_from = 1, pmr171_scan_to = 1000, pmr171_scan_prio = 0;
 
 static struct chanui cui;
 static uint8_t cui_ready, cui_dirty, cui_label_shown;
@@ -133,6 +135,9 @@ static void scan_begin(bool mem)
 {
     struct scan_cfg c;
     scan_defaults(&c);
+    c.resume = pmr171_scan_on_sig <= SCAN_RESUME_STOP ? pmr171_scan_on_sig : SCAN_RESUME_CARRIER;   /* SET's scan rows */
+    c.hang_ms = 1000u * (pmr171_scan_wait ? pmr171_scan_wait : 2u);
+    c.time_ms = 1000u * (pmr171_scan_time ? pmr171_scan_time : 5u);
     const uint32_t now = HAL_GetTick();
     int e;
     if (mem) {

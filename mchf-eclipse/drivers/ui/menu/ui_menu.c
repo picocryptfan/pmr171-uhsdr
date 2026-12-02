@@ -2582,6 +2582,46 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_scan_slevel, 1, PMR171_SCAN_SLEVEL_MAX, PMR171_SCAN_SLEVEL_DEFAULT, 1);
         snprintf(options, 32, "S%u", (unsigned)pmr171_scan_slevel);
         break;
+    case CONFIG_PMR171_SCAN_RANGE: // the band, between two channels, the channels list
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_scan_range, 0, 2, 0, 1);
+        snprintf(options, 32, "%s", pmr171_scan_range == 0 ? "BAND" : pmr171_scan_range == 1 ? "2 CHANNELS" : "CHANNELS");
+        break;
+    case CONFIG_PMR171_SCAN_FROM:
+    {
+        uint32_t t = pmr171_scan_from;
+        var_change = UiDriverMenuItemChangeUInt32(var, mode, &t, 1, 1000, 1, 1);
+        pmr171_scan_from = (uint16_t)t;
+        snprintf(options, 32, "%u", (unsigned)t);
+        break;
+    }
+    case CONFIG_PMR171_SCAN_TO:
+    {
+        uint32_t t = pmr171_scan_to;
+        var_change = UiDriverMenuItemChangeUInt32(var, mode, &t, 1, 1000, 1000, 1);
+        pmr171_scan_to = (uint16_t)t;
+        snprintf(options, 32, "%u", (unsigned)t);
+        break;
+    }
+    case CONFIG_PMR171_SCAN_ON_SIG: // scan_resume
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_scan_on_sig, 0, 2, 0, 1);
+        snprintf(options, 32, "%s", pmr171_scan_on_sig == 0 ? "WAIT DROP" : pmr171_scan_on_sig == 1 ? "STAY TIME" : "STOP");
+        break;
+    case CONFIG_PMR171_SCAN_WAIT:
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_scan_wait, 1, 10, 2, 1);
+        snprintf(options, 32, "%u s", (unsigned)pmr171_scan_wait);
+        break;
+    case CONFIG_PMR171_SCAN_TIME:
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_scan_time, 1, 30, 5, 1);
+        snprintf(options, 32, "%u s", (unsigned)pmr171_scan_time);
+        break;
+    case CONFIG_PMR171_SCAN_PRIO:
+    {
+        uint32_t t = pmr171_scan_prio;
+        var_change = UiDriverMenuItemChangeUInt32(var, mode, &t, 0, 1000, 0, 1);
+        pmr171_scan_prio = (uint16_t)t;
+        if (t) snprintf(options, 32, "%u", (unsigned)t); else snprintf(options, 32, "OFF");
+        break;
+    }
 #endif
     case CONFIG_PMR171_TX_RANGE: // Filters (the default), Regional or Wide open
     {
