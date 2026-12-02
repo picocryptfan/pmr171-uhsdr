@@ -5,6 +5,7 @@
 #include "ui_lcd_hy28.h"
 #include "radio_management.h"
 #include "ui_spectrum.h"
+#include "ui_configuration.h"
 #include "pmr171_tune_glue.h"
 #include "pmr171_meters_glue.h"
 #include "pmr171_mainview_glue.h"
@@ -309,7 +310,8 @@ static void pop_frame(const mv_colours_t* c, int n, int rh, const char* title, c
     Pmr171Font_PrintRight(x + w - 6, band_top(y, 16, 12, P171_FONT_11), right, col(c->bg), col(c->amb), P171_FONT_11);
 }
 
-/* One panel row; a value with nothing behind it in this image is marked with a star. */
+/* One panel row; a value with nothing behind it in this image is marked with a star
+ * (the Spectrum panel's rows drive UHSDR's own settings: no star). */
 static void panel_row(const mv_colours_t* c, const uk_panel_t* p, int i, int y)
 {
     char t[36];
@@ -346,6 +348,31 @@ static void draw_panel(int only)
     list_drawn = st.row;
 }
 
+/* The Spectrum panel's settings in UHSDR, as its menu sets them. */
+static int32_t spec_get(unsigned ctl)
+{
+    return ctl == UK_SPEC_SPAN ? sd.magnify : ctl == UK_SPEC_RANGE ? ts.spectrum_db_scale : ts.waterfall.speed;
+}
+
+static void spec_set(unsigned ctl, int32_t v)
+{
+    const int32_t u = uk_spec_to_uhsdr(ctl, v);
+    if (ctl == UK_SPEC_SPAN && u >= MAGNIFY_MIN && u <= MAGNIFY_MAX && sd.magnify != (uint8_t)u)
+    {
+        sd.magnify = (uint8_t)u;
+        UiDriver_SpectrumChangeLayoutParameters();
+    }
+    else if (ctl == UK_SPEC_RANGE && u >= DB_DIV_ADJUST_MIN && u <= DB_DIV_ADJUST_MAX && ts.spectrum_db_scale != (uint8_t)u)
+    {
+        ts.spectrum_db_scale = (uint8_t)u;
+        UiDriver_SpectrumChangeLayoutParameters();
+    }
+    else if (ctl == UK_SPEC_WFSPEED && u > WATERFALL_SPEED_MIN && u <= WATERFALL_SPEED_MAX)
+    {
+        ts.waterfall.speed = (uint8_t)u;
+    }
+}
+
 /* A panel opened: its bound rows read from UHSDR, kept in the row's range. */
 static void panel_load(void)
 {
@@ -357,6 +384,10 @@ static void panel_load(void)
         {
             const int32_t v = r->src == UK_SRC_RX ? Pmr171Cat_RxGet(r->ctl) : Pmr171Cat_CwGet(r->ctl);
             st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, v, 0);
+        }
+        else if (r->src == UK_SRC_SPEC)
+        {
+            st.val[st.panel][i] = (int16_t)uk_spec_from_uhsdr(r->ctl, spec_get(r->ctl));
         }
     }
 }
@@ -372,6 +403,8 @@ static void panel_set(unsigned i)
         Pmr171Cat_RxSet(r->ctl, st.val[st.panel][i]);
     else if (r->src == UK_SRC_CW)
         Pmr171Cat_CwSet(r->ctl, st.val[st.panel][i]);
+    else if (r->src == UK_SRC_SPEC)
+        spec_set(r->ctl, st.val[st.panel][i]);
 }
 
 /* The band list, as the mockup's drawPop for a list. Opened: the whole list; a row
