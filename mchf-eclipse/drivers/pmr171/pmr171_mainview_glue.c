@@ -117,78 +117,6 @@ void Pmr171MainView_ApplyLayout(void)
     UiDriver_SetSpectrumMode(spec_h == 0 ? SPECTRUM_WATERFALL : m->wfall.h == 0 ? SPECTRUM_SCOPE : SPECTRUM_DUAL);   /* the layout's */
 }
 
-/* the VFO line's right (vfoLine): 0 S units, 1 dBm, 2 supply */
-static int16_t s_dbm = -127;
-static void vfo_left(void);
-static struct { char label[8]; char value[8]; bool active; } enc[2][3];   /* UHSDR's encoder values, for ui-keys' panels */
-
-#define C(f) mv_rgb565(M->col->f)   /* a colour of the layout row's set (M is set) */
-
-static uint16_t col(uint32_t rgb) { return mv_rgb565(rgb); }
-
-const pmr171_mv_scope_t* Pmr171MainView_Scope(void)
-{
-    (void)Pmr171MainView_Layout();
-    return &scope;
-}
-
-void Pmr171MainView_WaterfallPalette(uint16_t* out, size_t n)
-{
-    const mv_layout_t* m = Pmr171MainView_Layout();
-    if (m != NULL && m->col != NULL && n >= 2) { mv_wf_palette(m->col, out, n); }
-}
-
-const mv_layout_t* Pmr171MainView_Layout(void)
-{
-    if (M == NULL)
-    {
-        M = mv_layout_for(pmr171_rfpath_model, pmr171_mainview_variant_a);
-        if (M == NULL) { M = mv_layout_for(PMR171_RFPATH_MODEL_DEFAULT, 0); }
-        if (M != NULL && M->col != NULL)
-        {
-            const mv_colours_t* c = M->col;
-            scope.bg = mv_rgb565(c->panel); scope.fill = mv_rgb565(c->trace_fill);
-            scope.top = mv_rgb565(c->fg); scope.passband = mv_rgb565(c->passband);
-            scope.grid = mv_rgb565(c->faint); scope.centre = mv_rgb565(c->amb); scope.tx = mv_rgb565(c->red);
-        }
-    }
-    if (M != NULL && cur_disp != pmr171_mv_disp)
-    {
-        cur = *M; cur_disp = pmr171_mv_disp;
-        mv_disp_boxes(M, cur_disp, &cur.spec, &cur.wfall);   /* the table's area, split as the layout says */
-    }
-    return M != NULL ? &cur : NULL;
-}
-
-void Pmr171MainView_ApplyLayout(void)
-{
-    const mv_layout_t* m = Pmr171MainView_Layout();
-    if (m == NULL || ts.Layout == NULL || ts.Layout->Size.x != 320 || ts.Layout->Size.y != 240) { return; }
-    if (ts.Layout != &layout) { layout = *ts.Layout; }
-    layout.TUNE_FREQ.x = m->freq.x;
-    layout.TUNE_FREQ.y = m->freq.y;
-    layout.TUNE_SPLIT_FREQ_X = m->freq.x + 3 * MV_CW;
-    layout.TUNE_SPLIT_MARKER_X = m->freq.x + 5 * MV_CW;   /* UHSDR prints its RX/TX marks 5 characters left of this */
-    layout.TUNE_SPLIT_FREQ_Y_TX = m->freq.y + 12;
-    layout.TUNE_SFREQ.x = m->vfo.x + 5 * MV_CW;          /* after "TX B " */
-    layout.TUNE_SFREQ.y = m->vfo.y;
-    layout.SM_IND.x = m->smeter.x; layout.SM_IND.y = m->smeter.y;
-    layout.SM_IND.w = m->smeter.w; layout.SM_IND.h = m->smeter.h;
-    layout.PWR_IND.x = m->strip.x + m->strip.w - m->pad - 5 * MV_CW;   /* volts: the strip's right */
-    layout.PWR_IND.y = m->strip.y + (m->strip.h - 8) / 2;
-    layout.SpectrumWindow.x = m->spec.x; layout.SpectrumWindow.y = m->spec.y;
-    /* vMain: below the top area the layout's spectrum, then the waterfall to the last row (the key
-       line draws over it while shown); the spectrum alone ends at the key line (mv_disp_boxes) */
-    const uint16_t end = m->wfall.y + m->wfall.h, spec_h = m->spec.h;
-    layout.SpectrumWindow.w = m->spec.w; layout.SpectrumWindow.h = end - m->spec.y;
-    layout.SpectrumWindowPadding = 0;
-    layout.BOTTOM_BAR.y = m->keybar.y;
-    ts.Layout = &layout;
-    ts.spectrum_size = SPECTRUM_BIG;                       /* no title row */
-    ts.graticulePowerupYpos = m->spec.y + spec_h;          /* no band: the scope's own rows end at the waterfall (graticule.h 0) */
-    UiDriver_SetSpectrumMode(spec_h == 0 ? SPECTRUM_WATERFALL : m->wfall.h == 0 ? SPECTRUM_SCOPE : SPECTRUM_DUAL);   /* the layout's */
-}
-
 static uint16_t strip_end;   /* items stop short of the clock and volts */
 
 /* the cell top that puts a font's baseline at base rows into a band y0, h tall, the cell inside it */
@@ -202,11 +130,11 @@ static uint16_t text_top(uint16_t y0, uint16_t h, uint8_t base, uint8_t f)
 
 static void strip_text(uint16_t* x, uint16_t y, const char* s, uint16_t c, uint16_t bg)
 {
-    if (s[0] == 0 || *x + Pmr171Font_Width(s, MV_F_STRIP) > strip_end) { return; }
-    Pmr171Font_Print(*x, y, s, c, bg, MV_F_STRIP);
-    *x += Pmr171Font_Width(s, MV_F_STRIP);
+    if (s[0] == 0 || *x + Pmr171Font_Width(s, MV_F_TOPS) > strip_end) { return; }
+    Pmr171Font_Print(*x, y, s, c, bg, MV_F_TOPS);
+    *x += Pmr171Font_Width(s, MV_F_TOPS);
     const uint16_t gap = *x + 7 > strip_end ? (uint16_t)(strip_end > *x ? strip_end - *x : 0) : 7;
-    if (gap) { UiLcdHy28_DrawFullRect(*x, y, Pmr171Font_Height(MV_F_STRIP), gap, bg); }   /* the gap only, never under text */
+    if (gap) { UiLcdHy28_DrawFullRect(*x, y, Pmr171Font_Height(MV_F_TOPS), gap, bg); }   /* the gap only, never under text */
     *x += 7;
 }
 
@@ -234,8 +162,8 @@ void Pmr171MainView_Refresh(void)
     /* the strip: VFO, mode, filter width, NR and NB */
     /* drawn over in place, never cleared first: a clear shows on the panel as a flash.
      * Fills go only where no text is drawn: above and below the text line, the gaps. */
-    const uint16_t fh = Pmr171Font_Height(MV_F_STRIP);   /* the mockup's 9 px text, baseline 11 of 16 */
-    uint16_t x = m->pad, y = text_top(m->strip.y, m->strip.h, (uint8_t)((m->strip.h * 11 + 8) / 16), MV_F_STRIP);
+    const uint16_t fh = Pmr171Font_Height(MV_F_TOPS);   /* the mockup's 9 px text, baseline 11 of 16 */
+    uint16_t x = m->pad, y = text_top(m->strip.y, m->strip.h, (uint8_t)((m->strip.h * 11 + 8) / 16), MV_F_TOPS);
     const uint16_t s_end = m->strip.x + m->strip.w;
     if (y > m->strip.y) { UiLcdHy28_DrawFullRect(m->strip.x, m->strip.y, y - m->strip.y, m->strip.w, C(strip)); }
     if (y + fh < m->strip.y + m->strip.h) { UiLcdHy28_DrawFullRect(m->strip.x, y + fh, m->strip.y + m->strip.h - (y + fh), m->strip.w, C(strip)); }
@@ -246,9 +174,9 @@ void Pmr171MainView_Refresh(void)
     if (clk_h >= 0 && ts.rtc_present)
     {
         snprintf(st, sizeof st, "%02d:%02d", clk_h, clk_m);
-        rx -= Pmr171Font_Width(st, MV_F_STRIP);
-        Pmr171Font_Print(rx, y, st, C(dim), sb, MV_F_STRIP);
-        UiLcdHy28_DrawFullRect(rx + Pmr171Font_Width(st, MV_F_STRIP), y, fh, m->pad, sb);
+        rx -= Pmr171Font_Width(st, MV_F_TOPS);
+        Pmr171Font_Print(rx, y, st, C(dim), sb, MV_F_TOPS);
+        UiLcdHy28_DrawFullRect(rx + Pmr171Font_Width(st, MV_F_TOPS), y, fh, m->pad, sb);
     }
     else { UiLcdHy28_DrawFullRect(rx, y, fh, m->pad, sb); }
     strip_end = rx - 7;
@@ -271,7 +199,7 @@ void Pmr171MainView_Refresh(void)
     vfo_left();
     snprintf(st, sizeof st, "STEP %s", mv_fmt_step(df.tuning_step, w));
     char pad[16];
-    snprintf(pad, sizeof pad, "%-10.10s", st);   /* spaces cover a longer old label: no clear */
+    snprintf(pad, sizeof pad, "%-12.12s", st);   /* spaces cover a longer old label: no clear; "STEP 100 kHz" is 12 */
     Pmr171Font_Print(m->step_x, text_top(m->vfo.y, m->vfo.h, 15, MV_F_VFO), pad, C(dim), Black, MV_F_VFO);
 }
 
