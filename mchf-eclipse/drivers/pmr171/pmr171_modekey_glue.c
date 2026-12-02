@@ -68,11 +68,6 @@ int Pmr171ModeKey_Set(unsigned m)
 #else
     case UK_MD_FDV:  return 0;   /* not in this image */
 #endif
-#ifdef USE_FREEDV
-    case UK_MD_FDV:  dm = DEMOD_DIGI; dig = DigitalMode_FreeDV; break;
-#else
-    case UK_MD_FDV:  return 0;   /* not in this image */
-#endif
     default: break;   /* USB, FT8, JS8 */
     }
     Pmr171Ft8_SetMode(uk_mode_523(m, last_ft, last_js));

@@ -24,8 +24,6 @@
 #include "uikeys.h"
 #include "pmr171_fdv.h"
 _Static_assert(UK_FDV_SUB == PMR171_FDV_SUB && UK_FDV_SQL == PMR171_FDV_SQL && UK_FDV_LVL == PMR171_FDV_LVL, "FreeDV's panel rows");
-#include "pmr171_fdv.h"
-_Static_assert(UK_FDV_SUB == PMR171_FDV_SUB && UK_FDV_SQL == PMR171_FDV_SQL && UK_FDV_LVL == PMR171_FDV_LVL, "FreeDV's panel rows");
 #include "rxpanel.h"
 #include "pmr171_chanui_glue.h"
 #include "keys.h"
