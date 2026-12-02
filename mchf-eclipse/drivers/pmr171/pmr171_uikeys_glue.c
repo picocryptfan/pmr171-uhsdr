@@ -290,8 +290,9 @@ static void pop_row(const mv_colours_t* c, int i, int x, int y, int w, int rh, c
 static void mode_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
 {
     char t[24];
-    snprintf(t, sizeof t, "%s%s", (st.modes >> i) & 1u ? "on MODE" : "off", i == st.mode_now ? "  now" : "");
-    pop_row(c, i, x, y, w, rh, uk_mode_name[i], t);
+    const unsigned m = uk_mode_list[i];   /* row i's mode: its bit and name */
+    snprintf(t, sizeof t, "%s%s", (st.modes >> m) & 1u ? "on MODE" : "off", m == st.mode_now ? "  now" : "");
+    pop_row(c, i, x, y, w, rh, uk_mode_name[m], t);
 }
 
 static void list_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
