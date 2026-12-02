@@ -150,7 +150,7 @@ static void apps_bottom(void)
     const mv_colours_t *c = C();
     char t[96];
     snprintf(t, sizeof t, "%s: %s", ua_apps[s.app].name, ua_apps[s.app].what);
-    rect(0, 208, W, 20, col(c->strip));
+    rect(0, 208, W, 16, col(c->strip));
     text(4, 221, t, col(c->fg), col(c->strip), F11, 0);
 }
 
@@ -291,7 +291,7 @@ static void set_help(void)
     const uint16_t bg = col(c->panel);
     const char *h = s.msg ? s.msg : ua_row_help(s.row, row_get(NULL, s.row));
     char line[48];
-    rect(0, SET_HELP, W, 228 - SET_HELP, bg);
+    rect(0, SET_HELP, W, 224 - SET_HELP, bg);
     for (int n = 0; n < 4 && *h; n++)   /* lines 16 px apart, wrapped at a space to fit 308 px */
     {
         size_t l = strlen(h), cut = l < sizeof line - 1 ? l : sizeof line - 1;
@@ -349,10 +349,10 @@ static void sec(int y, int h, const char *title, const char *l1, uint16_t c1, co
     const uint16_t bg = col(c->bg);
     rect(0, y, W, h, bg);
     rect(0, y + h - 1, W, 1, col(c->faint));
-    text(6, y + 14, title, col(c->amb), bg, F11B, 0);
-    if (l1) text(6, y + 28, l1, c1, bg, F11, 0);
-    if (l2) text(6, y + 40, l2, col(c->dim), bg, F11, 0);
-    if (l3) text(6, y + 52, l3, col(c->dim), bg, F11, 0);
+    text(6, y + 13, title, col(c->amb), bg, F11B, 0);
+    if (l1) text(6, y + 29, l1, c1, bg, F11, 0);
+    if (l2) text(6, y + 45, l2, col(c->dim), bg, F11, 0);
+    if (l3) text(6, y + 61, l3, col(c->dim), bg, F11, 0);
 }
 
 static void links_bottom(void)
@@ -362,9 +362,9 @@ static void links_bottom(void)
     char t[64];
     const char *h = holder_name();
     snprintf(t, sizeof t, "In control: %s", h ? h : "only the radio keys");
-    rect(0, 204, W, 24, bg);
-    text(6, 214, t, col(c->fg), bg, F11, 0);
-    text(6, 224, "Only one can tune at a time; radio keys always work.", col(c->dim), bg, F10, 0);
+    rect(0, 192, W, 32, bg);   /* two 16-row lines, 192-223, above the key bar */
+    text(6, 205, t, col(c->fg), bg, F11, 0);
+    text(6, 221, "Only one can tune at a time; radio keys always work.", col(c->dim), bg, F10, 0);
 }
 
 static void draw_links(void)
@@ -388,7 +388,7 @@ static void draw_links(void)
     else
         sec(80, 64, "Bluetooth", (b & UA_L_CONTROL) ? "Phone: connected, in control" : (b & UA_L_UP) ? "Phone: connected" : "Phone: not connected",
             (b & UA_L_UP) ? fg : dim, NULL, NULL);
-    sec(144, 60, "LAN", "Not built in this image.", dim, NULL, NULL);
+    sec(144, 48, "LAN", "Not built in this image.", dim, NULL, NULL);
     links_bottom();
 }
 
@@ -454,11 +454,11 @@ static void swr_bottom(void)
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->strip);
     char t[12];
-    rect(0, 210, W, 18, bg);
+    rect(0, 208, W, 16, bg);   /* 208-223, above the key bar */
     for (int i = 0; i < 4; i++)
     {
         snprintf(t, sizeof t, "%d empty", i + 1);
-        text(6 + i * 76, 222, t, col(c->dim), bg, F11, 0);
+        text(6 + i * 76, 221, t, col(c->dim), bg, F11, 0);
     }
 }
 
@@ -538,19 +538,19 @@ static void draw_linked(void)
     linked_meters();
     text(6, 128, "Voice: no text to show.", col(c->fg), bg, F11, 0);
     text(6, 141, "The laptop has the full controls.", col(c->fg), bg, F11, 0);
-    rect(0, 204, W, 24, sb);
-    text(6, 214, "The laptop has the full screen.", col(c->dim), sb, F10, 0);   /* wrapped inside the screen */
-    text(6, 224, "The radio keys still work. Hold MENU for the apps.", col(c->dim), sb, F10, 0);
+    rect(0, 192, W, 32, sb);   /* two 16-row lines, 192-223, above the key bar */
+    text(6, 205, "The laptop has the full screen.", col(c->dim), sb, F10, 0);   /* wrapped inside the screen */
+    text(6, 221, "The radio keys still work. Hold MENU for the apps.", col(c->dim), sb, F10, 0);
 }
 
-/* ---- the key line (drawBar): rows 228-240 under each screen's own bottom line, UK_BAR_MS after
+/* ---- the key line (drawBar): rows 224-240 under each screen's own bottom line, UK_BAR_MS after
  * a key or the screen opening, always with the key labels setting; a key's message shows there too ---- */
 static const ua_pair_t b_linked[] = { { "MENU", "hold: apps" }, { "knob", "tune" }, { "press", "step" }, { "BAND", "bands" } };   /* BAR.linked = BAR.main */
 
 static void bar_clear(void)
 {
     const mv_colours_t *c = C();
-    rect(0, 228, W, 12, col(c->bg));
+    rect(0, 224, W, 16, col(c->bg));
 }
 
 static void bottom_keys(void)
@@ -562,7 +562,7 @@ static void bottom_keys(void)
         set_help();   /* SET's messages go in its help panel */
         return;
     }
-    rect(0, 228, W, 12, bg);
+    rect(0, 224, W, 16, bg);
     if (s.msg)
     {
         text(4, 237, s.msg, col(c->amb), bg, F11, 0);

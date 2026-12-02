@@ -116,7 +116,7 @@ static void fmt_hz(char *b, size_t n, uint32_t hz)
     snprintf(b, n, "%lu.%03lu.%03lu", (unsigned long)(hz / 1000000u), (unsigned long)(hz / 1000u % 1000u), (unsigned long)(hz % 1000u));
 }
 
-/* ---- the key line, 228 to 240 (drawBar) ---- */
+/* ---- the key line, 224 to 240 (drawBar) ---- */
 /* a key's message, on its own line above the key line (the mockup's send line, 208-224) */
 static void msg_draw(void)
 {
