@@ -51,14 +51,19 @@ static int text(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_
     char b[72];
     snprintf(b, sizeof b, "%s", t);
     size_t l = strlen(b);
+    const size_t l0 = l;
     while (l > 0 && Pmr171Font_Width(b, f) > maxw)
     {
         do { b[--l] = 0; } while (l > 0 && (b[l] & 0xC0) == 0x80);
     }
     const int w = Pmr171Font_Width(b, f), top = base - Pmr171Font_Ascent(f);
     const int x0 = align == 2 ? x - w : x;
+    if (l < l0) pmr171_text_lost++;   /* cut to fit */
     if (x0 < 0 || top < 0)
+    {
+        pmr171_text_lost++;
         return x;
+    }
     Pmr171Font_Print((uint16_t)x0, (uint16_t)top, b, fg, bg, f);
     return x0 + w;
 }

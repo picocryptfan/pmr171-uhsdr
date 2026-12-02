@@ -59,12 +59,15 @@ uint16_t Pmr171Font_Width(const char* s, uint8_t font)
 uint8_t Pmr171Font_Height(uint8_t font) { return font_of(font)->height; }
 uint8_t Pmr171Font_Ascent(uint8_t font) { return font_of(font)->ascent; }
 
+uint16_t pmr171_text_lost;
+
 uint16_t Pmr171Font_Print(uint16_t x, uint16_t y, const char* s, uint16_t fg, uint16_t bg, uint8_t font)
 {
     const p171_font_t* f = font_of(font);
     const uint16_t max_x = mchf_display.MAX_X, max_y = mchf_display.MAX_Y;
     if (s == NULL || y >= max_y) { return x; }
     const uint8_t h = (uint16_t)y + f->height > max_y ? (uint8_t)(max_y - y) : f->height;
+    if (h < f->height) { pmr171_text_lost++; }
     uint16_t pal[16];
     for (uint8_t a = 0; a < 16; a++) { pal[a] = Pmr171Font_Blend(fg, bg, a); }
 
@@ -75,6 +78,7 @@ uint16_t Pmr171Font_Print(uint16_t x, uint16_t y, const char* s, uint16_t fg, ui
         const p171_glyph_t* g = glyph_of(f, next_cp(&s));
         i++;
         uint16_t x1 = (uint16_t)(x + ((i * f->adv16 + 8) >> 4));
+        if (x1 > max_x) { pmr171_text_lost++; }
         if (x0 >= max_x) { x0 = x1; continue; }
         const uint16_t w = x1 > max_x ? max_x - x0 : x1 - x0;
         UiLcdHy28_BulkPixel_OpenWrite(x0, w, y, h);

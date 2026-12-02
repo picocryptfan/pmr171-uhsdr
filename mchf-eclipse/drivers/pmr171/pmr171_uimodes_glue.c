@@ -67,14 +67,19 @@ static int text(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_
     char b[72];
     snprintf(b, sizeof b, "%s", t);
     size_t l = strlen(b);
+    const size_t l0 = l;
     while (l > 0 && Pmr171Font_Width(b, f) > maxw)
     {
         do { b[--l] = 0; } while (l > 0 && (b[l] & 0xC0) == 0x80);
     }
     const int w = Pmr171Font_Width(b, f), top = base - Pmr171Font_Ascent(f);
     const int x0 = align == 2 ? x - w : x;
+    if (l < l0) pmr171_text_lost++;   /* cut to fit */
     if (x0 < 0 || top < 0)
+    {
+        pmr171_text_lost++;
         return x;
+    }
     Pmr171Font_Print((uint16_t)x0, (uint16_t)top, b, fg, bg, f);
     return x0 + w;
 }
@@ -145,7 +150,10 @@ static void bar_draw(void)
     for (size_t i = 0; i < n; i++)
     {
         if (x + Pmr171Font_Width(p[i].key, F11B) + 4 + Pmr171Font_Width(p[i].what, F11) > W - 4)
+        {
+            pmr171_text_lost++;   /* the key bar not in full */
             break;
+        }
         x = text(x, 237, p[i].key, col(c->amb), bg, F11B, 0, W) + 4;
         x = text(x, 237, p[i].what, col(c->dim), bg, F11, 0, W) + 10;
     }
