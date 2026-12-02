@@ -160,6 +160,7 @@ enum
 {
     PMR171_ST_LOCKED = 1, PMR171_ST_GUARD, PMR171_ST_ERASE, PMR171_ST_ERASE_BUSY,
     PMR171_ST_NOT_BLANK, PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, PMR171_ST_READBACK,
+    PMR171_ST_REISSUE,                        /* store-13: read back erased throughout, issued once more */
 };
 extern FLASH_ProcessTypeDef pFlash;            /* the HAL's: its last error code */
 #ifndef PMR171_FLASH_SR2
@@ -185,13 +186,14 @@ static bool pmr171_flash_idle(void)
 
 /* [2]-[3] keep the first failure since start: a later failure or a note never covers it
  * (store-12: the channel import's read-back failure hid Flash_Init's). A note (a read-back
- * passed on a re-read or after a re-issue) is kept only over no failure. */
+ * passed on a later read, or with the program's end seen late) is kept over nothing, and only
+ * a failure replaces it: a later note never does (store-review-3). */
 #define PMR171_RB_PASSED   (1u << 30)
-#define PMR171_RB_REISSUED (1u << 31)
+#define PMR171_RB_LATE     (1u << 31)
 static void pmr171_keep(uint32_t f, uint32_t e)
 {
     const uint32_t cur = pmr171_store_state[2];
-    if ((cur & 0xFFu) == 0 || (cur & PMR171_RB_PASSED))
+    if ((cur & 0xFFu) == 0 || ((cur & PMR171_RB_PASSED) && !(f & PMR171_RB_PASSED)))
     {
         pmr171_store_state[2] = f;
         pmr171_store_state[3] = e;
@@ -438,32 +440,59 @@ static bool pmr171_fw_blank(uint32_t addr)
     return true;
 }
 
-/* The read-back (rx-readback). Image K's first program landed (read over SWD after), yet
- * its read-back failed. Bank 2 isn't cacheable (MPU_Config, built with PMR171_BOARD) and
- * both sides of the compare hold the same words, so what is left is a first read after the
- * program that comes back flagged (ECC or bus fault status) or not yet the new word: the
- * code can't tell which. A bad read is read again once bank 2 is idle, up to
- * PMR171_READBACK_TRIES reads in all; a word that never reads right still fails. The first
- * bad read is kept in pmr171_store_state, on a failure and on a pass by a re-read (that one
- * only over no failure): [2] step 8 | where << 8 | 1 << 22 if unreadable | the first word
- * that differs (0-7) << 23 | reads made << 26 | 1 << 30 passed on a re-read; [3] the value
- * read at that word, or, unreadable, SR2's ECC bits and CFSR's bus fault bits (8-15).
- * Bit 31: the program was issued again (store-12, Flash_Program). The words go to *f and
- * *e (0 for a pass on the first read); the caller keeps them. */
-#define PMR171_READBACK_TRIES 4u
+/* The read-back (rx-readback, store-13). On image O's start (1 Dec 2026) the read-back read
+ * sector 10's valid mark blank, 4 reads and a re-issue later, yet SWD read it programmed a
+ * minute after, with EOP still set in SR2. The HAL clears EOP after its wait, so that program
+ * ended after the HAL's wait and the store's had seen bank 2 idle. Bank 2 isn't cacheable
+ * (MPU_Config region 2: normal memory, not cacheable; no region above it left on), so the
+ * D-cache doesn't serve these reads. The read-back therefore reads again, with bank 2's wait
+ * before each read, until the word reads right, up to PMR171_READBACK_TRIES reads (far past a
+ * flash word's program time); a word that never does fails and is never programmed again.
+ * EOP seen set after the HAL returned is taken and kept: the program ended late. The first
+ * bad read is kept in pmr171_store_state, on a failure and on a pass by a later read or with
+ * EOP seen late: [2] step 8 | where << 8 | 1 << 22 if unreadable | the first word that
+ * differs (0-7) << 23 | the reads made as their bit length (1: one read, n: 2^(n-1) to
+ * 2^n - 1, 15: 16384 or more) << 26 | 1 << 30 passed | 1 << 31 EOP seen after the HAL
+ * returned; [3] the value read at that word, or, unreadable, SR2's ECC bits and CFSR's bus
+ * fault bits (8-15). The words go to *f and *e (0 for a pass on the first read with no late
+ * EOP); the caller keeps them. */
+#define PMR171_READBACK_TRIES 0x40000u
 #define PMR171_RB_UNREADABLE  (1u << 22)
-#define PMR171_ISSUES         2u
+static uint32_t pmr171_rb_reads(uint32_t t)
+{
+    uint32_t n = 0;
+    while (t != 0 && n < 15u)
+    {
+        n++;
+        t >>= 1;
+    }
+    return n << 26;
+}
+
+/* true if bank 2's EOP is set, and clears it: an operation ended after the HAL last looked */
+static bool pmr171_eop_take(void)
+{
+    if ((PMR171_FLASH_SR2() & FLASH_SR_EOP) == 0)
+    {
+        return false;
+    }
+    FLASH->CCR2 = FLASH_CCR_CLR_EOP;
+    __DSB();
+    return true;
+}
+
 static HAL_StatusTypeDef pmr171_readback(uint32_t addr, const uint32_t* words, uint32_t where,
                                          uint32_t* f, uint32_t* e)
 {
     uint32_t p[PMR171_FW_WORDS];
-    uint32_t note = 0, ev = 0;
+    uint32_t note = 0, ev = 0, late = 0;
     *f = 0;
     *e = 0;
     for (uint32_t t = 1; t <= PMR171_READBACK_TRIES; t++)
     {
         uint32_t bad, val;
         (void)pmr171_flash_idle();
+        late |= pmr171_eop_take() ? PMR171_RB_LATE : 0u;
         if (!pmr171_fw_read(addr, p, PMR171_FW_WORDS))
         {
             bad = PMR171_RB_UNREADABLE;
@@ -478,9 +507,11 @@ static HAL_StatusTypeDef pmr171_readback(uint32_t addr, const uint32_t* words, u
             }
             if (i == PMR171_FW_WORDS)
             {
-                if (t > 1)
+                late |= pmr171_eop_take() ? PMR171_RB_LATE : 0u;
+                if (t > 1 || late != 0)
                 {
-                    *f = PMR171_ST_READBACK | (where & 0x3FFFu) << 8 | note | t << 26 | PMR171_RB_PASSED;
+                    *f = PMR171_ST_READBACK | (where & 0x3FFFu) << 8 | note | pmr171_rb_reads(t)
+                         | PMR171_RB_PASSED | late;
                     *e = ev;
                 }
                 return HAL_OK;
@@ -494,7 +525,8 @@ static HAL_StatusTypeDef pmr171_readback(uint32_t addr, const uint32_t* words, u
             ev = val;
         }
     }
-    *f = PMR171_ST_READBACK | (where & 0x3FFFu) << 8 | note | PMR171_READBACK_TRIES << 26;
+    late |= pmr171_eop_take() ? PMR171_RB_LATE : 0u;
+    *f = PMR171_ST_READBACK | (where & 0x3FFFu) << 8 | note | pmr171_rb_reads(PMR171_READBACK_TRIES) | late;
     *e = ev;
     return HAL_ERROR;
 }
@@ -525,36 +557,46 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
     {
         buf[i] = words[i];
     }
-    /* store-12: on image N's first start every second program left its word erased, with the
-     * HAL's OK and no error bit in SR2 (sector 10's valid mark, the channel store's word 2).
-     * A word that still reads erased, readable, after every read-back read was never
-     * programmed, so it may take the program again: once, kept in [2] (bit 31) pass or fail. */
-    uint32_t f = 0, e = 0, f1 = 0, e1 = 0;
-    for (uint32_t issue = 1; ; issue++)
+    /* store-13: image O's re-issue went onto a word whose program had not yet ended (EOP left
+     * set), so the read-back now waits for the word. A second issue stays for a program that
+     * never ran (image N's word 1 read blank over SWD long after): only when the word read
+     * erased at word 0 on every read-back read, no EOP came up since the HAL returned (no
+     * program ended unseen), bank 2 is idle and the word still reads erased. Its first
+     * evidence is kept as step 9 before it is issued, so a failure of the second issue can't
+     * lose it; a pass turns that entry into a note. */
+    const HAL_StatusTypeDef hal = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
+    retval = pmr171_flash_done(hal, hal != HAL_OK ? pFlash.ErrorCode : 0u,
+                               PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, where);
+    if (retval != HAL_OK)
     {
-        const HAL_StatusTypeDef hal = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
-        retval = pmr171_flash_done(hal, hal != HAL_OK ? pFlash.ErrorCode : 0u,
+        return retval;
+    }
+    uint32_t f = 0, e = 0;
+    retval = pmr171_readback(toAddress, words, where, &f, &e);
+    if (retval != HAL_OK && (f & (PMR171_RB_LATE | PMR171_RB_UNREADABLE | 7u << 23)) == 0
+        && e == 0xFFFFFFFFu && !pmr171_eop_take() && pmr171_flash_idle() && pmr171_fw_blank(toAddress))
+    {
+        const uint32_t f2 = (f & ~0xFFu) | PMR171_ST_REISSUE, c2 = pmr171_store_state[2], c3 = pmr171_store_state[3];
+        pmr171_keep(f2, e);
+        if (pmr171_flash_ready(PMR171_ST_PROGRAM_BUSY, where) != HAL_OK)
+        {
+            return HAL_ERROR;
+        }
+        const HAL_StatusTypeDef hal2 = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
+        retval = pmr171_flash_done(hal2, hal2 != HAL_OK ? pFlash.ErrorCode : 0u,
                                    PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, where);
-        if (retval != HAL_OK)
+        if (retval == HAL_OK)
         {
-            return retval;
+            uint32_t g = 0, h = 0;                 /* the second read-back's own words: f2 and e stay */
+            retval = pmr171_readback(toAddress, words, where, &g, &h);
+            if (retval == HAL_OK && pmr171_store_state[2] == f2)
+            {
+                const bool had_note = (c2 & 0xFFu) != 0 && (c2 & PMR171_RB_PASSED) != 0;
+                pmr171_store_state[2] = had_note ? c2 : (f2 | PMR171_RB_PASSED);   /* the first note stays */
+                pmr171_store_state[3] = had_note ? c3 : e;
+            }
         }
-        retval = pmr171_readback(toAddress, words, where, &f, &e);
-        if (issue == 1)
-        {
-            f1 = f;
-            e1 = e;
-        }
-        else
-        {
-            f = f1 | PMR171_RB_REISSUED | (retval == HAL_OK ? PMR171_RB_PASSED : 0u);
-            e = e1;
-        }
-        if (retval == HAL_OK || issue >= PMR171_ISSUES || !pmr171_fw_blank(toAddress)
-            || pmr171_flash_ready(PMR171_ST_PROGRAM_BUSY, where) != HAL_OK)
-        {
-            break;
-        }
+        return retval;
     }
     if (f != 0)
     {
