@@ -31,8 +31,8 @@
 #include <string.h>
 
 #define W 320
-#define F11  P171_FONT_11
-#define F11B P171_FONT_11B
+#define F11  P171_FONT_14
+#define F11B P171_FONT_14B
 #define F28B P171_FONT_28B
 #define F17B P171_FONT_17B   /* the S-label: the nearest to the mockup's 15 px bold */
 #define TEXT_ROWS 10u       /* baselines 103 to 211, 12 px apart */

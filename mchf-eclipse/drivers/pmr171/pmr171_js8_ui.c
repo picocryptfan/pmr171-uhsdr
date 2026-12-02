@@ -16,8 +16,8 @@
 #include <string.h>
 
 #define W 320
-#define F11  P171_FONT_11
-#define F11B P171_FONT_11B
+#define F11  P171_FONT_14
+#define F11B P171_FONT_14B
 #define ROWS 11u       /* the decodes: tops 29 to 189, 16 px apart, as the FT8 view */
 #define MAXL 48u
 #define ACT_ROWS 6u    /* heard: baselines 40 to 100 */
