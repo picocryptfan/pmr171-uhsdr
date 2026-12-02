@@ -25,7 +25,7 @@
 
 static const struct { const char *name; uint32_t ms; } SUB[4] = {
     { "Normal", 15000u }, { "Fast", 10000u }, { "Turbo", 6000u }, { "Slow", 30000u } };
-static const um_pair_t bar[] = { { "knob", "pick" }, { "◀▶", "sort" }, { "MENU hold", "apps" } };   /* receive only */
+static const um_pair_t bar[] = { { "knob", "pick" }, { "◀▶", "sort" }, { "MENU", "hold: apps" } };   /* receive only; the pairs as the main bar */
 
 static char lt[MAXL][40];
 static um_ft8_line_t ln[MAXL];
@@ -94,17 +94,18 @@ static void strip(const um_slot_t *sl, uint8_t sort)
     const char *on_air;
     bool ar;
     const bool tx = Pmr171Js8_TxView(&run, &fr, &frs, &on_air, &ar);
-    if (tx)   /* the mark: red keyed, amber waiting for its slot; then frame n of m */
+    /* each part stops short of the clock, as the mockup's strip */
+    if (tx)   /* the mark: red keyed, amber waiting for its slot; then frame n of m, in one colour and weight */
     {
         const uint16_t mk = col(run >= 2u ? c->red : c->amb);
-        x = text(x, 11, "TX", mk, bg, F11B, 0, W) + 4;
+        if (x < end) x = text(x, 11, "TX", mk, bg, F11, 0, end - x) + 7;
         snprintf(b, sizeof b, "%u/%u", (unsigned)fr, (unsigned)frs);
-        x = text(x, 11, b, mk, bg, F11, 0, W) + 7;
+        if (x < end) x = text(x, 11, b, mk, bg, F11, 0, end - x) + 7;
     }
-    else
-        x = text(x, 11, "RX", col(c->fg), bg, F11, 0, W) + 7;
+    else if (x < end)
+        x = text(x, 11, "RX", col(c->fg), bg, F11, 0, end - x) + 7;
     snprintf(b, sizeof b, "%u s", (unsigned)sl->left_s);
-    x = text(x, 11, b, col(c->dim), bg, F11, 0, W) + 7;
+    if (x < end) x = text(x, 11, b, col(c->dim), bg, F11, 0, end - x) + 7;
     snprintf(b, sizeof b, "sort: %s", um_sort_name[sort % UM_SORTS]);
     if (x < end) (void)text(x, 11, tx ? on_air : b, col(tx ? c->fg : c->dim), bg, F11, 0, end - x);
     shown_s = sl->left_s;
