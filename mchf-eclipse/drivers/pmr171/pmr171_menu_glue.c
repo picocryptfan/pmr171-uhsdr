@@ -5,12 +5,14 @@
  * is a number, list or on/off item with a value; one that reports none or several has only
  * its text, stepped.  No pointer is kept: many handlers step a copy on their stack. */
 #include "uhsdr_board.h"
+#include "radio_management.h"
 #include "ui_menu.h"
 #include "ui_menu_internal.h"
 bool UiMenu_IsEnabled(const MenuDescriptor *entry);   /* ui_menu_internal.c; UHSDR's bool, before <stdbool.h> */
 #include "pmr171_menu_glue.h"
 #include "menuwalk.h"
 #include "oproto.h"
+#include "uikeys.h"
 #include <string.h>
 
 #define UHSDR_MENU_POW   6u     /* "PA Configuration", ui_menu_structure.c's enum MENU_GROUP_ITEM */
@@ -69,6 +71,65 @@ void Pmr171Menu_Probe(int32_t value, int32_t lo, int32_t hi)
 }
 
 int Pmr171Menu_Quiet(void) { return quiet; }
+
+static const uint16_t mode_items[UK_MENU_ITEMS] = {
+    [UK_MENU_COMP] = MENU_TX_COMPRESSION_LEVEL, [UK_MENU_MIC] = MENU_MIC_GAIN, [UK_MENU_FMDEV] = MENU_FM_DEV_MODE,
+    [UK_MENU_TONE_TX] = MENU_FM_GEN_SUBAUDIBLE_TONE, [UK_MENU_TONE_RX] = MENU_FM_DET_SUBAUDIBLE_TONE,
+};
+
+int32_t Pmr171Menu_ModeGet(unsigned ctl)
+{
+    switch (ctl) {
+    case UK_MENU_COMP:    return ts.tx_comp_level;
+    case UK_MENU_MIC:     return ts.tx_gain[TX_AUDIO_MIC];
+    case UK_MENU_FMDEV:   return RadioManagement_FmDevIs5khz() ? 1 : 0;
+    case UK_MENU_TONE_TX: return (int32_t)ts.fm_subaudible_tone_gen_select;
+    case UK_MENU_TONE_RX: return (int32_t)ts.fm_subaudible_tone_det_select;
+    default:              return 0;
+    }
+}
+
+/* One encoder step (dir +1 or -1), or the item drawn (dir 0), quietly, as look_at does. */
+static const char *mode_item(unsigned ctl, int dir, char *options)
+{
+    const char *txt = NULL;
+    uint32_t clr = White;
+    strcpy(options, "ERROR");
+    quiet = true;
+    UiMenu_UpdateItem(mode_items[ctl], dir ? MENU_PROCESS_VALUE_CHANGE : MENU_RENDER_ONLY, 0, dir, options, &txt, &clr);
+    quiet = false;
+    return txt != NULL ? txt : options;
+}
+
+void Pmr171Menu_ModeSet(unsigned ctl, int32_t v)
+{
+    char options[48];
+    if (ctl >= UK_MENU_ITEMS || ts.txrx_mode != TRX_MODE_RX)
+        return;   /* the compressor and mic gain are TX items: not while transmitting */
+    for (unsigned n = 0; n < 128u; n++) {   /* capped above the widest item (mic gain, 2-99); an item that won't move stops at once */
+        const int32_t cur = Pmr171Menu_ModeGet(ctl);
+        if (cur == v)
+            break;
+        mode_item(ctl, v > cur ? 1 : -1, options);
+        if (Pmr171Menu_ModeGet(ctl) == cur)
+            break;
+    }
+}
+
+void Pmr171Menu_ModeText(unsigned ctl, char *buf, unsigned n)
+{
+    char options[48];
+    if (n == 0)
+        return;
+    buf[0] = 0;
+    if (ctl >= UK_MENU_ITEMS)
+        return;
+    const char *txt = mode_item(ctl, 0, options);
+    while (*txt == ' ')
+        txt++;
+    strncpy(buf, txt, n - 1);
+    buf[n - 1] = 0;
+}
 
 static bool in(const uint16_t *t, size_t n, uint16_t v)
 {
