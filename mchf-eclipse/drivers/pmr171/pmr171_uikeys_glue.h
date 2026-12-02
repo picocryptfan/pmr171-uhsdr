@@ -14,9 +14,10 @@
 /* UHSDR's own actions, run in ui_driver.c (its static UiAction functions). */
 enum {
     P171_UA_MENU = 1, P171_UA_MODE, P171_UA_SIDEBAND, P171_UA_FILTER, P171_UA_SWAP,
-    P171_UA_COPY, P171_UA_VFOMEM, P171_UA_DISPLAY
+    P171_UA_COPY, P171_UA_VFOMEM, P171_UA_DISPLAY, P171_UA_NOTCH, P171_UA_DSP_OFF, P171_UA_SPLIT
 };
 int UiDriver_Pmr171Action(int action);   /* 0: not one of UHSDR's */
+void UiDriver_Pmr171QuickSplit(uint32_t hz);   /* copy A to B, B up hz, split on (SPLIT hold) */
 
 /* Who has the keys (uikeys.h UK_S_*): the main screen, UHSDR's menu while its opening
  * key is down, or UHSDR's menu after. stable is the held keys. */

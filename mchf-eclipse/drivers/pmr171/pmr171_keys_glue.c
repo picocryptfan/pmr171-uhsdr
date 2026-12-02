@@ -162,6 +162,7 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
 #endif
     /* the panel's LEFT takes control back: the link's keys stay out while it is down */
     const uint16_t step_ms = (uint16_t)(dt > 1000u ? 1000u : dt);
+    km_state.repeat = 1ul << KEY_UP | 1ul << KEY_DOWN;   /* step on while held (keys-plan) */
     keys_event_t ev = keys_step_src(&km_state, &keys_default_timing, bits, link, 1ul << KEY_LEFT, step_ms);
     uint32_t dbl = 0;   /* the keys with a double action on the screen shown: every other key stays immediate */
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
@@ -194,13 +195,15 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     /* Each event goes to one handler (uikeys.h uk_route): our map on the main screen,
      * channel mode, or UHSDR's buttons in its menu. */
-    const unsigned who = Pmr171ChanUi_OwnsKeys() ? (unsigned)UK_S_CHAN : Pmr171UiKeys_Who(stable);
+    const unsigned who = Pmr171ChanUi_Scanning() ? (unsigned)UK_S_SCAN
+                       : Pmr171ChanUi_OwnsKeys() ? (unsigned)UK_S_CHAN : Pmr171UiKeys_Who(stable);
+    const bool held = ev.kind == KEYS_EV_LONG || ev.kind == KEYS_EV_REPEAT;   /* a repeat acts as the hold */
     if (ev.kind != KEYS_EV_NONE)
-        switch (uk_route(who, ev.code, ev.kind == KEYS_EV_LONG, uh)) {
+        switch (uk_route(who, ev.code, held, uh)) {
         case UK_R_CHAN: Pmr171ChanUi_KeyEvent((uint8_t)ev.kind, ev.code); break;
         case UK_R_OURS:
             if (ev.kind == KEYS_EV_DOUBLE) Pmr171UiKeys_Double(ev.code);
-            else Pmr171UiKeys_Event(ev.kind == KEYS_EV_LONG, ev.code);
+            else Pmr171UiKeys_Event(held, ev.code);
             break;
         default: break;   /* UHSDR reads its buttons below; the rest do nothing */
         }

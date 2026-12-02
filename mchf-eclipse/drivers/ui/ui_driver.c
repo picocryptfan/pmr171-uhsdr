@@ -8089,8 +8089,24 @@ int UiDriver_Pmr171Action(int action)
     case P171_UA_COPY:     UiAction_CopyVfoAB(); break;
     case P171_UA_VFOMEM:   UiAction_ToggleVfoMem(); break;
     case P171_UA_DISPLAY:  UiAction_ToggleWaterfallScopeDisplay(); break;
+    case P171_UA_NOTCH:    /* NR hold: auto notch (not in FM, as UHSDR's DSP key) */
+        if (ts.dmod_mode != DEMOD_FM) { ts.dsp.active ^= DSP_NOTCH_ENABLE; AudioDriver_SetProcessingChain(ts.dmod_mode, false); }
+        break;
+    case P171_UA_DSP_OFF:  /* DSP hold: NR and the notches off */
+        ts.dsp.active &= ~(DSP_NR_ENABLE | DSP_NOTCH_ENABLE | DSP_MNOTCH_ENABLE | DSP_MPEAK_ENABLE);
+        AudioDriver_SetProcessingChain(ts.dmod_mode, false);
+        break;
+    case P171_UA_SPLIT:    UiAction_ToggleSplitModeOrToggleMemMode(); break;
     default: return 0;
     }
     return 1;
+}
+
+void UiDriver_Pmr171QuickSplit(uint32_t hz)
+{
+    UiAction_CopyVfoAB();
+    vfo[is_vfo_b() ? VFO_A : VFO_B].band[ts.band->band_mode].dial_value += hz;   /* the TX VFO: txpolicy still checks it */
+    if (!is_splitmode()) UiDriver_SetSplitMode(true);
+    UiDriver_FrequencyUpdateLOandDisplay(true);
 }
 #endif
