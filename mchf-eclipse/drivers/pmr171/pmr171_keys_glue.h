@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 void     Pmr171Keys_Init(void);
+int      Pmr171Keys_MenuHeldAtStart(void);   /* MENU held at power-on (rx-waterfall-2) */
 /* One scan, debounced: UHSDR button bits (1 << BUTTON_*_PRESSED); raw gets the
  * debounced stock key codes. */
 uint32_t Pmr171Keys_Scan(uint32_t *raw);
