@@ -1406,6 +1406,10 @@ static void UiSpectrum_DrawWaterfall()
             for (uint16_t idx = 0; idx < sd.marker_num; idx ++)
             {
                 // Place center line marker on screen:  Location [64] (the 65th) of the palette is reserved is a special color reserved for this
+#ifdef PMR171_BOARD
+                // the PMR-171 draws no tuning line in the waterfall (the owner, 2 Dec 2026); the scope's line is dimmer
+                continue;
+#endif
                 if (marker_line_pixel_pos[idx] < slayout.wfall.w)
                 {
                     spectrum_pixel_buf[marker_line_pixel_pos[idx]] = sd.waterfall_colours[NUMBER_WATERFALL_COLOURS];
