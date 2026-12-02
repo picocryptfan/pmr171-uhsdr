@@ -346,7 +346,11 @@ void Pmr171Fdv_PanelSet(unsigned ctl, int32_t v)
     if (ctl == PMR171_FDV_LVL) pmr171_sql_lvl = (int8_t)v;
     const int on = ctl == PMR171_FDV_SQL ? v != 0 : FreeDV_Is_Squelch_Enable(&freedv_conf);
     if (on) FreeDV_Set_Squelch_SNR(&freedv_conf, pmr171_sql_lvl);
-    else freedv_conf.squelch_snr_thresh = FDV_SQUELCH_OFF;
+    else
+    {
+        if (FreeDV_Is_Squelch_Enable(&freedv_conf)) pmr171_sql_lvl = (int8_t)FreeDV_Get_Squelch_SNR(&freedv_conf);   /* kept for on again */
+        freedv_conf.squelch_snr_thresh = FDV_SQUELCH_OFF;
+    }
     if (f_FREEDV != NULL) FreeDV_Squelch_Update(&freedv_conf);
 }
 #endif
