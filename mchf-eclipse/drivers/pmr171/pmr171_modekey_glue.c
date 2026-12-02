@@ -37,6 +37,12 @@ unsigned Pmr171ModeKey_Now(void)
     case DEMOD_FM:  base = UK_MD_FM; break;
     case DEMOD_DIGI:
         base = ts.digital_mode == DigitalMode_RTTY ? UK_MD_RTTY : ts.digital_mode == DigitalMode_BPSK ? UK_MD_PSK : UK_MODES;
+#ifdef USE_FREEDV
+        if (ts.digital_mode == DigitalMode_FreeDV) base = UK_MD_FDV;
+#endif
+#ifdef USE_FREEDV
+        if (ts.digital_mode == DigitalMode_FreeDV) base = UK_MD_FDV;
+#endif
         break;
     default: break;
     }
@@ -57,6 +63,11 @@ int Pmr171ModeKey_Set(unsigned m)
     case UK_MD_FM:  dm = DEMOD_FM; break;
     case UK_MD_RTTY: dm = DEMOD_DIGI; dig = DigitalMode_RTTY; break;
     case UK_MD_PSK:  dm = DEMOD_DIGI; dig = DigitalMode_BPSK; break;
+#ifdef USE_FREEDV
+    case UK_MD_FDV:  dm = DEMOD_DIGI; dig = DigitalMode_FreeDV; break;
+#else
+    case UK_MD_FDV:  return 0;   /* not in this image */
+#endif
     default: break;   /* USB, FT8, JS8 */
     }
     Pmr171Ft8_SetMode(uk_mode_523(m, last_ft, last_js));

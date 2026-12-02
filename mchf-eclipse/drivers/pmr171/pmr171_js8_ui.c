@@ -259,9 +259,12 @@ static void side(void)
     if (nm == 0) (void)text(221, 147, "(none yet)", col(c->dim), bg, F11, 0, W - 223);
 }
 
+static uint16_t line_n;
+uint16_t Pmr171Js8Ui_LineN(void) { return line_n; }
 void Pmr171Js8Ui_Line(void)
 {
     const mv_colours_t *c = C();
+    line_n++;
     rect(0, 208, W, 16, col(c->panel));
     uint8_t run, fr, frs;
     const char *on_air;

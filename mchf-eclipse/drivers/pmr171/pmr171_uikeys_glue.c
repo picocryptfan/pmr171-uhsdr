@@ -22,6 +22,8 @@
 #include "pmr171_menu_glue.h"
 #include "ui_menu.h"
 #include "uikeys.h"
+#include "pmr171_fdv.h"
+_Static_assert((int)UK_FDV_SUB == (int)PMR171_FDV_SUB && (int)UK_FDV_SQL == (int)PMR171_FDV_SQL && (int)UK_FDV_LVL == (int)PMR171_FDV_LVL, "FreeDV's panel rows");
 #include "rxpanel.h"
 #include "pmr171_chanui_glue.h"
 #include "keys.h"
@@ -286,8 +288,9 @@ static void pop_row(const mv_colours_t* c, int i, int x, int y, int w, int rh, c
 static void mode_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
 {
     char t[24];
-    snprintf(t, sizeof t, "%s%s", (st.modes >> i) & 1u ? "on MODE" : "off", i == st.mode_now ? "  now" : "");
-    pop_row(c, i, x, y, w, rh, uk_mode_name[i], t);
+    const unsigned m = uk_mode_list[i];   /* row i's mode: its bit and name */
+    snprintf(t, sizeof t, "%s%s", (st.modes >> m) & 1u ? "on MODE" : "off", m == st.mode_now ? "  now" : "");
+    pop_row(c, i, x, y, w, rh, uk_mode_name[m], t);
 }
 
 static void list_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
@@ -405,6 +408,14 @@ static void panel_load(void)
         {
             st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Menu_ModeGet(r->ctl), 0);
         }
+#ifdef USE_FREEDV
+        else if (r->src == UK_SRC_FDV)
+            st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Fdv_PanelGet(r->ctl), 0);
+#endif
+#ifdef USE_FREEDV
+        else if (r->src == UK_SRC_FDV)
+            st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Fdv_PanelGet(r->ctl), 0);
+#endif
     }
 }
 
@@ -421,6 +432,14 @@ static void panel_set(unsigned i)
         Pmr171Cat_CwSet(r->ctl, st.val[st.panel][i]);
     else if (r->src == UK_SRC_SPEC)
         spec_set(r->ctl, st.val[st.panel][i]);
+#ifdef USE_FREEDV
+    else if (r->src == UK_SRC_FDV)
+        Pmr171Fdv_PanelSet(r->ctl, st.val[st.panel][i]);
+#endif
+#ifdef USE_FREEDV
+    else if (r->src == UK_SRC_FDV)
+        Pmr171Fdv_PanelSet(r->ctl, st.val[st.panel][i]);
+#endif
     else if (r->src == UK_SRC_MENU)
     {
         Pmr171Menu_ModeSet(r->ctl, st.val[st.panel][i]);
