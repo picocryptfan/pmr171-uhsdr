@@ -19,7 +19,7 @@
 #include <string.h>
 
 #define MV_FONT_SMALL 4   /* 8x8: the mockup's 8 and 9 px text */
-#define MV_CW         8
+#define MV_CW         (Pmr171Font_Width("0", MV_F_VFO))   /* the 14 px advance (was 8, the 8x8 font) */
 #define MV_F_STRIP    P171_FONT_14    /* the strip and the key line words: 11 px (the mockup's 9 before fonts-2) */
 #define MV_F_KEY      P171_FONT_14B   /* the key line keys: 11 px semibold */
 #define MV_F_SCALE    P171_FONT_13    /* the S-meter scale: 10 px */
@@ -102,7 +102,7 @@ void Pmr171MainView_ApplyLayout(void)
     layout.BOTTOM_BAR.y = m->keybar.y;
     ts.Layout = &layout;
     ts.spectrum_size = SPECTRUM_BIG;                       /* no title row */
-    ts.graticulePowerupYpos = m->spec.y + spec_h - 16;     /* the 16 px labels end the spectrum */
+    ts.graticulePowerupYpos = m->spec.y + spec_h;          /* no band: the scope's own rows end at the waterfall (graticule.h 0) */
 }
 
 static uint16_t strip_end;   /* items stop short of the clock and volts */
@@ -313,6 +313,19 @@ bool Pmr171MainView_KeyBarOn(void) { return keybar_on; }
 void Pmr171MainView_DrawFrame(void)
 {
     if (hidden) return;   /* an apps screen covers the main view */
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m != NULL && ts.Layout == &layout)
+    {   /* the top area's rows no item draws, before the items: an earlier layout's pixels
+           (R3's amber line in rows 62-66) stay otherwise. The frequency's own cell is left alone. */
+        const uint16_t y0 = m->strip.y + m->strip.h, y1 = m->vfo.y, fx = m->freq.x + m->freq.w, W = m->strip.w;
+        const uint16_t sx = m->smeter.x, sy = m->smeter.y, sx1 = sx + m->smeter.w, sy1 = sy + m->smeter.h;
+        if (m->freq.x > 0) { UiLcdHy28_DrawFullRect(0, y0, y1 - y0, m->freq.x, Black); }
+        if (sy > y0) { UiLcdHy28_DrawFullRect(fx, y0, sy - y0, W - fx, Black); }
+        if (y1 > sy1) { UiLcdHy28_DrawFullRect(fx, sy1, y1 - sy1, W - fx, Black); }
+        if (sx > fx) { UiLcdHy28_DrawFullRect(fx, sy, m->smeter.h, sx - fx, Black); }
+        if (W > sx1) { UiLcdHy28_DrawFullRect(sx1, sy, m->smeter.h, W - sx1, Black); }
+        if (m->spec.y > y1) { UiLcdHy28_DrawFullRect(0, y1, m->spec.y - y1, W, Black); }   /* the VFO line's box to the scope */
+    }
     Pmr171MainView_SMeterScale();
     keybar_draw();
     Pmr171MainView_Refresh();
@@ -369,16 +382,16 @@ static void vfo_left(void)
     if (m == NULL) { return; }
     const bool split = is_splitmode(), vfo_b = is_vfo_b();
     const char* lbl = split ? (vfo_b ? "TX A" : "TX B") : (vfo_b ? "A" : "B");
-    char f[12], s[24], p[24];
+    char f[12], s[24];
     const char* v = vfo_hz_set ? mv_fmt_freq((uint32_t)vfo_hz, f) : "";
     while (*v == ' ') { v++; }
     snprintf(s, sizeof s, "%s %s", lbl, v);
-    snprintf(p, sizeof p, "%-17.17s", s);   /* spaces cover a longer old one; 17 cells end left of the step */
     const uint8_t font = split ? MV_F_VFOB : MV_F_VFO;
     const uint16_t top = text_top(m->vfo.y, m->vfo.h, 13, font);
-    const uint16_t end = Pmr171Font_Print(m->vfo.x, top, p, col(split ? MV_AMB : MV_DIM), Black, font);
+    const uint16_t end = Pmr171Font_Print(m->vfo.x, top, s, col(split ? MV_AMB : MV_DIM), Black, font);
+    if (end < m->step_x) { UiLcdHy28_DrawFullRect(end, top, Pmr171Font_Height(font), m->step_x - end, Black); }   /* a longer old one, up to the step: never over it */
     const uint8_t h = Pmr171Font_Height(font), old_h = Pmr171Font_Height(vfo_font);
-    if (old_h > h) { UiLcdHy28_DrawFullRect(m->vfo.x, top + h, old_h - h, end - m->vfo.x, Black); }   /* semibold's taller cell */
+    if (old_h > h) { UiLcdHy28_DrawFullRect(m->vfo.x, top + h, old_h - h, m->step_x - m->vfo.x, Black); }   /* semibold's taller cell */
     vfo_font = font;
 }
 
