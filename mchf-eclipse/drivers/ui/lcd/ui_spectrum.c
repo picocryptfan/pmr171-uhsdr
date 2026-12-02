@@ -719,6 +719,20 @@ void UiSpectrum_Clear()
 //
 //  This should reduce the amount of CGRAM access - especially via SPI mode - to a minimum.
 
+#ifdef PMR171_BOARD
+/* drawSpec's trace as a joined line: a column's top colour runs up to one row under the
+ * higher of its neighbours' tops, so steep sides join. old_pos keeps the fill's top; this
+ * keeps the top of the line drawn above it, so the next frame erases only that. */
+static uint16_t pmr171_trace_top[SPECTRUM_WIDTH_MAX];
+#define PMR171_TRACE_RESET(i) (pmr171_trace_top[(i)] = sd.scope_ystart + sd.scope_size)
+static inline uint16_t pmr171_trace_y(const float32_t *fft, uint16_t i, uint16_t limit, uint16_t top_y)
+{
+    return top_y - (fft[i] < limit ? (uint16_t)fft[i] : limit);
+}
+#else
+#define PMR171_TRACE_RESET(i)
+#endif
+
 static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
 {
 
@@ -812,6 +826,7 @@ static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
         		UiSpectrum_ScopeStandard_UpdateVerticalDataLine(xh, spec_top_y-spec_height_limit, spec_top_y, clr_scope, clr_bg, false);
         	}
         	old_pos[xh-slayout.scope.x]=spec_top_y;
+        	PMR171_TRACE_RESET(xh-slayout.scope.x);
     	}
 
     	//causing the redraw of all marker lines within the bandwidth area
@@ -876,6 +891,7 @@ static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
                     if (sd.marker_line_pos_prev[idx] < slayout.scope.x + slayout.scope.w)
                     {
                         old_pos[sd.marker_line_pos_prev[idx] - slayout.scope.x] = spec_top_y;
+                        PMR171_TRACE_RESET(sd.marker_line_pos_prev[idx] - slayout.scope.x);
                     }
                 }
             }
@@ -898,6 +914,7 @@ static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
                     if (marker_line_pos[idx] < slayout.scope.x + slayout.scope.w)
                     {
                         old_pos[marker_line_pos[idx] - slayout.scope.x] = spec_top_y;
+                        PMR171_TRACE_RESET(marker_line_pos[idx] - slayout.scope.x);
                     }
                 }
             }
@@ -985,9 +1002,37 @@ static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
                 is_marker_line =  x == marker_line_pos[idx];
             }
 
+#ifdef PMR171_BOARD
+            if (is_marker_line)
+            {   // drawSpec's centre line lies over the trace: the column keeps the line drawn when it moved
+                old_pos[idx] = spec_top_y;
+                PMR171_TRACE_RESET(idx);
+                continue;
+            }
+            uint16_t nt = y_new_pos;   // the new top of this column's line
+            if (clr_scope == Pmr171MainView_Scope()->fill)
+            {
+                const uint16_t yl = idx > 0 ? pmr171_trace_y(fft_new, idx - 1, spec_height_limit, spec_top_y) : y_new_pos;
+                const uint16_t yr = idx + 1 < slayout.scope.w ? pmr171_trace_y(fft_new, idx + 1, spec_height_limit, spec_top_y) : y_new_pos;
+                if (yl + 1 < nt) { nt = yl + 1; }
+                if (yr + 1 < nt) { nt = yr + 1; }
+            }
+            const uint16_t ot = pmr171_trace_top[idx], keep = nt < y_old_pos ? nt : y_old_pos;
+            if (ot < keep)
+            {   // the last frame's line above both new tops goes back to the background and grid (no top pixel: clr_scope is the background)
+                UiSpectrum_ScopeStandard_UpdateVerticalDataLine(x, ot, keep, clr_bg, clr_bg, false);
+            }
+#endif
             // we just draw our vertical line in a optimized fashion here
             // handles also the grid (re)drawing if necessary
             UiSpectrum_ScopeStandard_UpdateVerticalDataLine(x, y_old_pos, y_new_pos, clr_scope, clr_bg, is_marker_line);
+#ifdef PMR171_BOARD
+            if (nt < y_new_pos)
+            {
+                UiLcdHy28_DrawStraightLine(x, nt, y_new_pos - nt, LCD_DIR_VERTICAL, Pmr171MainView_Scope()->top);
+            }
+            pmr171_trace_top[idx] = nt;
+#endif
         }
     }
 }
@@ -1146,6 +1191,7 @@ static void UiSpectrum_InitSpectrumDisplayData()
     for (uint16_t idx = 0; idx < slayout.scope.w; idx++)
     {
         sd.Old_PosData[idx] = sd.scope_ystart + sd.scope_size;
+        PMR171_TRACE_RESET(idx);
     }
 
     sd.wfall_contrast = (float)ts.waterfall.contrast / 100.0;		// calculate scaling for contrast
