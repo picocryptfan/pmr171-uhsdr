@@ -34,6 +34,7 @@ uint16_t pmr171_scan_from = 1, pmr171_scan_to = 1000, pmr171_scan_prio = 0;
 
 static struct chanui cui;
 static uint8_t cui_ready, cui_dirty, cui_label_shown, list_up;
+static enum chanui_act tx_held = CUI_A_NONE;   /* a close TX forced: its recall waits for RX */
 static const char *cui_note;
 static struct { uint32_t rx, other; uint8_t dmod, cw_lsb, split, gen, det, power; uint16_t filter; } saved;
 static struct scan cui_scan;
@@ -222,7 +223,8 @@ void Pmr171ChanUi_KeyEvent(uint8_t kind, uint8_t code)
     case KEY_DOWN:  k = lg ? CUI_K_DOWN_LONG : CUI_K_DOWN; break;
     case KEY_LEFT:  k = lg ? CUI_K_LEFT_LONG : CUI_K_LEFT; break;
     case KEY_RIGHT: k = lg ? CUI_K_RIGHT_LONG : CUI_K_RIGHT; break;
-    case KEY_MENU:  k = lg ? CUI_K_MENU_LONG : CUI_K_MENU; break;
+    case KEY_MENU:  k = lg ? CUI_K_MENU_LONG : CUI_K_MENU; break;   /* the knob press too (code 10) */
+    case KEY_AB:    if (!lg) k = CUI_K_AB; break;   /* A/B: back to the VFO; held does nothing here */
     default:        k = CUI_K_OTHER; break;   /* only while scanning (uk_route): stops it */
     }
     if (k == 0xFF || (uint8_t)(q_head + 1u - q_tail) > QN) return;
@@ -235,6 +237,8 @@ void Pmr171ChanUi_Turn(int32_t detents) { q_turn += detents; }
 int Pmr171ChanUi_OwnsKeys(void) { return cui_ready && chanui_owns_keys(&cui); }
 
 int Pmr171ChanUi_Scanning(void) { return cui_ready && cui.scanning; }
+
+int Pmr171ChanUi_ListUp(void) { return cui_ready && chanui_in_list(&cui); }
 
 /* The channels list: black ground, the main view's fonts; one line a channel, the status line under them. */
 #define LIST_W    320
@@ -281,6 +285,15 @@ static void draw_list(const char *line, int cur)
     }
 }
 
+static void list_hide(void)                         /* the main view drawn again whole */
+{
+    list_up = 0;
+    Pmr171MainView_Hide(false);
+    list_rect(0, 0, LIST_W, 240, Black);
+    Pmr171UiKeys_Uncover();
+    cui_label_shown = 0;
+}
+
 static void draw(void)
 {
     char lab[9], line[CHANUI_LINE + 1];
@@ -292,13 +305,7 @@ static void draw(void)
         draw_list(line, cur);
         return;
     }
-    if (list_up) {                                  /* closed: the main view drawn again whole */
-        list_up = 0;
-        Pmr171MainView_Hide(false);
-        list_rect(0, 0, LIST_W, 240, Black);
-        Pmr171UiKeys_Uncover();
-        cui_label_shown = 0;
-    }
+    if (list_up) list_hide();                       /* closed */
     const uint16_t x = ts.Layout->TextMsgLine.x, y = ts.Layout->TextMsgLine.y;
     unsigned w = x < 320u ? (320u - x) / SMALL_FONT_WIDTH : 0;
     if (w > CHANUI_LINE) w = CHANUI_LINE;
@@ -346,6 +353,15 @@ void Pmr171ChanUi_Tick(void)
     if (!cui_ready) { chanui_init(&cui, CHAN_COUNT); cui_ready = 1; }
     chanui_set_scan(&cui, pmr171_scan_range, pmr171_scan_from, pmr171_scan_to);   /* SET's scan rows */
     if (cui.scanning) scan_tick();      /* first: PTT stops the scan in the tick it shows up */
+    /* TX with the list up: the list closes as LEFT closes it, so the TX screen draws. The TX
+     * state is only read; the close's recall or VFO restore waits for RX. */
+    const bool tx = ts.txrx_mode == TRX_MODE_TX;
+    if (tx && !cui.scanning && chanui_in_list(&cui)) {
+        tx_held = chanui_key(&cui, CUI_K_AF_LONG);
+        if (list_up) list_hide();
+        cui_dirty = 1;
+    }
+    if (!tx && tx_held != CUI_A_NONE) { const enum chanui_act a = tx_held; tx_held = CUI_A_NONE; act(a); }
     while (q_tail != q_head) {
         const uint8_t k = q_key[q_tail % QN];
         q_tail++;
