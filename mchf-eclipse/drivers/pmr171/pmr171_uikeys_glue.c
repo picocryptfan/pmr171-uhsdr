@@ -11,6 +11,7 @@
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_uiapps_glue.h"
 #include "pmr171_uimodes_glue.h"
+#include "pmr171_modekey_glue.h"
 #if defined(PMR171_CAT)
 #include "pmr171_oproto_glue.h"
 #endif
@@ -254,8 +255,16 @@ static void pop_row(const mv_colours_t* c, int i, int x, int y, int w, int rh, c
     Pmr171Font_Print(fx, ty, t, sel ? col(c->amb) : col(c->dim), bg, f);
 }
 
+static void mode_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
+{
+    char t[24];
+    snprintf(t, sizeof t, "%s%s", (st.modes >> i) & 1u ? "on MODE" : "off", i == st.mode_now ? "  now" : "");
+    pop_row(c, i, x, y, w, rh, uk_mode_name[i], t);
+}
+
 static void list_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
 {
+    if (st.panel == UK_P_MODES) { mode_row(c, i, x, y, w, rh); return; }
     const uk_band_t* b = &uk_bands[st.band[i]];
     char t[24];
     const bool now = df.tune_new >= b->lo && df.tune_new <= b->hi;
@@ -355,8 +364,10 @@ static void draw_list(void)
     if (m == NULL)
         return;
     const mv_colours_t* c = m->col;
-    const int rh = 13, x = 24, w = 272, y = pop_y(st.nb, rh);
-    if (list_drawn >= 0 && list_drawn < st.nb)
+    const bool modes = st.panel == UK_P_MODES;
+    const int n = modes ? (int)UK_MODES : st.nb;
+    const int rh = 13, x = 24, w = 272, y = pop_y(n, rh);
+    if (list_drawn >= 0 && list_drawn < n)
     {
         if (list_drawn != st.row)
         {
@@ -366,8 +377,9 @@ static void draw_list(void)
         list_drawn = st.row;
         return;
     }
-    pop_frame(c, st.nb, rh, "Band", "MENU tunes there");
-    for (int i = 0; i < st.nb; i++)
+    if (modes) pop_frame(c, n, rh, "Modes", "MODE ticks");
+    else pop_frame(c, n, rh, "Band", "MENU tunes there");
+    for (int i = 0; i < n; i++)
         list_row(c, i, x, y, w, rh);
     list_drawn = st.row;
 }
@@ -393,6 +405,8 @@ static void apply(unsigned key, bool is_long, int arg)
     if (si >= 0)
         st.step = (uint8_t)si;
     limits();
+    st.modes = pmr171_mode_keys;
+    st.mode_now = (uint8_t)Pmr171ModeKey_Now();
     const uk_out_t o = uk_press(&st, key, is_long, arg);
     UiDriver_LcdBlankingStartTimer();
     if (o.closed == 1 || o.closed == 3)
@@ -415,12 +429,15 @@ static void apply(unsigned key, bool is_long, int arg)
     case UK_A_PANEL_ROW: draw_panel(-1); break;
     case UK_A_PANEL_SET: panel_set((unsigned)o.arg); draw_panel((int)o.arg); break;
     case UK_A_PANEL:
-        if (st.panel == UK_P_BAND) { list_drawn = -1; draw_list(); }   /* opened: the whole list */
+        if (st.panel == UK_P_BAND || st.panel == UK_P_MODES) { list_drawn = -1; draw_list(); }   /* opened: the whole list */
         else if (uk_panel(st.panel)) { list_drawn = -1; panel_load(); draw_panel(-1); }
         else st.msg = "That panel comes in a later image";
         break;
     case UK_A_APPS:        Pmr171UiApps_Open(); break;   /* the apps grid (pmr171_uiapps_glue.c) */
-    case UK_A_NEXT_MODE:   UiDriver_Pmr171Action(P171_UA_MODE); break;
+    case UK_A_NEXT_MODE:   /* our press list (pmr171_modekey_glue.c) */
+        if (!Pmr171ModeKey_Set((unsigned)o.arg)) st.msg = "No mode change while sending";
+        break;
+    case UK_A_MODE_TICK:   pmr171_mode_keys = st.modes; list_drawn = -1; draw_list(); break;
     case UK_A_SIDEBAND:    UiDriver_Pmr171Action(P171_UA_SIDEBAND); break;
     case UK_A_NEXT_FILTER: UiDriver_Pmr171Action(P171_UA_FILTER); break;
     case UK_A_SWAP_AB:     UiDriver_Pmr171Action(P171_UA_SWAP); break;

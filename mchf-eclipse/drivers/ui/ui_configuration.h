@@ -661,7 +661,8 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_LINKED_VIEW                   550     // PMR-171 SET: Linked view, 0 when linked, 1 never (0 by default)
 #define EEPROM_PMR171_APPS_ORDER                    551     // PMR-171 SET: Apps shown, 0 all, 1 used ones first, stored only (0 by default)
 #define EEPROM_PMR171_CLOCK_SRC                     552     // PMR-171 SET: Clock, 0 from GPS, 1 from the laptop, 2 set by hand (0 by default)
-#define EEPROM_FIRST_UNUSED                         553		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_MODE_KEYS                     553     // PMR-171: the MODE key's press list, a bit per mode (uikeys.h uk_mode), every mode (0x1FF) by default
+#define EEPROM_FIRST_UNUSED                         554		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif
