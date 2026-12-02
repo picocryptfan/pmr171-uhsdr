@@ -307,7 +307,7 @@ static void list_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
 /* drawPop's top for n rows rh tall */
 static int pop_y(int n, int rh)
 {
-    const int y = 228 - (18 + n * rh + 4);
+    const int y = 224 - (18 + n * rh + 4);   /* ends above the key bar at 224 */
     return y > 56 ? 56 : y < 18 ? 18 : y;
 }
 

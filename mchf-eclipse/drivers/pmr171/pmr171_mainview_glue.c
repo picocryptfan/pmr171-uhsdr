@@ -440,7 +440,18 @@ void Pmr171MainView_NextMeter(void) { meter = (uint8_t)((meter + 1) % 3); vfo_ri
 uint8_t Pmr171MainView_Meter(void) { return meter; }
 void Pmr171MainView_Dbm(int dbm) { s_dbm = (int16_t)dbm; }
 void Pmr171MainView_Hide(bool on) { hidden = on; }
-void Pmr171MainView_Popup(bool on) { popup = on; hidden = on; }
+static uint8_t vfo_font = MV_F_VFO;   /* the VFO line's font as last drawn */
+void Pmr171MainView_Popup(bool on)
+{
+    const mv_layout_t* m = M;
+    if (on && !hidden && m != NULL && Pmr171MainView_Active())   /* the VFO line goes whole as a popup opens, not cut by its frame */
+    {
+        const uint16_t top = text_top(m->vfo.y, m->vfo.h, 13, vfo_font);
+        UiLcdHy28_DrawFullRect(m->vfo.x, top, Pmr171Font_Height(vfo_font), m->step_x - m->vfo.x, Black);
+    }
+    popup = on;
+    hidden = on;
+}
 bool Pmr171MainView_Active(void) { return Pmr171MainView_Layout() != NULL && ts.Layout == &layout; }
 uint16_t Pmr171MainView_Amber(void) { return Pmr171MainView_Layout() != NULL ? C(amb) : Orange; }
 static uint16_t vfo_freq_min;   /* the VFO line frequency's first digit */
@@ -453,7 +464,6 @@ void Pmr171MainView_VfoFreqAt(uint64_t freq)
 
 static uint64_t vfo_hz;
 static bool vfo_hz_set;
-static uint8_t vfo_font = MV_F_VFO;
 
 /* vfoLine's left: "B 7.074.000" dim, or "TX B 7.074.000" amber and semibold in split, over in place */
 static void vfo_left(void)

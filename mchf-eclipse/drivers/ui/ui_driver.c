@@ -6179,7 +6179,7 @@ static void Pmr171_StartupSet(int i, const char* status, uint16_t clr)
 static void Pmr171_StartupStrip(const char* state, uint16_t clr, bool model)
 {
     UiLcdHy28_DrawFullRect(0, 0, 16, 320, SU_STRIP);
-    Pmr171Font_Print(4, 1, state, clr, SU_STRIP, P171_FONT_14);
+    Pmr171Font_Print(4, 0, state, clr, SU_STRIP, P171_FONT_14);   /* the 16 rows of the strip, 0-15 */
     if (model)      /* the setting is loaded by now */
     {
         char m[16];
@@ -6187,7 +6187,7 @@ static void Pmr171_StartupStrip(const char* state, uint16_t clr, bool model)
         snprintf(m, sizeof m, "model %u", id);
         const char* name = Pmr171_ModelName(id);   /* the model table, pmr171_rfpath_glue.h */
         if (name != NULL) { snprintf(m, sizeof m, "%s", name); }
-        Pmr171Font_PrintRight(316, 1, m, SU_DIM, SU_STRIP, P171_FONT_14);
+        Pmr171Font_PrintRight(316, 0, m, SU_DIM, SU_STRIP, P171_FONT_14);
     }
 }
 #define SU_TEXT_W 288   /* a row's text, x 16 to 304 */
