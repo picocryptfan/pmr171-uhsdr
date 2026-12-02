@@ -95,6 +95,7 @@ static int text(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_
     return x0 + w;
 }
 
+#define SB 13   /* the strip's baseline: the 14 px text (ascent 13, 16 rows) fills the 16 px strip */
 /* the strip's clock at its right, as the main view draws it: only while the RTC runs */
 static void clock_draw(void)
 {
@@ -105,7 +106,7 @@ static void clock_draw(void)
     if (clock_shown[0])
         rect(W - 4 - Pmr171Font_Width(clock_shown, F11), 0, Pmr171Font_Width(clock_shown, F11), 16, bg);
     if (t[0])
-        text(W - 4, 11, t, col(c->dim), bg, F11, 2);
+        text(W - 4, SB, t, col(c->dim), bg, F11, 2);
     memcpy(clock_shown, t, sizeof clock_shown);
 }
 
@@ -115,11 +116,11 @@ static void strip(const char *a, const char *b, const char *c3)
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->strip);
     rect(0, 0, W, 16, bg);
-    int x = text(4, 11, a, col(c->amb), bg, F11, 0) + 7;
+    int x = text(4, SB, a, col(c->amb), bg, F11, 0) + 7;
     if (b && b[0])
-        x = text(x, 11, b, col(c->dim), bg, F11, 0) + 7;
+        x = text(x, SB, b, col(c->dim), bg, F11, 0) + 7;
     if (c3 && c3[0])
-        text(x, 11, c3, col(c->fg), bg, F11, 0);
+        text(x, SB, c3, col(c->fg), bg, F11, 0);
     clock_shown[0] = 0;
     clock_draw();
 }

@@ -83,11 +83,18 @@ static void strip(const um_slot_t *sl, uint8_t sort)
     const uint16_t bg = col(c->strip);
     char b[24];
     rect(0, 0, W, 20, bg);
-    const int end = W - 4;   /* no clock: the slot's seconds are this screen's time, and the parts fit without it */
+    char ck[6];
+    Pmr171MainView_ClockText(ck);
+    int end = W - 4;   /* the clock at the right, as the main view's strip; each part stops short of it */
+    if (ck[0])
+    {
+        (void)text(W - 4, 14, ck, col(c->dim), bg, F11, 2, W);
+        end = W - 4 - Pmr171Font_Width(ck, F11) - 7;
+    }
     int x = text(4, 14, "JS8", col(c->amb), bg, F11, 0, W) + 7;
     x = text(x, 14, SUB[sub()].name, col(c->amb), bg, F11, 0, W) + 7;
     const uint32_t hz = (uint32_t)df.tune_new;
-    snprintf(b, sizeof b, "%lu.%03lu.%03lu", (unsigned long)(hz / 1000000u), (unsigned long)(hz / 1000u % 1000u), (unsigned long)(hz % 1000u));
+    snprintf(b, sizeof b, "%lu.%03lu", (unsigned long)(hz / 1000000u), (unsigned long)(hz / 1000u % 1000u));   /* MHz and kHz: room for the clock */
     x = text(x, 14, b, col(c->fg), bg, F11, 0, W) + 7;
     uint8_t run, fr, frs;
     const char *on_air;
@@ -105,9 +112,8 @@ static void strip(const um_slot_t *sl, uint8_t sort)
         x = text(x, 14, "RX", col(c->fg), bg, F11, 0, end - x) + 7;
     snprintf(b, sizeof b, "%u s", (unsigned)sl->left_s);
     if (x < end) x = text(x, 14, b, col(c->dim), bg, F11, 0, end - x) + 7;
-    snprintf(b, sizeof b, "%s", um_sort_name[sort % UM_SORTS]);
-    if (x < end && (!tx || Pmr171Font_Width(on_air, F11) <= end - x))   /* the text on the air: in full on the bottom line */
-        (void)text(x, 14, tx ? on_air : b, col(tx ? c->fg : c->dim), bg, F11, 0, end - x);
+    if (tx && x < end && Pmr171Font_Width(on_air, F11) <= end - x)   /* the text on the air: in full on the bottom line; the sort shows in the list's order */
+        (void)text(x, 14, on_air, col(c->fg), bg, F11, 0, end - x);
     shown_s = sl->left_s;
     shown_sort = sort;
 }
@@ -149,17 +155,17 @@ static void list(uint8_t sel)
         const int y = 38 + (int)i * 16;
         const unsigned k = first + i;
         const bool on = k == sel && k < n_l;
-        rect(0, y, 209, 16, on ? col(c->amb) : bg);
+        rect(0, y, 216, 16, on ? col(c->amb) : bg);
         if (k >= n_l)
         {
-            if (k == 0) (void)text(4, y + 13, "No decodes yet", col(c->dim), bg, F11, 0, 205);
+            if (k == 0) (void)text(4, y + 13, "No decodes yet", col(c->dim), bg, F11, 0, 210);
             continue;
         }
         const um_ft8_line_t *l = &ln[idx[k]];
         um_ft8_row(b, sizeof b, l);
         const bool mine = me && strstr(l->text, me) != NULL;
         const uint16_t fg = on ? bg : mine ? col(c->red) : strncmp(l->text, "CQ ", 3) == 0 ? col(c->amb) : col(c->fg);
-        (void)text(4, y + 13, b, fg, on ? col(c->amb) : bg, on || mine ? F11B : F11, 0, 205);
+        (void)text(4, y + 13, b, fg, on ? col(c->amb) : bg, on || mine ? F11B : F11, 0, 210);
     }
 }
 /* the right column: the stations heard, newest first, then the messages to us, newest first */
@@ -169,8 +175,8 @@ static void side(void)
     const uint16_t bg = col(c->bg);
     const struct js8_station *st = Pmr171Js8_Station(NULL);
     char b[24];
-    rect(210, 22, W - 210, 186, bg);
-    (void)text(214, 35, "Heard", col(c->dim), bg, F11, 0, W - 216);
+    rect(217, 22, W - 217, 186, bg);
+    (void)text(221, 35, "Heard", col(c->dim), bg, F11, 0, W - 223);
     const int na = st ? st->nact : 0;
     uint8_t o[JS8_ACT_N];
     for (int i = 0; i < na; i++)
@@ -184,21 +190,21 @@ static void side(void)
         const struct js8_heard *h = &st->act[o[i]];
         snprintf(b, sizeof b, "%d", (int)h->snr);
         (void)text(W - 4, 51 + (int)i * 16, b, col(c->dim), bg, F11, 2, W);
-        (void)text(214, 51 + (int)i * 16, h->call, col(c->fg), bg, F11, 0, W - 250);
+        (void)text(221, 51 + (int)i * 16, h->call, col(c->fg), bg, F11, 0, W - 257);
     }
-    if (na == 0) (void)text(214, 51, "(none yet)", col(c->dim), bg, F11, 0, W - 216);
+    if (na == 0) (void)text(221, 51, "(none yet)", col(c->dim), bg, F11, 0, W - 223);
     snprintf(b, sizeof b, "To %s", st && st->mycall[0] ? st->mycall : "us");
-    (void)text(214, 131, b, col(c->dim), bg, F11, 0, W - 216);
+    (void)text(221, 131, b, col(c->dim), bg, F11, 0, W - 223);
     const int nm = st ? st->ninbox : 0;
     for (unsigned i = 0; i < MSG_N && (int)i < nm; i++)
     {
         const struct js8_mail *m = &st->inbox[nm - 1 - (int)i];
         const char *cmd = m->cmd >= 0 ? js8_cmd_name(m->cmd) : NULL;
         const char *t = m->text[0] ? m->text : cmd ? cmd + (cmd[0] == ' ') : "";
-        (void)text(214, 146 + (int)i * 32, m->from, col(c->amb), bg, F11B, 0, W - 216);
-        (void)text(214, 163 + (int)i * 32, t, col(c->fg), bg, F11, 0, W - 216);
+        (void)text(221, 146 + (int)i * 32, m->from, col(c->amb), bg, F11B, 0, W - 223);
+        (void)text(221, 163 + (int)i * 32, t, col(c->fg), bg, F11, 0, W - 223);
     }
-    if (nm == 0) (void)text(214, 147, "(none yet)", col(c->dim), bg, F11, 0, W - 216);
+    if (nm == 0) (void)text(221, 147, "(none yet)", col(c->dim), bg, F11, 0, W - 223);
 }
 
 void Pmr171Js8Ui_Line(void)
@@ -231,8 +237,8 @@ void Pmr171Js8Ui_Draw(uint8_t sel, uint8_t sort)
     shown_tx = tx_key();
     strip(&sl, sort);
     progress(&sl);
-    (void)text(4, 35, " dB   Hz  text", col(c->dim), col(c->bg), F11, 0, 205);
-    rect(209, 22, 1, 186, col(c->faint));
+    (void)text(4, 35, " dB   Hz  text", col(c->dim), col(c->bg), F11, 0, 210);
+    rect(216, 22, 1, 186, col(c->faint));
     load(sort);
     list(sel);
     side();

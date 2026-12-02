@@ -6190,6 +6190,7 @@ static void Pmr171_StartupStrip(const char* state, uint16_t clr, bool model)
         Pmr171Font_PrintRight(316, 1, m, SU_DIM, SU_STRIP, P171_FONT_14);
     }
 }
+#define SU_TEXT_W 288   /* a row's text, x 16 to 304 */
 static void Pmr171_StartupRow(uint16_t y, const char* label, const char* status, uint16_t clr)
 {
     const bool bad = clr == SU_RED;
@@ -6197,6 +6198,12 @@ static void Pmr171_StartupRow(uint16_t y, const char* label, const char* status,
     snprintf(l, sizeof l, "%s", label);
     for (char* c = l; *c; c++) { if (*c == '\n') { *c = ' '; } }   /* one line a row */
     if (strlen(l) > SU_CHARS) { strcpy(l + SU_CHARS - 1, "\xE2\x80\xA6"); }   /* cut short: the panel wraps text past x 320 */
+    const int maxw = SU_TEXT_W - (status[0] ? Pmr171Font_Width(status, P171_FONT_14) + 8 : 0);
+    for (size_t n = strlen(l); n > 0 && Pmr171Font_Width(l, P171_FONT_14) > maxw; )   /* and to the row's width in pixels */
+    {
+        do { n--; } while (n > 0 && (l[n] & 0xC0) == 0x80);
+        strcpy(l + n, "\xE2\x80\xA6");
+    }
     UiLcdHy28_DrawFullRect(8, y, 12, 297, SU_BG);
     if (bad) { UiLcdHy28_DrawFullRect(8, y, 12, 3, SU_RED); }   /* a bar too: it reads without colour */
     Pmr171Font_Print(16, y, l, bad ? SU_RED : SU_FG, SU_BG, P171_FONT_14);
@@ -6206,7 +6213,30 @@ static void Pmr171_StartupRow(uint16_t y, const char* label, const char* status,
 static void Pmr171_StartupLine(const char* label, const char* status, uint16_t clr)
 {
     if (startUpScreen_nextLineY + 12 > SU_END) { return; }   /* full: the strip still says why it waits */
-    Pmr171_StartupRow(startUpScreen_nextLineY, label, status, clr);
+    char l[SU_CHARS + 5];
+    snprintf(l, sizeof l, "%s", label);
+    for (char* c = l; *c; c++) { if (*c == '\n') { *c = ' '; } }
+    size_t cut = 0;   /* too wide for a row: wrapped at the last space that fits, the rest on a second row */
+    if (Pmr171Font_Width(l, P171_FONT_14) > SU_TEXT_W)
+    {
+        for (size_t i = 1; l[i]; i++)
+        {
+            if (l[i] != ' ') { continue; }
+            l[i] = 0;
+            const bool fits = Pmr171Font_Width(l, P171_FONT_14) <= SU_TEXT_W;
+            l[i] = ' ';
+            if (!fits) { break; }
+            cut = i;
+        }
+    }
+    if (cut && startUpScreen_nextLineY + 16 + 12 <= SU_END)
+    {
+        l[cut] = 0;
+        Pmr171_StartupRow(startUpScreen_nextLineY, l, "", clr);
+        startUpScreen_nextLineY += 16;
+        Pmr171_StartupRow(startUpScreen_nextLineY, l + cut + 1, status, clr);
+    }
+    else { Pmr171_StartupRow(startUpScreen_nextLineY, l, status, clr); }
     startUpScreen_nextLineY += 16;
 }
 static void Pmr171_StartupScreen(void)

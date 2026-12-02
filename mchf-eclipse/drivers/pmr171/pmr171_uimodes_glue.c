@@ -281,9 +281,10 @@ static void ft_strip(const um_slot_t *sl)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->strip);
-    char b[24];
+    char b[24], ck[6];
+    Pmr171MainView_ClockText(ck);
     rect(0, 0, W, 20, bg);
-    const int end = W - 4;   /* no clock: the slot's seconds are this screen's time, and the parts fit without it */
+    const int end = strip_clock(ck, bg);   /* the clock at the right; the sort shows in the list's order */
     int x = 4;
     seg(&x, end, mode_name(), col(c->amb), bg);
     fmt_hz(b, sizeof b, (uint32_t)df.tune_new);
@@ -292,7 +293,6 @@ static void ft_strip(const um_slot_t *sl)
     seg(&x, end, sl->odd ? "odd" : "even", col(c->dim), bg);
     snprintf(b, sizeof b, "%u s", (unsigned)sl->left_s);
     seg(&x, end, b, col(c->dim), bg);
-    seg(&x, end, um_sort_name[s.sort % UM_SORTS], col(c->dim), bg);
     shown_s = sl->left_s;
 }
 static void ft_bar(const um_slot_t *sl)
@@ -331,16 +331,16 @@ static void ft_list(void)
         const int y = 38 + (int)i * 16;
         const unsigned k = first + i;
         const bool sel = k == s.sel && k < ft_n;
-        rect(0, y, 209, 16, sel ? col(c->amb) : bg);
+        rect(0, y, 216, 16, sel ? col(c->amb) : bg);
         if (k >= ft_n)
         {
-            if (k == 0) text(4, y + 13, "No decodes yet", col(c->dim), bg, F11, 0, 205);
+            if (k == 0) text(4, y + 13, "No decodes yet", col(c->dim), bg, F11, 0, 210);
             continue;
         }
         const um_ft8_line_t *l = &ft_l[ft_idx[k]];
         um_ft8_row(b, sizeof b, l);
         const uint16_t fg = sel ? bg : strncmp(l->text, "CQ ", 3) == 0 ? col(c->amb) : col(c->fg);
-        text(4, y + 13, b, fg, sel ? col(c->amb) : bg, sel ? F11B : F11, 0, 205);
+        text(4, y + 13, b, fg, sel ? col(c->amb) : bg, sel ? F11B : F11, 0, 210);
     }
 }
 static void ft_tx(void)
@@ -356,10 +356,10 @@ static void draw_ft8(void)
     const um_slot_t sl = slot_now();
     ft_strip(&sl);
     ft_bar(&sl);
-    text(4, 35, " dB   Hz  message", col(c->dim), col(c->bg), F11, 0, 205);
-    text(214, 35, "QSO", col(c->dim), col(c->bg), F11, 0, W);
-    rect(209, 22, 1, 186, col(c->faint));
-    text(214, 51, "(none yet)", col(c->dim), col(c->bg), F11, 0, W - 216);
+    text(4, 35, " dB   Hz  message", col(c->dim), col(c->bg), F11, 0, 210);
+    text(221, 35, "QSO", col(c->dim), col(c->bg), F11, 0, W);
+    rect(216, 22, 1, 186, col(c->faint));
+    text(221, 51, "(none yet)", col(c->dim), col(c->bg), F11, 0, W - 223);
     ft_tx();
     ft_load();
     ft_list();
@@ -396,7 +396,7 @@ static void init_once(void)
     if (ready)
         return;
     um_init(&s);
-    um_text_init(&txt, (unsigned)((W - 8) / Pmr171Font_Width("0", F11)));
+    um_text_init(&txt, (unsigned)((W - 8) * 10 / Pmr171Font_Width("0000000000", F11)));   /* ten: the advance is not a whole pixel */
     ready = true;
     last_ms = HAL_GetTick();
 }
