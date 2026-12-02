@@ -3,8 +3,11 @@ OUTPUT_FORMAT ("elf32-littlearm", "elf32-bigarm", "elf32-littlearm")
 MEMORY
 {
 	/* PMR-171: the stock bootloader (sector 0) jumps to 0x08020000; the app may use
-	   sectors 1-9 only. 10-13 hold the config store, 14-15 the unit's calibration. */
-	rom  (rx)  : ORIGIN = 0x08020000, LENGTH = 1152k
+	   sectors 1-9 only. 10-13 hold the config store, 14-15 the unit's calibration.
+	   rom: sectors 1-7 (bank 1), code and the rest. rom2: sectors 8-9 (bank 2), only the
+	   large read-only tables in .bank2_ro (below). */
+	rom  (rx)  : ORIGIN = 0x08020000, LENGTH = 896k
+	rom2 (r)   : ORIGIN = 0x08100000, LENGTH = 256k
 	ram  (rwx) : ORIGIN = 0x24000000, LENGTH = 512k
 	sram1 (rw)  : ORIGIN = 0x30000000, LENGTH = 32k
 	fxarena (rw) : ORIGIN = 0x30008000, LENGTH = 256k  /* SRAM1 from 32k, SRAM2, SRAM3: the mode arena alone */
@@ -54,6 +57,18 @@ SECTIONS
 		*(.ARM.exidx* .gnu.linkonce.armexidx.*)
 	} > rom 
 	__exidx_end = .;
+
+	/* Flash sectors 8-9 (bank 2): large read-only tables marked .bank2_ro (the JS8 word list,
+	   firmware/js8/js8_tables.h JS8_BANK2), never code. Bank 2 also holds the stores (sectors
+	   10-13) and is not cacheable (MPU_Config); a bank-2 erase or program stalls every read of
+	   bank 2 until it ends. Rule: data here is read only from the main loop, never from an
+	   interrupt, and so never while the store erases or programs, which also runs only in the
+	   main loop. tools/check-pmr171-layout.sh check 5 fails a build with code here, a bank-2
+	   read or a store write reachable from an interrupt handler, or under 64 KB free in bank 1. */
+	.bank2_ro :
+	{
+		*(.bank2_ro*)
+	} > rom2
 	__etext = .;
 	
 	/* _sidata is used in coide startup code */
