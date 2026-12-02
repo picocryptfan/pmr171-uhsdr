@@ -17,7 +17,6 @@ void Pmr171ChanUi_KeyEvent(uint8_t kind, uint8_t code);
 void Pmr171ChanUi_Turn(int32_t detents);
 /* 1 while MENU, LEFT, RIGHT and the encoder are channel mode's (or a scan runs). */
 int  Pmr171ChanUi_OwnsKeys(void);
-int  Pmr171ChanUi_Scanning(void);   /* a scan runs: every key and the knob stop or skip it */
 /* The main loop, every 10 ms: the queued keys, the scan step and its retune, the screen. */
 void Pmr171ChanUi_Tick(void);
 #endif

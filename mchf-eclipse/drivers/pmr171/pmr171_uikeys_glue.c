@@ -21,8 +21,6 @@
 #include "pmr171_cat_glue.h"
 #include "ui_menu.h"
 #include "uikeys.h"
-#include "rxpanel.h"
-#include "pmr171_chanui_glue.h"
 #include "keys.h"
 #include <stdio.h>
 #include <string.h>
@@ -469,12 +467,9 @@ static void uncover(void)
 
 void Pmr171UiKeys_Uncover(void) { uncover(); }
 
-static int32_t mute_vol = -1;   /* the speaker volume AF hold muted */
-
 static void apply(unsigned key, uint8_t kind, int arg)
 {
     st.asleep = ts.lcd_blanking_flag;
-    st.locked = ts.frequency_lock;
     st.hz_now = df.tune_new;
     const int si = uk_step_index(df.tuning_step);
     if (si >= 0)
@@ -522,17 +517,6 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_VFO_MEM:     UiDriver_Pmr171Action(P171_UA_VFOMEM); break;
     case UK_A_DISPLAY:     UiDriver_Pmr171Action(P171_UA_DISPLAY); break;
     case UK_A_METER:       Pmr171MainView_NextMeter(); break;
-    case UK_A_SCAN:        Pmr171ChanUi_KeyEvent(KEYS_EV_SHORT, o.arg > 0 ? KEY_RIGHT : KEY_LEFT); break;   /* the scan engine (chanui) */
-    case UK_A_DIAL_LOCK:   ts.frequency_lock = o.arg != 0; UiDriver_FrequencyUpdateLOandDisplay(true); break;
-    case UK_A_MUTE:
-        if (o.arg) { mute_vol = Pmr171Cat_RxGet(RXP_SVOL); Pmr171Cat_RxSet(RXP_SVOL, 0); st.msg = "Muted: hold AF"; }
-        else Pmr171Cat_RxSet(RXP_SVOL, mute_vol > 0 ? mute_vol : 16);
-        break;
-    case UK_A_ATT:         break;   /* stored only: the key line says so */
-    case UK_A_NOTCH:       UiDriver_Pmr171Action(P171_UA_NOTCH); break;
-    case UK_A_NR_OFF:      UiDriver_Pmr171Action(P171_UA_DSP_OFF); Pmr171Cat_RxSet(RXP_NB, 0); break;   /* NR, NB and notch off */
-    case UK_A_SPLIT:       UiDriver_Pmr171Action(P171_UA_SPLIT); break;
-    case UK_A_QUICK_SPLIT: UiDriver_Pmr171QuickSplit((uint32_t)o.arg); break;
     default:               st.msg = "Not in this image yet"; break;
     }
 }
