@@ -182,7 +182,6 @@ static int32_t row_get(void *ctx, unsigned row)
     case UA_R_TXRANGE:   return pmr171_tx_range;
     case UA_R_REGION:    return pmr171_region;
     case UA_R_CLOCK:     return pmr171_clock_src;
-    case UA_R_MODEKEY:   return (int32_t)uk_mode_preset_of(pmr171_mode_keys);   /* the presets, then "your own list" */
     case UA_R_SCAN_RANGE:  return pmr171_scan_range;
     case UA_R_SCAN_FROM:   return pmr171_scan_from;
     case UA_R_SCAN_TO:     return pmr171_scan_to;
@@ -220,7 +219,6 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case UA_R_TXLOCK:    /* the value the TX policy reads; it opens no path to TX */
         if (v) ts.tx_disable |= TX_DISABLE_ALWAYS; else ts.tx_disable &= ~TX_DISABLE_ALWAYS;
         break;
-    case UA_R_MODEKEY:   if ((unsigned)v < UK_MODE_PRESETS) pmr171_mode_keys = uk_mode_preset[v]; break;   /* your own list: kept */
     case UA_R_CWKEYER:     break;   /* one choice: the knob opens the panel */
     case UA_R_SCAN_RANGE:  pmr171_scan_range = (uint8_t)v; break;
     case UA_R_SCAN_FROM:   pmr171_scan_from = (uint16_t)v; break;
@@ -673,10 +671,6 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     case UA_A_CW_PANEL:    /* SET's CW keyer row: the CW keyer panel over the home screen */
         home();
         Pmr171UiKeys_OpenPanel(UK_P_CW);
-        return false;
-    case UA_A_MODE_LIST:   /* SET's MODE key row: the mode list over the home screen */
-        home();
-        Pmr171UiKeys_OpenModes();
         return false;
     case UA_A_UHSDR_MENU:
         home();

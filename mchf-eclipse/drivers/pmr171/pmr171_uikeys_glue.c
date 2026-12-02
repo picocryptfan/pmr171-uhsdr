@@ -289,7 +289,7 @@ static void mode_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
 {
     char t[24];
     const unsigned m = uk_mode_list[i];   /* row i's mode: its bit and name */
-    snprintf(t, sizeof t, "%s%s", (st.modes >> m) & 1u ? "on MODE" : "off", m == st.mode_now ? "  now" : "");
+    snprintf(t, sizeof t, "%s", m == st.mode_now ? "now" : "");
     pop_row(c, i, x, y, w, rh, uk_mode_name[m], t);
 }
 
@@ -413,10 +413,6 @@ static void panel_load(void)
         else if (r->src == UK_SRC_FDV)
             st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Fdv_PanelGet(r->ctl), 0);
 #endif
-#ifdef USE_FREEDV
-        else if (r->src == UK_SRC_FDV)
-            st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Fdv_PanelGet(r->ctl), 0);
-#endif
     }
 }
 
@@ -433,10 +429,6 @@ static void panel_set(unsigned i)
         Pmr171Cat_CwSet(r->ctl, st.val[st.panel][i]);
     else if (r->src == UK_SRC_SPEC)
         spec_set(r->ctl, st.val[st.panel][i]);
-#ifdef USE_FREEDV
-    else if (r->src == UK_SRC_FDV)
-        Pmr171Fdv_PanelSet(r->ctl, st.val[st.panel][i]);
-#endif
 #ifdef USE_FREEDV
     else if (r->src == UK_SRC_FDV)
         Pmr171Fdv_PanelSet(r->ctl, st.val[st.panel][i]);
@@ -495,7 +487,7 @@ static void draw_list(void)
         }
         UiLcdHy28_DrawFullRect(x + 2, y + 18, v * rh + 3, w - 4, col(c->panel));
     }
-    else if (modes) pop_frame(c, v, rh, "Modes", "MODE ticks");
+    else if (modes) pop_frame(c, v, rh, "Modes", "");
     else pop_frame(c, v, rh, "Band", "MENU tunes there");
     for (int i = top; i < top + v; i++)
         list_row(c, i, x, yb, w, rh);
@@ -588,11 +580,8 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_APPS:        Pmr171UiApps_Open(); break;   /* the apps grid (pmr171_uiapps_glue.c) */
     case UK_A_MODE_LIST:   list_drawn = -1; draw_list(); break;   /* MODE: the Modes list */
     case UK_A_SET_MODE:    /* the mode list's pick, set up as a press's */
-    case UK_A_NEXT_MODE:   /* the old press list (pmr171_modekey_glue.c) */
         if (!Pmr171ModeKey_Set((unsigned)o.arg)) st.msg = "No mode change while sending";
         break;
-    case UK_A_MODE_TICK:   pmr171_mode_keys = st.modes; list_drawn = -1; draw_list(); break;
-    case UK_A_SIDEBAND:    UiDriver_Pmr171Action(P171_UA_SIDEBAND); break;
     case UK_A_NEXT_FILTER: UiDriver_Pmr171Action(P171_UA_FILTER); break;
     case UK_A_SWAP_AB:     UiDriver_Pmr171Action(P171_UA_SWAP); break;
     case UK_A_COPY_AB:     UiDriver_Pmr171Action(P171_UA_COPY); break;
