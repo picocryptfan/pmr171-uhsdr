@@ -18,10 +18,10 @@
 #define W 320
 #define F11  P171_FONT_14
 #define F11B P171_FONT_14B
-#define ROWS 11u       /* the decodes: tops 29 to 189, 16 px apart, as the FT8 view */
+#define ROWS 10u       /* the decodes: tops 38 to 182, 16 px apart, as the FT8 view */
 #define MAXL 48u
-#define ACT_ROWS 6u    /* heard: baselines 40 to 100 */
-#define MSG_N 3u       /* to us: baselines 132 to 192, two lines each */
+#define ACT_ROWS 5u    /* heard: tops 38 to 102, 16 px apart */
+#define MSG_N 2u       /* to us: tops 134 and 166, two lines each */
 
 static const struct { const char *name; uint32_t ms; } SUB[4] = {
     { "Normal", 15000u }, { "Fast", 10000u }, { "Turbo", 6000u }, { "Slow", 30000u } };
@@ -81,20 +81,14 @@ static void strip(const um_slot_t *sl, uint8_t sort)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->strip);
-    char b[24], ck[6];
-    rect(0, 0, W, 14, bg);
-    Pmr171MainView_ClockText(ck);
-    int end = W - 4;
-    if (ck[0])
-    {
-        (void)text(W - 4, 11, ck, col(c->dim), bg, F11, 2, W);
-        end = W - 4 - Pmr171Font_Width(ck, F11) - 7;
-    }
-    int x = text(4, 11, "JS8", col(c->amb), bg, F11, 0, W) + 7;
-    x = text(x, 11, SUB[sub()].name, col(c->amb), bg, F11, 0, W) + 7;
+    char b[24];
+    rect(0, 0, W, 20, bg);
+    const int end = W - 4;   /* no clock: the slot's seconds are this screen's time, and the parts fit without it */
+    int x = text(4, 14, "JS8", col(c->amb), bg, F11, 0, W) + 7;
+    x = text(x, 14, SUB[sub()].name, col(c->amb), bg, F11, 0, W) + 7;
     const uint32_t hz = (uint32_t)df.tune_new;
     snprintf(b, sizeof b, "%lu.%03lu.%03lu", (unsigned long)(hz / 1000000u), (unsigned long)(hz / 1000u % 1000u), (unsigned long)(hz % 1000u));
-    x = text(x, 11, b, col(c->fg), bg, F11, 0, W) + 7;
+    x = text(x, 14, b, col(c->fg), bg, F11, 0, W) + 7;
     uint8_t run, fr, frs;
     const char *on_air;
     bool ar;
@@ -103,16 +97,17 @@ static void strip(const um_slot_t *sl, uint8_t sort)
     if (tx)   /* the mark: red keyed, amber waiting for its slot; then frame n of m, in one colour and weight */
     {
         const uint16_t mk = col(run >= 2u ? c->red : c->amb);
-        if (x < end) x = text(x, 11, "TX", mk, bg, F11, 0, end - x) + 7;
+        if (x < end) x = text(x, 14, "TX", mk, bg, F11, 0, end - x) + 7;
         snprintf(b, sizeof b, "%u/%u", (unsigned)fr, (unsigned)frs);
-        if (x < end) x = text(x, 11, b, mk, bg, F11, 0, end - x) + 7;
+        if (x < end) x = text(x, 14, b, mk, bg, F11, 0, end - x) + 7;
     }
     else if (x < end)
-        x = text(x, 11, "RX", col(c->fg), bg, F11, 0, end - x) + 7;
+        x = text(x, 14, "RX", col(c->fg), bg, F11, 0, end - x) + 7;
     snprintf(b, sizeof b, "%u s", (unsigned)sl->left_s);
-    if (x < end) x = text(x, 11, b, col(c->dim), bg, F11, 0, end - x) + 7;
-    snprintf(b, sizeof b, "sort: %s", um_sort_name[sort % UM_SORTS]);
-    if (x < end) (void)text(x, 11, tx ? on_air : b, col(tx ? c->fg : c->dim), bg, F11, 0, end - x);
+    if (x < end) x = text(x, 14, b, col(c->dim), bg, F11, 0, end - x) + 7;
+    snprintf(b, sizeof b, "%s", um_sort_name[sort % UM_SORTS]);
+    if (x < end && (!tx || Pmr171Font_Width(on_air, F11) <= end - x))   /* the text on the air: in full on the bottom line */
+        (void)text(x, 14, tx ? on_air : b, col(tx ? c->fg : c->dim), bg, F11, 0, end - x);
     shown_s = sl->left_s;
     shown_sort = sort;
 }
@@ -120,8 +115,8 @@ static void progress(const um_slot_t *sl)
 {
     const mv_colours_t *c = C();
     const int w = W * sl->permille / 1000;
-    rect(0, 14, w, 2, col(c->amb));
-    rect(w, 14, W - w, 2, col(c->strip));
+    rect(0, 20, w, 2, col(c->amb));
+    rect(w, 20, W - w, 2, col(c->strip));
     shown_bar = (uint16_t)w;
 }
 static void load(uint8_t sort)
@@ -151,20 +146,20 @@ static void list(uint8_t sel)
     char b[64];
     for (unsigned i = 0; i < ROWS; i++)
     {
-        const int y = 29 + (int)i * 16;
+        const int y = 38 + (int)i * 16;
         const unsigned k = first + i;
         const bool on = k == sel && k < n_l;
         rect(0, y, 209, 16, on ? col(c->amb) : bg);
         if (k >= n_l)
         {
-            if (k == 0) (void)text(4, y + 11, "No decodes yet", col(c->dim), bg, F11, 0, 205);
+            if (k == 0) (void)text(4, y + 13, "No decodes yet", col(c->dim), bg, F11, 0, 205);
             continue;
         }
         const um_ft8_line_t *l = &ln[idx[k]];
         um_ft8_row(b, sizeof b, l);
         const bool mine = me && strstr(l->text, me) != NULL;
         const uint16_t fg = on ? bg : mine ? col(c->red) : strncmp(l->text, "CQ ", 3) == 0 ? col(c->amb) : col(c->fg);
-        (void)text(4, y + 11, b, fg, on ? col(c->amb) : bg, on || mine ? F11B : F11, 0, 205);
+        (void)text(4, y + 13, b, fg, on ? col(c->amb) : bg, on || mine ? F11B : F11, 0, 205);
     }
 }
 /* the right column: the stations heard, newest first, then the messages to us, newest first */
@@ -174,8 +169,8 @@ static void side(void)
     const uint16_t bg = col(c->bg);
     const struct js8_station *st = Pmr171Js8_Station(NULL);
     char b[24];
-    rect(210, 16, W - 210, 190, bg);
-    (void)text(214, 26, "Heard", col(c->dim), bg, F11, 0, W - 216);
+    rect(210, 22, W - 210, 186, bg);
+    (void)text(214, 35, "Heard", col(c->dim), bg, F11, 0, W - 216);
     const int na = st ? st->nact : 0;
     uint8_t o[JS8_ACT_N];
     for (int i = 0; i < na; i++)
@@ -188,28 +183,28 @@ static void side(void)
     {
         const struct js8_heard *h = &st->act[o[i]];
         snprintf(b, sizeof b, "%d", (int)h->snr);
-        (void)text(W - 4, 40 + (int)i * 12, b, col(c->dim), bg, F11, 2, W);
-        (void)text(214, 40 + (int)i * 12, h->call, col(c->fg), bg, F11, 0, W - 250);
+        (void)text(W - 4, 51 + (int)i * 16, b, col(c->dim), bg, F11, 2, W);
+        (void)text(214, 51 + (int)i * 16, h->call, col(c->fg), bg, F11, 0, W - 250);
     }
-    if (na == 0) (void)text(214, 40, "(none yet)", col(c->dim), bg, F11, 0, W - 216);
+    if (na == 0) (void)text(214, 51, "(none yet)", col(c->dim), bg, F11, 0, W - 216);
     snprintf(b, sizeof b, "To %s", st && st->mycall[0] ? st->mycall : "us");
-    (void)text(214, 118, b, col(c->dim), bg, F11, 0, W - 216);
+    (void)text(214, 131, b, col(c->dim), bg, F11, 0, W - 216);
     const int nm = st ? st->ninbox : 0;
     for (unsigned i = 0; i < MSG_N && (int)i < nm; i++)
     {
         const struct js8_mail *m = &st->inbox[nm - 1 - (int)i];
         const char *cmd = m->cmd >= 0 ? js8_cmd_name(m->cmd) : NULL;
         const char *t = m->text[0] ? m->text : cmd ? cmd + (cmd[0] == ' ') : "";
-        (void)text(214, 132 + (int)i * 24, m->from, col(c->amb), bg, F11B, 0, W - 216);
-        (void)text(214, 144 + (int)i * 24, t, col(c->fg), bg, F11, 0, W - 216);
+        (void)text(214, 146 + (int)i * 32, m->from, col(c->amb), bg, F11B, 0, W - 216);
+        (void)text(214, 163 + (int)i * 32, t, col(c->fg), bg, F11, 0, W - 216);
     }
-    if (nm == 0) (void)text(214, 132, "(none yet)", col(c->dim), bg, F11, 0, W - 216);
+    if (nm == 0) (void)text(214, 147, "(none yet)", col(c->dim), bg, F11, 0, W - 216);
 }
 
 void Pmr171Js8Ui_Line(void)
 {
     const mv_colours_t *c = C();
-    rect(0, 206, W, 22, col(c->panel));
+    rect(0, 208, W, 16, col(c->panel));
     uint8_t run, fr, frs;
     const char *on_air;
     bool ar;
@@ -222,7 +217,7 @@ void Pmr171Js8Ui_Line(void)
         return;
     }
 #ifdef PMR171_RX_ONLY
-    (void)text(4, 220, "Receive only: no heartbeat, no replies", col(c->dim), col(c->panel), F11B, 0, W - 8);
+    (void)text(4, 220, "Receive only: no heartbeat or replies", col(c->dim), col(c->panel), F11B, 0, W - 8);
 #else
     (void)text(4, 220, "Sends from the phone or laptop", col(c->dim), col(c->panel), F11B, 0, W - 8);
 #endif
@@ -236,8 +231,8 @@ void Pmr171Js8Ui_Draw(uint8_t sel, uint8_t sort)
     shown_tx = tx_key();
     strip(&sl, sort);
     progress(&sl);
-    (void)text(4, 26, " dB   Hz  text", col(c->dim), col(c->bg), F11, 0, 205);
-    rect(209, 16, 1, 190, col(c->faint));
+    (void)text(4, 35, " dB   Hz  text", col(c->dim), col(c->bg), F11, 0, 205);
+    rect(209, 22, 1, 186, col(c->faint));
     load(sort);
     list(sel);
     side();
