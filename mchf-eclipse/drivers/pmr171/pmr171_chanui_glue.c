@@ -306,6 +306,12 @@ static void draw(void)
         return;
     }
     if (list_up) list_hide();                       /* closed */
+    if (Pmr171MainView_Active())   /* over the spectrum's top grid, drawn after each scope update (layouts-3) */
+    {
+        Pmr171MainView_Alert(line, c == CUI_C_SCAN ? Yellow : White, cur);
+    }
+    else
+    {
     const uint16_t x = ts.Layout->TextMsgLine.x, y = ts.Layout->TextMsgLine.y;
     unsigned w = x < 320u ? (320u - x) / SMALL_FONT_WIDTH : 0;
     if (w > CHANUI_LINE) w = CHANUI_LINE;
@@ -315,6 +321,7 @@ static void draw(void)
     if (cur >= 0 && (unsigned)cur < w) {
         const char ch[2] = { line[cur], 0 };
         UiLcdHy28_PrintText(x + cur * SMALL_FONT_WIDTH, y, ch, Black, White, 0);
+    }
     }
     if (lab[0]) {
         UiLcdHy28_PrintText(ts.Layout->MEMORYLABEL.x, ts.Layout->MEMORYLABEL.y, lab,

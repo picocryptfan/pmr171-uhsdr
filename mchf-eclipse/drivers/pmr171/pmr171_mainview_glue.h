@@ -39,6 +39,9 @@ const char* Pmr171MainView_DisplayName(uint8_t d);
 /* The spectrum's colours from the layout row (ui_spectrum.c under PMR171_BOARD). */
 typedef struct { uint16_t bg, fill, top, passband, grid, centre, tx; } pmr171_mv_scope_t;
 const pmr171_mv_scope_t* Pmr171MainView_Scope(void);
+void Pmr171MainView_Alert(const char* s, uint16_t colour, int cur);   /* the alert line over the spectrum; "" clears; cur: a cursor's character or -1 */
+void Pmr171MainView_AlertDraw(bool scope_pass);                       /* after a scope (true) or waterfall (false) update */
+void UiSpectrum_Pmr171Repaint(uint16_t x, uint16_t y, uint16_t w, uint16_t h);   /* ui_spectrum.c: background, grid and centre line in a box */
 /* The waterfall's n colours from the row's palette (the mockup's PAL). */
 void Pmr171MainView_WaterfallPalette(uint16_t* out, size_t n);
 /* The step underline under its digit (bigFreq), after each frequency redraw. */

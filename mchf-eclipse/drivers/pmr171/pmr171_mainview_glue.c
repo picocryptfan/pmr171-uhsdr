@@ -22,15 +22,17 @@
 #define MV_CW         (Pmr171Font_Width("0", MV_F_VFO))   /* the 14 px advance (was 8, the 8x8 font) */
 #define MV_F_STRIP    P171_FONT_14    /* the strip and the key line words: 11 px (the mockup's 9 before fonts-2) */
 #define MV_F_KEY      P171_FONT_14B   /* the key line keys: 11 px semibold */
-#define MV_F_SCALE    P171_FONT_13    /* the S-meter scale: 10 px */
+#define MV_F_SCALE    P171_FONT_14    /* the S-meter scale (13 before layouts-3) */
+#define MV_F_TOPS     P171_FONT_16    /* the top panel's strip (layouts-3: a step up from 14) */
+#define MV_F_ALERT    P171_FONT_16    /* the alert over the spectrum's top grid */
 #define MV_F_FREQ     P171_FONT_28B   /* bigFreq: 28 px semibold */
-#define MV_F_VFO      P171_FONT_14    /* vfoLine: 11 px, semibold in split and on the right */
-#define MV_F_VFOB     P171_FONT_14B
+#define MV_F_VFO      P171_FONT_16    /* vfoLine (14 before layouts-3), semibold in split and on the right */
+#define MV_F_VFOB     P171_FONT_16B
 
 uint8_t pmr171_mainview_variant_a;
 static LcdLayout layout;
 static const mv_layout_t* M;
-uint8_t pmr171_mv_disp;               /* the layout (mainview.h mv_disp), config id 561; NR hold steps it */
+uint8_t pmr171_mv_disp = MV_DISP_TWO_FIFTHS;               /* the layout (mainview.h mv_disp), config id 561; NR hold steps it */
 static mv_layout_t cur;               /* M with this layout's spectrum and waterfall */
 static uint8_t cur_disp = 0xff;
 static bool disp_pending;             /* set while the main view was covered: applied on its next frame */
@@ -128,11 +130,11 @@ static uint16_t text_top(uint16_t y0, uint16_t h, uint8_t base, uint8_t f)
 
 static void strip_text(uint16_t* x, uint16_t y, const char* s, uint16_t c, uint16_t bg)
 {
-    if (s[0] == 0 || *x + Pmr171Font_Width(s, MV_F_STRIP) > strip_end) { return; }
-    Pmr171Font_Print(*x, y, s, c, bg, MV_F_STRIP);
-    *x += Pmr171Font_Width(s, MV_F_STRIP);
+    if (s[0] == 0 || *x + Pmr171Font_Width(s, MV_F_TOPS) > strip_end) { return; }
+    Pmr171Font_Print(*x, y, s, c, bg, MV_F_TOPS);
+    *x += Pmr171Font_Width(s, MV_F_TOPS);
     const uint16_t gap = *x + 7 > strip_end ? (uint16_t)(strip_end > *x ? strip_end - *x : 0) : 7;
-    if (gap) { UiLcdHy28_DrawFullRect(*x, y, Pmr171Font_Height(MV_F_STRIP), gap, bg); }   /* the gap only, never under text */
+    if (gap) { UiLcdHy28_DrawFullRect(*x, y, Pmr171Font_Height(MV_F_TOPS), gap, bg); }   /* the gap only, never under text */
     *x += 7;
 }
 
@@ -160,8 +162,8 @@ void Pmr171MainView_Refresh(void)
     /* the strip: VFO, mode, filter width, NR and NB */
     /* drawn over in place, never cleared first: a clear shows on the panel as a flash.
      * Fills go only where no text is drawn: above and below the text line, the gaps. */
-    const uint16_t fh = Pmr171Font_Height(MV_F_STRIP);   /* the mockup's 9 px text, baseline 11 of 16 */
-    uint16_t x = m->pad, y = text_top(m->strip.y, m->strip.h, (uint8_t)((m->strip.h * 11 + 8) / 16), MV_F_STRIP);
+    const uint16_t fh = Pmr171Font_Height(MV_F_TOPS);   /* the mockup's 9 px text, baseline 11 of 16 */
+    uint16_t x = m->pad, y = text_top(m->strip.y, m->strip.h, (uint8_t)((m->strip.h * 11 + 8) / 16), MV_F_TOPS);
     const uint16_t s_end = m->strip.x + m->strip.w;
     if (y > m->strip.y) { UiLcdHy28_DrawFullRect(m->strip.x, m->strip.y, y - m->strip.y, m->strip.w, C(strip)); }
     if (y + fh < m->strip.y + m->strip.h) { UiLcdHy28_DrawFullRect(m->strip.x, y + fh, m->strip.y + m->strip.h - (y + fh), m->strip.w, C(strip)); }
@@ -172,9 +174,9 @@ void Pmr171MainView_Refresh(void)
     if (clk_h >= 0 && ts.rtc_present)
     {
         snprintf(st, sizeof st, "%02d:%02d", clk_h, clk_m);
-        rx -= Pmr171Font_Width(st, MV_F_STRIP);
-        Pmr171Font_Print(rx, y, st, C(dim), sb, MV_F_STRIP);
-        UiLcdHy28_DrawFullRect(rx + Pmr171Font_Width(st, MV_F_STRIP), y, fh, m->pad, sb);
+        rx -= Pmr171Font_Width(st, MV_F_TOPS);
+        Pmr171Font_Print(rx, y, st, C(dim), sb, MV_F_TOPS);
+        UiLcdHy28_DrawFullRect(rx + Pmr171Font_Width(st, MV_F_TOPS), y, fh, m->pad, sb);
     }
     else { UiLcdHy28_DrawFullRect(rx, y, fh, m->pad, sb); }
     strip_end = rx - 7;
@@ -197,8 +199,8 @@ void Pmr171MainView_Refresh(void)
     vfo_left();
     snprintf(st, sizeof st, "STEP %s", mv_fmt_step(df.tuning_step, w));
     char pad[16];
-    snprintf(pad, sizeof pad, "%-13.13s", st);   /* spaces cover a longer old label: no clear */
-    Pmr171Font_Print(m->step_x, text_top(m->vfo.y, m->vfo.h, 13, MV_F_VFO), pad, C(dim), Black, MV_F_VFO);
+    snprintf(pad, sizeof pad, "%-12.12s", st);   /* spaces cover a longer old label: no clear; "STEP 100 kHz" is 12 */
+    Pmr171Font_Print(m->step_x, text_top(m->vfo.y, m->vfo.h, 15, MV_F_VFO), pad, C(dim), Black, MV_F_VFO);
 }
 
 static const struct { const char* s; int dbm; } scale[] = {
@@ -213,8 +215,8 @@ void Pmr171MainView_SMeterScale(void)
     if (m == NULL) { return; }
     const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y;
     UiLcdHy28_DrawFullRect(m->smeter.x, y, m->smeter.h, m->smeter.w, Black);
-    Pmr171Font_Print(m->smeter.x, text_top(y, m->smeter.h, 19, MV_F_SCALE), "S", C(dim), Black, MV_F_SCALE);   /* baseline 34 */
-    const uint16_t ly = text_top(y, m->smeter.h, 10, MV_F_SCALE);   /* the labels' baseline 25 */
+    Pmr171Font_Print(m->smeter.x, text_top(y, m->smeter.h, 21, MV_F_SCALE), "S", C(dim), Black, MV_F_SCALE);   /* baseline 48, the frequency's */
+    const uint16_t ly = text_top(y, m->smeter.h, 11, MV_F_SCALE);   /* the labels' baseline 38 */
     int last_end = -1;
     for (size_t i = 0; i < sizeof scale / sizeof scale[0]; i++)
     {
@@ -251,15 +253,15 @@ static void vfo_right(void)
         snprintf(s, sizeof s, "%.*s V", n, v);
         if (warn) { c = volts_col; }
     }
-    else if (meter == 1) { snprintf(s, sizeof s, "%d dBm", s_dbm); }
+    else if (meter == 1) { snprintf(s, sizeof s, s_dbm <= -100 ? "%ddBm" : "%d dBm", s_dbm); }   /* 7 characters at most */
     else { mv_s_label_count(s_count, s); }
     if (strcmp(s, s_last) == 0 && c == s_last_col) { return; }
     snprintf(s_last, sizeof s_last, "%s", s);
     s_last_col = c;
     const uint16_t r = m->vfo.x + m->vfo.w;
     char p[16];
-    snprintf(p, sizeof p, "%10.10s", s);   /* spaces cover a longer old value: no clear */
-    Pmr171Font_PrintRight(r, text_top(m->vfo.y, m->vfo.h, 13, MV_F_VFOB), p, c, Black, MV_F_VFOB);
+    snprintf(p, sizeof p, "%7.7s", s);   /* spaces cover a longer old value: no clear */
+    Pmr171Font_PrintRight(r, text_top(m->vfo.y, m->vfo.h, 15, MV_F_VFOB), p, c, Black, MV_F_VFOB);
 }
 
 void Pmr171MainView_SMeter(uint8_t count)
@@ -291,12 +293,6 @@ static void keybar_draw(void)
     }
     UiLcdHy28_DrawFullRect(m->keybar.x, m->keybar.y, m->keybar.h, m->keybar.w, C(strip));
     size_t n;
-    const char* msg = Pmr171UiKeys_Message != NULL ? Pmr171UiKeys_Message() : NULL;   /* a key's message, for the key line's 5 s */
-    if (msg != NULL)
-    {
-        Pmr171Font_Print(m->pad, text_top(m->keybar.y, m->keybar.h, 13, MV_F_STRIP), msg, C(fg), C(strip), MV_F_STRIP);
-        return;
-    }
     const mv_key_t* k = Pmr171UiKeys_Bar != NULL ? Pmr171UiKeys_Bar(&n) : mv_keys(MV_VIEW_MAIN, &n);   /* the keys for the screen, list or typing shown */
     const unsigned cw = Pmr171Font_Width("0000000000000000", MV_F_KEY) / 16 + 1;   /* whole pixels, never under a string's width */
     unsigned gap = mv_keys_gap(k, n, cw, m->pad, m->keybar.w);
@@ -326,9 +322,53 @@ static void disp_apply(void)
     keybar_draw();
 }
 
+/* The alert (layouts-3): the channels and scan line, or a key's short note for its 5 s, typed
+   over the top of the spectrum's grid (the waterfall's top with no spectrum), glyph pixels only.
+   Drawn after each scope (or waterfall) update, so the trace never cuts it; a changed or cleared
+   alert gives its box back to the scope's background and grid. */
+static char alert_cui[48], alert_shown[48];
+static uint16_t alert_cui_col, alert_col, alert_x, alert_y, alert_w;
+static int8_t alert_cui_cur = -1, alert_cur = -1;
+
+void Pmr171MainView_Alert(const char* s, uint16_t colour, int cur)
+{
+    snprintf(alert_cui, sizeof alert_cui, "%s", s != NULL ? s : "");
+    for (size_t n = strlen(alert_cui); n > 0 && alert_cui[n - 1] == ' '; n--) { alert_cui[n - 1] = 0; }
+    alert_cui_col = colour;
+    alert_cui_cur = (int8_t)(cur >= 0 && cur < (int)sizeof alert_cui ? cur : -1);
+}
+
+void Pmr171MainView_AlertDraw(bool scope_pass)
+{
+    if (hidden || !Pmr171MainView_Active()) return;
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL || ts.Layout != &layout || (m->spec.h > 0) != scope_pass) { return; }
+    const char* msg = Pmr171UiKeys_Message != NULL ? Pmr171UiKeys_Message() : NULL;
+    const char* s = msg != NULL ? msg : alert_cui;
+    const uint16_t col = msg != NULL ? C(fg) : alert_cui_col, x = m->pad;
+    const uint16_t y = (uint16_t)((scope_pass ? m->spec.y : m->wfall.y) + 1);
+    const int8_t cur = msg != NULL ? -1 : alert_cui_cur;
+    if (strcmp(s, alert_shown) != 0 || col != alert_col || cur != alert_cur || y != alert_y)
+    {
+        if (alert_w > 0 && scope_pass && y == alert_y) { UiSpectrum_Pmr171Repaint(alert_x, alert_y, alert_w, Pmr171Font_Height(MV_F_ALERT) + 3); }
+        alert_w = 0;   /* the waterfall's next lines cover its own */
+        snprintf(alert_shown, sizeof alert_shown, "%s", s);
+        alert_col = col; alert_cur = cur; alert_y = y; alert_x = x;
+    }
+    if (s[0] == 0) { return; }
+    const uint16_t bg = scope_pass ? Pmr171MainView_Scope()->bg : Black;
+    alert_w = (uint16_t)(Pmr171Font_PrintOver(x, y, s, col, bg, MV_F_ALERT) - x + 1);
+    if (cur >= 0 && (size_t)cur < strlen(s))
+    {   /* the typing cursor: a bar under its character */
+        char pre[48];
+        snprintf(pre, sizeof pre, "%.*s", (int)cur, s);
+        UiLcdHy28_DrawFullRect(x + Pmr171Font_Width(pre, MV_F_ALERT), y + Pmr171Font_Ascent(MV_F_ALERT) + 1, 2, Pmr171Font_Width("0", MV_F_ALERT), col);
+    }
+}
+
 void Pmr171MainView_SetDisplay(uint8_t d)
 {
-    pmr171_mv_disp = d < MV_DISP_N ? d : 0;
+    pmr171_mv_disp = d < MV_DISP_N ? d : MV_DISP_TWO_FIFTHS;
     disp_pending = true;
     if (!hidden && Pmr171MainView_Active()) { disp_apply(); }   /* else on the main view's next frame */
 }

@@ -106,3 +106,34 @@ uint16_t Pmr171Font_PrintRight(uint16_t right, uint16_t y, const char* s, uint16
     Pmr171Font_Print(x, y, s, fg, bg, font);
     return x;
 }
+
+uint16_t Pmr171Font_PrintOver(uint16_t x, uint16_t y, const char* s, uint16_t fg, uint16_t bg, uint8_t font)
+{
+    const p171_font_t* f = font_of(font);
+    const int32_t max_x = mchf_display.MAX_X, max_y = mchf_display.MAX_Y;
+    if (s == NULL || y >= max_y) { return x; }
+    uint32_t i = 0;
+    uint16_t x0 = x;
+    while (*s)
+    {
+        const p171_glyph_t* g = glyph_of(f, next_cp(&s));
+        i++;
+        const uint16_t x1 = (uint16_t)(x + ((i * f->adv16 + 8) >> 4));
+        const uint8_t* d = f->data + g->off;
+        for (int16_t gy = 0; gy < g->h; gy++)
+        {
+            const int32_t py = (int32_t)y + g->y + gy;
+            if (py >= max_y) { break; }
+            for (int16_t gx = 0; gx < g->w; gx++)
+            {
+                const uint16_t k = (uint16_t)(gy * g->w + gx);
+                const uint8_t a = (k & 1) ? (d[k >> 1] & 0x0F) : (d[k >> 1] >> 4);
+                const int32_t px = (int32_t)x0 + g->x + gx;
+                if (a < 4 || px < 0 || px >= max_x) { continue; }
+                UiLcdHy28_DrawColorPoint((uint16_t)px, (uint16_t)py, Pmr171Font_Blend(fg, bg, a));
+            }
+        }
+        x0 = x1;
+    }
+    return x0;
+}
