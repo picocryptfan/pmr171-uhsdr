@@ -12,6 +12,7 @@ void Pmr171Js8Ui_Draw(uint8_t sel, uint8_t sort);     /* the whole view but the 
 unsigned Pmr171Js8Ui_Tick(uint8_t sel, uint8_t sort); /* each 100 ms: what changed; the decode count */
 void Pmr171Js8Ui_List(uint8_t sel, uint8_t sort);     /* the knob or a new sort */
 void Pmr171Js8Ui_Line(void);                          /* the receive line, 206 to 228 */
+uint16_t Pmr171Js8Ui_LineN(void);                     /* times the receive line was drawn: a key's message over it needs drawing again */
 unsigned Pmr171Js8Ui_Lines(void);                     /* the decodes listed */
 size_t Pmr171Js8Ui_Bar(const um_pair_t **p);          /* the key line's pairs */
 #endif

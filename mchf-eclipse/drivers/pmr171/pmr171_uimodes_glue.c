@@ -656,7 +656,13 @@ void Pmr171UiModes_Poll(bool home_free)
         UiSpectrum_Pmr171Zoom(0, 50, W, 40, col(C()->amb), false);
         return;
     }
-    if (Pmr171Js8Ui_On()) { (void)Pmr171Js8Ui_Tick(s.sel, s.sort); return; }
+    if (Pmr171Js8Ui_On())
+    {
+        const uint16_t ln = Pmr171Js8Ui_LineN();
+        (void)Pmr171Js8Ui_Tick(s.sel, s.sort);
+        if (s.msg && Pmr171Js8Ui_LineN() != ln) msg_draw();   /* new decodes or a TX change redrew the line under a key's message: the message stays its time */
+        return;
+    }
     const um_slot_t sl = slot_now();
     if (sl.left_s != shown_s) ft_strip(&sl);
     if ((uint16_t)(W * sl.permille / 1000) != shown_bar) ft_bar(&sl);
