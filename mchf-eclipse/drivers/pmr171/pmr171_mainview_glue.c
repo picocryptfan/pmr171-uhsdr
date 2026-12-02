@@ -20,12 +20,12 @@
 
 #define MV_FONT_SMALL 4   /* 8x8: the mockup's 8 and 9 px text */
 #define MV_CW         8
-#define MV_F_STRIP    P171_FONT_11    /* the strip and the key line words: 11 px (the mockup's 9 before fonts-2) */
-#define MV_F_KEY      P171_FONT_11B   /* the key line keys: 11 px semibold */
-#define MV_F_SCALE    P171_FONT_10    /* the S-meter scale: 10 px */
+#define MV_F_STRIP    P171_FONT_14    /* the strip and the key line words: 11 px (the mockup's 9 before fonts-2) */
+#define MV_F_KEY      P171_FONT_14B   /* the key line keys: 11 px semibold */
+#define MV_F_SCALE    P171_FONT_13    /* the S-meter scale: 10 px */
 #define MV_F_FREQ     P171_FONT_28B   /* bigFreq: 28 px semibold */
-#define MV_F_VFO      P171_FONT_11    /* vfoLine: 11 px, semibold in split and on the right */
-#define MV_F_VFOB     P171_FONT_11B
+#define MV_F_VFO      P171_FONT_14    /* vfoLine: 11 px, semibold in split and on the right */
+#define MV_F_VFOB     P171_FONT_14B
 
 uint8_t pmr171_mainview_variant_a;
 static LcdLayout layout;
@@ -96,7 +96,7 @@ void Pmr171MainView_ApplyLayout(void)
     layout.SpectrumWindow.x = m->spec.x; layout.SpectrumWindow.y = m->spec.y;
     /* vMain: below the top area a third spectrum, the rest waterfall, to the waterfall's end
        (the last row; the key line draws over it while shown) */
-    const uint16_t end = m->wfall.y + m->wfall.h, spec_h = (uint16_t)((end - m->spec.y + 1) / 3);
+    const uint16_t end = m->wfall.y + m->wfall.h, spec_h = m->spec.h;   /* the table's share (MV_SPEC_SHARE) */
     layout.SpectrumWindow.w = m->spec.w; layout.SpectrumWindow.h = end - m->spec.y;
     layout.SpectrumWindowPadding = 0;
     layout.BOTTOM_BAR.y = m->keybar.y;
@@ -151,7 +151,7 @@ void Pmr171MainView_Refresh(void)
     /* drawn over in place, never cleared first: a clear shows on the panel as a flash.
      * Fills go only where no text is drawn: above and below the text line, the gaps. */
     const uint16_t fh = Pmr171Font_Height(MV_F_STRIP);   /* the mockup's 9 px text, baseline 11 of 16 */
-    uint16_t x = m->pad, y = text_top(m->strip.y, m->strip.h, (uint8_t)(m->strip.h * 11 / 16), MV_F_STRIP);
+    uint16_t x = m->pad, y = text_top(m->strip.y, m->strip.h, (uint8_t)((m->strip.h * 11 + 8) / 16), MV_F_STRIP);
     const uint16_t s_end = m->strip.x + m->strip.w;
     if (y > m->strip.y) { UiLcdHy28_DrawFullRect(m->strip.x, m->strip.y, y - m->strip.y, m->strip.w, C(strip)); }
     if (y + fh < m->strip.y + m->strip.h) { UiLcdHy28_DrawFullRect(m->strip.x, y + fh, m->strip.y + m->strip.h - (y + fh), m->strip.w, C(strip)); }
@@ -188,7 +188,7 @@ void Pmr171MainView_Refresh(void)
     snprintf(st, sizeof st, "STEP %s", mv_fmt_step(df.tuning_step, w));
     char pad[16];
     snprintf(pad, sizeof pad, "%-13.13s", st);   /* spaces cover a longer old label: no clear */
-    Pmr171Font_Print(m->step_x, text_top(m->vfo.y, m->vfo.h, 10, MV_F_VFO), pad, C(dim), Black, MV_F_VFO);
+    Pmr171Font_Print(m->step_x, text_top(m->vfo.y, m->vfo.h, 13, MV_F_VFO), pad, C(dim), Black, MV_F_VFO);
 }
 
 static const struct { const char* s; int dbm; } scale[] = {
@@ -203,8 +203,8 @@ void Pmr171MainView_SMeterScale(void)
     if (m == NULL) { return; }
     const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y;
     UiLcdHy28_DrawFullRect(m->smeter.x, y, m->smeter.h, m->smeter.w, Black);
-    Pmr171Font_Print(m->smeter.x, text_top(y, m->smeter.h, 16, MV_F_SCALE), "S", C(dim), Black, MV_F_SCALE);   /* baseline 34 */
-    const uint16_t ly = text_top(y, m->smeter.h, 7, MV_F_SCALE);   /* the labels' baseline 25 */
+    Pmr171Font_Print(m->smeter.x, text_top(y, m->smeter.h, 19, MV_F_SCALE), "S", C(dim), Black, MV_F_SCALE);   /* baseline 34 */
+    const uint16_t ly = text_top(y, m->smeter.h, 10, MV_F_SCALE);   /* the labels' baseline 25 */
     int last_end = -1;
     for (size_t i = 0; i < sizeof scale / sizeof scale[0]; i++)
     {
@@ -217,7 +217,7 @@ void Pmr171MainView_SMeterScale(void)
             Pmr171Font_Print(lx, ly, scale[i].s, col(scale[i].dbm > -73 ? MV_RED : MV_DIM), Black, MV_F_SCALE);
             last_end = lx + tw;
         }
-        UiLcdHy28_DrawFullRect(xx > 319 ? 319 : xx, y + 9, 2, 1, C(faint));
+        UiLcdHy28_DrawFullRect(xx > 319 ? 319 : xx, y + 12, 2, 1, C(faint));
     }
     s_last[0] = 0;
     Pmr171MainView_SMeter(0);
@@ -249,7 +249,7 @@ static void vfo_right(void)
     const uint16_t r = m->vfo.x + m->vfo.w;
     char p[16];
     snprintf(p, sizeof p, "%10.10s", s);   /* spaces cover a longer old value: no clear */
-    Pmr171Font_PrintRight(r, text_top(m->vfo.y, m->vfo.h, 10, MV_F_VFOB), p, c, Black, MV_F_VFOB);
+    Pmr171Font_PrintRight(r, text_top(m->vfo.y, m->vfo.h, 13, MV_F_VFOB), p, c, Black, MV_F_VFOB);
 }
 
 void Pmr171MainView_SMeter(uint8_t count)
@@ -258,7 +258,7 @@ void Pmr171MainView_SMeter(uint8_t count)
     if (hidden) return;
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL) { return; }
-    const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y + 11;
+    const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y + 14;
     const unsigned f = mv_smeter_milli_count(count);
     const uint16_t amb = (uint16_t)((f < 600 ? f : 600) * w / 1000u), all = (uint16_t)(f * w / 1000u);
     if (amb) { UiLcdHy28_DrawFullRect(x0, y, 6, amb, C(amb)); }
@@ -284,7 +284,7 @@ static void keybar_draw(void)
     const char* msg = Pmr171UiKeys_Message != NULL ? Pmr171UiKeys_Message() : NULL;   /* a key's message, for the key line's 5 s */
     if (msg != NULL)
     {
-        Pmr171Font_Print(m->pad, text_top(m->keybar.y, m->keybar.h, 9, MV_F_STRIP), msg, C(fg), C(strip), MV_F_STRIP);
+        Pmr171Font_Print(m->pad, text_top(m->keybar.y, m->keybar.h, 13, MV_F_STRIP), msg, C(fg), C(strip), MV_F_STRIP);
         return;
     }
     const mv_key_t* k = Pmr171UiKeys_Bar != NULL ? Pmr171UiKeys_Bar(&n) : mv_keys(MV_VIEW_MAIN, &n);   /* the keys for the screen, list or typing shown */
@@ -292,7 +292,7 @@ static void keybar_draw(void)
     unsigned gap = mv_keys_gap(k, n, cw, m->pad, m->keybar.w);
     if (gap == 0) { n = mv_keys_fit(k, n, cw, m->pad, m->keybar.w); gap = 10; }
     uint16_t x = m->pad;
-    const uint16_t yk = text_top(m->keybar.y, m->keybar.h, 9, MV_F_KEY), y = text_top(m->keybar.y, m->keybar.h, 9, MV_F_STRIP);   /* baseline 237 */
+    const uint16_t yk = text_top(m->keybar.y, m->keybar.h, 13, MV_F_KEY), y = text_top(m->keybar.y, m->keybar.h, 13, MV_F_STRIP);   /* baseline 237 */
     for (size_t i = 0; i < n; i++)
     {
         x = Pmr171Font_Print(x, yk, k[i].key, C(amb), C(strip), MV_F_KEY) + 4;
@@ -313,8 +313,6 @@ bool Pmr171MainView_KeyBarOn(void) { return keybar_on; }
 void Pmr171MainView_DrawFrame(void)
 {
     if (hidden) return;   /* an apps screen covers the main view */
-    const mv_layout_t* m = Pmr171MainView_Layout();
-    if (m != NULL && m->spec.y > 0) { UiLcdHy28_DrawFullRect(m->spec.x, m->spec.y - 1, 1, m->spec.w, C(faint)); }   /* vMain's boundary: the top area's last row */
     Pmr171MainView_SMeterScale();
     keybar_draw();
     Pmr171MainView_Refresh();
@@ -377,7 +375,7 @@ static void vfo_left(void)
     snprintf(s, sizeof s, "%s %s", lbl, v);
     snprintf(p, sizeof p, "%-17.17s", s);   /* spaces cover a longer old one; 17 cells end left of the step */
     const uint8_t font = split ? MV_F_VFOB : MV_F_VFO;
-    const uint16_t top = text_top(m->vfo.y, m->vfo.h, 10, font);
+    const uint16_t top = text_top(m->vfo.y, m->vfo.h, 13, font);
     const uint16_t end = Pmr171Font_Print(m->vfo.x, top, p, col(split ? MV_AMB : MV_DIM), Black, font);
     const uint8_t h = Pmr171Font_Height(font), old_h = Pmr171Font_Height(vfo_font);
     if (old_h > h) { UiLcdHy28_DrawFullRect(m->vfo.x, top + h, old_h - h, end - m->vfo.x, Black); }   /* semibold's taller cell */

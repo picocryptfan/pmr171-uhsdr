@@ -40,9 +40,9 @@ _Static_assert(UK_ID_MODE_KEYS + 1u == EEPROM_FIRST_UNUSED, "the ids end at the 
 _Static_assert(UK_STEPS == 7, "SET's step row has seven choices");
 
 #define W 320
-#define F10  P171_FONT_10
-#define F11  P171_FONT_11
-#define F11B P171_FONT_11B
+#define F10  P171_FONT_13
+#define F11  P171_FONT_14
+#define F11B P171_FONT_14B
 #define F28B P171_FONT_28B
 #define F17B P171_FONT_17B
 #define F53B P171_FONT_53B   /* ASCII 32-63 only: digits and '.' */
