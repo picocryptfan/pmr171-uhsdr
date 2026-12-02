@@ -5,6 +5,7 @@
 #include "ui_lcd_hy28.h"
 #include "radio_management.h"
 #include "ui_spectrum.h"
+#include "ui_configuration.h"
 #include "pmr171_tune_glue.h"
 #include "pmr171_meters_glue.h"
 #include "pmr171_mainview_glue.h"
