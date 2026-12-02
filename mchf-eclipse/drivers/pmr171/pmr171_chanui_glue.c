@@ -343,6 +343,7 @@ static void scan_tick(void)
     if (o.retune) {
         if (sc_mem) set_cat_mode(o.mode);
         df.tune_new = o.hz;
+        if (o.active) { chanui_scan_hz(&cui, o.hz); cui_dirty = 1; }   /* the scan line shows it */
     }
     if (!o.active) {
         chanui_scan_state(&cui, false, o.stop, o.mem);
