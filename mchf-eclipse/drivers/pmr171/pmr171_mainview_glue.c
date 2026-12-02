@@ -102,7 +102,7 @@ void Pmr171MainView_ApplyLayout(void)
     layout.BOTTOM_BAR.y = m->keybar.y;
     ts.Layout = &layout;
     ts.spectrum_size = SPECTRUM_BIG;                       /* no title row */
-    ts.graticulePowerupYpos = m->spec.y + spec_h - 16;     /* the 16 px labels end the spectrum */
+    ts.graticulePowerupYpos = m->spec.y + spec_h;          /* no band: the scope's own rows end at the waterfall (graticule.h 0) */
 }
 
 static uint16_t strip_end;   /* items stop short of the clock and volts */

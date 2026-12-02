@@ -76,6 +76,10 @@ void UiSpectrum_CalculateLayout(const bool is_big, const UiArea_t* full_ptr, con
     slayout.graticule.x = slayout.draw.x;
     slayout.graticule.w = slayout.draw.w;
     slayout.graticule.h = 16;
+#ifdef PMR171_BOARD
+    extern bool Pmr171MainView_Active(void);   // pmr171_mainview_glue.h, included further down
+    if (Pmr171MainView_Active()) { slayout.graticule.h = 0; }   // vMain: no band, the waterfall starts under the scope
+#endif
 
     slayout.scope.x = slayout.draw.x;
     slayout.scope.y = slayout.title.y + slayout.title.h;
@@ -599,7 +603,7 @@ static void UiSpectrum_CreateDrawArea()
 #endif
 
     // Clear screen where frequency information will be under graticule
-    UiLcdHy28_DrawFullRect(slayout.graticule.x, slayout.graticule.y, slayout.graticule.h, slayout.graticule.w, SCOPE_BG);    // Clear screen under spectrum scope by drawing a single, black block (faster with SPI!)
+    if (slayout.graticule.h > 0) UiLcdHy28_DrawFullRect(slayout.graticule.x, slayout.graticule.y, slayout.graticule.h, slayout.graticule.w, SCOPE_BG);    // Clear screen under spectrum scope by drawing a single, black block (faster with SPI!)
 
     //sd.wfall_DrawDirection=1;
 
@@ -1715,6 +1719,9 @@ static void UiSpectrum_RedrawSpectrum()
     		if((sd.RedrawType&Redraw_SCOPE) && SPECTRUM_DRAWS)
     		{
     			UiSpectrum_DrawScope(sd.Old_PosData, sd.FFT_Samples);
+#ifdef PMR171_BOARD
+    			if (Pmr171MainView_Active()) { UiSpectrum_DrawFrequencyBar(); }   // the edge labels lie on the trace: after it
+#endif
     		}
 
     		if(sd.RedrawType&Redraw_WATERFALL)
@@ -1881,12 +1888,11 @@ static void UiSpectrum_DrawFrequencyBar()
         const float32_t fc = (float32_t)RadioManagement_GetRXDialFrequency();   // the centre line
         const uint32_t lo = fc > half ? (uint32_t)((fc - half) / 1000.0f + 0.5f) : 0;   // kHz
         const uint32_t hi = (uint32_t)((fc + half) / 1000.0f + 0.5f);
-        const uint16_t y = slayout.graticule.y + slayout.graticule.h - 11;
-        UiLcdHy28_DrawFullRect(slayout.graticule.x, slayout.graticule.y, slayout.graticule.h, slayout.graticule.w, SCOPE_BG);
+        const uint16_t y = slayout.scope.y + slayout.scope.h - 11;   // vMain's drawSpec: in the scope's bottom rows, redrawn after each scope frame
         snprintf(txt, sizeof txt, "%lu.%03lu", (unsigned long)(lo / 1000), (unsigned long)(lo % 1000));
-        Pmr171Font_Print(slayout.graticule.x + 3, y, txt, Pmr171MainView_Dim(), SCOPE_BG, P171_FONT_13);   // P171 Mono 10 px, baseline 3 rows up
+        Pmr171Font_Print(slayout.scope.x + 3, y, txt, Pmr171MainView_Dim(), SCOPE_BG, P171_FONT_13);   // P171 Mono 10 px, baseline 3 rows up
         snprintf(txt, sizeof txt, "%lu.%03lu", (unsigned long)(hi / 1000), (unsigned long)(hi % 1000));
-        Pmr171Font_PrintRight(slayout.graticule.x + slayout.graticule.w - 3, y, txt, Pmr171MainView_Dim(), SCOPE_BG, P171_FONT_13);
+        Pmr171Font_PrintRight(slayout.scope.x + slayout.scope.w - 3, y, txt, Pmr171MainView_Dim(), SCOPE_BG, P171_FONT_13);
         return;
     }
 #endif
