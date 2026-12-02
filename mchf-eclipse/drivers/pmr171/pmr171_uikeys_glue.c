@@ -315,6 +315,7 @@ static int pop_y(int n, int rh)
 static void pop_frame(const mv_colours_t* c, int n, int rh, const char* title, const char* right)
 {
     const int h = 18 + n * rh + 4, x = 24, w = 272, y = pop_y(n, rh);
+    Pmr171MainView_Popup(true);   /* the main view's parts stop until uncover() */
     UiLcdHy28_DrawFullRect(x - 1, y - 1, h + 2, w + 2, col(c->amb));
     UiLcdHy28_DrawFullRect(x, y, h, w, col(c->panel));
     UiLcdHy28_DrawFullRect(x, y, 16, w, col(c->amb));
@@ -507,6 +508,7 @@ void Pmr171UiKeys_OpenPanel(unsigned panel)
 static void uncover(void)
 {
     list_drawn = -1;
+    Pmr171MainView_Popup(false);
     Pmr171MainView_DrawFrame();
     Pmr171MainView_SMeterScale();
     Pmr171MainView_Refresh();
