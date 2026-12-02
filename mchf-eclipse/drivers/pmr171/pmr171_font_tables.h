@@ -7,6 +7,15 @@
 
 #include <stdint.h>
 
+/* On the radio each font's data and glyph arrays sit in flash sectors 8-9 (bank 2, 0x08100000),
+ * not in bank 1 with the code: the PMR-171 linker script's .bank2_ro and its rule (read only
+ * from the main loop). Elsewhere they are plain const data. */
+#if defined(PMR171_BOARD) && defined(__arm__)
+#define P171_FONT_BANK2 __attribute__((section(".bank2_ro.font")))
+#else
+#define P171_FONT_BANK2
+#endif
+
 typedef struct { int8_t x; uint8_t y, w, h; uint16_t off; } p171_glyph_t;   /* box in the cell, 4-bit alpha at off */
 typedef struct
 {
