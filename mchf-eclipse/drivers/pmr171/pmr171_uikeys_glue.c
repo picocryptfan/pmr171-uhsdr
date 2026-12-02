@@ -560,9 +560,9 @@ static void apply(unsigned key, uint8_t kind, int arg)
         else st.msg = "That panel comes in a later image";
         break;
     case UK_A_APPS:        Pmr171UiApps_Open(); break;   /* the apps grid (pmr171_uiapps_glue.c) */
-    case UK_A_MODE_LIST:   list_drawn = -1; draw_list(); break;   /* MODE twice: the mode list */
+    case UK_A_MODE_LIST:   list_drawn = -1; draw_list(); break;   /* MODE: the Modes list */
     case UK_A_SET_MODE:    /* the mode list's pick, set up as a press's */
-    case UK_A_NEXT_MODE:   /* our press list (pmr171_modekey_glue.c) */
+    case UK_A_NEXT_MODE:   /* the old press list (pmr171_modekey_glue.c) */
         if (!Pmr171ModeKey_Set((unsigned)o.arg)) st.msg = "No mode change while sending";
         break;
     case UK_A_MODE_TICK:   pmr171_mode_keys = st.modes; list_drawn = -1; draw_list(); break;

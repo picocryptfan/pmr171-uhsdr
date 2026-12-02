@@ -1437,11 +1437,8 @@ void RadioManagement_SetDemodMode(uint8_t new_mode)
 
     if (new_mode == DEMOD_DIGI)
     {
-        if (ts.digital_mode == DigitalMode_None)
-        {
-            ts.digital_mode = 1;
-            // this maps to the first available digital mode (if any)
-        }
+        // pmr171: DigitalMode_None stays: DIGI with no codec, the audio to and from the USB sound card
+        // (UHSDR made it the first codec, FreeDV, so DIGI fell to FreeDV)
         RadioManagement_ChangeCodec(ts.digital_mode,1);
     }
     else if (ts.dmod_mode == DEMOD_DIGI)

@@ -36,10 +36,8 @@ unsigned Pmr171ModeKey_Now(void)
     case DEMOD_AM:  base = UK_MD_AM; break;
     case DEMOD_FM:  base = UK_MD_FM; break;
     case DEMOD_DIGI:
-        base = ts.digital_mode == DigitalMode_RTTY ? UK_MD_RTTY : ts.digital_mode == DigitalMode_BPSK ? UK_MD_PSK : UK_MODES;
-#ifdef USE_FREEDV
-        if (ts.digital_mode == DigitalMode_FreeDV) base = UK_MD_FDV;
-#endif
+        base = ts.digital_mode == DigitalMode_RTTY ? UK_MD_RTTY : ts.digital_mode == DigitalMode_BPSK ? UK_MD_PSK
+             : ts.digital_mode == DigitalMode_None ? UK_MD_DIGI : UK_MODES;
 #ifdef USE_FREEDV
         if (ts.digital_mode == DigitalMode_FreeDV) base = UK_MD_FDV;
 #endif
@@ -58,9 +56,10 @@ int Pmr171ModeKey_Set(unsigned m)
     switch (m)
     {
     case UK_MD_LSB: dm = DEMOD_LSB; break;
-    case UK_MD_CW:  dm = DEMOD_CW; break;   /* CW keeps its side: hold MODE flips it */
+    case UK_MD_CW:  dm = DEMOD_CW; break;   /* CW keeps its side */
     case UK_MD_AM:  dm = DEMOD_AM; break;
     case UK_MD_FM:  dm = DEMOD_FM; break;
+    case UK_MD_DIGI: dm = DEMOD_DIGI; break;   /* no codec: the USB sound card's audio */
     case UK_MD_RTTY: dm = DEMOD_DIGI; dig = DigitalMode_RTTY; break;
     case UK_MD_PSK:  dm = DEMOD_DIGI; dig = DigitalMode_BPSK; break;
 #ifdef USE_FREEDV
