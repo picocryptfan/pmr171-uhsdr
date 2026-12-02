@@ -599,6 +599,10 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     case UA_A_MARKER: swr_graph(); break;
     case UA_A_HOME:   home(); return false;
     case UA_A_PASS:   home(); return true;
+    case UA_A_MODE_LIST:   /* SET's MODE key row: the mode list over the home screen */
+        home();
+        Pmr171UiKeys_OpenModes();
+        return false;
     case UA_A_UHSDR_MENU:
         home();
         UiDriver_Pmr171Action(P171_UA_MENU);

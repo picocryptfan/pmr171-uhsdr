@@ -81,6 +81,7 @@ static int km_direct(void *ctx, unsigned input)
 
 static const keys_hooks_t km_hooks = { km_drive_low, km_release, km_read, km_direct, 0 };
 static keys_state_t km_state;
+static keys_dbl_t km_dbl = { KEYS_NONE, 0 };   /* the double press (keys_double) */
 static uint32_t km_phys;          /* the last scan's own keys, before the link's */
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 uint32_t Pmr171Oproto_LinkKeys(void);   /* pmr171_oproto_glue.c: KEY from the open protocol */
@@ -130,6 +131,7 @@ void Pmr171Keys_Init(void)
     g.Pin = GPIO_PIN_9;
     HAL_GPIO_Init(GPIOG, &g);
     keys_init(&km_state);
+    keys_dbl_init(&km_dbl);
     km_last_tick = HAL_GetTick();
 }
 
@@ -149,8 +151,14 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     link = Pmr171Oproto_LinkKeys();    /* the same debounce, long press and channel mode as the panel's */
 #endif
     /* the panel's LEFT takes control back: the link's keys stay out while it is down */
-    const keys_event_t ev = keys_step_src(&km_state, &keys_default_timing, bits, link, 1ul << KEY_LEFT,
-                                          (uint16_t)(dt > 1000u ? 1000u : dt));
+    const uint16_t step_ms = (uint16_t)(dt > 1000u ? 1000u : dt);
+    keys_event_t ev = keys_step_src(&km_state, &keys_default_timing, bits, link, 1ul << KEY_LEFT, step_ms);
+    uint32_t dbl = 0;   /* the keys with a double action on the screen shown: every other key stays immediate */
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    if (!Pmr171ChanUi_OwnsKeys())
+        dbl = Pmr171UiKeys_DoubleCodes();
+#endif
+    ev = keys_double(&km_dbl, &km_state, ev, dbl, KEYS_DOUBLE_MS, step_ms);
     if (km_state.active != km_active)   /* a new press is stable: it began a debounce time ago */
     {
         km_active = km_state.active;
@@ -180,7 +188,10 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     if (ev.kind != KEYS_EV_NONE)
         switch (uk_route(who, ev.code, ev.kind == KEYS_EV_LONG, uh)) {
         case UK_R_CHAN: Pmr171ChanUi_KeyEvent((uint8_t)ev.kind, ev.code); break;
-        case UK_R_OURS: Pmr171UiKeys_Event(ev.kind == KEYS_EV_LONG, ev.code); break;
+        case UK_R_OURS:
+            if (ev.kind == KEYS_EV_DOUBLE) Pmr171UiKeys_Double(ev.code);
+            else Pmr171UiKeys_Event(ev.kind == KEYS_EV_LONG, ev.code);
+            break;
         default: break;   /* UHSDR reads its buttons below; the rest do nothing */
         }
     pass = uk_uhsdr_mask(who, uh);

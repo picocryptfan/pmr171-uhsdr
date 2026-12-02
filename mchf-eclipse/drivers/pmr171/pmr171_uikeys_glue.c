@@ -30,11 +30,11 @@
 static uk_state_t st;
 static bool ready, uhsdr_has, bar_shown;
 static uint32_t last_tick;
-static struct { uint8_t key, is_long; int8_t arg; } q[8];
+static struct { uint8_t key, is_long; int8_t arg; } q[8];   /* is_long: 0 short, 1 long, 2 double */
 static uint8_t qh, qt;
 static mv_key_t bar[4];
 
-static void push(unsigned key, bool is_long, int arg)
+static void push(unsigned key, uint8_t is_long, int arg)
 {
     uint8_t n = (uint8_t)((qh + 1u) & 7u);
     if (n == qt)
@@ -78,7 +78,25 @@ void Pmr171UiKeys_Event(bool is_long, uint8_t code)
     int a = 0;
     const unsigned k = uk_key_of_code(code, &a);
     if (k < UK_KEYS)
-        push(k, is_long, a);
+        push(k, is_long ? 1u : 0u, a);
+}
+
+void Pmr171UiKeys_Double(uint8_t code)
+{
+    if (ts.menu_mode)
+        return;   /* never given there (Pmr171UiKeys_DoubleCodes) */
+    int a = 0;
+    const unsigned k = uk_key_of_code(code, &a);
+    if (k < UK_KEYS)
+        push(k, 2u, a);
+}
+
+uint32_t Pmr171UiKeys_DoubleCodes(void)
+{
+    if (!ready || ts.menu_mode || Pmr171UiApps_Up() || Pmr171UiModes_Up() || !Pmr171MainView_Active())
+        return 0;   /* every key immediate there */
+    st.asleep = ts.lcd_blanking_flag;
+    return uk_double_codes(&st);
 }
 
 bool Pmr171UiKeys_TakeTurn(int32_t d)
@@ -385,6 +403,19 @@ static void draw_list(void)
 }
 
 /* The list closed: the main view redrawn under it. */
+void Pmr171UiKeys_OpenModes(void)
+{
+    init_once();
+    st.modes = pmr171_mode_keys;
+    st.mode_now = (uint8_t)Pmr171ModeKey_Now();
+    uk_modes_open(&st);
+    UiDriver_LcdBlankingStartTimer();
+    list_drawn = -1;
+    draw_list();
+    Pmr171MainView_SetKeyBar(true);
+    bar_shown = true;
+}
+
 static void uncover(void)
 {
     list_drawn = -1;
@@ -397,7 +428,7 @@ static void uncover(void)
 
 void Pmr171UiKeys_Uncover(void) { uncover(); }
 
-static void apply(unsigned key, bool is_long, int arg)
+static void apply(unsigned key, uint8_t kind, int arg)
 {
     st.asleep = ts.lcd_blanking_flag;
     st.hz_now = df.tune_new;
@@ -407,7 +438,7 @@ static void apply(unsigned key, bool is_long, int arg)
     limits();
     st.modes = pmr171_mode_keys;
     st.mode_now = (uint8_t)Pmr171ModeKey_Now();
-    const uk_out_t o = uk_press(&st, key, is_long, arg);
+    const uk_out_t o = kind == 2u ? uk_double(&st, key, arg) : uk_press(&st, key, kind == 1u, arg);
     UiDriver_LcdBlankingStartTimer();
     if (o.closed == 1 || o.closed == 3)
         uncover();
@@ -434,6 +465,8 @@ static void apply(unsigned key, bool is_long, int arg)
         else st.msg = "That panel comes in a later image";
         break;
     case UK_A_APPS:        Pmr171UiApps_Open(); break;   /* the apps grid (pmr171_uiapps_glue.c) */
+    case UK_A_MODE_LIST:   list_drawn = -1; draw_list(); break;   /* MODE twice: the mode list */
+    case UK_A_SET_MODE:    /* the mode list's pick, set up as a press's */
     case UK_A_NEXT_MODE:   /* our press list (pmr171_modekey_glue.c) */
         if (!Pmr171ModeKey_Set((unsigned)o.arg)) st.msg = "No mode change while sending";
         break;
@@ -474,7 +507,8 @@ void Pmr171UiKeys_Poll(void)
     while (qt != qh)
     {
         const unsigned k = q[qt].key;
-        const bool l = q[qt].is_long;
+        const uint8_t kind = q[qt].is_long;
+        const bool l = kind == 1u;
         const int a = q[qt].arg;
         qt = (uint8_t)((qt + 1u) & 7u);
         if (ts.menu_mode)
@@ -494,7 +528,7 @@ void Pmr171UiKeys_Poll(void)
         else if (k == UK_LR && !l && Pmr171Oproto_PanelKey(a > 0))
             continue;   /* a link's accept, refusal or take-back: the link code checks the press */
 #endif
-        apply(k, l, a);
+        apply(k, kind, a);
         pressed = true;
     }
     st.bar_always = pmr171_key_labels;
