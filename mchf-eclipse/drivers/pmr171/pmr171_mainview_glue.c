@@ -265,10 +265,9 @@ static void vfo_right(void)
     s_last_col = c;
     const uint16_t r = m->vfo.x + m->vfo.w;
     const uint16_t sy = text_top(m->vfo.y, m->vfo.h, 15, MV_F_VFOB);
-    const uint16_t x = Pmr171Font_PrintRight(r, sy, s, c, Black, MV_F_VFOB);   /* its own box: never over the step */
-    uint16_t from = s_start > step_end ? s_start : step_end;   /* a longer old value: cleared from its start, not over the step */
-    if (s_start && from < x) { UiLcdHy28_DrawFullRect(from, sy, Pmr171Font_Height(MV_F_VFOB), x - from, Black); }
-    s_start = x;
+    const uint16_t from = s_start > step_end ? s_start : step_end;   /* the old value's box, not over the step */
+    if (s_start && from < r && from != r - Pmr171Font_Width(s, MV_F_VFOB)) { UiLcdHy28_DrawFullRect(from, sy, Pmr171Font_Height(MV_F_VFOB), r - from, Black); }   /* a value of another width: its old box cleared whole first */
+    s_start = Pmr171Font_PrintRight(r, sy, s, c, Black, MV_F_VFOB);   /* its own box: never over the step */
 }
 
 void Pmr171MainView_SMeter(uint8_t count)

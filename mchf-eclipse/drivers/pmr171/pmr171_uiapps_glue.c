@@ -139,7 +139,7 @@ static void tile(unsigned i)
     if (i < 9)
     {
         char d[2] = { (char)('1' + i), 0 };
-        text(x + 7, y + 13, d, sel ? ink : col(c->dim), bg, F11, 0);
+        text(x + 7, y + 15, d, sel ? ink : col(c->dim), bg, F11, 0);
     }
     text(x + 40, y + 38, ua_apps[n].code, sel ? ink : col(c->fg), bg, F17B, 1);
     text(x + 40, y + 55, ua_apps[n].name, sel ? ink : col(c->dim), bg, F10, 1);
@@ -409,6 +409,7 @@ static const char *band_name(void)
     return "";
 }
 
+static int swr_mk_x = W;   /* the marker line's first x on screen */
 static int swr_y(int tenths) { return 196 - (tenths - 10) * 132 / 30; }   /* Y(s) for s up to 4 */
 
 static void swr_graph(void)
@@ -427,7 +428,7 @@ static void swr_graph(void)
     }
     const uint32_t mk = s.mk > bw ? bw : s.mk;
     rect(24 + (int)((uint64_t)mk * 290u / (bw ? bw : 1)), 60, 1, 140, col(c->fg));
-    text(160, 120, "No sweep run: the sweep transmits.", col(c->dim), bg, F11, 1);
+    text(160, 134, "No sweep run: the sweep transmits.", col(c->dim), bg, F11, 1);
     snprintf(t, sizeof t, "%lu.%03lu", (unsigned long)(s.band_lo / 1000000u), (unsigned long)(s.band_lo / 1000u % 1000u));
     text(24, 206, t, col(c->dim), bg, F10, 0);
     snprintf(t, sizeof t, "%lu.%03lu", (unsigned long)(s.band_hi / 1000000u), (unsigned long)(s.band_hi / 1000u % 1000u));
@@ -436,9 +437,12 @@ static void swr_graph(void)
     const char *mf = mv_fmt_freq(s.band_lo + mk, f);
     while (*mf == ' ') mf++;
     snprintf(t, sizeof t, "marker %s", mf);
-    rect(160, 17, 160, 34, bg);
-    text(316, 28, t, col(c->dim), bg, F11, 2);
-    text(316, 41, "SWR --", col(c->fg), bg, F11B, 2);
+    const int mx = 316 - Pmr171Font_Width(t, F11), wx = 316 - Pmr171Font_Width("SWR --", F11B);
+    const int nx = mx < wx ? mx : wx, cx = nx < swr_mk_x ? (nx < 173 ? 173 : nx) : swr_mk_x;   /* "no sweep run" ends at 172 */
+    rect(cx, 16, W - cx, 36, bg);   /* the old marker line's whole box, never under "no sweep run" */
+    swr_mk_x = nx;
+    text(316, 29, t, col(c->dim), bg, F11, 2);
+    text(316, 42, "SWR --", col(c->fg), bg, F11B, 2);
 }
 
 static void swr_bottom(void)
@@ -462,10 +466,11 @@ static void draw_swr(void)
     swr_band();
     snprintf(t, sizeof t, "no sweep yet, %s", band_name());
     strip("VSWR", t, NULL);
-    rect(0, 16, 160, 36, bg);
+    rect(0, 16, W, 36, bg);   /* the head under the strip's 16 rows */
+    swr_mk_x = W;
     text(4, 44, "--", col(c->amb), bg, F28B, 0);
-    text(78, 28, "best SWR", col(c->dim), bg, F11, 0);
-    text(78, 41, "no sweep run", col(c->fg), bg, F11, 0);
+    text(72, 29, "best SWR", col(c->dim), bg, F11, 0);
+    text(72, 42, "no sweep run", col(c->fg), bg, F11, 0);
     swr_graph();
     swr_bottom();
 }
@@ -494,16 +499,16 @@ static void linked_freq(void)
     text(160, 66, t, col(c->fg), bg, Pmr171Font_Width(t, F53B) <= W ? F53B : F28B, 1);   /* 100 MHz and up: 28 px */
 }
 
-/* vLinked's S and AF bars: 250 px from x 18, the value right at 314 */
+/* vLinked's S and AF bars: 244 px from x 24 (the label's 16 rows fit left of it), the value right at 314 */
 static void linked_bar(int y, const char *l, unsigned milli, uint16_t fill, const char *v)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->bg);
-    const int f = (int)((milli > 1000u ? 1000u : milli) * 250u / 1000u);
+    const int f = (int)((milli > 1000u ? 1000u : milli) * 244u / 1000u);
     text(6, y + 8, l, col(c->dim), bg, F11, 0);
-    rect(18, y, f, 8, fill);
-    rect(18 + f, y, 250 - f, 8, col(c->faint));
-    rect(270, y - 3, W - 270, 14, bg);
+    rect(24, y, f, 8, fill);
+    rect(24 + f, y, 244 - f, 8, col(c->faint));
+    rect(270, y + 8 - Pmr171Font_Ascent(F11B), W - 270, Pmr171Font_Height(F11B), bg);   /* the old value's whole box */
     text(314, y + 8, v, col(c->fg), bg, F11B, 2);
 }
 
