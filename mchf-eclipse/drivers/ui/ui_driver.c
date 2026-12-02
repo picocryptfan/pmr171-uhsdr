@@ -671,6 +671,12 @@ static void UiDriver_LeftBoxDisplay(const uint8_t row, const char *label, bool e
 	uint32_t bg_color = encoder_active?Orange:Blue;
 	uint32_t brdr_color = encoder_active?Orange:Blue;
 
+#ifdef PMR171_BOARD
+	// the main view's layout has no left boxes: UHSDR's place for them (R320240_LEFTBOXES_IND) lies inside the
+	// scope or waterfall of every layout, and the scope keeps what it doesn't redraw (the 1/2 layout
+	// showed a "DSP" box); the DSP and filter state show in the top area's strip instead
+	if (Pmr171MainView_Active()) { return; }
+#endif
 	uint16_t posX, posY;
 	if(ts.Layout->LEFTBOXES_MODE==MODE_HORIZONTAL)
 	{
