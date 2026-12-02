@@ -57,6 +57,7 @@ SECTIONS
 		*(.ARM.exidx* .gnu.linkonce.armexidx.*)
 	} > rom 
 	__exidx_end = .;
+	__etext = .;
 
 	/* Flash sectors 8-9 (bank 2): large read-only tables marked .bank2_ro (the JS8 word list,
 	   firmware/js8/js8_tables.h JS8_BANK2), never code. Bank 2 also holds the stores (sectors
@@ -69,10 +70,11 @@ SECTIONS
 	{
 		*(.bank2_ro*)
 	} > rom2
-	__etext = .;
 	
-	/* _sidata is used in coide startup code */
-	_sidata = __etext;
+	/* _sidata is where the startup code copies .data from: .data's own load address in bank 1,
+	   not the location counter, which after .bank2_ro points past the end of sector 8.
+	   tools/check-pmr171-layout.sh check 6 checks it. */
+	_sidata = LOADADDR(.data);
 
 
 
