@@ -179,10 +179,8 @@ void Pmr171MainView_Refresh(void)
             | (uint32_t)ts.dsp.nb_setting << 24;
     pmr171_diag.rx_store = (pmr171_diag.rx_store & 0xFFFF0000u)
             | (ts.filters_p ? (FilterInfo[ts.filters_p->id].width & 0xFFFFu) : 0);
-    char pw[12];
-    UiDriver_Power2String(pw, sizeof pw, ts.power);
-    snprintf(st, sizeof st, "PA %s", pw);
-    strip_text(&x, y, st, C(dim), sb);
+    char pw[24];
+    strip_text(&x, y, mv_fmt_pa(ts.power_level == PA_LEVEL_FULL, ts.power, pw), C(dim), sb);   /* FULL as the H range, as the CAT's high power */
     if (x < rx) { UiLcdHy28_DrawFullRect(x, y, fh, rx - x, sb); }   /* what an item that got shorter left */
     Pmr171MainView_StepMark();
     /* the VFO line: the other VFO (TX in split) and the step, baseline 10 of the band */
