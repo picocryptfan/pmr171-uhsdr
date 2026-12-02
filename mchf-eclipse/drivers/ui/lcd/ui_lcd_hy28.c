@@ -95,11 +95,19 @@
 #ifdef PMR171_CAT
 #define PMR171_SPI_DMA
 #include "spidma.h"
+#include "spibus.h"
+void UiLcdHy28_Pmr171_SpiFor(unsigned user);
+int Pmr171Keys_MenuHeldAtStart(void);   // pmr171_keys_glue.c
+static uint8_t pmr171_spi_slow;
+#define PMR171_SPI_FOR(u) UiLcdHy28_Pmr171_SpiFor(u)
 #endif
 void UiLcdHy28_Pmr171_SpiIdle(void);
 #define PMR171_SPI_WAIT() UiLcdHy28_Pmr171_SpiIdle()
 #else
 #define PMR171_SPI_WAIT() do { } while (0)
+#endif
+#ifndef PMR171_SPI_FOR
+#define PMR171_SPI_FOR(u) do { } while (0)
 #endif
 
 mchf_display_t mchf_display;
@@ -703,6 +711,9 @@ void UiLcdHy28_SpiInit(bool hispeed, mchf_display_types_t display_type)
         {
             Error_Handler();
         }
+#ifdef PMR171_SPI_DMA
+        pmr171_spi_slow = Pmr171Keys_MenuHeldAtStart() != 0;   // the way back if 32 MHz garbles
+#endif
     }
 #endif
     // Enable the SPI periph
@@ -926,6 +937,7 @@ static inline void UiLcdHy28_SpiSendByte(uint8_t byte)
     uint8_t dummy;
 #ifdef PMR171_BOARD
     PMR171_SPI_WAIT();
+    PMR171_SPI_FOR(SPIBUS_PANEL_WRITE);
     const HAL_StatusTypeDef st = HAL_SPI_TransmitReceive(&hspi2, &byte, &dummy,1,SPI_TIMEOUT);
     pmr171_diag.lcd_bytes++;
     if (PMR171_BOOT_LCD_DC_PORT->ODR & PMR171_BOOT_LCD_DC_PIN)
@@ -967,6 +979,7 @@ static uint32_t UiLcdHy28_Pmr171_SpiBytes(const uint8_t* b, uint32_t n)
 {
     static uint8_t rx[PMR171_SPI_PIXELS * 2u];
     uint32_t failed = 0;
+    PMR171_SPI_FOR(SPIBUS_PANEL_WRITE);
     while (n)
     {
         const uint32_t k = n < sizeof rx ? n : sizeof rx;
@@ -1079,6 +1092,11 @@ static void Pmr171Dma_Init(void)
     d->CR = DMA_SxCR_DIR_0 | DMA_SxCR_MINC;      // memory to SPI2, bytes, low priority, no interrupts
     d->FCR = DMA_SxFCR_DMDIS | DMA_SxFCR_FTH_0;  // FIFO half full
     DMA1->HIFCR = PMR171_DMA_S4_FLAGS;
+    /* MX_DMA_Init enables this stream's interrupt (CubeMX, priority 0) for the HAL's handle;
+     * these runs set no interrupt enable and are waited out by polling, so it stays masked
+     * and a stray request can't enter the HAL handler with a handle these runs bypass */
+    HAL_NVIC_DisableIRQ(DMA1_Stream4_IRQn);
+    NVIC_ClearPendingIRQ(DMA1_Stream4_IRQn);
     spidma_init(&pmr171_dma, &pmr171_dma_ops, pmr171_dma_buf[0], pmr171_dma_buf[1], PMR171_DMA_PIXELS);
 }
 
@@ -1094,6 +1112,32 @@ static void UiLcdHy28_Pmr171_DmaDiag(uint32_t timeouts_before)
                              | (s->timeouts > 0xFFFFu ? 0xFFFFu : s->timeouts) << 16;
 }
 #endif
+
+#ifdef PMR171_SPI_DMA
+// pmr171_spi_slow (above): MENU held at power-on, panel writes stay at 8 MHz
+
+/* rx-waterfall-2: SPI2's divider for this user's next transfer (spibus.h). Only between
+ * transfers: every caller runs in the main loop and a moved divider first waits out a
+ * pixel run in flight; the HAL's polled transfers end with SPE off, and CFG1 can only be
+ * written with SPE off. */
+void UiLcdHy28_Pmr171_SpiFor(unsigned user)
+{
+    const uint32_t div = spibus_div(user, pmr171_spi_slow);
+    if ((SPI2->CFG1 & SPIBUS_MBR_MASK) != spibus_cfg1(0u, div))
+    {
+        UiLcdHy28_Pmr171_SpiIdle();
+        SPI2->CR1 &= ~SPI_CR1_SPE;
+        SPI2->CFG1 = spibus_cfg1(SPI2->CFG1, div);
+        hspi2.Init.BaudRatePrescaler = SPI2->CFG1 & SPIBUS_MBR_MASK;
+    }
+}
+#endif
+
+// the BK4819 glue's call before each of its transfers (8 MHz)
+void UiLcdHy28_Pmr171_SpiForBk4819(void)
+{
+    PMR171_SPI_FOR(SPIBUS_BK4819);
+}
 
 // every SPI2 user and panel command waits out a pixel run in flight (main loop only)
 void UiLcdHy28_Pmr171_SpiIdle(void)
@@ -1121,6 +1165,7 @@ static void UiLcdHy28_Pmr171_SpiPixels(const uint16_t* pixel, uint32_t len)
     {
         Pmr171Dma_Init();
     }
+    PMR171_SPI_FOR(SPIBUS_PANEL_WRITE);
     const uint32_t t = pmr171_dma.timeouts;
     spidma_pixels(&pmr171_dma, pixel, len, SPI_TIMEOUT);   // returns with the last run on the wire
     UiLcdHy28_Pmr171_DmaDiag(t);
@@ -1187,6 +1232,7 @@ uint8_t UiLcdHy28_SpiReadByte()
     uint8_t retval = 0;
 
     PMR171_SPI_WAIT();
+    PMR171_SPI_FOR(SPIBUS_PANEL_READ);
     /* Send a Transmit a dummy byte and Receive Byte through the SPI peripheral */
     HAL_SPI_TransmitReceive(&hspi2, &dummy,&retval,1,SPI_TIMEOUT);
 
@@ -1200,6 +1246,7 @@ uint8_t UiLcdHy28_SpiReadByteFast()
 #ifdef USE_SPI_HAL
     uint8_t dummy = 0;
     PMR171_SPI_WAIT();
+    PMR171_SPI_FOR(SPIBUS_PANEL_READ);
     HAL_SPI_TransmitReceive(&hspi2, &dummy, &retval,1,SPI_TIMEOUT);
 #else
 
@@ -2644,6 +2691,7 @@ static uint32_t UiLcdHy28_St7789_Read(uint8_t cmd, uint8_t* out, uint16_t n)
     uint8_t rx[2];
     uint8_t zero[8] = { 0 };
     PMR171_SPI_WAIT();
+    PMR171_SPI_FOR(SPIBUS_PANEL_READ);
     UiLcdHy28_Pmr171_LogCmd(cmd, 2u);
     mchf_display.WriteIndexSpi_Prepare();
     UiLcdHy28_SpiLcdCsEnable();

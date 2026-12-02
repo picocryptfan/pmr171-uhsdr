@@ -135,6 +135,16 @@ void Pmr171Keys_Init(void)
     km_last_tick = HAL_GetTick();
 }
 
+/* rx-waterfall-2: MENU held while the radio powers on (one raw scan, no debounce): the
+ * panel's writes stay at 8 MHz until the next power-on (ui_lcd_hy28.c) */
+int Pmr171Keys_MenuHeldAtStart(void)
+{
+    Pmr171Keys_Init();
+    const uint32_t bits = keys_scan_raw(&km_hooks, keys_pmr171_matrix, keys_pmr171_matrix_count,
+                                        keys_pmr171_direct, KEYS_DIRECT);
+    return (bits >> KEY_MENU) & 1u;
+}
+
 uint32_t Pmr171Keys_Scan(uint32_t *raw)
 {
     uint32_t now = HAL_GetTick();

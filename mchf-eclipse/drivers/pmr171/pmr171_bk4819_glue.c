@@ -10,6 +10,7 @@
 
 extern SPI_HandleTypeDef hspi2;
 void UiLcdHy28_Pmr171_SpiIdle(void); /* waits out a panel pixel run on SPI2 */
+void UiLcdHy28_Pmr171_SpiForBk4819(void); /* SPI2 back to 8 MHz after a panel write */
 
 static uint8_t bk_started;  /* the start-up went out whole */
 static uint8_t bk_missed;   /* a write in this sequence was not sent */
@@ -38,6 +39,7 @@ void __attribute__((noinline)) Pmr171Bk_Send(void *ctx, const uint8_t frame[3])
         return;
     }
     UiLcdHy28_Pmr171_SpiIdle();
+    UiLcdHy28_Pmr171_SpiForBk4819();
     GPIO_ResetBits(PMR171_FULL_BK4819_SEL_PORT, PMR171_FULL_BK4819_SEL_PIN);
     if (HAL_SPI_Transmit(&hspi2, (uint8_t *)frame, 3, 6) != HAL_OK)
     {
