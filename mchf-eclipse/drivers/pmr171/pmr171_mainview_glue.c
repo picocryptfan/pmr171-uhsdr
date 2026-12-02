@@ -19,7 +19,7 @@
 #include <string.h>
 
 #define MV_FONT_SMALL 4   /* 8x8: the mockup's 8 and 9 px text */
-#define MV_CW         8
+#define MV_CW         (Pmr171Font_Width("0", MV_F_VFO))   /* the 14 px advance (was 8, the 8x8 font) */
 #define MV_F_STRIP    P171_FONT_14    /* the strip and the key line words: 11 px (the mockup's 9 before fonts-2) */
 #define MV_F_KEY      P171_FONT_14B   /* the key line keys: 11 px semibold */
 #define MV_F_SCALE    P171_FONT_13    /* the S-meter scale: 10 px */
@@ -369,16 +369,16 @@ static void vfo_left(void)
     if (m == NULL) { return; }
     const bool split = is_splitmode(), vfo_b = is_vfo_b();
     const char* lbl = split ? (vfo_b ? "TX A" : "TX B") : (vfo_b ? "A" : "B");
-    char f[12], s[24], p[24];
+    char f[12], s[24];
     const char* v = vfo_hz_set ? mv_fmt_freq((uint32_t)vfo_hz, f) : "";
     while (*v == ' ') { v++; }
     snprintf(s, sizeof s, "%s %s", lbl, v);
-    snprintf(p, sizeof p, "%-17.17s", s);   /* spaces cover a longer old one; 17 cells end left of the step */
     const uint8_t font = split ? MV_F_VFOB : MV_F_VFO;
     const uint16_t top = text_top(m->vfo.y, m->vfo.h, 13, font);
-    const uint16_t end = Pmr171Font_Print(m->vfo.x, top, p, col(split ? MV_AMB : MV_DIM), Black, font);
+    const uint16_t end = Pmr171Font_Print(m->vfo.x, top, s, col(split ? MV_AMB : MV_DIM), Black, font);
+    if (end < m->step_x) { UiLcdHy28_DrawFullRect(end, top, Pmr171Font_Height(font), m->step_x - end, Black); }   /* a longer old one, up to the step: never over it */
     const uint8_t h = Pmr171Font_Height(font), old_h = Pmr171Font_Height(vfo_font);
-    if (old_h > h) { UiLcdHy28_DrawFullRect(m->vfo.x, top + h, old_h - h, end - m->vfo.x, Black); }   /* semibold's taller cell */
+    if (old_h > h) { UiLcdHy28_DrawFullRect(m->vfo.x, top + h, old_h - h, m->step_x - m->vfo.x, Black); }   /* semibold's taller cell */
     vfo_font = font;
 }
 

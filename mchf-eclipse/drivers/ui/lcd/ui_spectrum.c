@@ -1455,6 +1455,9 @@ static float32_t  UiSpectrum_ScaleFFTValue(const float32_t value, float32_t* min
     return  (sig < 1)? 1 : sig;
 }
 
+#ifdef PMR171_BOARD
+#define PMR171_SCOPE_FLOOR 5.0f   /* rows above the scope's bottom the AGC puts the lowest bin */
+#endif
 static void UiSpectrum_ScaleFFT(float32_t dest[], float32_t source[], float32_t* min_p )
 {
     // not an in-place algorithm
@@ -1696,7 +1699,12 @@ static void UiSpectrum_RedrawSpectrum()
     		}
 
     		// Adjust the sliding window so that the lowest signal is always black
-    		sd.display_offset -= sd.agc_rate*min1/5;
+    #ifdef PMR171_BOARD
+    		/* the mockup's drawSpec: the noise floor about 5 rows up (-123 dBm on a -130 bottom), not on the bottom row */
+    		sd.display_offset -= sd.agc_rate*(min1 - PMR171_SCOPE_FLOOR)/5;
+#else
+		sd.display_offset -= sd.agc_rate*min1/5;
+#endif
     	}
     	sd.state++;
     	break;
