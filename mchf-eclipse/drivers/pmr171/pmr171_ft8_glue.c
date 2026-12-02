@@ -219,20 +219,21 @@ int Pmr171Ft8_TxMsg(struct oproto_msg *m)
 /* the audio interrupt, TX from USB audio: while a send is keyed it replaces the samples */
 void Pmr171Ft8_TxAudio(AudioSample_t *a, uint16_t n)
 {
-    if (!tx_audio) return;
+    const uint8_t js = Pmr171Js8_TxAudio();         /* a JS8 send (pmr171_js8_glue.c): 1 silence, 2 its samples */
+    if (!tx_audio && !js) return;
     struct fx_tx *const t = tx_buf;
     uint16_t i = 0;
-    if (tx_audio == 2u && t && !tx_done && ts.txrx_mode == TRX_MODE_TX) {
+    if (ts.txrx_mode == TRX_MODE_TX && (js ? js == 2u : tx_audio == 2u && t && !tx_done)) {
         float f[32];
         while (i < n) {
             const uint32_t k = n - i < 32u ? n - i : 32u;
-            const uint32_t got = fx_tx_fill(t, f, k);
+            const uint32_t got = js ? Pmr171Js8_TxFill(f, k) : fx_tx_fill(t, f, k);
             for (uint32_t j = 0; j < got; j++) {
                 const float v = f[j] * FT8_TX_LEVEL;
                 a[i + j].l = a[i + j].r = (__typeof__(a->l))v;
             }
             i += (uint16_t)got;
-            if (got < k) { tx_done = 1; break; }
+            if (got < k) { if (!js) tx_done = 1; break; }
         }
     }
     for (; i < n; i++) a[i].l = a[i].r = 0;
@@ -253,8 +254,10 @@ static bool other_tx(void)
 /* a send keyed, from its key-up until its unkey: the PTT handler holds TX on, as for VOX */
 bool Pmr171Ft8_Holding(void)
 {
-    return fx_run_keyed(&RUN);
+    return fx_run_keyed(&RUN) || Pmr171Js8_Keyed();
 }
+
+uint8_t Pmr171Ft8_Others(void) { return (uint8_t)((other_tx() ? 1u : 0u) | (other_holds() ? 2u : 0u)); }
 
 static void send_tick(uint32_t now, int64_t utc)
 {
@@ -418,6 +421,7 @@ void Pmr171Ft8_Tick(void)
 #ifndef PMR171_RX_ONLY
     if (!E) dec_busy = false;
     send_tick(now, (int64_t)now + off);
+    Pmr171Js8_SendTick(now, off);                   /* JS8's send: ticked when closed too, so a mode change unkeys */
 #endif
     if (Pmr171Js8_IsOpen())
     {

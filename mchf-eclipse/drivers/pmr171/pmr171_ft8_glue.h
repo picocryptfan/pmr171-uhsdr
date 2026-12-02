@@ -26,6 +26,7 @@ const struct fx_decode *Pmr171Ft8_Decodes(int *n, uint32_t *gen);  /* the last s
 #define Pmr171Ft8_Holding() ((_Bool)0)
 #else
 _Bool Pmr171Ft8_Holding(void);                                      /* a send keyed: the PTT handler holds TX on */
+uint8_t Pmr171Ft8_Others(void);                                     /* bit 0 a key or another source's TX, bit 1 another source's */
 #endif                                          /* the main loop, each pass */
 void Pmr171Ft8_AudioTap(const float *x, uint16_t n, uint32_t rate); /* the audio interrupt, USB RX: a copy only */
 void Pmr171Ft8_SetMode(uint8_t mode);                               /* the link's FT8_CTL */
