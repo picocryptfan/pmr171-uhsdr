@@ -190,7 +190,9 @@ static bool mode_from_cat(uint8_t m, uint8_t *dmod, bool *cw_lsb)
     case CAT_M_CWL:  *dmod = DEMOD_CW;   *cw_lsb = true;  return true;
     case CAT_M_AM:   *dmod = DEMOD_AM;   return true;
     case CAT_M_NFM:  *dmod = DEMOD_FM;   return true;
-    case CAT_M_DIGI: *dmod = DEMOD_DIGI; return true;
+    case CAT_M_DIGI:   /* plain DIGI, no codec, unless a DIGI mode is on already */
+        if (ts.dmod_mode != DEMOD_DIGI) ts.digital_mode = DigitalMode_None;
+        *dmod = DEMOD_DIGI; return true;
     default:         return false;
     }
 }

@@ -289,7 +289,7 @@ static void mode_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
 {
     char t[24];
     const unsigned m = uk_mode_list[i];   /* row i's mode: its bit and name */
-    snprintf(t, sizeof t, "%s%s", (st.modes >> m) & 1u ? "on MODE" : "off", m == st.mode_now ? "  now" : "");
+    snprintf(t, sizeof t, "%s", m == st.mode_now ? "now" : "");
     pop_row(c, i, x, y, w, rh, uk_mode_name[m], t);
 }
 
@@ -413,10 +413,6 @@ static void panel_load(void)
         else if (r->src == UK_SRC_FDV)
             st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Fdv_PanelGet(r->ctl), 0);
 #endif
-#ifdef USE_FREEDV
-        else if (r->src == UK_SRC_FDV)
-            st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Fdv_PanelGet(r->ctl), 0);
-#endif
     }
 }
 
@@ -437,10 +433,6 @@ static void panel_set(unsigned i)
     else if (r->src == UK_SRC_FDV)
         Pmr171Fdv_PanelSet(r->ctl, st.val[st.panel][i]);
 #endif
-#ifdef USE_FREEDV
-    else if (r->src == UK_SRC_FDV)
-        Pmr171Fdv_PanelSet(r->ctl, st.val[st.panel][i]);
-#endif
     else if (r->src == UK_SRC_MENU)
     {
         Pmr171Menu_ModeSet(r->ctl, st.val[st.panel][i]);
@@ -448,8 +440,15 @@ static void panel_set(unsigned i)
     }
 }
 
-/* The band list, as the mockup's drawPop for a list. Opened: the whole list; a row
- * move: only the two rows that changed. */
+/* The band list or the Modes list, as the mockup's drawPop for a list. At most
+ * LIST_VIS rows show, from y 56 (below the frequency) to the key bar at 224: a longer
+ * list scrolls a row at a time. Opened: the whole list; a row move: the two rows that
+ * changed, each cleared, upper first, and the row under them, since a row's text cell (16 px) runs
+ * 2 px into the next row (14 px); a scroll or a jump: every row, over a cleared area. */
+#define LIST_RH  14   /* the font's 16 px cell runs 2 px into the next row's blank top: no ink covered */
+#define LIST_VIS ((224 - 56 - 22) / LIST_RH)
+static int list_top;   /* the first row shown */
+
 static void draw_list(void)
 {
     const mv_layout_t* m = Pmr171MainView_Layout();
@@ -458,21 +457,40 @@ static void draw_list(void)
     const mv_colours_t* c = m->col;
     const bool modes = st.panel == UK_P_MODES;
     const int n = modes ? (int)UK_MODES : st.nb;
-    const int rh = 13, x = 24, w = 272, y = pop_y(n, rh);
+    const int v = n < LIST_VIS ? n : LIST_VIS;
+    const int rh = LIST_RH, x = 24, w = 272, y = pop_y(v, rh);
+    const int top0 = list_drawn >= 0 && list_drawn < n ? list_top : 0;
+    int top = top0;
+    if (st.row < top) top = st.row;
+    if (st.row >= top + v) top = st.row - v + 1;
+    if (top > n - v) top = n - v;
+    if (top < 0) top = 0;
+    list_top = top;
+    const int yb = y - top * rh;   /* row i at yb + 18 + i * rh */
     if (list_drawn >= 0 && list_drawn < n)
     {
-        if (list_drawn != st.row)
+        if (list_drawn == st.row)
+            return;
+        const int lo = list_drawn < st.row ? list_drawn : st.row, hi = list_drawn ^ st.row ^ lo;
+        if (top == top0 && hi - lo == 1)
         {
-            list_row(c, list_drawn, x, y, w, rh);
-            list_row(c, st.row, x, y, w, rh);
+            /* each of the two cleared first: its text changes weight, so is not drawn over in place */
+            const int fh = Pmr171Font_Height(P171_FONT_14);
+            UiLcdHy28_DrawFullRect(x + 2, yb + 18 + lo * rh, fh, w - 4, col(lo == st.row ? c->ambd : c->panel));
+            list_row(c, lo, x, yb, w, rh);
+            UiLcdHy28_DrawFullRect(x + 2, yb + 18 + hi * rh, fh, w - 4, col(hi == st.row ? c->ambd : c->panel));
+            list_row(c, hi, x, yb, w, rh);
+            if (hi + 1 < top + v)
+                list_row(c, hi + 1, x, yb, w, rh);
+            list_drawn = st.row;
+            return;
         }
-        list_drawn = st.row;
-        return;
+        UiLcdHy28_DrawFullRect(x + 2, y + 18, v * rh + 3, w - 4, col(c->panel));
     }
-    if (modes) pop_frame(c, n, rh, "Modes", "MODE ticks");
-    else pop_frame(c, n, rh, "Band", "MENU tunes there");
-    for (int i = 0; i < n; i++)
-        list_row(c, i, x, y, w, rh);
+    else if (modes) pop_frame(c, v, rh, "Modes", "");
+    else pop_frame(c, v, rh, "Band", "MENU tunes there");
+    for (int i = top; i < top + v; i++)
+        list_row(c, i, x, yb, w, rh);
     list_drawn = st.row;
 }
 
@@ -560,13 +578,10 @@ static void apply(unsigned key, uint8_t kind, int arg)
         else st.msg = "That panel comes in a later image";
         break;
     case UK_A_APPS:        Pmr171UiApps_Open(); break;   /* the apps grid (pmr171_uiapps_glue.c) */
-    case UK_A_MODE_LIST:   list_drawn = -1; draw_list(); break;   /* MODE twice: the mode list */
+    case UK_A_MODE_LIST:   list_drawn = -1; draw_list(); break;   /* MODE: the Modes list */
     case UK_A_SET_MODE:    /* the mode list's pick, set up as a press's */
-    case UK_A_NEXT_MODE:   /* our press list (pmr171_modekey_glue.c) */
         if (!Pmr171ModeKey_Set((unsigned)o.arg)) st.msg = "No mode change while sending";
         break;
-    case UK_A_MODE_TICK:   pmr171_mode_keys = st.modes; list_drawn = -1; draw_list(); break;
-    case UK_A_SIDEBAND:    UiDriver_Pmr171Action(P171_UA_SIDEBAND); break;
     case UK_A_NEXT_FILTER: UiDriver_Pmr171Action(P171_UA_FILTER); break;
     case UK_A_SWAP_AB:     UiDriver_Pmr171Action(P171_UA_SWAP); break;
     case UK_A_COPY_AB:     UiDriver_Pmr171Action(P171_UA_COPY); break;

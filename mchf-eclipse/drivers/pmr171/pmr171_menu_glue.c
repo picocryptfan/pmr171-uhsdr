@@ -6,6 +6,7 @@
  * its text, stepped.  No pointer is kept: many handlers step a copy on their stack. */
 #include "uhsdr_board.h"
 #include "radio_management.h"
+#include "ui_driver.h"
 #include "ui_menu.h"
 #include "ui_menu_internal.h"
 bool UiMenu_IsEnabled(const MenuDescriptor *entry);   /* ui_menu_internal.c; UHSDR's bool, before <stdbool.h> */
@@ -85,6 +86,7 @@ int32_t Pmr171Menu_ModeGet(unsigned ctl)
     case UK_MENU_FMDEV:   return RadioManagement_FmDevIs5khz() ? 1 : 0;
     case UK_MENU_TONE_TX: return (int32_t)ts.fm_subaudible_tone_gen_select;
     case UK_MENU_TONE_RX: return (int32_t)ts.fm_subaudible_tone_det_select;
+    case UK_MENU_DIGI_SB: return ts.digi_lsb ? 1 : 0;
     default:              return 0;
     }
 }
@@ -106,6 +108,13 @@ void Pmr171Menu_ModeSet(unsigned ctl, int32_t v)
     char options[48];
     if (ctl >= UK_MENU_ITEMS || ts.txrx_mode != TRX_MODE_RX)
         return;   /* the compressor and mic gain are TX items: not while transmitting */
+    if (ctl == UK_MENU_DIGI_SB)
+    {   /* DIGI's sideband: no menu item behind it */
+        ts.digi_lsb = v != 0;
+        if (ts.dmod_mode == DEMOD_DIGI)
+            UiDriver_SetDemodMode(DEMOD_DIGI);
+        return;
+    }
     for (unsigned n = 0; n < 128u; n++) {   /* capped above the widest item (mic gain, 2-99); an item that won't move stops at once */
         const int32_t cur = Pmr171Menu_ModeGet(ctl);
         if (cur == v)
@@ -124,6 +133,12 @@ void Pmr171Menu_ModeText(unsigned ctl, char *buf, unsigned n)
     buf[0] = 0;
     if (ctl >= UK_MENU_ITEMS)
         return;
+    if (ctl == UK_MENU_DIGI_SB)
+    {
+        strncpy(buf, ts.digi_lsb ? "LSB" : "USB", n - 1);
+        buf[n - 1] = 0;
+        return;
+    }
     const char *txt = mode_item(ctl, 0, options);
     while (*txt == ' ')
         txt++;

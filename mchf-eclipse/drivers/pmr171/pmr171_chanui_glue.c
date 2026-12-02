@@ -74,7 +74,9 @@ static void set_cat_mode(uint8_t m)
     case CAT_M_CWR:  set_mode(DEMOD_CW, 0); break;
     case CAT_M_CWL:  set_mode(DEMOD_CW, 1); break;
     case CAT_M_AM:   set_mode(DEMOD_AM, ts.cw_lsb); break;
-    case CAT_M_DIGI: set_mode(DEMOD_DIGI, ts.cw_lsb); break;
+    case CAT_M_DIGI:   /* plain DIGI, no codec, unless a DIGI mode is on already */
+        if (ts.dmod_mode != DEMOD_DIGI) ts.digital_mode = DigitalMode_None;
+        set_mode(DEMOD_DIGI, ts.cw_lsb); break;
     default:         set_mode(DEMOD_FM, ts.cw_lsb); break;
     }
 }
