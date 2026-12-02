@@ -79,6 +79,19 @@ defined in linker script */
 Reset_Handler:  
   ldr   sp, =_estack      /* set stack pointer */
 
+/* A bootloader may jump here with the caches on: the PMR-171's stock one leaves the I- and
+   D-cache and the MPU on (SWD, 2 Dec 2026: CCR 0x60200 at this vector). The copy and the
+   zeroing below would then sit in the D-cache as dirty lines, and main's SCB_EnableDCache
+   invalidates without cleaning, so up to 16 KB of them would be lost. Turn both caches off
+   first, as after a cold reset; lines left in the cache are the bootloader's and are dropped
+   when main turns the caches back on. */
+  ldr   r0, =0xE000ED14   /* SCB->CCR */
+  ldr   r1, [r0]
+  bic   r1, r1, #0x30000  /* DC (bit 16) and IC (bit 17) */
+  str   r1, [r0]
+  dsb
+  isb
+
 /* Copy the data segment initializers from flash to SRAM */  
   movs  r1, #0
   b  LoopCopyDataInit
