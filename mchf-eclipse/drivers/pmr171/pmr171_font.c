@@ -76,10 +76,12 @@ uint16_t Pmr171Font_Print(uint16_t x, uint16_t y, const char* s, uint16_t fg, ui
     if (s == NULL || y >= max_y) { return x; }
     const uint8_t h = (uint16_t)y + f->height > max_y ? (uint8_t)(max_y - y) : f->height;
     if (h < f->height) { pmr171_text_lost++; }
+#ifdef PMR171_PANELSIM
     {
         const uint16_t tw = Pmr171Font_Width(s, font);
         SIM_TEXT(x, y, x >= max_x ? 0 : tw > max_x - x ? max_x - x : tw, h, s, bg);
     }
+#endif
     uint16_t pal[16];
     for (uint8_t a = 0; a < 16; a++) { pal[a] = Pmr171Font_Blend(fg, bg, a); }
 
