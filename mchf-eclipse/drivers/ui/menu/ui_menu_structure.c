@@ -173,6 +173,7 @@ const MenuDescriptor confGroup[] =
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CLOCK, NULL, "Clock Source", UiMenuDesc("The clock: from GPS (the default), from the laptop, or set by hand. GPS CLOCK follows it. The SET page's row.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_TUNE_STEP, NULL, "Tuning Step", UiMenuDesc("The knob's step on the home screens, 1 Hz to 1 MHz. Pressing the knob changes it too. The SET page's row.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_SQL, NULL, "FM Squelch", UiMenuDesc("The FM squelch, 0 (open) to 20, as the FM panel's Squelch sets it.") },
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FDV_SQL, NULL, "FreeDV Squelch", UiMenuDesc("FreeDV's squelch off or on, as the FreeDV panel's Squelch sets it. On uses the panel's Squelch level.") },
 #endif
 #ifdef PMR171_CAT
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_IMPORT, NULL, "Import Channels", UiMenuDesc("Copies the stock firmware's channels in again, replacing every channel stored now. Press DEFLT to do it. Sector 14 is only read. Not during TX.") },

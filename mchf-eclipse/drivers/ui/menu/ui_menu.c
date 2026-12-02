@@ -53,6 +53,7 @@
 #include "pmr171_aprs_glue.h"
 #include "uiapps.h"
 #include "pmr171_uiapps_glue.h"
+#include "pmr171_fdv.h"
 #include "pmr171_dec_glue.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_modekey_glue.h"
@@ -2649,6 +2650,18 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &v, 0, FM_SQUELCH_MAX, 12, 1);
         if (var_change) { ts.fm_sql_threshold = v; }
         snprintf(options, 32, "%u", (unsigned)v);
+        break;
+    }
+    case CONFIG_PMR171_FDV_SQL:     // FreeDV squelch off or on, as the FreeDV panel's Squelch (PMR171_FDV_SQL)
+    {
+#ifdef USE_FREEDV
+        uint8_t v = Pmr171Fdv_PanelGet(PMR171_FDV_SQL) ? 1 : 0;
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &v, 0, 1, 0, 1);
+        if (var_change) { Pmr171Fdv_PanelSet(PMR171_FDV_SQL, v); }
+        snprintf(options, 32, "%s", Pmr171Fdv_PanelGet(PMR171_FDV_SQL) ? "ON" : "OFF");
+#else
+        snprintf(options, 32, "n/a");
+#endif
         break;
     }
     case CONFIG_PMR171_SCAN_PRIO:
