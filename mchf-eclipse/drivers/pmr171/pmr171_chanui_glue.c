@@ -1,14 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * PMR-171 open firmware: channel mode on the radio. firmware/chanui decides; this file
  * does what it asks with UHSDR's own calls: a recall sets the RX and TX frequency (split
- * on the other VFO), the mode (UHSDR picks the mode's filter), both tones and the power;
+ * on the other VFO), the mode, the channel's filter path (else the mode's), both tones and the power;
  * TX still goes through the TX check and the filter and PA bound, as any TX does. The
  * channel number goes where UHSDR shows its band memory, the rest on the text line.
  * Scans: firmware/scan, stepped here every 10 ms; PTT stops one at once.
+ * The channels list (BAND held) covers the main view while it is open, as our apps screens do.
  */
 #include "uhsdr_board.h"
 #include "audio_driver.h"
 #include "audio_management.h"
+#include "audio_filter.h"
 #include "radio_management.h"
 #include "ui_driver.h"
 #include "ui_configuration.h"
@@ -17,6 +19,9 @@
 #include "pmr171_tune_glue.h"
 #include "pmr171_chanui_glue.h"
 #include "pmr171_vox_glue.h"
+#include "pmr171_mainview_glue.h"
+#include "pmr171_uikeys_glue.h"
+#include "pmr171_font.h"
 #include "keys.h"
 #include "cat_proto.h"
 #include "chanui.h"
@@ -28,9 +33,9 @@ uint8_t pmr171_scan_range = 0, pmr171_scan_on_sig = 0, pmr171_scan_wait = 2, pmr
 uint16_t pmr171_scan_from = 1, pmr171_scan_to = 1000, pmr171_scan_prio = 0;
 
 static struct chanui cui;
-static uint8_t cui_ready, cui_dirty, cui_label_shown;
+static uint8_t cui_ready, cui_dirty, cui_label_shown, list_up;
 static const char *cui_note;
-static struct { uint32_t rx, other; uint8_t dmod, cw_lsb, split, gen, det, power; } saved;
+static struct { uint32_t rx, other; uint8_t dmod, cw_lsb, split, gen, det, power; uint16_t filter; } saved;
 static struct scan cui_scan;
 static uint8_t sc_key, sc_mem;
 static uint16_t sc_last = SCAN_NO_MEM;
@@ -91,11 +96,23 @@ static void set_split(uint32_t rx, uint32_t tx)
     if (want != is_splitmode()) UiDriver_SetSplitMode(want);
 }
 
+/* A channel's filter path, when UHSDR allows it in the mode: as the BW key would select it. */
+static void set_filter_path(uint16_t p)
+{
+    const uint16_t fmode = AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode);
+    if (!p || p >= AUDIO_FILTER_PATH_NUM || p == ts.filter_path
+        || !AudioFilter_IsApplicableFilterPath(PATH_ALL_APPLICABLE, fmode, (uint8_t)p))
+        return;
+    ts.filter_path_mem[fmode][0] = p;    /* the path the chain takes as last used */
+    AudioDriver_SetProcessingChain(ts.dmod_mode, false);
+}
+
 static void recall(uint16_t idx)
 {
     const chan_record_t *r = chan_get(idx);
     if (!chanui_in_use(idx)) return;
     set_cat_mode(r->rx_mode);
+    set_filter_path(chanui_filter(idx));             /* 0: the mode's, as set_cat_mode left it */
     df.tune_new = Pmr171BandPull_Recall(Pmr171Tune_Clamp(r->rx_hz)); /* applied by the main loop, as a CAT set; OUT-BAND-EN */
     set_split(r->rx_hz, r->tx_hz);
     set_tones(r->tx_ctcss, r->rx_ctcss);
@@ -103,6 +120,19 @@ static void recall(uint16_t idx)
     if (p) RadioManagement_SetPowerLevel(ts.band, (power_level_t)(CHANUI_POWERS - p));
     UiDriver_UpdateDisplayAfterParamChange();
     cui_dirty = 1;
+}
+
+/* The radio as it is now, for a save from the channels list. */
+static void read_vfo(struct chanui_vfo *v)
+{
+    const bool split = is_splitmode();
+    v->rx_hz = df.tune_new;
+    v->tx_hz = split ? other_vfo()->dial_value : df.tune_new;
+    v->mode = mode_to_cat(ts.dmod_mode);
+    v->tx_tone = (uint8_t)ts.fm_subaudible_tone_gen_select;
+    v->rx_tone = (uint8_t)ts.fm_subaudible_tone_det_select;
+    v->filter = ts.filter_path;
+    v->power = ts.power_level < CHANUI_POWERS ? (uint8_t)(CHANUI_POWERS - ts.power_level) : 0;
 }
 
 static void save_vfo(void)
@@ -115,14 +145,16 @@ static void save_vfo(void)
     saved.gen = (uint8_t)ts.fm_subaudible_tone_gen_select;
     saved.det = (uint8_t)ts.fm_subaudible_tone_det_select;
     saved.power = ts.power_level;
-    const struct chanui_vfo v = { saved.rx, saved.split ? saved.other : saved.rx, mode_to_cat(ts.dmod_mode),
-                                  saved.gen, saved.det };
+    saved.filter = ts.filter_path;
+    struct chanui_vfo v;
+    read_vfo(&v);
     chanui_set_vfo(&cui, &v);
 }
 
 static void restore_vfo(void)
 {
     set_mode(saved.dmod, saved.cw_lsb);
+    set_filter_path(saved.filter);
     df.tune_new = saved.rx;
     set_split(saved.rx, saved.split ? saved.other : saved.rx);
     set_tones(saved.gen, saved.det);
@@ -141,7 +173,8 @@ static void scan_begin(bool mem)
     const uint32_t now = HAL_GetTick();
     int e;
     if (mem) {
-        e = scan_start_memory(&cui_scan, &c, chanui_scan_mem, NULL, CHAN_COUNT, cui.cur, now);
+        const struct chanui_range *g = chanui_scan_ctx(&cui);   /* SET's two channels, or all */
+        e = scan_start_memory(&cui_scan, &c, chanui_scan_mem, (void *)(uintptr_t)g, CHAN_COUNT, chanui_scan_first(&cui), now);
     } else {
         const rfp_tune_limits_t l = Pmr171Tune_Limits();
         uint32_t lo = ts.band->tune, hi = ts.band->tune + ts.band->size;
@@ -150,6 +183,9 @@ static void scan_begin(bool mem)
                             df.tune_new, now);
     }
     if (e) { cui_note = mem ? "No channels to scan" : "No band to scan"; cui_dirty = 1; return; }
+    struct scan_target pt;
+    if (chanui_prio(pmr171_scan_prio, &pt))         /* SET's priority channel */
+        scan_set_priority(&cui_scan, &pt);
     sc_mem = mem;
     sc_key = cui.scan_dir < 0 ? SCAN_KEY_DOWN : SCAN_KEY_NONE;
     sc_last = SCAN_NO_MEM;
@@ -200,12 +236,69 @@ int Pmr171ChanUi_OwnsKeys(void) { return cui_ready && chanui_owns_keys(&cui); }
 
 int Pmr171ChanUi_Scanning(void) { return cui_ready && cui.scanning; }
 
+/* The channels list: black ground, the main view's fonts; one line a channel, the status line under them. */
+#define LIST_W    320
+#define LIST_ROWS 14u
+#define LIST_Y0   18
+#define LIST_RH   14
+#define LIST_SY   222
+
+static void list_rect(int x, int y, int w, int h, uint16_t c) { UiLcdHy28_DrawFullRect((uint16_t)x, (uint16_t)y, (uint16_t)h, (uint16_t)w, c); }
+
+static void draw_list(const char *line, int cur)
+{
+    const uint16_t top = chanui_list_top(cui.cur, LIST_ROWS, cui.count);
+    list_rect(0, 0, LIST_W, LIST_Y0, Black);
+    Pmr171Font_Print(4, 2, "CHANNELS", White, Black, P171_FONT_14);
+    Pmr171Font_PrintRight(LIST_W - 4, 3, "T tone  D DCS  S split  K skip", Grey, Black, P171_FONT_13);
+    for (uint16_t i = 0; i < LIST_ROWS && top + i < cui.count; i++) {
+        struct chanui_row w;
+        const uint16_t idx = (uint16_t)(top + i);
+        const uint16_t y = (uint16_t)(LIST_Y0 + i * LIST_RH);
+        const bool sel = idx == cui.cur;
+        chanui_list_row(idx, &w);
+        const uint16_t bg = sel ? White : Black, ink = sel ? Black : w.used ? White : Grey;
+        list_rect(0, y, LIST_W, LIST_RH, bg);
+        Pmr171Font_PrintRight(34, y + 1, w.num, ink, bg, P171_FONT_13);
+        Pmr171Font_Print(40, y + 1, w.name, ink, bg, P171_FONT_13);
+        if (!w.used) continue;
+        Pmr171Font_PrintRight(214, y + 1, w.freq, ink, bg, P171_FONT_13);
+        Pmr171Font_Print(222, y + 1, w.mode, ink, bg, P171_FONT_13);
+        Pmr171Font_Print(266, y + 1, w.marks, sel ? Black : Yellow, bg, P171_FONT_13);
+    }
+    const int ye = LIST_Y0 + (int)LIST_ROWS * LIST_RH;
+    list_rect(0, ye, LIST_W, 240 - ye, Black);
+    if (cur >= 0 && (size_t)cur < strlen(line)) {      /* the name entry: its cursor inverted */
+        char a[CHANUI_LINE + 1];
+        memcpy(a, line, (size_t)cur);
+        a[cur] = 0;
+        const char ch[2] = { line[cur], 0 };
+        uint16_t x = Pmr171Font_Print(4, LIST_SY, a, White, Black, P171_FONT_13);
+        x = Pmr171Font_Print(x, LIST_SY, ch, Black, White, P171_FONT_13);
+        Pmr171Font_Print(x, LIST_SY, line + cur + 1, White, Black, P171_FONT_13);
+    } else {
+        Pmr171Font_Print(4, LIST_SY, line, White, Black, P171_FONT_13);
+    }
+}
+
 static void draw(void)
 {
     char lab[9], line[CHANUI_LINE + 1];
     int cur;
     const uint8_t c = chanui_text(&cui, lab, line, &cur);
     if (cui_note) { strncpy(line, cui_note, CHANUI_LINE); line[CHANUI_LINE] = 0; cur = -1; cui_note = NULL; }
+    if (chanui_in_list(&cui)) {
+        if (!list_up) { list_up = 1; Pmr171MainView_Hide(true); }
+        draw_list(line, cur);
+        return;
+    }
+    if (list_up) {                                  /* closed: the main view drawn again whole */
+        list_up = 0;
+        Pmr171MainView_Hide(false);
+        list_rect(0, 0, LIST_W, 240, Black);
+        Pmr171UiKeys_Uncover();
+        cui_label_shown = 0;
+    }
     const uint16_t x = ts.Layout->TextMsgLine.x, y = ts.Layout->TextMsgLine.y;
     unsigned w = x < 320u ? (320u - x) / SMALL_FONT_WIDTH : 0;
     if (w > CHANUI_LINE) w = CHANUI_LINE;
@@ -251,11 +344,17 @@ static void scan_tick(void)
 void Pmr171ChanUi_Tick(void)
 {
     if (!cui_ready) { chanui_init(&cui, CHAN_COUNT); cui_ready = 1; }
+    chanui_set_scan(&cui, pmr171_scan_range, pmr171_scan_from, pmr171_scan_to);   /* SET's scan rows */
     if (cui.scanning) scan_tick();      /* first: PTT stops the scan in the tick it shows up */
     while (q_tail != q_head) {
         const uint8_t k = q_key[q_tail % QN];
         q_tail++;
         if (k == CUI_K_AF_LONG && cui.state == CUI_VFO && !cui.scanning) save_vfo();
+        else if (k == CUI_K_AF_LONG && cui.state == CUI_CHAN && !cui.scanning) {   /* a save from the list: the radio now */
+            struct chanui_vfo v;
+            read_vfo(&v);
+            chanui_set_vfo(&cui, &v);
+        }
         act(chanui_key(&cui, k));
     }
     const int32_t t = q_turn;
