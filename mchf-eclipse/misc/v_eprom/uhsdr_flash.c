@@ -355,13 +355,37 @@ static inline const volatile uint32_t* pmr171_flash_ptr(uint32_t addr)
  * ECC error) reads as unreadable instead of a bus fault at every boot. The flash
  * word is loaded with FAULTMASK and BFHFNMIGN set, so a bus fault on it is
  * ignored, then bank 2's double-error flag and the bus fault status say whether
- * it read. Bank 2 is not cacheable (MPU_Config), so the loads reach the flash. */
+ * it read. The loads can be cached (store-15): FAULTMASK raises the priority to -1, and
+ * with MPU_CTRL.HFNMIENA 0 the MPU is off at that priority (ARMv7-M, MPU_CTRL), so the
+ * default memory map applies, where 0x08000000 is normal, write-through cacheable memory.
+ * A load then allocates its 32-byte line, and a later erase or program (MPU on, region 2
+ * not cacheable) doesn't touch it: image Y's read-back read the erased line 0x40000 times.
+ * So the lines the loads cover are invalidated right before them and again right after,
+ * inside the guard: each load reaches the flash, and no line is left for a later load.
+ * The lines are never dirty (write-through, and nothing writes bank 2 through the cache),
+ * so an invalidate loses nothing. */
 #define PMR171_PROBE_START ((uint32_t)0x08140000)   /* sector 10 */
 #define PMR171_PROBE_END   ((uint32_t)0x081E0000)   /* exclusive: sector 14, read only, is the last */
 
 /* why the last read was unreadable: SR2's ECC bits and the bus fault status (CFSR 8-15),
  * each at its own place; kept by the read-back as evidence (rx-readback) */
 static uint32_t pmr171_read_why;
+
+/* the host test's cache model sees which lines the guarded loads cover */
+#ifndef PMR171_DCACHE_LOADS
+#define PMR171_DCACHE_LOADS(addr, nfw) ((void)0)
+#endif
+
+/* drops the D-cache lines of nfw flash words from addr (a flash word is one 32-byte line) */
+static inline void pmr171_dcache_drop(uint32_t addr, uint32_t nfw)
+{
+#if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+    SCB_InvalidateDCache_by_Addr((uint32_t*)(uintptr_t)addr, (int32_t)(nfw * PMR171_FW_BYTES));
+#else
+    (void)addr;
+    (void)nfw;
+#endif
+}
 
 /* loads the first per words of each of nfw flash words from addr (any load reads the
  * whole flash word and checks its ECC) under one guard; false: one is unreadable */
@@ -378,6 +402,8 @@ static bool pmr171_fw_read_n(uint32_t addr, uint32_t nfw, uint32_t* out, uint32_
     SCB->CCR |= SCB_CCR_BFHFNMIGN_Msk;
     __DSB();
     __ISB();
+    pmr171_dcache_drop(addr, nfw);             /* a line left by an earlier load is stale */
+    PMR171_DCACHE_LOADS(addr, nfw);
     const volatile uint32_t* p = pmr171_flash_ptr(addr);
     for (uint32_t f = 0; f < nfw; f++)
     {
@@ -387,6 +413,7 @@ static bool pmr171_fw_read_n(uint32_t addr, uint32_t nfw, uint32_t* out, uint32_
         }
     }
     __DSB();
+    pmr171_dcache_drop(addr, nfw);             /* leave no line for a later erase or program to outdate */
     SCB->CCR &= ~SCB_CCR_BFHFNMIGN_Msk;
     __DSB();
     __ISB();
@@ -445,9 +472,9 @@ static bool pmr171_fw_blank(uint32_t addr)
 /* The read-back (rx-readback, store-13). On image O's start (1 Dec 2026) the read-back read
  * sector 10's valid mark blank, 4 reads and a re-issue later, yet SWD read it programmed a
  * minute after, with EOP still set in SR2. The HAL clears EOP after its wait, so that program
- * ended after the HAL's wait and the store's had seen bank 2 idle. Bank 2 isn't cacheable
- * (MPU_Config region 2: normal memory, not cacheable; no region above it left on), so the
- * D-cache doesn't serve these reads. The read-back therefore reads again, with bank 2's wait
+ * ended after the HAL's wait and the store's had seen bank 2 idle. The guarded loads were
+ * cacheable at FAULTMASK, though (store-15, see the probe above), which explains image Y's
+ * blank reads; pmr171_fw_read_n now invalidates around them. The read-back still reads again, with bank 2's wait
  * before each read, until the word reads right, up to PMR171_READBACK_TRIES reads (far past a
  * flash word's program time); a word that never does fails and is never programmed again.
  * EOP seen set after the HAL returned is taken and kept: the program ended late. The first
@@ -635,7 +662,7 @@ int Pmr171Flash_ChanProgram(uint32_t addr, const uint32_t* words)
     HAL_StatusTypeDef retval = Flash_Program(addr, words);
     HAL_FLASH_Lock();
 #if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
-    SCB_InvalidateDCache_by_Addr((uint32_t*)addr, PMR171_FW_BYTES);
+    SCB_InvalidateDCache_by_Addr((uint32_t*)(uintptr_t)addr, PMR171_FW_BYTES);
 #endif
     return retval == HAL_OK ? 0 : -1;
 }
@@ -690,7 +717,7 @@ static HAL_StatusTypeDef pmr171_erase_page(uint8_t page)
     HAL_StatusTypeDef retval = Flash_Erase(page == PAGE0 ? PAGE0_ID : PAGE1_ID);
 #if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
     /* the D-cache may still hold the page as it was before the erase */
-    SCB_InvalidateDCache_by_Addr((uint32_t*)pmr171_page_base(page), PAGE_SIZE);
+    SCB_InvalidateDCache_by_Addr((uint32_t*)(uintptr_t)pmr171_page_base(page), PAGE_SIZE);
 #endif
     return retval;
 }
