@@ -161,8 +161,10 @@ enum
     PMR171_ST_LOCKED = 1, PMR171_ST_GUARD, PMR171_ST_ERASE, PMR171_ST_ERASE_BUSY,
     PMR171_ST_NOT_BLANK, PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, PMR171_ST_READBACK,
     PMR171_ST_REISSUE,                        /* store-13: read back erased throughout, issued once more */
+    PMR171_ST_STALE,                          /* store-14: read back erased throughout though the HAL saw EOP */
 };
 extern FLASH_ProcessTypeDef pFlash;            /* the HAL's: its last error code */
+extern volatile uint32_t pmr171_hal_sr2;       /* the HAL's: SR2 as its bank 2 program wait ended (store-14) */
 #ifndef PMR171_FLASH_SR2
 #define PMR171_FLASH_SR2() (FLASH->SR2)
 #endif
@@ -564,7 +566,9 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
      * program ended unseen), bank 2 is idle and the word still reads erased. Its first
      * evidence is kept as step 9 before it is issued, so a failure of the second issue can't
      * lose it; a pass turns that entry into a note. */
+    pmr171_hal_sr2 = 0;
     const HAL_StatusTypeDef hal = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
+    const bool hal_eop = (pmr171_hal_sr2 & FLASH_SR_EOP) != 0;
     retval = pmr171_flash_done(hal, hal != HAL_OK ? pFlash.ErrorCode : 0u,
                                PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, where);
     if (retval != HAL_OK)
@@ -573,6 +577,16 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
     }
     uint32_t f = 0, e = 0;
     retval = pmr171_readback(toAddress, words, where, &f, &e);
+    /* store-14: images R2 and R3 read the word erased throughout and again after a second issue,
+     * with no EOP after the HAL returned, and SWD read the mark later: the HAL's wait saw the
+     * program end (EOP) and only the reads were wrong. A word whose program the HAL saw end is
+     * never issued again (a flash word is programmed once per erase); its own step says so. */
+    if (retval != HAL_OK && hal_eop && (f & (PMR171_RB_LATE | PMR171_RB_UNREADABLE | 7u << 23)) == 0
+        && e == 0xFFFFFFFFu)
+    {
+        pmr171_keep((f & ~0xFFu) | PMR171_ST_STALE, e);
+        return retval;
+    }
     if (retval != HAL_OK && (f & (PMR171_RB_LATE | PMR171_RB_UNREADABLE | 7u << 23)) == 0
         && e == 0xFFFFFFFFu && !pmr171_eop_take() && pmr171_flash_idle() && pmr171_fw_blank(toAddress))
     {
