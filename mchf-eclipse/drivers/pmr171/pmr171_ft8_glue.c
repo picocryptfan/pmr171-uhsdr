@@ -27,7 +27,8 @@
 #include "pmr171_keys_glue.h"
 #include "pmr171_vox_glue.h"
 #endif
-#include "pmr171_js8_glue.h"   /* after UHSDR's headers: its <stdbool.h> would change their bool */
+#include "pmr171_js8_glue.h"
+#include "pmr171_wspr_glue.h"   /* after UHSDR's headers: its <stdbool.h> would change their bool */
 
 #define FT8_SLICE   1u          /* candidates a pass after the search: host 1.4 ms at most (test_ft8 test_sliced);
                                    the search runs FX_SEARCH_ROWS rows a pass (test_search) */
@@ -360,6 +361,18 @@ static void js8_stop(void)
     open_mode = 0;
 }
 
+/* WSPR (pmr171_wspr_glue.c): the same tap, ring, level and clock; it holds the arena while on */
+static void wspr_start(uint32_t rate)
+{
+    if (!Pmr171Wspr_Open(&A, rate)) { fail_mode = WSPR_MODE; fail_rate = rate; return; }
+    fail_mode = 0;
+    open_mode = WSPR_MODE;
+    open_rate = rate;
+    fx_ring_init(&R, rate);
+    L.ms = 0.0f;
+    tap_rate = rate;
+}
+
 /* one FT8_LIST part a pass; dropped when no link wants it */
 static void push_part(void)
 {
@@ -406,10 +419,11 @@ void Pmr171Ft8_Tick(void)
     const uint32_t rate = tap_seen ? tap_seen : FX_RATE;
     if (E && (want != open_mode || rate != open_rate)) ft8_close();
     if (Pmr171Js8_IsOpen() && (want != open_mode || rate != open_rate)) js8_stop();
+    if (Pmr171Wspr_IsOpen() && (want != open_mode || rate != open_rate)) { tap_on = false; Pmr171Wspr_Close(); open_mode = 0; }
     if (!want) fail_mode = 0;
-    if (!E && !Pmr171Js8_IsOpen() && want && !(want == fail_mode && rate == fail_rate))
+    if (!E && !Pmr171Js8_IsOpen() && !Pmr171Wspr_IsOpen() && want && !(want == fail_mode && rate == fail_rate))
     {
-        if (want >= JS8_MODE_FIRST) js8_start(want, rate); else ft8_open(want, rate);
+        if (want == WSPR_MODE) wspr_start(rate); else if (want >= JS8_MODE_FIRST) js8_start(want, rate); else ft8_open(want, rate);
     }
     if (pushed_mode != pmr171_ft8_mode) {          /* the menu's change too */
         struct oproto_msg m;
@@ -423,6 +437,22 @@ void Pmr171Ft8_Tick(void)
     send_tick(now, (int64_t)now + off);
     Pmr171Js8_SendTick(now, off);                   /* JS8's send: ticked when closed too, so a mode change unkeys */
 #endif
+    if (Pmr171Wspr_IsOpen())
+    {
+        const bool wtx = ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req || ts.tune || CatDriver_CatPttActive();
+        tap_on = !wtx && ts.dmod_mode == DEMOD_USB;
+        static float wb[256];
+        uint32_t wtotal = 0, wgot;
+        int64_t wt;
+        while (wtotal < FT8_DRAIN && (wgot = fx_ring_pop(&R, wb, 256u, &wt)) > 0) {
+            wtotal += wgot;
+            if (wtx) continue;                      /* no feed while sending, as FT8: the window takes the gap */
+            fx_level_apply(&L, wb, wgot, open_rate);
+            Pmr171Wspr_Feed(wb, wgot, wt + off);
+        }
+        Pmr171Wspr_Run(wtx);                        /* one decode slice a pass at most */
+        return;
+    }
     if (Pmr171Js8_IsOpen())
     {
         const bool jtx = ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req || ts.tune || CatDriver_CatPttActive();
