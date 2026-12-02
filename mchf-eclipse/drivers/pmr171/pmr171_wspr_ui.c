@@ -59,6 +59,20 @@ static int text(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_
     Pmr171Font_Print((uint16_t)x0, (uint16_t)top, b, fg, bg, f);
     return x0 + w;
 }
+/* as text(), but a call wider than maxw ends in a clip mark: drawn on purpose, so not lost */
+static void clip(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_t f, int maxw)
+{
+    char b[40];
+    snprintf(b, sizeof b, "%s", t);
+    size_t l = strlen(b);
+    if (Pmr171Font_Width(b, f) > maxw)
+    {
+        const int room = maxw - Pmr171Font_Width("\u2026", f);
+        while (l > 0 && Pmr171Font_Width(b, f) > room) b[--l] = 0;
+        snprintf(b + l, sizeof b - l, "\u2026");
+    }
+    (void)text(x, base, b, fg, bg, f, 0, maxw);
+}
 
 bool Pmr171WsprUi_On(void) { return pmr171_ft8_mode == WSPR_MODE; }
 static uint32_t utc_now(void)
@@ -167,7 +181,7 @@ void Pmr171WsprUi_List(uint8_t top)
         snprintf(b, sizeof b, "%02u%02u %3d %4s %4u %2d", (unsigned)(r->min / 60u), (unsigned)(r->min % 60u), r->snr, dt, (unsigned)r->hz, r->drift);
         const uint16_t fg = k > 0 && r->min != h[0].min ? col(c->dim) : col(c->fg);   /* older slots dimmed */
         (void)text(4, y + 13, b, fg, bg, F11, 0, xc - 4);
-        (void)text(xc, y + 13, r->call, col(c->fg), bg, F11, 0, xg - 7 - xc);
+        clip(xc, y + 13, r->call, col(c->fg), bg, F11, xg - 7 - xc);   /* six fit; a longer call or a <hash> ends in the mark */
         (void)text(xg, y + 13, r->grid, fg, bg, F11, 0, W - 4 - xg);
         snprintf(b, sizeof b, "%d", r->dbm);
         (void)text(W - 4, y + 13, b, fg, bg, F11, 2, W);
@@ -183,8 +197,10 @@ static void status(bool force)
     if (!force && strcmp(b, shown_line) == 0)
         return;
     snprintf(shown_line, sizeof shown_line, "%s", b);
-    rect(0, 208, W, 16, col(c->panel));
-    (void)text(4, 220, b, col(c->dim), col(c->panel), F11, 0, W - 8);
+    const uint16_t bg = col(c->panel);
+    if (force) rect(0, 208, W, 16, bg);   /* else the new text over the old, then the rest of the line */
+    const int e = text(4, 220, b, col(c->dim), bg, F11, 0, W - 8);
+    if (!force) rect(e, 208, W - e, 16, bg);
     line_n++;
 }
 void Pmr171WsprUi_Line(void) { if (C() != NULL) status(true); }
