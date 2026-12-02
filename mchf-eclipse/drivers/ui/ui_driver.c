@@ -7850,6 +7850,9 @@ void UiDriver_TaskHandler_MainTasks()
 #ifdef USE_FREEDV
 				if (ts.dmod_mode == DEMOD_DIGI && ts.digital_mode == DigitalMode_FreeDV)
 				{
+#ifdef PMR171_BOARD
+			        if (!Pmr171UiModes_Up())   /* the FreeDV screen shows SNR and BER itself */
+#endif
 			        FreeDv_DisplayUpdate();
 				}
 #endif // USE_FREEDV

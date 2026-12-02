@@ -27,6 +27,7 @@
 #include "uikeys.h"
 #include "uimodes.h"
 #include "fx.h"
+#include "pmr171_fdv.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -49,9 +50,12 @@ static uint8_t mode_was = 0xFFu, shown_s = 0xFFu, shown_sm = 0xFFu;
 static uint16_t shown_bar = 0xFFFFu;
 static char shown_stats[48], shown_strip[48];
 static bool msg_shown, js8_was;
+static um_fdv_t fdv;          /* FreeDV: the text channel's messages and who was heard */
+static pmr171_fdv_t fdv_now;  /* FreeDV: sync, SNR, BER, sending, the submode */
 void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force);   /* ui_spectrum.c */
 static void ft_tx(void);
 static void dec_row(unsigned r);
+static void fdv_msg(void);
 /* the decoders' characters: one writer (the decoder, the audio interrupt for some), one reader (Poll) */
 static volatile uint8_t rq[256];
 static volatile uint8_t rq_h, rq_t;
@@ -91,6 +95,9 @@ static uint8_t mode_now(void)
     if (ts.dmod_mode == DEMOD_CW) return UM_M_CW;
     if (ts.dmod_mode == DEMOD_DIGI && ts.digital_mode == DigitalMode_RTTY) return UM_M_RTTY;
     if (ts.dmod_mode == DEMOD_DIGI && ts.digital_mode == DigitalMode_BPSK) return UM_M_PSK;
+#ifdef USE_FREEDV
+    if (ts.dmod_mode == DEMOD_DIGI && ts.digital_mode == DigitalMode_FreeDV) return UM_M_FDV;
+#endif
     if (ts.dmod_mode == DEMOD_USB && pmr171_ft8_mode != 0) return UM_M_FT8;   /* FT8 or FT4 decoding on */
     return UM_M_OTHER;
 }
@@ -123,7 +130,7 @@ static void msg_draw(void)
     else if (msg_shown)
     {
         msg_shown = false;
-        if (s.home == UM_H_FT8) ft_tx(); else if (s.home == UM_H_TEXT) dec_row(TEXT_ROWS - 1u); else rect(0, 208, W, 16, col(c->bg));
+        if (s.home == UM_H_FT8) ft_tx(); else if (s.home == UM_H_TEXT) dec_row(TEXT_ROWS - 1u); else if (s.home == UM_H_FDV) fdv_msg(); else rect(0, 208, W, 16, col(c->bg));
     }
 }
 /* the strip's clock at its right, as the main view draws it (only while the RTC runs); returns where items stop */
@@ -271,6 +278,109 @@ static void draw_dec(void)
 }
 
 /* ---- the FT8 screen (vFt8) ---- */
+/* FreeDV, as the mockup's vFdv: the strip, the frequency, the spectrum, the status line,
+ * the heard list (5 rows, tops 112 to 176) and the latest text message (192 to 224) */
+#define FDV_ROWS 5u
+static const char *fdv_sub(void) { return fdv_now.sub == 1u ? "700D" : "1600"; }
+static void fdv_strip(bool force)
+{
+    const mv_colours_t *c = C();
+    char ck[6], sig[sizeof shown_strip];
+    Pmr171MainView_ClockText(ck);
+    const unsigned st3 = fdv_now.tx ? 2u : fdv_now.sync ? 1u : 0u;
+    snprintf(sig, sizeof sig, "F%d%u%u|%s", is_vfo_b(), (unsigned)fdv_now.sub, st3, ck);
+    if (!force && strcmp(sig, shown_strip) == 0)
+        return;
+    memcpy(shown_strip, sig, sizeof sig);
+    const uint16_t bg = col(c->strip);
+    rect(0, 0, W, 20, bg);
+    const int end = strip_clock(ck, bg);
+    int x = 4;
+    seg(&x, end, is_vfo_b() ? "VFO B" : "VFO A", col(c->fg), bg);
+    seg(&x, end, "FreeDV", col(c->amb), bg);
+    seg(&x, end, fdv_sub(), col(c->amb), bg);
+    seg(&x, end, st3 == 2u ? "TX" : st3 ? "SYNC" : "no sync", st3 == 2u ? col(c->red) : st3 ? col(0x5fd16aU) : col(c->dim), bg);
+}
+static void fdv_status(bool force)
+{
+    const mv_colours_t *c = C();
+    char b[40], sig[sizeof shown_stats];
+    if (fdv_now.tx)
+        snprintf(b, sizeof b, "TX  %s  mic", fdv_sub());
+    else
+        snprintf(b, sizeof b, "SNR %d dB  BER %u.%02u  %s", fdv_now.snr, fdv_now.ber_x100 / 100u, fdv_now.ber_x100 % 100u, fdv_sub());
+    snprintf(sig, sizeof sig, "%u%u%s", (unsigned)fdv_now.sync, (unsigned)s.scroll, b);
+    if (!force && strcmp(sig, shown_stats) == 0)
+        return;
+    memcpy(shown_stats, sig, sizeof sig);
+    const uint16_t bg = col(c->strip);
+    rect(0, 90, W, 16, bg);
+    if (fdv_now.tx)
+    {
+        text(4, 103, "TX", col(c->red), bg, F11B, 0, W);
+        text(4 + Pmr171Font_Width("TX", F11B), 103, b + 2, col(c->fg), bg, F11, 0, W - 8);
+    }
+    else
+        text(4, 103, b, fdv_now.sync ? col(c->dim) : col(c->faint), bg, F11, 0, W - 8);   /* dim with no sync */
+    if (s.scroll)
+    {
+        char m[20];
+        snprintf(m, sizeof m, "\xE2\x96\xB2 %u back", (unsigned)s.scroll);   /* ▲ */
+        text(316, 103, m, col(c->amb), bg, F11, 2, W);
+    }
+}
+static void fdv_list(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg);
+    rect(0, 106, W, 86, bg);
+    const int cx = 4 + Pmr171Font_Width("00:00 ", F11);
+    for (unsigned i = 0; i < FDV_ROWS && s.scroll + i < fdv.n; i++)
+    {
+        const um_fdv_heard_t *h = &fdv.h[s.scroll + i];
+        const int y = TEXT_TOP + (int)i * 16 + 13;
+        char b[12];
+        snprintf(b, sizeof b, "%d dB", h->snr);
+        text(4, y, h->at, col(c->dim), bg, F11, 0, W);
+        text(cx, y, h->call, col(c->fg), bg, F11, 0, W);
+        text(316, y, b, col(c->dim), bg, F11, 2, W);
+    }
+}
+static int fdv_w(const char *t, size_t n, void *ctx)
+{
+    char b[UM_FDV_MSG];
+    (void)ctx;
+    snprintf(b, sizeof b, "%.*s", (int)n, t);
+    return Pmr171Font_Width(b, F11);
+}
+/* the latest message, two lines; the second ends in the font's cut when more is left;
+ * under a key's message only the first */
+static void fdv_msg(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->panel);
+    um_span_t r[3];
+    const unsigned n = um_wrap(fdv.last, W - 8, fdv_w, NULL, r, 3), lines = msg_shown ? 1u : 2u;
+    rect(0, 192, W, (int)lines * 16, bg);
+    for (unsigned i = 0; i < n && i < lines; i++)
+    {
+        char b[UM_FDV_MSG];
+        snprintf(b, sizeof b, "%.*s", i == 1u && n > 2u ? (int)sizeof b : (int)r[i].n, fdv.last + r[i].at);
+        text(4, 205 + 16 * (int)i, b, col(c->fg), bg, F11, 0, W - 8);
+    }
+}
+static void draw_fdv(void)
+{
+    const mv_colours_t *c = C();
+    Pmr171Fdv_Get(&fdv_now);
+    fdv_strip(true);
+    dec_freq();
+    rect(0, 50, W, 40, col(c->panel));
+    UiSpectrum_Pmr171Zoom(0, 50, W, 40, col(c->amb), true);
+    fdv_status(true);
+    fdv_list();
+    fdv_msg();
+}
 static uint32_t period(void) { return pmr171_ft8_mode == 2u ? 7500u : 15000u; }
 static um_slot_t slot_now(void)
 {
@@ -373,7 +483,7 @@ static void draw(void)
     if (c == NULL)
         return;
     rect(0, 0, W, 240, col(c->bg));
-    if (s.home == UM_H_TEXT) draw_dec(); else if (Pmr171Js8Ui_On()) Pmr171Js8Ui_Draw(s.sel, s.sort); else draw_ft8();
+    if (s.home == UM_H_TEXT) draw_dec(); else if (s.home == UM_H_FDV) draw_fdv(); else if (Pmr171Js8Ui_On()) Pmr171Js8Ui_Draw(s.sel, s.sort); else draw_ft8();
     bar_draw();
 }
 static void open_screen(void)
@@ -424,6 +534,7 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
     }
     UiDriver_LcdBlankingStartTimer();
     s.max_scroll = (uint8_t)um_text_max_scroll(&txt, TEXT_ROWS);
+    if (s.home == UM_H_FDV) s.max_scroll = fdv.n > FDV_ROWS ? (uint8_t)(fdv.n - FDV_ROWS) : 0u;
     s.lines = Pmr171Js8Ui_On() ? (uint8_t)Pmr171Js8Ui_Lines() : ft_n;
     const uint8_t sort_was = s.sort, odd_was = s.odd;
     const um_out_t o = um_press(&s, key, is_long, arg);
@@ -434,7 +545,7 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
         if (o.covers)
             close_screen();   /* the apps, a typed frequency or a panel: over the main view */
         return true;
-    case UM_A_TEXT: dec_rows(); break;
+    case UM_A_TEXT: if (s.home == UM_H_FDV) { fdv_list(); fdv_status(true); } else dec_rows(); break;
     case UM_A_LIST: case UM_A_SEL:
         if (s.home == UM_H_FT8 && Pmr171Js8Ui_On()) { Pmr171Js8Ui_List(s.sel, s.sort); break; }
         if (o.act == UM_A_SEL) { ft_list(); break; }
@@ -453,17 +564,30 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
 
 static void drain(void)
 {
-    int res = 0;
+    int res = 0, fres = 0;
     while (rq_t != rq_h)
     {
         const char ch = (char)rq[rq_t];
         rq_t = (uint8_t)(rq_t + 1u);
+        if (s.home == UM_H_FDV)
+        {
+            char ck[6] = "";
+            Pmr171MainView_ClockText(ck);
+            const int r = um_fdv_put(&fdv, ch, ck, fdv_now.snr);
+            if (r > fres) fres = r;
+            continue;
+        }
         if (s.home != UM_H_TEXT)
             continue;
         const int r = um_text_put(&txt, ch);
         if (r == 2 && s.scroll)
             s.scroll = (uint8_t)(s.scroll + 1u < um_text_max_scroll(&txt, TEXT_ROWS) ? s.scroll + 1u : um_text_max_scroll(&txt, TEXT_ROWS));
         if (r > res) res = r;
+    }
+    if (up && s.home == UM_H_FDV && fres)
+    {
+        if (fres == 2) fdv_list();
+        fdv_msg();
     }
     if (!up || s.home != UM_H_TEXT || res == 0)
         return;
@@ -488,6 +612,7 @@ void Pmr171UiModes_Poll(bool home_free)
         js8_was = Pmr171Js8Ui_On();
         um_set_mode(&s, m);
         um_text_init(&txt, txt.cols);   /* each mode's text starts clean */
+        um_fdv_init(&fdv);
         shown_stats[0] = 0;
         if (up)
         {
@@ -512,6 +637,16 @@ void Pmr171UiModes_Poll(bool home_free)
     if (now - tick_ms < 100u)
         return;
     tick_ms = now;
+    if (s.home == UM_H_FDV)
+    {
+        Pmr171Fdv_Get(&fdv_now);
+        if ((uint32_t)df.tune_new != shown_hz) dec_freq();
+        fdv_strip(false);
+        fdv_status(false);
+        dec_sm(false);
+        UiSpectrum_Pmr171Zoom(0, 50, W, 40, col(C()->amb), false);
+        return;
+    }
     if (s.home == UM_H_TEXT)
     {
         if ((uint32_t)df.tune_new != shown_hz) dec_freq();
