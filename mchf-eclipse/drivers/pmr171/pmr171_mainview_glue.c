@@ -313,6 +313,8 @@ bool Pmr171MainView_KeyBarOn(void) { return keybar_on; }
 void Pmr171MainView_DrawFrame(void)
 {
     if (hidden) return;   /* an apps screen covers the main view */
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m != NULL && m->spec.y > 0) { UiLcdHy28_DrawFullRect(m->spec.x, m->spec.y - 1, 1, m->spec.w, C(faint)); }   /* vMain's boundary: the top area's last row */
     Pmr171MainView_SMeterScale();
     keybar_draw();
     Pmr171MainView_Refresh();
