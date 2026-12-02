@@ -257,6 +257,7 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     # docs/reports/js8-rx.md); the full list stays with the phone or laptop
     JS8_TAB = $(PMR171_FW)/build/radio/js8_tables.c
     SRC += drivers/pmr171/pmr171_js8_glue.c drivers/pmr171/pmr171_js8_ui.c $(PMR171_FW)/js8/js8_modem.c $(PMR171_FW)/js8/js8_msg.c $(PMR171_FW)/js8/js8_station.c $(JS8_TAB)
+    SRC += $(PMR171_FW)/js8/js8_run.c   # the send: unreferenced in the receive-only image, so dropped by --gc-sections
     INC_DIRS += -I$(PMR171_FW)/js8
 $(JS8_TAB): $(PMR171_FW)/../tools/js8/gen_tables.py
 	mkdir -p $(dir $@)

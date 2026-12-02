@@ -39,7 +39,7 @@
 #ifdef PMR171_RX_ONLY
 #define OP_CAPS        0x3AE4Fu   /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8, 15 PACKET, 16 GPS, 17 JS8 */
 #else
-#define OP_CAPS        0x3EE4Fu   /* and 14 FT8 sending */
+#define OP_CAPS        0x7EE4Fu   /* and 14 FT8 sending, 18 JS8 sending */
 #endif
 #define LK_HOLD_MS     5000u      /* a link's held key is let go after this */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
@@ -615,6 +615,10 @@ static void ft8_push_state(void)
     oproto_link_send(&P->link, &a, -1);
     if (Pmr171Ft8_TxMsg(&a))
         oproto_link_send(&P->link, &a, -1);
+#ifndef PMR171_RX_ONLY
+    if (Pmr171Js8_TxMsg(&a))
+        oproto_link_send(&P->link, &a, -1);
+#endif
 }
 
 static void streams_off(void)
@@ -836,6 +840,20 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         struct oproto_msg a = { .type = OP_FT8_TX };
         if (Pmr171Ft8_TxMsg(&a))
             reply_send(&a, seq);
+        break;
+    }
+    case OP_JS8_SEND: {                     /* the link lets it through only in control, but a stop */
+        P->ft8_on = true;
+#ifdef PMR171_RX_ONLY
+        send_error(OPE_RX_ONLY, m->type, seq);   /* no send code in this image */
+#else
+        const int e = Pmr171Js8_Send((int)(P - ports), m->u.js8_send.action, m->u.js8_send.value,
+                                     m->u.js8_send.text, m->u.js8_send.len);
+        if (e) { send_error((uint8_t)e, m->type, seq); break; }
+        struct oproto_msg a = { .type = OP_JS8_TX };
+        if (Pmr171Js8_TxMsg(&a))
+            reply_send(&a, seq);
+#endif
         break;
     }
     case OP_PACKET: {                       /* flags bit 0: send this frame on FM, through the TX check */
