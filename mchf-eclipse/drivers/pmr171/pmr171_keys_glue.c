@@ -196,7 +196,8 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     /* Each event goes to one handler (uikeys.h uk_route): our map on the main screen,
      * channel mode, or UHSDR's buttons in its menu. */
     const unsigned who = Pmr171ChanUi_Scanning() ? (unsigned)UK_S_SCAN
-                       : Pmr171ChanUi_OwnsKeys() ? (unsigned)UK_S_CHAN : Pmr171UiKeys_Who(stable);
+                       : Pmr171ChanUi_OwnsKeys() ? (Pmr171ChanUi_ListUp() ? (unsigned)UK_S_LIST : (unsigned)UK_S_CHAN)
+                       : Pmr171UiKeys_Who(stable);
     const bool held = ev.kind == KEYS_EV_LONG || ev.kind == KEYS_EV_REPEAT;   /* a repeat acts as the hold */
     if (ev.kind != KEYS_EV_NONE)
         switch (uk_route(who, ev.code, held, uh)) {
