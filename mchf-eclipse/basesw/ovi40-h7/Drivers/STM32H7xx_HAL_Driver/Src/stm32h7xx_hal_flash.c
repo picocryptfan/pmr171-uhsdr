@@ -162,6 +162,10 @@ static void FLASH_SetErrorCode(uint32_t Bank);
   * 
   * @retval HAL_StatusTypeDef HAL Status
   */
+/* PMR-171 (store-14): bank 2's SR2 as the program's wait ended, before EOP is cleared: tells
+ * the store's read-back whether the program ended inside the wait */
+volatile uint32_t pmr171_hal_sr2;
+
 HAL_StatusTypeDef HAL_FLASH_Program(uint32_t TypeProgram, uint32_t FlashAddress, uint64_t DataAddress)
 {
   HAL_StatusTypeDef status = HAL_ERROR;
@@ -233,6 +237,8 @@ HAL_StatusTypeDef HAL_FLASH_Program(uint32_t TypeProgram, uint32_t FlashAddress,
     }
     else
     {
+      pmr171_hal_sr2 = FLASH->SR2;
+
       /* Check FLASH End of Operation flag  */
       if (__HAL_FLASH_GET_FLAG_BANK2(FLASH_FLAG_EOP_BANK2))
       {
