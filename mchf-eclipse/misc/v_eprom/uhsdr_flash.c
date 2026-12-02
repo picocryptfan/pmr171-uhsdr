@@ -587,7 +587,8 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
                                    PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, where);
         if (retval == HAL_OK)
         {
-            retval = pmr171_readback(toAddress, words, where, &f, &e);
+            uint32_t g = 0, h = 0;                 /* the second read-back's own words: f2 and e stay */
+            retval = pmr171_readback(toAddress, words, where, &g, &h);
             if (retval == HAL_OK && pmr171_store_state[2] == f2)
             {
                 const bool had_note = (c2 & 0xFFu) != 0 && (c2 & PMR171_RB_PASSED) != 0;
