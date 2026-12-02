@@ -21,7 +21,7 @@
 #define ROWS 10u       /* the decodes: tops 38 to 182, 16 px apart, as the FT8 view */
 #define MAXL 48u
 #define ACT_ROWS 5u    /* heard: tops 38 to 102, 16 px apart */
-#define MSG_N 2u       /* to us: tops 134 and 166, two lines each */
+#define MSG_ROWS 4u    /* to us: tops 134 to 182, 16 px apart; each message its sender, then its text wrapped */
 
 static const struct { const char *name; uint32_t ms; } SUB[4] = {
     { "Normal", 15000u }, { "Fast", 10000u }, { "Turbo", 6000u }, { "Slow", 30000u } };
@@ -66,6 +66,32 @@ static int text(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_
     }
     Pmr171Font_Print((uint16_t)x0, (uint16_t)top, b, fg, bg, f);
     return x0 + w;
+}
+/* as text(), but a row wider than maxw ends in a clip mark: drawn on purpose, so not lost */
+static void clip(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_t f, int maxw)
+{
+    char b[72];
+    snprintf(b, sizeof b, "%s", t);
+    size_t l = strlen(b);
+    if (Pmr171Font_Width(b, f) > maxw)
+    {
+        const int room = maxw - Pmr171Font_Width("\u2026", f);
+        while (l > 0 && Pmr171Font_Width(b, f) > room)
+        {
+            do { b[--l] = 0; } while (l > 0 && (b[l] & 0xC0) == 0x80);
+        }
+        while (l > 0 && b[l - 1u] == ' ') b[--l] = 0;
+        snprintf(b + l, sizeof b - l, "\u2026");
+    }
+    (void)text(x, base, b, fg, bg, f, 0, maxw);
+}
+static int width_n(const char *s, size_t n, void *ctx)
+{
+    char b[72];
+    if (n >= sizeof b) n = sizeof b - 1u;
+    memcpy(b, s, n);
+    b[n] = 0;
+    return Pmr171Font_Width(b, *(const uint8_t *)ctx);
 }
 
 bool Pmr171Js8Ui_On(void) { return pmr171_ft8_mode >= JS8_MODE_FIRST && pmr171_ft8_mode < JS8_MODE_FIRST + 4u; }
@@ -165,7 +191,7 @@ static void list(uint8_t sel)
         um_ft8_row(b, sizeof b, l);
         const bool mine = me && strstr(l->text, me) != NULL;
         const uint16_t fg = on ? bg : mine ? col(c->red) : strncmp(l->text, "CQ ", 3) == 0 ? col(c->amb) : col(c->fg);
-        (void)text(4, y + 13, b, fg, on ? col(c->amb) : bg, on || mine ? F11B : F11, 0, 210);
+        clip(4, y + 13, b, fg, on ? col(c->amb) : bg, on || mine ? F11B : F11, 210);   /* the columns fixed, the text to the pane's edge */
     }
 }
 /* the right column: the stations heard, newest first, then the messages to us, newest first */
@@ -196,13 +222,30 @@ static void side(void)
     snprintf(b, sizeof b, "To %s", st && st->mycall[0] ? st->mycall : "us");
     (void)text(221, 131, b, col(c->dim), bg, F11, 0, W - 223);
     const int nm = st ? st->ninbox : 0;
-    for (unsigned i = 0; i < MSG_N && (int)i < nm; i++)
+    uint8_t f = F11;
+    unsigned row = 0;
+    for (int i = 0; i < nm && row < MSG_ROWS; i++)
     {
-        const struct js8_mail *m = &st->inbox[nm - 1 - (int)i];
+        const struct js8_mail *m = &st->inbox[nm - 1 - i];
         const char *cmd = m->cmd >= 0 ? js8_cmd_name(m->cmd) : NULL;
         const char *t = m->text[0] ? m->text : cmd ? cmd + (cmd[0] == ' ') : "";
-        (void)text(221, 146 + (int)i * 32, m->from, col(c->amb), bg, F11B, 0, W - 223);
-        (void)text(221, 163 + (int)i * 32, t, col(c->fg), bg, F11, 0, W - 223);
+        um_span_t sp[MSG_ROWS];
+        const unsigned nt = um_wrap(t, W - 223, width_n, &f, sp, MSG_ROWS);
+        if (i > 0 && row + 1u + nt > MSG_ROWS) break;   /* an older message shows whole or not at all */
+        (void)text(221, 147 + (int)row++ * 16, m->from, col(c->amb), bg, F11B, 0, W - 223);
+        for (unsigned r = 0; r < nt && row < MSG_ROWS; r++, row++)
+        {
+            char b2[72];
+            const int base = 147 + (int)row * 16;
+            if (row == MSG_ROWS - 1u && r + 1u < nt)   /* the newest, longer than the pane: its last row clipped */
+            {
+                clip(221, base, t + sp[r].at, col(c->fg), bg, F11, W - 223);
+                row = MSG_ROWS;
+                break;
+            }
+            snprintf(b2, sizeof b2, "%.*s", (int)sp[r].n, t + sp[r].at);
+            (void)text(221, base, b2, col(c->fg), bg, F11, 0, W - 223);
+        }
     }
     if (nm == 0) (void)text(221, 147, "(none yet)", col(c->dim), bg, F11, 0, W - 223);
 }

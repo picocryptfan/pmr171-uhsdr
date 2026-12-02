@@ -155,10 +155,10 @@ static void bar_draw(void)
     rect(0, 224, W, 16, bg);
     const um_pair_t *p;
     const size_t n = s.home == UM_H_FT8 && Pmr171Js8Ui_On() ? Pmr171Js8Ui_Bar(&p) : um_bar(&s, &p);   /* JS8: its own screen */
-    /* as the mockup's drawBar: the gap 10 down to 4 until all fit, else gap 10 and the items that fit */
+    /* as the mockup's drawBar: the gap 10 down to 1 until all fit, else gap 10 and the items that fit */
     size_t k = n;
     int gap = 10;
-    while (gap > 4 && bar_end(p, k, gap) > W) gap--;
+    while (gap > 1 && bar_end(p, k, gap) > W) gap--;
     if (bar_end(p, k, gap) > W) { gap = 10; while (k && bar_end(p, k, gap) > W) k--; }
     if (k < n) pmr171_text_lost++;   /* the key bar not in full */
     int x = 4;
