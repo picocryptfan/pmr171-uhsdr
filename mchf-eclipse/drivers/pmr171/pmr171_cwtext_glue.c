@@ -333,6 +333,13 @@ static bool dt_mode_ok(uint8_t target)
         && ts.digital_mode == (target == 2 ? DigitalMode_RTTY : DigitalMode_BPSK);
 }
 
+/* the buffer's reader is the mode's modulator, not the radio's keyer macro recorder (ui_driver.c gives it
+ * the buffer while it records, and would put the link's text into the macro) */
+static bool dt_reader_ok(uint8_t target)
+{
+    return DigiModes_TxBufferGetCurrentConsumer() == (uint32_t)(target == 2 ? RTTY : BPSK);
+}
+
 static uint16_t dt_queued(void)
 {
     const uint16_t n = DigiModes_TxBufferHasData();
@@ -373,6 +380,7 @@ static int dt_send(int port, uint8_t target, uint8_t flags, const uint8_t *text,
     }
     if (!dt_mode_ok(target) || Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK)
         return OPE_TX_REFUSED;       /* the wrong mode for the target, TX lock, the TX range */
+    if (!dt_reader_ok(target)) return OPE_BUSY;   /* the radio records a keyer macro */
     if (dt_eot || len > DT_ROOM) return OPE_BUSY;
     uint8_t buf[DT_ROOM];
     for (uint16_t i = 0; i < len; i++) {
@@ -443,8 +451,8 @@ static int dt_poll(uint32_t now, struct oproto_msg *a)
             dt_eotpush = 1;
             __set_PRIMASK(primask);
         } else if (dt_state == CT_IDLE && !dt_held && !tx) {   /* TX up for another reason: it waits */
-            if (Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK) {
-                dt_cancel(false);    /* the policy changed while it waited: nothing asked yet */
+            if (Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK || !dt_reader_ok(dt_target)) {
+                dt_cancel(false);    /* the policy changed, or a macro recording started, while it waited */
             } else {
                 const uint32_t primask = __get_PRIMASK();
                 __disable_irq();
