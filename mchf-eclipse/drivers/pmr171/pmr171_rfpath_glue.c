@@ -93,9 +93,18 @@ void Pmr171RfPath_Exp4Rx(uint32_t hz)
 {
     rfp_variant_t v;
     uint16_t mask, value;
-    if (Pmr171RfPath_Variant(&v) && rfp_exp4_rx(hz, &v, &mask, &value) == RFP_OK)
+    if (!Pmr171RfPath_Variant(&v))
+    {
+        return;
+    }
+    if (rfp_exp4_rx(hz, &v, &mask, &value) == RFP_OK)
     {
         expander_set(&pmr171_expanders, 4, mask, value);
+    }
+    // expander 2 bits 3-4 (bits 1-4 on model 3), as the stock's frequency set (docs/reports/rx-bandsel.md)
+    if (rfp_exp2_rx(hz, &v, &mask, &value) == RFP_OK)
+    {
+        expander_set(&pmr171_expanders, 2, mask, value);
     }
 }
 
