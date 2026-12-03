@@ -84,7 +84,10 @@ void Pmr171Afx_SetComp(void)
     }
     if (lv == comp_level) return;
     const uint8_t k = comp_live ^ 1u;
+    const uint32_t pm = __get_PRIMASK();
+    __disable_irq();                                /* the interrupt writes the live copy's gain: no torn copy */
     comp[k] = comp[comp_live];
+    __set_PRIMASK(pm);
     afx_comp_set_level(&comp[k], lv);
     comp_level = lv;
     __DMB();
