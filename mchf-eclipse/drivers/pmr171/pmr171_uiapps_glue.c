@@ -65,7 +65,7 @@ static ua_links_t links;
 static const char *refused;   /* SET's message when the TX policy refused a value */
 static char clock_shown[6];   /* the strip's clock as drawn, "" when none */
 static uint8_t linked_s, linked_af;
-static ks_state_t ks;          /* the Keys screen (firmware/keyscreen) */
+static ks_state_t kscr;        /* the Keys screen (firmware/keyscreen) */
 static unsigned keys_pct;      /* the percent drawn on the making page */
 
 static const mv_colours_t *C(void) { const mv_layout_t *m = Pmr171MainView_Layout(); return m ? m->col : NULL; }
@@ -623,16 +623,16 @@ static void keys_fields(void)
     const uint16_t bg = col(c->bg), panel = col(c->panel), sp = col(c->strip), amb = col(c->amb), dim = col(c->dim);
     char t[KS_PASS_MAX + 1];
     rect(0, 24, W, 22, bg);
-    text(6, 40, "Net name", ks.field ? dim : amb, bg, ks.field ? F11 : F11B, 0);
+    text(6, 40, "Net name", kscr.field ? dim : amb, bg, kscr.field ? F11 : F11B, 0);
     rect(0, 46, W, 24, panel);
-    const int xn = ks.net_len ? text(8, 63, ks.net, col(c->fg), panel, F11, 0) : 8;
+    const int xn = kscr.net_len ? text(8, 63, kscr.net, col(c->fg), panel, F11, 0) : 8;
     rect(0, 80, W, 22, bg);
-    text(6, 96, "Passphrase", ks.field ? amb : dim, bg, ks.field ? F11B : F11, 0);
+    text(6, 96, "Passphrase", kscr.field ? amb : dim, bg, kscr.field ? F11B : F11, 0);
     rect(0, 102, W, 24, sp);
-    ks_pass_shown(&ks, t, sizeof t);
+    ks_pass_shown(&kscr, t, sizeof t);
     const int xp = t[0] ? text(8, 119, t, col(c->fg), sp, F11, 0) : 8;
     crypt_wipe(t, sizeof t);
-    if (ks.field) rect(xp + 1, 122, 7, 2, amb); else rect(xn + 1, 66, 7, 2, amb);
+    if (kscr.field) rect(xp + 1, 122, 7, 2, amb); else rect(xn + 1, 66, 7, 2, amb);
 }
 
 static void keys_progress(void)
@@ -640,7 +640,7 @@ static void keys_progress(void)
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->bg);
     char t[8];
-    keys_pct = ks_percent(&ks);
+    keys_pct = ks_percent(&kscr);
     rect(20, 104, 280, 16, col(c->faint));
     rect(20, 104, (int)(280u * keys_pct / 100u), 16, col(c->amb));
     snprintf(t, sizeof t, "%u %%", keys_pct);
@@ -653,15 +653,15 @@ static void draw_keys(void)
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->bg), panel = col(c->panel), fg = col(c->fg), dim = col(c->dim), amb = col(c->amb);
     char t[48], id[8];
-    const unsigned n = ks.sel + 1u;
-    if (ks.page == KS_LIST)
+    const unsigned n = kscr.sel + 1u;
+    if (kscr.page == KS_LIST)
     {
         strip("Keys", "crypt key slots", NULL);
         for (unsigned i = 0; i < KEYSLOT_COUNT; i++)
         {
             const int y = 16 + (int)i * 40;
-            const bool sel = i == ks.sel;
-            const struct keyslot_info *k = &ks.slot[i];
+            const bool sel = i == kscr.sel;
+            const struct keyslot_info *k = &kscr.slot[i];
             const uint16_t b = sel ? amb : bg;
             rect(0, y, W, 40, b);
             if (!sel)
@@ -683,8 +683,8 @@ static void draw_keys(void)
         return;
     }
     snprintf(t, sizeof t, "Key %u", n);
-    strip(t, ks.page == KS_ENTRY ? "net name and passphrase" : ks.page == KS_MAKING ? "making key" : "key made", NULL);
-    if (ks.page == KS_ENTRY)
+    strip(t, kscr.page == KS_ENTRY ? "net name and passphrase" : kscr.page == KS_MAKING ? "making key" : "key made", NULL);
+    if (kscr.page == KS_ENTRY)
     {
         keys_fields();
         text(6, 148, "Never shown in full, never stored.", dim, bg, F10, 0);
@@ -693,7 +693,7 @@ static void draw_keys(void)
         text(6, 211, "Five random words make a strong one.", dim, panel, F10, 0);
         text(6, 225, "MENU: make the key.", dim, panel, F10, 0);
     }
-    else if (ks.page == KS_MAKING)
+    else if (kscr.page == KS_MAKING)
     {
         text(160, 80, "Making key", amb, bg, F28B, 1);
         keys_progress();
@@ -702,9 +702,9 @@ static void draw_keys(void)
     }
     else
     {
-        const struct keyslot_info *k = &ks.slot[ks.sel];
+        const struct keyslot_info *k = &kscr.slot[kscr.sel];
         text(160, 60, "Key id", dim, bg, F11, 1);
-        snprintf(id, sizeof id, "%04X", ks.id);
+        snprintf(id, sizeof id, "%04X", kscr.id);
         text(160, 104, id, amb, bg, F28B, 1);
         snprintf(t, sizeof t, "%s, slot %u", k->net_len ? k->net : "(no net name)", n);
         text(160, 132, t, fg, bg, F11, 1);
@@ -716,17 +716,17 @@ static void draw_keys(void)
 static void draw(void);
 static void keys_apply(int r)   /* a keyscreen answer: its message, then what to draw */
 {
-    s.msg = ks.msg;
-    ks.msg = NULL;
+    s.msg = kscr.msg;
+    kscr.msg = NULL;
     switch (r)
     {
     case KS_A_DRAW:     draw(); break;
     case KS_A_FIELD:    keys_fields(); break;
-    case KS_A_PROGRESS: if (ks_percent(&ks) != keys_pct) keys_progress(); break;
-    case KS_A_BACK:     ks_leave(&ks); s.view = UA_V_APPS; s.msg = NULL; draw(); break;
+    case KS_A_PROGRESS: if (ks_percent(&kscr) != keys_pct) keys_progress(); break;
+    case KS_A_BACK:     ks_leave(&kscr); s.view = UA_V_APPS; s.msg = NULL; draw(); break;
     default: break;
     }
-    s.keys_page = ks.page;
+    s.keys_page = kscr.page;
 }
 
 static void bar_clear(void)
@@ -751,7 +751,7 @@ static void bottom_keys(void)
         return;
     }
     const ua_pair_t *p = b_linked;
-    const size_t n = s.view == UA_V_LINKED ? sizeof b_linked / sizeof *b_linked : s.view == UA_V_KEYS ? ks_bar(&ks, &p) : ua_bar(&s, &p);
+    const size_t n = s.view == UA_V_LINKED ? sizeof b_linked / sizeof *b_linked : s.view == UA_V_KEYS ? ks_bar(&kscr, &p) : ua_bar(&s, &p);
     int x = 4, sum = 0, gap = 10;
     for (size_t i = 0; i < n; i++)
         sum += Pmr171Font_Width(p[i].key, F11B) + 4 + Pmr171Font_Width(p[i].what, F11);
@@ -807,7 +807,7 @@ static void cover(void)
 static void home(void)
 {
     up = false;
-    ks_leave(&ks);   /* a passphrase or a run never outlives the screen */
+    ks_leave(&kscr);   /* a passphrase or a run never outlives the screen */
     s.keys_page = 0;
     s.view = UA_V_NONE;
     bottom_on = false;
@@ -839,10 +839,10 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     const uint8_t was = s.app, vwas = s.view;
     const ua_out_t o = ua_press(&s, key, is_long, arg, &io);
     if (s.view == UA_V_KEYS && vwas != UA_V_KEYS)
-        ks_open(&ks, Pmr171Crypt_Io());
+        ks_open(&kscr, Pmr171Crypt_Io());
     else if (s.view != UA_V_KEYS && vwas == UA_V_KEYS)
-        ks_leave(&ks);
-    s.keys_page = ks.page;
+        ks_leave(&kscr);
+    s.keys_page = kscr.page;
     if (o.tx)
     {
         /* the key's job transmits: nothing was done, the bottom line says so */
@@ -858,7 +858,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         break;
     case UA_A_VALUE:  set_row((unsigned)o.arg); set_help(); break;
     case UA_A_MARKER: swr_graph(); break;
-    case UA_A_KEYS:   keys_apply(ks_press(&ks, key, is_long, arg, HAL_GetTick(), Pmr171Crypt_Io())); break;
+    case UA_A_KEYS:   keys_apply(ks_press(&kscr, key, is_long, arg, HAL_GetTick(), Pmr171Crypt_Io())); break;
     case UA_A_HOME:   home(); return false;
     case UA_A_PASS:   home(); return true;
     case UA_A_CW_PANEL:    /* SET's CW keyer row: the CW keyer panel over the home screen */
@@ -923,7 +923,7 @@ void Pmr171UiApps_Poll(bool home_free)
     }
     if (up && s.view == UA_V_KEYS)   /* the entry's multi-tap letter, or a PBKDF2 slice */
     {
-        const int r = ks_poll(&ks, KS_SLICE, now, Pmr171Crypt_Io());
+        const int r = ks_poll(&kscr, KS_SLICE, now, Pmr171Crypt_Io());
         if (r != KS_A_NONE)
             keys_apply(r);
         if (r == KS_A_DRAW)
