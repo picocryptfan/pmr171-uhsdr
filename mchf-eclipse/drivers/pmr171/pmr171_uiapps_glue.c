@@ -26,6 +26,7 @@
 #include "mainview.h"
 #include "uikeys.h"
 #include "uiapps.h"
+#include "uimodes.h"   /* um_wrap: the help's word wrap */
 #include "keyscreen.h"
 #include "pmr171_crypt_glue.h"
 #include "pmr171_swrsweep_glue.h"
@@ -355,35 +356,30 @@ static void set_rows(void)
     banded(16, (int)n * SET_RH, set_rows_draw);
 }
 
+/* the help font's width of n bytes from t, for um_wrap */
+static int help_w(const char *t, size_t n, void *ctx)
+{
+    char b[48];
+    (void)ctx;
+    snprintf(b, sizeof b, "%.*s", (int)n, t);
+    return Pmr171Font_Width(b, F11);
+}
+
 static void set_help_draw(void)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->panel);
     const char *h = s.msg ? s.msg : ua_row_help(s.row, row_get(NULL, s.row));
     char line[48];
+    um_span_t r[4];
     rect(0, SET_HELP, W, 224 - SET_HELP, bg);
-    for (int n = 0; n < 4 && *h; n++)   /* lines 16 px apart, wrapped at a space to fit 308 px */
+    /* lines 16 px apart, wrapped at a space to fit 308 px, a word wider than that cut hard:
+     * um_wrap moves on at least one character a row (its own loop hung here before, 3 Dec 2026) */
+    const unsigned rows = um_wrap(h, 308, help_w, NULL, r, 4);
+    for (unsigned n = 0; n < rows && n < 4; n++)
     {
-        size_t l = strlen(h), cut = l < sizeof line - 1 ? l : sizeof line - 1;
-        for (;;)
-        {
-            memcpy(line, h, cut);
-            line[cut] = 0;
-            if (Pmr171Font_Width(line, F11) <= 308) break;
-            size_t sp = cut;
-            while (sp > 0 && h[sp] != ' ') sp--;
-            if (sp == 0) break;   /* one word wider than the line: text() cuts it and counts it */
-            cut = sp;
-        }
-        if (cut < l && h[cut] != ' ')   /* cut inside a word: back to its start */
-        {
-            size_t sp = cut;
-            while (sp > 0 && h[sp] != ' ') sp--;
-            if (sp > 0) { cut = sp; line[cut] = 0; }
-        }
-        text(6, SET_HELP + 15 + n * 16, line, s.msg ? col(c->amb) : col(c->fg), bg, F11, 0);
-        h += cut;
-        while (*h == ' ') h++;
+        snprintf(line, sizeof line, "%.*s", (int)r[n].n, h + r[n].at);
+        text(6, SET_HELP + 15 + (int)n * 16, line, s.msg ? col(c->amb) : col(c->fg), bg, F11, 0);
     }
 }
 
