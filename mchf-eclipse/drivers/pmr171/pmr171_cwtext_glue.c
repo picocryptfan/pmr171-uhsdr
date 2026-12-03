@@ -234,6 +234,13 @@ static const char *bc_start(bool next)
     if (pmr171_cw_beacon_mode == 0) return "MODE OFF";
     if (ts.dmod_mode != DEMOD_CW) return "NOT CW";
     if (Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK) return "TX REFUSED";
+    if (pmr171_cw_beacon_mode == 2) {   /* DFCW's dash is the shift off the dial; its sign by sideband
+                                         * not traced here: both sides checked */
+        const uint32_t sh = (uint32_t)PMR171_DFCW_SHIFT_HZ;
+        if (Pmr171TxPolicy_Check(df.tune_new + sh, ts.dmod_mode) != TXP_OK
+            || Pmr171TxPolicy_Check(df.tune_new - sh, ts.dmod_mode) != TXP_OK)
+            return "TX REFUSED";
+    }
     ct_init();
     if (!bc_on && (cwt_sending(&snd) || ct_state != CT_IDLE)) return "BUSY";   /* typed CW is sending */
     Pmr171Ft8_StationText(call, sizeof call - 2);
