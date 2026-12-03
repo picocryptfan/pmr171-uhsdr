@@ -28,6 +28,7 @@
 #include "pmr171_vox_glue.h"
 #endif
 #include "pmr171_js8_glue.h"
+#include "pmr171_crypt_clear.h"
 #include "pmr171_wspr_glue.h"   /* after UHSDR's headers: its <stdbool.h> would change their bool */
 
 #define FT8_SLICE   1u          /* candidates a pass after the search: host 1.4 ms at most (test_ft8 test_sliced);
@@ -182,6 +183,7 @@ int Pmr171Ft8_SetStation(const uint8_t *t, uint16_t n)
 int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const uint8_t *t, uint16_t n)
 {
     if (action == OPROTO_FT8_STOP) { fx_run_stop(&RUN, FXR_S_LINK); return 0; }
+    if (action == OPROTO_FT8_TEXT && Pmr171Crypt_ClearRefuse(PMR171_CRYPT_NO_FT8)) return OPE_TX_REFUSED;   /* Crypt on */
     if (!E || !open_mode || ts.dmod_mode != DEMOD_USB || ts.tx_audio_source != TX_AUDIO_DIG) return OPE_TX_REFUSED;
     char text[FX_TEXT_LEN];
     if (n >= sizeof text) return OPE_BAD_VALUE;

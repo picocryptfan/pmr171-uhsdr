@@ -60,6 +60,7 @@
 #ifdef PMR171_BOARD
 #ifdef PMR171_CAT
 #include "pmr171_hop_glue.h"
+#include "pmr171_crypt_clear.h"
 #endif
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
@@ -1168,6 +1169,17 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             ts.ptt_req = false;
             CatDriver_DropPtt();
             Pmr171Oproto_TxRefused((uint8_t)TXP_RESULT_COUNT); // no txpolicy reason: the app sees HOP_STATE on
+        }
+        else if (ts.dmod_mode == DEMOD_DIGI && Pmr171Crypt_ClearRefuse(
+#ifdef USE_FREEDV
+                    ts.digital_mode == DigitalMode_FreeDV ? PMR171_CRYPT_NO_VOICE :
+#endif
+                    PMR171_CRYPT_NO_DIGI)) // Crypt on: FreeDV, PSK and RTTY aren't sealed; nothing keys
+        {
+            tx_ok = false;
+            ts.ptt_req = false;
+            CatDriver_DropPtt();
+            Pmr171Oproto_TxRefused((uint8_t)TXP_RESULT_COUNT); // the reason in the strip
         }
 #endif
 #endif
