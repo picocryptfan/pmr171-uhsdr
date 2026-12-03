@@ -370,7 +370,6 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_VOX_EN, &pmr171_vox_en, VOX_ENABLE_DEFAULT, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_VOX_THRESHOLD, &pmr171_vox_threshold, VOX_THRESHOLD_DEFAULT, 0, VOX_THRESHOLD_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_FT8, &pmr171_ft8_mode, FT8_MODE_DEFAULT, 0, FT8_MODE_MAX},
-    { ConfigEntry_UInt16, EEPROM_PMR171_MODE_KEYS, &pmr171_mode_keys, PMR171_MODE_KEYS_DEF, 1, PMR171_MODE_KEYS_ALL},
     { ConfigEntry_UInt8, EEPROM_PMR171_FT8_WD, &pmr171_ft8_wd, FT8_WD_DEFAULT, FT8_WD_MIN, FT8_WD_MAX},
     { ConfigEntry_UInt16, EEPROM_PMR171_FT8_STATION + 0, &pmr171_ft8_station[0], 0, 0, 0xFFFF},
     { ConfigEntry_UInt16, EEPROM_PMR171_FT8_STATION + 1, &pmr171_ft8_station[1], 0, 0, 0xFFFF},

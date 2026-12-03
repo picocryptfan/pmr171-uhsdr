@@ -661,7 +661,7 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_LINKED_VIEW                   550     // PMR-171 SET: Linked view, 0 when linked, 1 never (0 by default)
 #define EEPROM_PMR171_APPS_ORDER                    551     // PMR-171 SET: Apps shown, 0 all, 1 used ones first, stored only (0 by default)
 #define EEPROM_PMR171_CLOCK_SRC                     552     // PMR-171 SET: Clock, 0 from GPS, 1 from the laptop, 2 set by hand (0 by default)
-#define EEPROM_PMR171_MODE_KEYS                     553     // PMR-171: the MODE key's press list, a bit per mode (uikeys.h uk_mode), every mode (0xFFF) by default; in no menu since ui-tidy, still stored as before: 553 stays reserved for it, never reused
+#define EEPROM_PMR171_MODE_KEYS                     553     // PMR-171: reserved, never reused, read by nothing since swr-ui; was the MODE key's press list, a bit per mode (uikeys.h uk_mode), every mode (0xFFF) by default; in no menu since ui-tidy, still stored as before: 553 stays reserved for it, never reused
 #define EEPROM_PMR171_SCAN_RANGE                    554     // PMR-171 scan: 0 the band (default), 1 between two channels, 2 the channels list
 #define EEPROM_PMR171_SCAN_FROM                     555     // PMR-171 scan: the range's first channel, 1-1000 (1)
 #define EEPROM_PMR171_SCAN_TO                       556     // PMR-171 scan: the range's last channel, 1-1000 (1000)
