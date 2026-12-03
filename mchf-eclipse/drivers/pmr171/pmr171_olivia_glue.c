@@ -10,11 +10,19 @@
 #include <stdio.h>
 #include <string.h>
 #include "uhsdr_board.h"
+#ifndef PMR171_RX_ONLY
+#include "radio_management.h"
+#include "pmr171_oproto_glue.h"
+#include "pmr171_txpolicy_glue.h"
+#endif
 #include "arena.h"
 #include "olivia.h"
 #include "rsmp.h"
 #include "pmr171_kbdrx_glue.h"
 #include "pmr171_olivia_glue.h"
+#ifndef PMR171_RX_ONLY
+#include "oproto.h"
+#endif
 
 uint8_t pmr171_olivia_pair = OLIVIA_PAIR_DEFAULT;
 uint16_t pmr171_olivia_centre = OLIVIA_CENTRE_DEFAULT;
@@ -24,7 +32,14 @@ static const uint16_t pairs[8][2] = { {4,125}, {4,250}, {8,250}, {8,500}, {16,50
 static const char *const owners[] = { "", "FT8", "FT4", "WSPR", "FREEDV", "SSTV", "JS8", "WEFAX", "OLIVIA" };
 static struct arena *Ar;
 static struct ol_rx *O;
-static struct rsmp S;
+#ifdef PMR171_RX_ONLY
+#define T ((struct ol_tx *)0)                 /* no sender in the receive-only image */
+#else
+static struct ol_tx *volatile T;          /* the sender, in the arena while a burst is on */
+static void ov_cancel(bool drop);
+static void ov_free(bool back);
+#endif
+static struct rsmp S;                     /* the receiver's, or the sender's while a burst is on */
 static uint8_t t_pair, refused;           /* the last start's settings and result */
 static uint16_t t_centre;
 static uint32_t t_rate, t_ms, samp;
@@ -98,19 +113,23 @@ uint8_t Pmr171Olivia_Open(struct arena *a, uint32_t rate)
 
 void Pmr171Olivia_Close(void)
 {
+#ifndef PMR171_RX_ONLY
+    ov_cancel(true);                      /* a mode, pair, centre or rate change: the send ends, the rest dropped */
+    ov_free(false);
+#endif
     if (O) (void)ol_rx_close(O);
     O = NULL;
     refused = OLIVIA_OK;
 }
 
-_Bool Pmr171Olivia_IsOpen(void) { return O != NULL; }
+_Bool Pmr171Olivia_IsOpen(void) { return O != NULL || T != NULL; }
 uint8_t Pmr171Olivia_Refused(void) { return refused; }
 
-_Bool Pmr171Olivia_Stale(void) { return O && (pmr171_olivia_pair != t_pair || pmr171_olivia_centre != t_centre); }
+_Bool Pmr171Olivia_Stale(void) { return (O || T) && (pmr171_olivia_pair != t_pair || pmr171_olivia_centre != t_centre); }
 
 _Bool Pmr171Olivia_Retry(void)
 {
-    return !O && (pmr171_olivia_pair != t_pair || pmr171_olivia_centre != t_centre
+    return !O && !T && (pmr171_olivia_pair != t_pair || pmr171_olivia_centre != t_centre
                   || (refused == OLIVIA_BUSY && HAL_GetTick() - t_ms >= 2000u));
 }
 
@@ -146,3 +165,237 @@ void Pmr171Olivia_Run(void)
     for (uint32_t i = 0; i < n; i++)
         if (t[i]) put(OLIVIA_TEXT_SOURCE, t[i]);
 }
+
+#ifndef PMR171_RX_ONLY
+/* ---- the sender: TEXT_SEND target 4, handed here by pmr171_cwtext_glue.c ----
+ * RTTY's and PSK's rules (pmr171_cwtext_glue.c, dt_*): text waits in ov_q, held without "send now"; a
+ * Send from receive, with nothing else keying or asking TX, takes it: the receiver leaves the arena, the
+ * sender (struct ol_tx, 10 884 B) takes the same ARENA_OLIVIA claim, and TX is asked as the FT8 send asks
+ * it, the TX check again in RadioManagement_SwitchTxRx. The audio interrupt (Pmr171Ft8_TxAudio) runs
+ * ol_tx_fill and the resampler, S again (receive and send never at once), 8 kHz to the TX path's 48 kHz:
+ * four 8 kHz samples, 24 out, a call; a symbol's shape is summed when its chunk starts. The main loop
+ * runs the rules. A burst takes its text whole: more text while it is on air is BUSY. When the text and
+ * Olivia's tail are out the EOT push goes at once and TX is let go; once TX is down the receiver comes
+ * back. Every stop ends TX and drops the rest with the drop push (queued 0, room OV_ROOM). */
+#define OV_TARGET  4u
+#define OV_ROOM    255u     /* characters a burst takes; at 32/1000 about 3.5 minutes */
+#define OV_WAIT_MS 1500u    /* no TX this long after asking: the TX check refused it */
+#define OV_PUSH_MS 500u
+#define OV_LEAD    1u       /* nul blocks before the text */
+enum { OV_IDLE, OV_WAIT, OV_RUN };
+static volatile uint8_t ov_audio;         /* the interrupt reads it: 0 off, 1 keyed (silence), 2 the samples */
+static volatile uint8_t ov_done;          /* the interrupt: the burst is all out */
+static volatile uint8_t ov_on, ov_state, ov_asked, ov_drop;   /* the EXTI's press clears the first three */
+static uint8_t ov_held, ov_eot, ov_eotpush, ov_had, ov_oi, ov_on_n;
+static char ov_q[OV_ROOM + 1u];
+static uint16_t ov_qn;
+static int ov_owner = -1;
+static uint32_t ov_wait_ms, ov_push_ms;
+static float ov_o[32];                    /* resampled samples the interrupt hasn't handed out */
+
+static bool ov_mode_ok(void)
+{
+    return (O || T) && !Pmr171Olivia_Stale() && ts.dmod_mode == DEMOD_USB && ts.tx_audio_source == TX_AUDIO_DIG;
+}
+
+/* the send ended; TX let go if it asked, unless the operator's own PTT or key stopped it. Also the EXTI's. */
+static void ov_cancel(bool drop)
+{
+    const uint32_t pm = __get_PRIMASK();
+    __disable_irq();
+    if (ov_on) {
+        if (ov_asked && drop) RadioManagement_Request_TxOff();
+        ov_drop = 1;
+    }
+    if (ov_audio == 2u) ov_audio = ov_asked && drop ? 1u : 0u;   /* silence until TX is down; the operator's TX: theirs */
+    ov_on = 0;
+    ov_state = OV_IDLE;
+    ov_asked = 0;
+    ov_held = 0;
+    ov_eot = 0;
+    ov_qn = 0;
+    __set_PRIMASK(pm);
+}
+
+/* the main loop, with the interrupt off T (ov_audio not 2): the sender out, the receiver back */
+static void ov_free(bool back)
+{
+    if (T) {
+        T = NULL;
+        (void)arena_release(Ar, ARENA_OLIVIA);
+    }
+    ov_oi = ov_on_n = 0;
+    if (!back || O || !Ar) return;
+    uint8_t k; uint16_t t, b;
+    enum arena_rc rc;
+    pair_of(t_pair, &k, &t, &b);
+    if (rsmp_init(&S, t_rate, OL_RATE, 3800.0f, 1200.0f) == 0)
+        O = ol_rx_open(Ar, ARENA_OLIVIA, k, t, b, (float)t_centre, 0u, &rc);
+    /* not back: Pmr171Olivia_IsOpen() false, and pmr171_ft8_glue.c opens it again */
+}
+
+/* a Send from receive: the receiver out, the sender in, TX asked */
+static void ov_move(uint32_t now)
+{
+    uint8_t k; uint16_t t, b;
+    pair_of(t_pair, &k, &t, &b);
+    if (O) { (void)ol_rx_close(O); O = NULL; }
+    struct ol_tx *x = arena_claim(Ar, ARENA_OLIVIA) == ARENA_OK
+        ? (struct ol_tx *)arena_take(Ar, ARENA_OLIVIA, sizeof *x, 8u) : NULL;
+    ov_q[ov_qn] = 0;
+    const bool ok = x && ol_tx_prepare(x, k, t, b, (float)t_centre, ov_q, OV_LEAD) == 0
+        && rsmp_init(&S, OL_RATE, AUDIO_SAMPLE_RATE, 3800.0f, 1200.0f) == 0;
+    if (x) T = x;
+    if (!ok) { ov_cancel(false); return; }     /* dropped with the drop push; the receiver back */
+    const uint32_t pm = __get_PRIMASK();
+    __disable_irq();
+    if (ov_on) {                              /* the EXTI's press may have ended the send since the check */
+        ov_done = 0;
+        ov_oi = ov_on_n = 0;
+        ov_audio = 2;
+        ov_qn = 0;
+        ov_state = OV_WAIT;
+        ov_wait_ms = now;
+        RadioManagement_Request_TxOn();       /* the TX check again in RadioManagement_SwitchTxRx */
+        ov_asked = 1;
+    }
+    __set_PRIMASK(pm);
+}
+
+int Pmr171Olivia_Send(int port, uint8_t flags, const uint8_t *text, uint16_t len)
+{
+    const bool stop = flags == OPROTO_TS_CLEAR && len == 0;   /* any link's, no control needed */
+    if (ov_on && port != ov_owner && !stop) return OPE_BUSY;   /* another link's send */
+    if (flags & OPROTO_TS_CLEAR)
+        ov_cancel(true);
+    const bool busy = ts.txrx_mode == TRX_MODE_TX || ts.ptt_req;   /* TX up or asked for another reason */
+    if (len == 0) {
+        if ((flags & OPROTO_TS_NOW) && ov_on) {
+            if (ov_state == OV_IDLE && busy) return OPE_BUSY;
+            ov_held = 0;
+        }
+        return 0;
+    }
+    if (!ov_mode_ok() || Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK)
+        return OPE_TX_REFUSED;       /* Olivia off or refused, not USB with the digital source, TX lock, TX range */
+    if (ov_state != OV_IDLE || ((flags & OPROTO_TS_NOW) && busy) || (uint32_t)ov_qn + len > OV_ROOM)
+        return OPE_BUSY;             /* a burst on air, TX up or asked, no room: the text not added */
+    const uint32_t pm = __get_PRIMASK();
+    __disable_irq();
+    const bool was = ov_on;
+    for (uint16_t i = 0; i < len; i++) {
+        const uint8_t c = text[i];
+        ov_q[ov_qn++] = (char)((c < 0x20u && c != '\r' && c != '\n') || c >= 0x7Fu ? ' ' : c);
+    }
+    ov_on = 1;
+    ov_drop = 0;
+    __set_PRIMASK(pm);
+    ov_owner = port;
+    if (flags & OPROTO_TS_NOW) ov_held = 0;
+    else if (!was) ov_held = 1;      /* type-ahead: it waits for a send now */
+    return 0;
+}
+
+void Pmr171Olivia_TextState(struct oproto_msg *a)
+{
+    uint16_t n = 0;
+    struct ol_tx *const t = T;
+    if (ov_on) n = ov_state == OV_IDLE ? ov_qn : t && !ov_eot && t->len > t->pos ? (uint16_t)(t->len - t->pos) : 0u;
+    memset(a, 0, sizeof *a);
+    a->type = OP_TEXT_STATE;
+    a->u.text_state.target = OV_TARGET;
+    a->u.text_state.queued = n;
+    a->u.text_state.room = ov_mode_ok() && ov_state == OV_IDLE ? (uint16_t)(OV_ROOM - ov_qn) : 0u;
+}
+
+int Pmr171Olivia_Poll(uint32_t now, struct oproto_msg *a)
+{
+    const bool tx = ts.txrx_mode == TRX_MODE_TX;
+    if (ov_on) {
+        if (ov_state == OV_WAIT && tx) ov_state = OV_RUN;
+        const bool op = Board_PttDahLinePressed() || Board_DitLinePressed();
+        const bool stop = !ov_mode_ok()                                  /* the mode, pair, centre or source changed */
+            || op || ts.tune                                             /* the radio's own PTT, key or TUNE */
+            || !Pmr171Oproto_InControl(ov_owner)                         /* session ended, control taken back */
+            || (ov_state == OV_RUN && !tx && !ov_eot)                    /* TX dropped: a protection, the TX timer */
+            || (ov_state == OV_WAIT && !tx && (int32_t)(now - ov_wait_ms) >= (int32_t)OV_WAIT_MS);   /* refused */
+        if (stop) {
+            ov_cancel(!op);
+        } else if (ov_state == OV_RUN && !tx) {
+            ov_on = 0;               /* after the EOT: TX let go */
+            ov_state = OV_IDLE;
+            ov_eot = 0;
+        } else if (ov_state == OV_RUN && ov_done && !ov_eot) {
+            const uint32_t pm = __get_PRIMASK();
+            __disable_irq();
+            if (ov_on) {             /* the text and the tail are out: the EOT */
+                ov_eot = 1;
+                ov_eotpush = 1;
+                ov_audio = 1;
+                ov_asked = 0;
+                RadioManagement_Request_TxOff();
+            }
+            __set_PRIMASK(pm);
+        } else if (ov_state == OV_IDLE && !ov_held) {   /* a Send from receive */
+            if (tx || ts.ptt_req || Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK)
+                ov_cancel(false);    /* TX came up or was asked since: dropped, never waits to key */
+            else
+                ov_move(now);
+        }
+    }
+    if (!ov_on && ov_audio != 2u && T) ov_free(true);
+    if (!ov_on && ov_audio == 1u && !tx) ov_audio = 0;
+    if (ov_owner < 0) return -1;
+    if (ov_drop && !ov_on) {         /* queued 0 with all the room and no EOT push before it: dropped */
+        ov_drop = 0;
+        ov_had = 1;
+        ov_push_ms = now;
+        Pmr171Olivia_TextState(a);
+        a->u.text_state.queued = 0;
+        a->u.text_state.room = OV_ROOM;
+        return ov_owner;
+    }
+    if (ov_on) {                     /* the EOT's push (queued 0, room 0) at once */
+        if (!ov_eotpush && (int32_t)(now - ov_push_ms) < (int32_t)OV_PUSH_MS) return -1;
+        ov_eotpush = 0;
+        ov_had = 1;
+    } else if (ov_had) {
+        ov_had = 0;
+    } else {
+        return -1;
+    }
+    ov_push_ms = now;
+    Pmr171Olivia_TextState(a);
+    return ov_owner;
+}
+
+/* the EXTI: the operator's PTT or key ends the send; their TX from here */
+void Pmr171Olivia_PttPress(void)
+{
+    if (!ov_on) return;
+    if (ov_state == OV_WAIT && ts.txrx_mode != TRX_MODE_TX) ts.ptt_req = false;
+    ov_cancel(false);
+}
+
+_Bool Pmr171Olivia_Keyed(void) { return ov_asked != 0; }
+uint8_t Pmr171Olivia_TxAudio(void) { return ov_audio; }
+
+/* the audio interrupt, while ov_audio is 2 and TX is up: n samples at 48 kHz, fewer at the end */
+uint32_t Pmr171Olivia_TxFill(float *out, uint32_t n)
+{
+    struct ol_tx *const t = T;
+    uint32_t k = 0;
+    while (k < n) {
+        if (ov_oi >= ov_on_n) {
+            float x[4];
+            const uint32_t got = t && !ov_done ? ol_tx_fill(t, x, 4u) : 0u;
+            if (!got) { ov_done = 1; break; }
+            ov_on_n = (uint8_t)rsmp_run(&S, x, got, ov_o, sizeof ov_o / sizeof ov_o[0]);
+            ov_oi = 0;
+            continue;
+        }
+        out[k++] = ov_o[ov_oi++];
+    }
+    return k;
+}
+#endif /* !PMR171_RX_ONLY */

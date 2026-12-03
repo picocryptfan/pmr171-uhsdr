@@ -228,20 +228,21 @@ void Pmr171Ft8_TxAudio(AudioSample_t *a, uint16_t n)
     /* an SSTV send (pmr171_dec_glue.c), the same; the arena keeps one. TUNE leaves an armed one as it is: no render,
      * no key-up counted, the tune tone goes out */
     const uint8_t sv = ts.tune ? 0u : Pmr171Sstv_TxAudio();
-    if (!tx_audio && !js && !sv) return;
+    const uint8_t ov = ts.tune ? 0u : Pmr171Olivia_TxAudio();   /* an Olivia send (pmr171_olivia_glue.c), the same */
+    if (!tx_audio && !js && !sv && !ov) return;
     struct fx_tx *const t = tx_buf;
     uint16_t i = 0;
-    if (ts.txrx_mode == TRX_MODE_TX && (sv ? sv == 2u : js ? js == 2u : tx_audio == 2u && t && !tx_done)) {
+    if (ts.txrx_mode == TRX_MODE_TX && (sv ? sv == 2u : ov ? ov == 2u : js ? js == 2u : tx_audio == 2u && t && !tx_done)) {
         float f[32];
         while (i < n) {
             const uint32_t k = n - i < 32u ? n - i : 32u;
-            const uint32_t got = sv ? Pmr171Sstv_TxFill(f, k) : js ? Pmr171Js8_TxFill(f, k) : fx_tx_fill(t, f, k);
+            const uint32_t got = sv ? Pmr171Sstv_TxFill(f, k) : ov ? Pmr171Olivia_TxFill(f, k) : js ? Pmr171Js8_TxFill(f, k) : fx_tx_fill(t, f, k);
             for (uint32_t j = 0; j < got; j++) {
                 const float v = f[j] * FT8_TX_LEVEL;
                 a[i + j].l = a[i + j].r = (__typeof__(a->l))v;
             }
             i += (uint16_t)got;
-            if (got < k) { if (!js && !sv) tx_done = 1; break; }
+            if (got < k) { if (!js && !sv && !ov) tx_done = 1; break; }
         }
     }
     for (; i < n; i++) a[i].l = a[i].r = 0;
@@ -262,7 +263,7 @@ static bool other_tx(void)
 /* a send keyed, from its key-up until its unkey: the PTT handler holds TX on, as for VOX */
 bool Pmr171Ft8_Holding(void)
 {
-    return fx_run_keyed(&RUN) || Pmr171Js8_Keyed();
+    return fx_run_keyed(&RUN) || Pmr171Js8_Keyed() || Pmr171Olivia_Keyed();
 }
 
 uint8_t Pmr171Ft8_Others(void) { return (uint8_t)((other_tx() ? 1u : 0u) | (other_holds() ? 2u : 0u)); }

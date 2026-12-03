@@ -41,4 +41,15 @@ _Bool Pmr171Olivia_Stale(void);           /* open with a pair or centre the sett
 uint8_t Pmr171Olivia_Refused(void);       /* the last start's result */
 void Pmr171Olivia_Feed(const float *x, uint32_t n);   /* the main loop: the tap's samples at the open rate */
 void Pmr171Olivia_Run(void);              /* the main loop: decoded text to the link's TEXT ring */
+#ifndef PMR171_RX_ONLY
+/* the sender: TEXT_SEND target 4 (pmr171_cwtext_glue.c), the rules RTTY's and PSK's */
+struct oproto_msg;
+int Pmr171Olivia_Send(int port, uint8_t flags, const uint8_t *text, uint16_t len);   /* 0 or an OPE_ code */
+void Pmr171Olivia_TextState(struct oproto_msg *a);
+int Pmr171Olivia_Poll(uint32_t now, struct oproto_msg *a);   /* the main loop; the port to push TEXT_STATE to, or -1 */
+void Pmr171Olivia_PttPress(void);         /* the EXTI: the operator's PTT or key */
+_Bool Pmr171Olivia_Keyed(void);           /* the send asked TX and holds it */
+uint8_t Pmr171Olivia_TxAudio(void);       /* the audio interrupt: 0 off, 1 silence, 2 the samples */
+uint32_t Pmr171Olivia_TxFill(float *out, uint32_t n);   /* the audio interrupt: 48 kHz samples, fewer at the end */
+#endif
 #endif
