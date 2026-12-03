@@ -6397,6 +6397,7 @@ void UiDriver_StartUpScreenFinish()
 
 	uint32_t hold_time;
 	bool fw_changed = false;
+	(void)fw_changed;   /* read only in the PMR-171 build */
 
 	bool osc_present_problem = osc->isPresent() == false;
 
