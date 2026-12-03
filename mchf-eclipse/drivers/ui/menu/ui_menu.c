@@ -145,6 +145,7 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_tuner_glue.h"
+#include "pmr171_sat_glue.h"
 #include "pmr171_fm_glue.h"
 #include "pmr171_usb_glue.h"
 #include "pmr171_uart_glue.h"
@@ -2946,6 +2947,15 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     case CONFIG_PMR171_TUNER_STATE: // read only
         txt_ptr = Pmr171Tuner_StatusText();
         break;
+#ifdef PMR171_BOARD
+    case CONFIG_PMR171_SAT_TRACK: { // on while the app's satellite is tracked; OFF stops it
+        uint8_t sat_on = Pmr171Sat_On();
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &sat_on, 0, options, &clr);
+        if (var_change)
+            Pmr171Sat_Menu(sat_on);
+        break;
+    }
+#endif
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)   /* the crypt rows (crypt-glue) */
     case CONFIG_PMR171_CRYPT:       // sealed data on the packet paths; off by default
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_crypt_on, CRYPT_ON_DEFAULT, options, &clr);

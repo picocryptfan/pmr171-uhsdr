@@ -2883,6 +2883,7 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_swrsweep_glue.h"
 #include "pmr171_tuner_glue.h"
+#include "pmr171_sat_glue.h"
 #ifdef PMR171_CAT
 #include "pmr171_oproto_glue.h"
 #include "pmr171_chan_glue.h"
@@ -7792,6 +7793,15 @@ void UiDriver_TaskHandler_MainTasks()
 	                UiDriver_ShowTxProtect(tt);   // a tune's end, in plain words, where the notes show
 	            }
 	        }
+#ifdef PMR171_BOARD
+	        {
+	            const char *st = Pmr171Sat_Tick(ms);   // satellite tracking: Doppler on receive and the split TX, every 250 ms
+	            if (st != NULL)
+	            {
+	                UiDriver_ShowTxProtect(st);   // why tracking stopped
+	            }
+	        }
+#endif
 	        const char *txt = Pmr171TxProtect_Tick(ms); // SWR, PA temperature, battery, TX timer, watchdogs
 	        if (txt != NULL)
 	        {
