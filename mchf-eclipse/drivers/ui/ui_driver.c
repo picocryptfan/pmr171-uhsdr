@@ -13,7 +13,9 @@
  ************************************************************************************/
 
 // Common
-#include "rfp_board.h"
+#ifdef PMR171_BOARD
+#include "rfp_board.h"   /* the board found at start-up, PMR-171 builds only */
+#endif
 #include "uhsdr_board.h"
 #ifdef PMR171_BOARD
 #include "pmr171_mainview_glue.h"
