@@ -249,6 +249,17 @@ void SystemClock_Config(void)
 
   __HAL_RCC_LSEDRIVE_CONFIG(RCC_LSEDRIVE_MEDIUMLOW);
 
+  /* parity-fix: the stock bootloader may leave PLLs running. Run SYSCLK from HSI, then
+   * turn PLL1-3 off before any of them, or their shared source, is set (PLLSRC and the
+   * dividers can only be written with the PLL off). Each wait is capped. */
+  RCC->CR |= RCC_CR_HSION;
+  for (uint32_t n = 0; n < 1000000U && (RCC->CR & RCC_CR_HSIRDY) == 0U; n++) { }
+  RCC->CFGR &= ~RCC_CFGR_SW;
+  for (uint32_t n = 0; n < 1000000U && (RCC->CFGR & RCC_CFGR_SWS) != 0U; n++) { }
+  RCC->CR &= ~(RCC_CR_PLL1ON | RCC_CR_PLL2ON | RCC_CR_PLL3ON);
+  for (uint32_t n = 0; n < 1000000U
+       && (RCC->CR & (RCC_CR_PLL1RDY | RCC_CR_PLL2RDY | RCC_CR_PLL3RDY)) != 0U; n++) { }
+
     /**Macro to configure the PLL clock source 
     */
   __HAL_RCC_PLL_PLLSOURCE_CONFIG(RCC_PLLSOURCE_HSE);
@@ -289,7 +300,7 @@ void SystemClock_Config(void)
   RCC_ClkInitStruct.APB2CLKDivider = RCC_APB2_DIV2;
   RCC_ClkInitStruct.APB4CLKDivider = RCC_APB4_DIV2;
 
-  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2) != HAL_OK)
+  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_3) /* parity-fix: 2 reach only 185 MHz at VOS1 */ != HAL_OK)
   {
     _Error_Handler(__FILE__, __LINE__);
   }
@@ -306,15 +317,19 @@ void SystemClock_Config(void)
   PeriphClkInitStruct.PLL2.PLL2Q = 100;
   PeriphClkInitStruct.PLL2.PLL2R = 2;
   PeriphClkInitStruct.PLL2.PLL2RGE = RCC_PLL2VCIRANGE_0;
-  PeriphClkInitStruct.PLL2.PLL2VCOSEL = RCC_PLL2VCOWIDE;
+  /* parity-fix: 16 / 10 = 1.6 MHz in (range 0: 1-2 MHz) needs the medium VCO (150-420
+   * MHz; the wide one needs 2 MHz in): 1.6 x 192 = 307.2 MHz */
+  PeriphClkInitStruct.PLL2.PLL2VCOSEL = RCC_PLL2VCOMEDIUM;
   PeriphClkInitStruct.PLL2.PLL2FRACN = 0;
   PeriphClkInitStruct.PLL3.PLL3M = 16;
   PeriphClkInitStruct.PLL3.PLL3N = 192;
-  PeriphClkInitStruct.PLL3.PLL3P = 2;
+  /* parity-fix: 16 / 16 = 1 MHz in (range 0), medium VCO 192 MHz. P3 = 64 MHz for SPI1-3,
+   * as the stock and spibus.h (OVI40's P2 gave 96); Q4 = 48 MHz USB, R2 = 96 MHz ADC. */
+  PeriphClkInitStruct.PLL3.PLL3P = 3;
   PeriphClkInitStruct.PLL3.PLL3Q = 4;
   PeriphClkInitStruct.PLL3.PLL3R = 2;
   PeriphClkInitStruct.PLL3.PLL3RGE = RCC_PLL3VCIRANGE_0;
-  PeriphClkInitStruct.PLL3.PLL3VCOSEL = RCC_PLL3VCOWIDE;
+  PeriphClkInitStruct.PLL3.PLL3VCOSEL = RCC_PLL3VCOMEDIUM;
   PeriphClkInitStruct.PLL3.PLL3FRACN = 0;
   PeriphClkInitStruct.FmcClockSelection = RCC_FMCCLKSOURCE_D1HCLK;
   PeriphClkInitStruct.Sai1ClockSelection = RCC_SAI1CLKSOURCE_PLL2;
