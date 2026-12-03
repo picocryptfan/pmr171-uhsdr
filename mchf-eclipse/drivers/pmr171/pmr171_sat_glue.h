@@ -18,5 +18,8 @@ void        Pmr171Sat_State(struct oproto_msg *a);  /* SAT_STATE now */
 const char *Pmr171Sat_Tick(uint32_t ms);
 uint8_t     Pmr171Sat_On(void);
 void        Pmr171Sat_Menu(uint8_t on);              /* SAT TRACK: off stops, on resumes the last satellite */
+uint8_t     Pmr171Sat_Count(void);                   /* SAT LIST: the stored sets */
+void        Pmr171Sat_RowText(uint8_t row, char *buf, uint8_t n);   /* the row'th set and its next pass */
+void        Pmr171Sat_Pick(uint8_t row);             /* track the row'th set, as SAT_CTL does */
 
 #endif
