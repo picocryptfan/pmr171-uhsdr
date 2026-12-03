@@ -697,7 +697,13 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_HOP_TIME                      635     // PMR-171 Hop time: 0 auto (default), 1 GPS only, 2 bursts only
 #define EEPROM_PMR171_HOP_HOLD                      636     // PMR-171 Hop hold, s, 5-300 (30)
 #define EEPROM_PMR171_NOTCH_BW                      648     // PMR-171 manual notch: -3 dB width, Hz, 10-600, default 80 (frequency: EEPROM_MANUAL_NOTCH)
-#define EEPROM_FIRST_UNUSED                         649		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_EQ_RX_500                     649     // PMR-171 RX EQ band 2, peak at 500 Hz, dB -20..20, default 0 (bands 0-1: EEPROM_BASS_GAIN, EEPROM_TREBLE_GAIN)
+#define EEPROM_PMR171_EQ_RX_1K                      650     // PMR-171 RX EQ band 3, 1000 Hz, as above
+#define EEPROM_PMR171_EQ_RX_2K                      651     // PMR-171 RX EQ band 4, 2000 Hz, as above
+#define EEPROM_PMR171_EQ_TX_500                     652     // PMR-171 TX EQ band 2, 500 Hz, dB -20..20, default 0 (bands 0-1: EEPROM_TX_BASS_GAIN, EEPROM_TX_TREBLE_GAIN)
+#define EEPROM_PMR171_EQ_TX_1K                      653     // PMR-171 TX EQ band 3, 1000 Hz, as above
+#define EEPROM_PMR171_EQ_TX_2K                      654     // PMR-171 TX EQ band 4, 2000 Hz, as above
+#define EEPROM_FIRST_UNUSED                         655		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

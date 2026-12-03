@@ -1,0 +1,67 @@
+/* pmr171_afx.c: the audiofx cores (firmware/audiofx) in UHSDR's audio
+ * paths.  The EQ's coefficients come from afx_eq only when a band changes,
+ * in the main loop, and run through CMSIS's arm_biquad_cascade_df1_f32 in
+ * the interrupt: a band at 0 dB is left out of the cascade, so all five at
+ * 0 cost nothing.  Two sets each path: the interrupt reads the live one
+ * while the main loop fills the other.  GPLv3. */
+#include "uhsdr_board.h"
+#include "audio_driver.h"
+#include "pmr171_afx.h"
+#include "audiofx.h"
+#include <string.h>
+
+int16_t pmr171_eq_rx[PMR171_EQ_PEAKS];
+int16_t pmr171_eq_tx[PMR171_EQ_PEAKS];
+
+struct eq_bank {
+    struct afx_eq eq;
+    uint8_t init;
+    volatile uint8_t live;                          /* the set the interrupt runs */
+    uint8_t stages[2];
+    float32_t c[2][AFX_EQ_BANDS * 5];
+    float32_t st[2][NUM_AUDIO_CHANNELS][AFX_EQ_BANDS * 4];
+    arm_biquad_casd_df1_inst_f32 inst[2][NUM_AUDIO_CHANNELS];
+};
+
+static struct eq_bank rx_bank, tx_bank;
+
+static void eq_load(struct eq_bank *b, enum afx_path path, const int g[AFX_EQ_BANDS])
+{
+    int changed = 0;
+    if (!b->init) {
+        afx_eq_init(&b->eq, path, (float)AUDIO_SAMPLE_RATE);
+        b->init = 1;
+        changed = 1;
+    }
+    for (unsigned i = 0; i < AFX_EQ_BANDS; i++) changed |= afx_eq_set_gain(&b->eq, i, g[i]);
+    if (!changed) return;
+    const uint8_t k = b->live ^ 1u;
+    const unsigned s = afx_eq_stages(&b->eq, b->c[k]);
+    for (unsigned ch = 0; ch < NUM_AUDIO_CHANNELS; ch++)
+        arm_biquad_cascade_df1_init_f32(&b->inst[k][ch], s ? s : 1u, b->c[k], b->st[k][ch]);   /* clears the state */
+    b->stages[k] = (uint8_t)s;
+    __DMB();
+    b->live = k;
+}
+
+void Pmr171Afx_SetRx(void)
+{
+    const int g[AFX_EQ_BANDS] = { ts.dsp.bass_gain, ts.dsp.treble_gain, pmr171_eq_rx[0], pmr171_eq_rx[1], pmr171_eq_rx[2] };
+    eq_load(&rx_bank, AFX_RX, g);
+}
+
+void Pmr171Afx_SetTx(void)
+{
+    const int g[AFX_EQ_BANDS] = { ts.dsp.tx_bass_gain, ts.dsp.tx_treble_gain, pmr171_eq_tx[0], pmr171_eq_tx[1], pmr171_eq_tx[2] };
+    eq_load(&tx_bank, AFX_TX, g);
+}
+
+static inline void eq_run(struct eq_bank *b, float32_t *buf, unsigned ch, unsigned n)
+{
+    const uint8_t k = b->live;
+    if (b->init && b->stages[k] && ch < NUM_AUDIO_CHANNELS)
+        arm_biquad_cascade_df1_f32(&b->inst[k][ch], buf, buf, n);
+}
+
+void Pmr171Afx_RxEq(float32_t *buf, unsigned ch, unsigned n) { eq_run(&rx_bank, buf, ch, n); }
+void Pmr171Afx_TxEq(float32_t *buf, unsigned n) { eq_run(&tx_bank, buf, 0, n); }

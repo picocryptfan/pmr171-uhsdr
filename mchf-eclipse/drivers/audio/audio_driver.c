@@ -32,6 +32,7 @@
 #include "../pmr171/pmr171_nb.h"
 #ifdef PMR171_BOARD
 #include "../pmr171/pmr171_notch.h"
+#include "../pmr171/pmr171_afx.h"
 #endif
 #include "audio_agc.h"
 #include "audio_management.h"
@@ -970,6 +971,12 @@ static void AudioDriver_SetRxTxAudioProcessingAudioFilters(uint8_t dmod_mode)
     //
     // the bass filter is in biquad 1 and works at the decimated sample rate FSdec
     //
+#ifdef PMR171_BOARD
+    // bass and treble are bands 0 and 1 of the five-band EQ at 48 kHz (pmr171_afx.c), in place of these stages
+    AudioDriver_SetBiquadCoeffsAllInstances(IIR_biquad_1, 10, biquad_passthrough);
+    AudioDriver_SetBiquadCoeffsAllInstances(IIR_biquad_2, 0, biquad_passthrough);
+    Pmr171Afx_SetRx();
+#else
     // Bass / lowShelf
     AudioDriver_CalcLowShelf(coeffs, 250, 0.7, ts.dsp.bass_gain, FSdec);
     AudioDriver_SetBiquadCoeffsAllInstances(IIR_biquad_1, 10, coeffs);
@@ -978,6 +985,7 @@ static void AudioDriver_SetRxTxAudioProcessingAudioFilters(uint8_t dmod_mode)
     // the treble filter is in biquad 2 and works at 48000ksps
     AudioDriver_CalcHighShelf(coeffs, 3500, 0.9, ts.dsp.treble_gain, AUDIO_SAMPLE_RATE);
     AudioDriver_SetBiquadCoeffsAllInstances(IIR_biquad_2, 0, coeffs);
+#endif
 
     TxProcessor_Set(dmod_mode);
 }
@@ -2784,6 +2792,16 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
                 AudioAgc_RunAgcWdsp(blockSize, adb.a_buffer, false); // FM is not using stereo
             }
 
+#ifdef PMR171_BOARD
+            // the five-band EQ (bass, treble, 500 Hz, 1 kHz, 2 kHz) in place of the treble shelf
+            Pmr171Afx_RxEq(adb.a_buffer[1], 0, blockSize);
+#ifdef USE_TWO_CHANNEL_AUDIO
+            if(use_stereo)
+            {
+                Pmr171Afx_RxEq(adb.a_buffer[0], 1, blockSize);
+            }
+#endif
+#else
             // this is the biquad filter, a highshelf filter
             arm_biquad_cascade_df1_f32 (&IIR_biquad_2[0], adb.a_buffer[1],adb.a_buffer[1], blockSize);
 #ifdef USE_TWO_CHANNEL_AUDIO
@@ -2791,6 +2809,7 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
             {
                 arm_biquad_cascade_df1_f32 (&IIR_biquad_2[1], adb.a_buffer[0],adb.a_buffer[0], blockSize);
             }
+#endif
 #endif
         }
     }

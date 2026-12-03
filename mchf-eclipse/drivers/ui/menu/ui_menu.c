@@ -50,6 +50,7 @@
 #include "pmr171_menu_glue.h"
 #include "pmr171_lmsnr.h"
 #include "pmr171_notch.h"
+#include "pmr171_afx.h"
 #include "pmr171_nb.h"
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
 #include "pmr171_bt_glue.h"
@@ -1523,6 +1524,36 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     }
     case MENU_PMR171_LMS_GAIN:      // row 564: read each block
+    case MENU_PMR171_EQ_RX_BASS:    // the five-band EQ: bands 0-1 UHSDR's bass and treble rows, 2-4 rows 649-654
+    case MENU_PMR171_EQ_RX_TREBLE:
+    case MENU_PMR171_EQ_RX_500:
+    case MENU_PMR171_EQ_RX_1K:
+    case MENU_PMR171_EQ_RX_2K:
+    case MENU_PMR171_EQ_TX_BASS:
+    case MENU_PMR171_EQ_TX_TREBLE:
+    case MENU_PMR171_EQ_TX_500:
+    case MENU_PMR171_EQ_TX_1K:
+    case MENU_PMR171_EQ_TX_2K:
+    {
+        const unsigned b = (unsigned)(select - MENU_PMR171_EQ_RX_BASS);   // 0-4 receive, 5-9 TX
+        const bool tx = b >= 5u;
+        const unsigned band = b % 5u;
+        int v, lo = PMR171_EQ_MIN, hi = PMR171_EQ_MAX, def = 0;
+        if (band == 0u)      { v = tx ? ts.dsp.tx_bass_gain : ts.dsp.bass_gain;     lo = tx ? MIN_TX_BASS : MIN_BASS;     hi = tx ? MAX_TX_BASS : MAX_BASS;     def = tx ? 4 : 2; }
+        else if (band == 1u) { v = tx ? ts.dsp.tx_treble_gain : ts.dsp.treble_gain; lo = tx ? MIN_TX_TREBLE : MIN_TREBLE; hi = tx ? MAX_TX_TREBLE : MAX_TREBLE; def = tx ? 4 : 0; }
+        else                 { v = tx ? pmr171_eq_tx[band - 2u] : pmr171_eq_rx[band - 2u]; }
+        var_change = UiDriverMenuItemChangeInt(var, mode, &v, lo, hi, def, 1);
+        if (var_change)
+        {
+            if (band == 0u)      { if (tx) ts.dsp.tx_bass_gain = v; else ts.dsp.bass_gain = v; }
+            else if (band == 1u) { if (tx) ts.dsp.tx_treble_gain = v; else ts.dsp.treble_gain = v; }
+            else if (tx)         pmr171_eq_tx[band - 2u] = (int16_t)v;
+            else                 pmr171_eq_rx[band - 2u] = (int16_t)v;
+            AudioDriver_SetProcessingChain(ts.dmod_mode, false);   // the EQ's coefficients again, then TxProcessor_Set
+        }
+        snprintf(options, 32, "%+3ddB", v);
+        break;
+    }
     case MENU_PMR171_NB_TC:         // row 565: read each frame
     {
         const bool gain = select == MENU_PMR171_LMS_GAIN;
