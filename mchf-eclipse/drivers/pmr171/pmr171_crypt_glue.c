@@ -5,10 +5,10 @@
 #include "pmr171_crypt_glue.h"
 #include <string.h>
 #include "uhsdr_flash.h"
+#include "uhsdr_rtc.h"         /* UHSDR headers before the firmware ones, which take <stdbool.h> */
 #include "oproto.h"
 #include "cryptlink.h"
 #include "hopsync.h"
-#include "uhsdr_rtc.h"
 #include "pmr171_oproto_glue.h"
 
 static int key_put(void *ctx, uint8_t slot, const uint8_t rec[KEYSLOT_REC])
