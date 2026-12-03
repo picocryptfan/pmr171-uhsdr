@@ -674,7 +674,12 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_NR_TYPE                       563     // PMR-171 NR: 0 UHSDR's spectral NR (default), 1 its leaky LMS NR (pmr171_nr_type)
 #define EEPROM_PMR171_LMS_GAIN                      564     // PMR-171 LMS NR: two_mu in millionths, 1-1000 (50; UHSDR had 100)
 #define EEPROM_PMR171_NB_TC                         565     // PMR-171 NB: time constant of the level its threshold scales from, ms, 0-1000 (0 = per frame, as UHSDR)
-#define EEPROM_FIRST_UNUSED                         566		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_CRYPT                         566     // PMR-171 Crypt: sealed data on the packet paths, 0 off (default), 1 on (crypt-glue)
+#define EEPROM_PMR171_CRYPT_KEY                     567     // PMR-171 Crypt key: slot 1-4 (1)
+#define EEPROM_PMR171_CRYPT_RX                      568     // PMR-171 Crypt receive: 0 clear and sealed (default), 1 sealed only
+#define EEPROM_PMR171_OWN_ID                        569     // PMR-171 OWN ID: 1-255 (1)
+#define EEPROM_PMR171_TARGET_ID                     570     // PMR-171 Target ID: 0-255, 0 everyone (0)
+#define EEPROM_FIRST_UNUSED                         571		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

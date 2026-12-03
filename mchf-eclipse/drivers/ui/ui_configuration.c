@@ -53,6 +53,9 @@ extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layo
 #include "freedv_uhsdr.h"
 #endif
 #include "pmr171_aprs_glue.h"
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+#include "pmr171_crypt_glue.h"
+#endif
 #include "pmr171_dec_glue.h"
 #include "pmr171_gps_glue.h"
 #include "vox.h"
@@ -393,6 +396,13 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_APRS_PATH, &pmr171_aprs_path, APRS_PATH_DEFAULT, 0, APRS_PATH_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_APRS_SYM, &pmr171_aprs_sym, APRS_SYM_DEFAULT, 0, APRS_SYM_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_KISS_TNC, &pmr171_kiss_tnc, KISS_TNC_DEFAULT, 0, 1},
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   /* the crypt rows (crypt-glue) */
+    { ConfigEntry_UInt8, EEPROM_PMR171_CRYPT, &pmr171_crypt_on, CRYPT_ON_DEFAULT, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_CRYPT_KEY, &pmr171_crypt_slot, CRYPT_SLOT_DEFAULT, 1, 4},
+    { ConfigEntry_UInt8, EEPROM_PMR171_CRYPT_RX, &pmr171_crypt_rx, CRYPT_RX_DEFAULT, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_OWN_ID, &pmr171_crypt_own, CRYPT_OWN_DEFAULT, 1, 255},
+    { ConfigEntry_UInt8, EEPROM_PMR171_TARGET_ID, &pmr171_crypt_target, CRYPT_TARGET_DEFAULT, 0, 255},
+#endif
     { ConfigEntry_UInt8, EEPROM_PMR171_KEY_LABELS, &pmr171_key_labels, 0, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_LINKED_VIEW, &pmr171_linked_view, 0, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_APPS_ORDER, &pmr171_apps_order, 0, 0, 1},
