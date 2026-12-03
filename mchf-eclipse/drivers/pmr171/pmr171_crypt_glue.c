@@ -105,6 +105,14 @@ uint16_t Pmr171Crypt_Seal(const uint8_t *f, uint16_t n, uint8_t *out, uint16_t m
     return 0;
 }
 
+void Pmr171Crypt_Words(char *lock, size_t nl, char *rx, size_t nr)
+{
+    struct cryptlink_state s;
+    memset(&s, 0, sizeof s);
+    cryptlink_state(cl_get(), &s);
+    cryptlink_words(&s, lock, nl, rx, nr);
+}
+
 void Pmr171Crypt_Tick(void)
 {
     static struct cryptlink_state was;

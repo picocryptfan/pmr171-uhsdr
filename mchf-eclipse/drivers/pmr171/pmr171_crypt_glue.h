@@ -4,6 +4,8 @@
 #define PMR171_CRYPT_GLUE_H
 #include "keyslot.h"
 const struct keyslot_io *Pmr171Crypt_Io(void);
+/* The status strip's words (cryptlink_words): lock "Crypt 3F2A" with Crypt on, rx the last receive. */
+void Pmr171Crypt_Words(char *lock, size_t nl, char *rx, size_t nr);
 /* The settings (design §4), kept in the config store: Crypt (0 off, 1 on), Crypt key (slot 1-4),
  * Crypt receive (0 clear and sealed, 1 sealed only), OWN ID (1-255), Target ID (0-255, 0 everyone). */
 extern uint8_t pmr171_crypt_on, pmr171_crypt_slot, pmr171_crypt_rx, pmr171_crypt_own, pmr171_crypt_target;

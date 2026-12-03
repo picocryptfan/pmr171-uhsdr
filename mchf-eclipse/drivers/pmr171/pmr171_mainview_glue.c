@@ -13,6 +13,7 @@
 #include "pmr171_mainview_glue.h"
 #include "pmr171_font.h"
 #include "pmr171_uikeys_glue.h"
+#include "pmr171_crypt_glue.h"   /* the lock and the last receive in the strip */
 #pragma weak Pmr171UiKeys_Message   /* panelsim builds the main view without the key map */
 #pragma weak Pmr171UiKeys_Bar
 #include <stdio.h>
@@ -184,6 +185,9 @@ void Pmr171MainView_Refresh(void)
     strip_end = rx - 7;
     strip_text(&x, y, vfo_b ? "VFO B" : "VFO A", C(fg), sb);
     strip_text(&x, y, mode_name(), C(amb), sb);
+    char lock[16], crx[40];
+    Pmr171Crypt_Words(lock, sizeof lock, crx, sizeof crx);
+    strip_text(&x, y, lock, C(amb), sb);   /* Crypt on: the lock with its key id, after the mode */
     strip_text(&x, y, ts.filters_p ? mv_fmt_width(FilterInfo[ts.filters_p->id].width, w) : "", C(fg), sb);
     const bool nr = (ts.dsp.active & DSP_NR_ENABLE) != 0, nb = (ts.dsp.active & DSP_NB_ENABLE) != 0;
     static const char* const agc[] = { "AGC-vL", "AGC-L", "AGC-S", "AGC-M", "AGC-F", "AGC off" };
@@ -195,6 +199,7 @@ void Pmr171MainView_Refresh(void)
             | (ts.filters_p ? (FilterInfo[ts.filters_p->id].width & 0xFFFFu) : 0);
     char pw[24];
     strip_text(&x, y, mv_fmt_pa(ts.power_level == PA_LEVEL_FULL, ts.power, pw), C(dim), sb);   /* FULL as the H range, as the CAT's high power */
+    strip_text(&x, y, lock[0] ? crx : "", C(dim), sb);    /* the last receive, last: it drops first when the strip is full */
     if (x < rx) { UiLcdHy28_DrawFullRect(x, y, fh, rx - x, sb); }   /* what an item that got shorter left */
     Pmr171MainView_StepMark();
     /* the VFO line: the other VFO (TX in split) and the step, baseline 10 of the band */
