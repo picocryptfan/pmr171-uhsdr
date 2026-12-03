@@ -175,6 +175,7 @@ extern volatile uint32_t pmr171_hal_sr2;       /* the HAL's: SR2 as its bank 2 p
 #define PMR171_WAIT_MAX 0x10000000u            /* polls: seconds, past a sector erase's longest */
 
 static bool pmr171_tab_stale = true;   /* pf2-fix: set by every program and erase, see pmr171_tab_get */
+static uint8_t pmr171_tab_page = 0xFF;  /* the page the table holds; 0xFF none (pf2-fix-2: set so by every erase) */
 
 static bool pmr171_flash_idle(void)
 {
@@ -727,6 +728,7 @@ int Pmr171Flash_ChanErase(uint32_t sector)
 static HAL_StatusTypeDef pmr171_erase_page(uint8_t page)
 {
     pmr171_tab_stale = true;
+    pmr171_tab_page = 0xFF;    /* pf2-fix-2: an erased page refilled past where the table stopped kept old values */
     HAL_StatusTypeDef retval = Flash_Erase(page == PAGE0 ? PAGE0_ID : PAGE1_ID);
 #if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
     /* the D-cache may still hold the page as it was before the erase */
@@ -853,7 +855,6 @@ static bool pmr171_find(uint8_t page, uint16_t virtAddress, uint16_t* value)
 #define PMR171_TAB_N (NB_OF_VAR + 1u)
 static uint16_t pmr171_tab_val[PMR171_TAB_N];
 static uint8_t  pmr171_tab_has[(PMR171_TAB_N + 7u) / 8u];
-static uint8_t  pmr171_tab_page = 0xFF;
 static uint32_t pmr171_tab_next;
 volatile uint32_t pmr171_tab_reads __attribute__((used));   /* slots read into the table since boot (SWD, host test) */
 
