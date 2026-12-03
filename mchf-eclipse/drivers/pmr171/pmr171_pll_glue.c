@@ -9,6 +9,7 @@
 static SPI_HandleTypeDef pmr171_hspi4;
 static uint8_t pll_ready, gain_held;
 static uint32_t last_hz;
+static volatile uint8_t busy;                   /* 1 while words go out: the hop tick waits a tick */
 
 /* Busy wait on SysTick, as the stock's microsecond delay does. */
 static void Pmr171Pll_DelayUs(uint32_t us)
@@ -42,6 +43,7 @@ void Pmr171Pll_Tune(uint32_t hz)
     {
         return;
     }
+    busy = 1;
     last_hz = hz;
     gain_held = 0;
     for (unsigned i = 0; i < w.n; i++)
@@ -49,7 +51,11 @@ void Pmr171Pll_Tune(uint32_t hz)
         Pmr171Pll_DelayUs(10);
         Pmr171Pll_Word(w.w[i]);
     }
+    busy = 0;
 }
+
+int Pmr171Pll_Busy(void) { return busy; }
+uint32_t Pmr171Pll_LastHz(void) { return last_hz; }
 
 void Pmr171Pll_Init(void)
 {

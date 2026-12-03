@@ -18,6 +18,8 @@ void Pmr171Pll_Init(void);
 
 /* Tunes the LO for the receive tune frequency hz; outside the plan, sends nothing. */
 void Pmr171Pll_Tune(uint32_t hz);
+int Pmr171Pll_Busy(void);           /* 1 while Tune writes words (the hop tick waits) */
+uint32_t Pmr171Pll_LastHz(void);    /* the last frequency tuned, 0 none */
 /* RFG (0-100, pmr171_rfg) changed: the next six words carry its gain word. Sent at
  * once in receive (a retune at the last frequency), never in TX: held until
  * Pmr171Pll_Poll sees receive again. */

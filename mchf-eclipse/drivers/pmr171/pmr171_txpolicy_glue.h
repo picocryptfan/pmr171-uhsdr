@@ -31,6 +31,7 @@ extern uint8_t pmr171_region;        /* txp_region_t, saved in the config store 
 
 /* The current settings, read from UHSDR's state and the two saved values. */
 void         Pmr171TxPolicy_GetSettings(txp_settings_t *s);
+txp_mode_t   Pmr171TxPolicy_Mode(uint8_t dmod_mode);
 
 /* The one check (txp_check_tx): TX range, the filters the switch selects,
  * TX lock, then the region in Regional.  dmod_mode is a UHSDR DemodModes_t;

@@ -58,6 +58,9 @@
 
 #include "audio_nr.h"
 #ifdef PMR171_BOARD
+#ifdef PMR171_CAT
+#include "pmr171_hop_glue.h"
+#endif
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
@@ -1158,6 +1161,15 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         {
             tx_ok = false;
         }
+#ifdef PMR171_CAT
+        else if (Pmr171Hop_TxRefuse()) // Hop on: no TX hops yet (PMR171_HOP_TX_REASON in the strip); nothing keys
+        {
+            tx_ok = false;
+            ts.ptt_req = false;
+            CatDriver_DropPtt();
+            Pmr171Oproto_TxRefused((uint8_t)TXP_RESULT_COUNT); // no txpolicy reason: the app sees HOP_STATE on
+        }
+#endif
 #endif
 
         if (is_demod_psk())

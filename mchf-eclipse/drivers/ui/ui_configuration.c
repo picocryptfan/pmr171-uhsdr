@@ -57,6 +57,7 @@ extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layo
 #include "pmr171_aprs_glue.h"
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
 #include "pmr171_crypt_glue.h"
+#include "pmr171_hop_glue.h"
 #endif
 #include "pmr171_dec_glue.h"
 #include "pmr171_gps_glue.h"
@@ -405,6 +406,18 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_CRYPT_RX, &pmr171_crypt_rx, CRYPT_RX_DEFAULT, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_OWN_ID, &pmr171_crypt_own, CRYPT_OWN_DEFAULT, 1, 255},
     { ConfigEntry_UInt8, EEPROM_PMR171_TARGET_ID, &pmr171_crypt_target, CRYPT_TARGET_DEFAULT, 0, 255},
+    /* the hop rows (hop-glue); start and end take two ids each, each half read in 0-0xFFFF */
+    { ConfigEntry_UInt8, EEPROM_PMR171_HOP, &pmr171_hop_on, 0, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_HOP_SET, &pmr171_hop_set, 0, 0, 1},
+    { ConfigEntry_Int32, EEPROM_PMR171_HOP_START, &pmr171_hop_start, 0, 0, INT32_MAX},
+    { ConfigEntry_Int32, EEPROM_PMR171_HOP_END, &pmr171_hop_end, 0, 0, INT32_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_HOP_STEP, &pmr171_hop_step, 25, 1, 1000},
+    { ConfigEntry_UInt16, EEPROM_PMR171_HOP_MEM_FIRST, &pmr171_hop_mem_first, 1, 1, 1000},
+    { ConfigEntry_UInt16, EEPROM_PMR171_HOP_MEM_LAST, &pmr171_hop_mem_last, 10, 1, 1000},
+    { ConfigEntry_UInt8, EEPROM_PMR171_HOP_RATE, &pmr171_hop_rate, 10, 1, 50},
+    { ConfigEntry_UInt8, EEPROM_PMR171_HOP_PATTERN, &pmr171_hop_pattern, 0, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_HOP_TIME, &pmr171_hop_time, 0, 0, 2},
+    { ConfigEntry_UInt16, EEPROM_PMR171_HOP_HOLD, &pmr171_hop_hold, 30, 5, 300},
 #endif
     { ConfigEntry_UInt8, EEPROM_PMR171_KEY_LABELS, &pmr171_key_labels, 0, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_LINKED_VIEW, &pmr171_linked_view, 0, 0, 1},

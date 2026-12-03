@@ -685,6 +685,17 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_CRYPT_RX                      621     // PMR-171 Crypt receive: 0 clear and sealed (default), 1 sealed only
 #define EEPROM_PMR171_OWN_ID                        622     // PMR-171 OWN ID: 1-255 (1)
 #define EEPROM_PMR171_TARGET_ID                     623     // PMR-171 Target ID: 0-255, 0 everyone (0)
+#define EEPROM_PMR171_HOP                           624     // PMR-171 Hop: receive hopping, 0 off (default), 1 on (hop-glue)
+#define EEPROM_PMR171_HOP_SET                       625     // PMR-171 Hop set: 0 range (default), 1 memories
+#define EEPROM_PMR171_HOP_START                     626     // PMR-171 Hop start, Hz, two ids (626-627), 0 the dial (default)
+#define EEPROM_PMR171_HOP_END                       628     // PMR-171 Hop end, Hz, two ids (628-629), 0 start + 19 steps (default)
+#define EEPROM_PMR171_HOP_STEP                      630     // PMR-171 Hop step, kHz, 1-1000 (25)
+#define EEPROM_PMR171_HOP_MEM_FIRST                 631     // PMR-171 Hop memories: first, 1-1000 (1)
+#define EEPROM_PMR171_HOP_MEM_LAST                  632     // PMR-171 Hop memories: last, 1-1000 (10)
+#define EEPROM_PMR171_HOP_RATE                      633     // PMR-171 Hop rate, hops a second: 1 2 4 5 8 10 20 25 40 50 (10)
+#define EEPROM_PMR171_HOP_PATTERN                   634     // PMR-171 Hop pattern: 0 keyed (default), 1 stock order
+#define EEPROM_PMR171_HOP_TIME                      635     // PMR-171 Hop time: 0 auto (default), 1 GPS only, 2 bursts only
+#define EEPROM_PMR171_HOP_HOLD                      636     // PMR-171 Hop hold, s, 5-300 (30)
 #define EEPROM_PMR171_NOTCH_BW                      648     // PMR-171 manual notch: -3 dB width, Hz, 10-600, default 80 (frequency: EEPROM_MANUAL_NOTCH)
 #define EEPROM_FIRST_UNUSED                         649		// change this if new value ids are introduced, must be correct at any time
 #else

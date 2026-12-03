@@ -60,6 +60,10 @@ static int Pmr171RfPath_Variant(rfp_variant_t *v)
     return ok;
 }
 
+/* 1 with this unit's model and board variant (the hop glue's sets; declared there, rfp_variant_t being rfpath's) */
+int Pmr171RfPath_GetVariant(rfp_variant_t *v);
+int Pmr171RfPath_GetVariant(rfp_variant_t *v) { return Pmr171RfPath_Variant(v); }
+
 int Pmr171RfPath_SetFrequency(uint32_t hz)
 {
     rfp_variant_t v;
