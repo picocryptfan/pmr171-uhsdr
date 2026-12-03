@@ -2,8 +2,7 @@
 #ifndef PMR171_FWUPDATE_GLUE_H
 #define PMR171_FWUPDATE_GLUE_H
 
-#include <stdbool.h>
-#include <stdint.h>
+#include <stdint.h>   /* bool: UHSDR's own, from uhsdr_board.h before this header */
 
 /* Asks for the restart: shows the confirm and answers fu_answer, the reason in *why. */
 uint8_t Pmr171Update_Request(uint8_t *why);
