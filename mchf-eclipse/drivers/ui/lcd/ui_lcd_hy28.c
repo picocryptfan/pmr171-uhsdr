@@ -1294,10 +1294,69 @@ void UiLcdHy28_WriteDataSpi( unsigned short data)
     UiLcdHy28_LcdSpiFinishTransfer();
 }
 
+#ifdef PMR171_BOARD
+/* panel-speed: a band of full-width rows drawn in RAM and sent in one window, so a box and
+ * the text over it reach the panel once (UiLcdHy28_BandBegin/End). While a band is open,
+ * every window and pixel goes to the buffer, clipped to the band's rows, and nothing goes
+ * on the bus. Main loop only, like every other panel write. */
+#define PMR171_BAND_W 320u
+#define PMR171_BAND_ROWS 40u
+static uint16_t pmr171_band_buf[PMR171_BAND_ROWS * PMR171_BAND_W];
+static struct { bool on; uint16_t y0, h, wx, wx1, cx, cy; } pmr171_band;
+
+static inline void UiLcdHy28_BandPut(uint16_t p)
+{
+    if (pmr171_band.cy >= pmr171_band.y0 && pmr171_band.cy < pmr171_band.y0 + pmr171_band.h && pmr171_band.cx < PMR171_BAND_W)
+    {
+        pmr171_band_buf[(uint32_t)(pmr171_band.cy - pmr171_band.y0) * PMR171_BAND_W + pmr171_band.cx] = p;
+    }
+    if (pmr171_band.cx++ >= pmr171_band.wx1)
+    {
+        pmr171_band.cx = pmr171_band.wx;
+        pmr171_band.cy++;
+    }
+}
+
+static void UiLcdHy28_BandFill(uint16_t p, uint32_t len)
+{
+    while (len)
+    {
+        const uint32_t n0 = (uint32_t)(pmr171_band.wx1 - pmr171_band.cx) + 1u, n = len < n0 ? len : n0;
+        if (pmr171_band.cy >= pmr171_band.y0 && pmr171_band.cy < pmr171_band.y0 + pmr171_band.h)
+        {
+            uint16_t* d = &pmr171_band_buf[(uint32_t)(pmr171_band.cy - pmr171_band.y0) * PMR171_BAND_W];
+            for (uint32_t x = pmr171_band.cx; x < pmr171_band.cx + n && x < PMR171_BAND_W; x++)
+            {
+                d[x] = p;
+            }
+        }
+        len -= n;
+        if (n == n0)
+        {
+            pmr171_band.cx = pmr171_band.wx;
+            pmr171_band.cy++;
+        }
+        else
+        {
+            pmr171_band.cx += (uint16_t)n;
+        }
+    }
+}
+
+uint16_t UiLcdHy28_BandRows(void) { return PMR171_BAND_ROWS; }
+#endif
+
 static inline void UiLcdHy28_WriteDataOnly( unsigned short data)
 {
 	if(UiLcdHy28_SpiDisplayUsed())
     {
+#ifdef PMR171_BOARD
+        if (pmr171_band.on)
+        {
+            UiLcdHy28_BandPut(data);
+            return;
+        }
+#endif
         UiLcdHy28_SpiSendByte((data >>   8));      /* Write D8..D15                */
         UiLcdHy28_SpiSendByte((data & 0xFF));      /* Write D0..D7                 */
     }
@@ -1487,6 +1546,14 @@ static void UiLcdHy28_BulkWrite(uint16_t* pixel, uint32_t len)
 #ifdef PMR171_BOARD
     if (UiLcdHy28_SpiDisplayUsed())
     {
+        if (pmr171_band.on)
+        {
+            for (uint32_t i = 0; i < len; i++)
+            {
+                UiLcdHy28_BandPut(pixel[i]);
+            }
+            return;
+        }
         UiLcdHy28_Pmr171_SpiPixels(pixel, len);
         return;
     }
@@ -1530,6 +1597,12 @@ static void UiLcdHy28_BulkWrite(uint16_t* pixel, uint32_t len)
 
 static void UiLcdHy28_FinishWaitBulkWrite()
 {
+#ifdef PMR171_BOARD
+    if (pmr171_band.on)
+    {
+        return;
+    }
+#endif
     if(UiLcdHy28_SpiDisplayUsed())         // SPI enabled?
     {
 #ifdef USE_SPI_DMA
@@ -1541,6 +1614,16 @@ static void UiLcdHy28_FinishWaitBulkWrite()
 
 static void UiLcdHy28_OpenBulkWrite(ushort x, ushort width, ushort y, ushort height)
 {
+#ifdef PMR171_BOARD
+    if (pmr171_band.on)
+    {
+        pmr171_band.wx = x;
+        pmr171_band.wx1 = width ? x + width - 1u : x;
+        pmr171_band.cx = x;
+        pmr171_band.cy = y;
+        return;
+    }
+#endif
     UiLcdHy28_FinishWaitBulkWrite();
     UiLcdHy28_SetActiveWindow(x, x + width - 1, y, y + height - 1);
     UiLcdHy28_SetCursorA(x, y);
@@ -1622,6 +1705,41 @@ inline void UiLcdHy28_BulkPixel_CloseWrite()
     UiLcdHy28_CloseBulkWrite();
 }
 
+
+#ifdef PMR171_BOARD
+/* Opens a band of rows y..y+h-1 (h cut to UiLcdHy28_BandRows and the panel): what is drawn
+ * until UiLcdHy28_BandEnd lands in RAM. False when no band opened (no SPI panel, or one is
+ * open already): the caller's draws then go straight to the panel. The caller draws every
+ * pixel of the band, or it is sent as whatever the buffer held. */
+bool UiLcdHy28_BandBegin(uint16_t y, uint16_t h)
+{
+    if (pmr171_band.on || !UiLcdHy28_SpiDisplayUsed() || y >= mchf_display.MAX_Y || h == 0)
+    {
+        return false;
+    }
+    if (h > PMR171_BAND_ROWS) { h = PMR171_BAND_ROWS; }
+    if (h > mchf_display.MAX_Y - y) { h = mchf_display.MAX_Y - y; }
+    pmr171_band.y0 = y;
+    pmr171_band.h = h;
+    pmr171_band.wx = pmr171_band.wx1 = pmr171_band.cx = 0;
+    pmr171_band.cy = y;
+    pmr171_band.on = true;
+    return true;
+}
+
+/* Sends the band in one window, by the pixel path (DMA in the firmware) */
+void UiLcdHy28_BandEnd(void)
+{
+    if (!pmr171_band.on)
+    {
+        return;
+    }
+    pmr171_band.on = false;
+    UiLcdHy28_OpenBulkWrite(0, PMR171_BAND_W, pmr171_band.y0, pmr171_band.h);
+    UiLcdHy28_BulkWrite(pmr171_band_buf, (uint32_t)PMR171_BAND_W * pmr171_band.h);
+    UiLcdHy28_CloseBulkWrite();
+}
+#endif
 
 void UiLcdHy28_LcdClear(ushort Color)
 {
@@ -1931,6 +2049,31 @@ void UiLcdHy28_DrawBottomButton(ushort Xpos, ushort Ypos, ushort Height, ushort 
 
 static void UiLcdHy28_BulkWriteColor(uint16_t Color, uint32_t len)
 {
+#ifdef PMR171_BOARD
+    if (UiLcdHy28_SpiDisplayUsed())
+    {
+        if (pmr171_band.on)
+        {
+            UiLcdHy28_BandFill(Color, len);
+            return;
+        }
+        /* panel-speed: fills in runs of up to 512 pixels by the pixel path (DMA in the
+         * firmware), not two one-byte HAL calls a pixel */
+        static uint16_t fill[512];
+        const uint32_t m = len < 512u ? len : 512u;
+        for (uint32_t i = 0; i < m; i++)
+        {
+            fill[i] = Color;
+        }
+        while (len)
+        {
+            const uint32_t n = len < m ? len : m;
+            UiLcdHy28_BulkWrite(fill, n);
+            len -= n;
+        }
+        return;
+    }
+#endif
 
 #ifdef USE_SPI_DMA
     if(UiLcdHy28_SpiDisplayUsed())

@@ -26,6 +26,7 @@
 #include "mainview.h"
 #include "uikeys.h"
 #include "uiapps.h"
+#include "uimodes.h"   /* um_wrap: the help's word wrap */
 #include "keyscreen.h"
 #include "pmr171_crypt_glue.h"
 #include "pmr171_swrsweep_glue.h"
@@ -100,6 +101,49 @@ static int text(int x, int base, const char *t, uint16_t fg, uint16_t bg, uint8_
     return x0 + w;
 }
 
+/* panel-speed: fn drawn into bands of full-width rows y..y+h-1, each sent in one window,
+ * so no box shows before the text over it and a page lands band by band, not as a wipe.
+ * fn runs once a band, draws every pixel of y..y+h-1 and changes nothing but the panel:
+ * the clipped-text count is kept from its first run. Inside an open band (a page's draw),
+ * fn simply runs once into it. */
+static void banded(int y, int h, void (*fn)(void))
+{
+    const int rows = UiLcdHy28_BandRows();
+    uint16_t lost = pmr171_text_lost;
+    for (int b = y; b < y + h; b += rows)
+    {
+        const bool on = UiLcdHy28_BandBegin((uint16_t)b, (uint16_t)(y + h - b < rows ? y + h - b : rows));
+        fn();
+        if (b == y) { lost = pmr171_text_lost; } else { pmr171_text_lost = lost; }
+        if (!on) { break; }
+        UiLcdHy28_BandEnd();
+    }
+}
+
+/* panel-speed: the last SET row step's draw (low half) and the last page draw (high half),
+ * in microseconds from DWT->CYCCNT, 65535 at most. Read by SWD (symbol row). */
+uint32_t pmr171_draw_us;
+static uint32_t us_start(void)
+{
+#ifndef PMR171_PANELSIM
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    return DWT->CYCCNT;
+#else
+    return 0;
+#endif
+}
+static void us_end(uint32_t c0, bool page)
+{
+#ifndef PMR171_PANELSIM
+    uint32_t us = (DWT->CYCCNT - c0) / (SystemCoreClock / 1000000u);
+    if (us > 0xFFFFu) { us = 0xFFFFu; }
+    pmr171_draw_us = page ? (pmr171_draw_us & 0xFFFFu) | us << 16 : (pmr171_draw_us & 0xFFFF0000u) | us;
+#else
+    (void)c0; (void)page;
+#endif
+}
+
 #define SB 13   /* the strip's baseline: the 14 px text (ascent 13, 16 rows) fills the 16 px strip */
 /* the strip's clock at its right, as the main view draws it: only while the RTC runs */
 static void clock_draw(void)
@@ -162,7 +206,7 @@ static void apps_bottom(void)
 static void draw_apps(void)
 {
     char pg[16];
-    snprintf(pg, sizeof pg, "page %u of 2", (unsigned)(s.app / UA_PER_PAGE + 1));
+    snprintf(pg, sizeof pg, "page %u of %u", (unsigned)(s.app / UA_PER_PAGE + 1), (unsigned)((UA_APPS + UA_PER_PAGE - 1u) / UA_PER_PAGE));
     strip("Apps", pg, NULL);
     for (unsigned i = 0; i < UA_PER_PAGE; i++)
         tile(i);
@@ -269,7 +313,7 @@ static bool set_scroll(void)
     return moved;
 }
 
-static void set_row(unsigned i)
+static void set_row_draw(unsigned i)
 {
     const mv_colours_t *c = C();
     if (i < set_top || i >= set_top + SET_SHOWN)
@@ -288,37 +332,58 @@ static void set_row(unsigned i)
     text(314, y + 13, v, sel ? ink : (i == UA_R_TXLOCK || i == UA_R_TXRANGE) ? col(c->amb) : col(c->dim), bg, sel ? F11B : F11, 2);
 }
 
-static void set_help(void)
+/* one row in a band of its own: box, label and value reach the panel together */
+static void set_row(unsigned i)
+{
+    if (i < set_top || i >= set_top + SET_SHOWN)
+        return;
+    const bool on = UiLcdHy28_BandBegin((uint16_t)(16 + (int)(i - set_top) * SET_RH), SET_RH);
+    set_row_draw(i);
+    if (on)
+        UiLcdHy28_BandEnd();
+}
+
+/* every row shown, for banded(): the window moved */
+static void set_rows_draw(void)
+{
+    for (unsigned i = 0; i < UA_SET_ROWS; i++)
+        set_row_draw(i);
+}
+
+static void set_rows(void)
+{
+    const unsigned n = UA_SET_ROWS - set_top < SET_SHOWN ? UA_SET_ROWS - set_top : SET_SHOWN;
+    banded(16, (int)n * SET_RH, set_rows_draw);
+}
+
+/* the help font's width of n bytes from t, for um_wrap */
+static int help_w(const char *t, size_t n, void *ctx)
+{
+    char b[48];
+    (void)ctx;
+    snprintf(b, sizeof b, "%.*s", (int)n, t);
+    return Pmr171Font_Width(b, F11);
+}
+
+static void set_help_draw(void)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->panel);
     const char *h = s.msg ? s.msg : ua_row_help(s.row, row_get(NULL, s.row));
     char line[48];
+    um_span_t r[4];
     rect(0, SET_HELP, W, 224 - SET_HELP, bg);
-    for (int n = 0; n < 4 && *h; n++)   /* lines 16 px apart, wrapped at a space to fit 308 px */
+    /* lines 16 px apart, wrapped at a space to fit 308 px, a word wider than that cut hard:
+     * um_wrap moves on at least one character a row (its own loop hung here before, 3 Dec 2026) */
+    const unsigned rows = um_wrap(h, 308, help_w, NULL, r, 4);
+    for (unsigned n = 0; n < rows && n < 4; n++)
     {
-        size_t l = strlen(h), cut = l < sizeof line - 1 ? l : sizeof line - 1;
-        for (;;)
-        {
-            memcpy(line, h, cut);
-            line[cut] = 0;
-            if (Pmr171Font_Width(line, F11) <= 308) break;
-            size_t sp = cut;
-            while (sp > 0 && h[sp] != ' ') sp--;
-            if (sp == 0) break;   /* one word wider than the line: text() cuts it and counts it */
-            cut = sp;
-        }
-        if (cut < l && h[cut] != ' ')   /* cut inside a word: back to its start */
-        {
-            size_t sp = cut;
-            while (sp > 0 && h[sp] != ' ') sp--;
-            if (sp > 0) { cut = sp; line[cut] = 0; }
-        }
-        text(6, SET_HELP + 15 + n * 16, line, s.msg ? col(c->amb) : col(c->fg), bg, F11, 0);
-        h += cut;
-        while (*h == ' ') h++;
+        snprintf(line, sizeof line, "%.*s", (int)r[n].n, h + r[n].at);
+        text(6, SET_HELP + 15 + (int)n * 16, line, s.msg ? col(c->amb) : col(c->fg), bg, F11, 0);
     }
 }
+
+static void set_help(void) { banded(SET_HELP, 224 - SET_HELP, set_help_draw); }
 
 static void draw_set(void)
 {
@@ -766,23 +831,35 @@ static void bottom_keys(void)
     }
 }
 
-static void draw(void)
+static void draw_page(void)
 {
     const mv_colours_t *c = C();
-    if (c == NULL)
-        return;
     rect(0, 0, W, 240, col(c->bg));
     switch (s.view)
     {
     case UA_V_APPS:   draw_apps(); break;
     case UA_V_SET:    draw_set(); break;
-    case UA_V_LINKS:  links_read(); draw_links(); break;
+    case UA_V_LINKS:  draw_links(); break;
     case UA_V_SWR:    draw_swr(); break;
     case UA_V_APP:    draw_app(); break;
     case UA_V_LINKED: draw_linked(); break;
     case UA_V_KEYS:   draw_keys(); break;
     default: break;
     }
+}
+
+/* a page: in bands, with no clear sent first (panel-speed) */
+static void draw(void)
+{
+    if (C() == NULL)
+        return;
+    const uint32_t c0 = us_start();
+    if (s.view == UA_V_SET)
+        set_scroll();
+    if (s.view == UA_V_LINKS)
+        links_read();
+    banded(0, 240, draw_page);
+    us_end(c0, true);
 }
 
 static void init_once(void)
@@ -852,10 +929,14 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     case UA_A_DRAW:   draw(); break;
     case UA_A_SEL:    tile((unsigned)o.arg % UA_PER_PAGE); tile(s.app % UA_PER_PAGE); (void)was; apps_bottom(); break;
     case UA_A_ROW:
-        if (set_scroll()) { for (unsigned i = 0; i < UA_SET_ROWS; i++) set_row(i); }
+    {
+        const uint32_t c0 = us_start();
+        if (set_scroll()) { set_rows(); }
         else { set_row((unsigned)o.arg); set_row(s.row); }
         set_help();
+        us_end(c0, false);
         break;
+    }
     case UA_A_VALUE:  set_row((unsigned)o.arg); set_help(); break;
     case UA_A_MARKER: swr_graph(); break;
     case UA_A_KEYS:   keys_apply(ks_press(&kscr, key, is_long, arg, HAL_GetTick(), Pmr171Crypt_Io())); break;

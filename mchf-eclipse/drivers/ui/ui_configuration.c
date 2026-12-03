@@ -33,7 +33,7 @@ extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layo
 #include <string.h>
 #include "audio_filter.h"
 #include "spkvol.h"
-#define CFG_AUDIO_GAIN_DEFAULT SPKVOL_DEFAULT // the owner's HVOL 50 by ear (docs/reports/audio-ear.md)
+#define CFG_AUDIO_GAIN_DEFAULT SPKVOL_FRESH // quiet on a fresh store (panel-speed); a saved volume still wins
 #define CFG_MAX_VOLUME_DEFAULT AUDIO_GAIN_MAX // the whole volume range: the top is the stock's loudest clean setting
 #define CFG_AGC_THRESH_DEFAULT 5              // the stock's IFG 25 (shown as threshold + 20), the owner's best
 #else
