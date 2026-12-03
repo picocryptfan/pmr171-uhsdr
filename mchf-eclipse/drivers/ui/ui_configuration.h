@@ -715,7 +715,9 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_KOCH_LESSON                   664     // PMR-171 Koch sender lesson, 1-39, default 1
 #define EEPROM_PMR171_KOCH_WPM                      665     // PMR-171 Koch character speed, 5-60 wpm, default 20
 #define EEPROM_PMR171_KOCH_EFF                      666     // PMR-171 Koch spacing as an overall speed, 0 none (default) - 60 wpm
-#define EEPROM_FIRST_UNUSED                         667		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_OLIVIA_PAIR                   667     // PMR-171 Olivia/Contestia pair: 0-7 Olivia, 8-15 Contestia (pmr171_olivia_glue.h), default 6 (Olivia 32/1000)
+#define EEPROM_PMR171_OLIVIA_CENTRE                 668     // PMR-171 Olivia/Contestia audio centre, 500-2500 Hz, default 1500
+#define EEPROM_FIRST_UNUSED                         669		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

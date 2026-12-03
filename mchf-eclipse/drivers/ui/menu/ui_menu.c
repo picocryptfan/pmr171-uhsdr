@@ -59,6 +59,7 @@
 #include "pmr171_lights_glue.h"
 #include "pmr171_vox_glue.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_olivia_glue.h"
 #include "pmr171_aprs_glue.h"
 #include "pmr171_crypt_glue.h"
 #include "pmr171_hop_glue.h"
@@ -2918,14 +2919,28 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     case CONFIG_PMR171_FT8:         // FT8 or FT4 decoding, off by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_ft8_mode, 0, FT8_MODE_MAX, FT8_MODE_DEFAULT, 1);
         {
-            static const char *const ft8_names[FT8_MODE_MAX + 1] = { "OFF", "FT8", "FT4", "JS8", "JS8 FAST", "JS8 TURBO", "JS8 SLOW", "WSPR" };
+            static const char *const ft8_names[FT8_MODE_MAX + 1] = { "OFF", "FT8", "FT4", "JS8", "JS8 FAST", "JS8 TURBO", "JS8 SLOW", "WSPR", "OLIVIA" };
             txt_ptr = ft8_names[pmr171_ft8_mode <= FT8_MODE_MAX ? pmr171_ft8_mode : 0];
+            if (pmr171_ft8_mode == OLIVIA_MODE && Pmr171Olivia_Refused() != OLIVIA_OK)   /* why it isn't running: the link has the notice too */
+                txt_ptr = Pmr171Olivia_Refused() == OLIVIA_BUSY ? "OLIVIA BUSY" : "OLIVIA REFUSED";
         }
         break;
     case CONFIG_PMR171_FT8_WD:      // FT8/FT4 TX watchdog, 6 min by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_ft8_wd, FT8_WD_MIN, FT8_WD_MAX, FT8_WD_DEFAULT, 1);
         snprintf(options, 32, "%2u min", pmr171_ft8_wd);
         break;
+    case CONFIG_PMR171_OLIVIA_PAIR: // Olivia 32/1000 by default; 8-15 Contestia
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_olivia_pair, 0, OLIVIA_PAIR_MAX, OLIVIA_PAIR_DEFAULT, 1);
+        Pmr171Olivia_Name(pmr171_olivia_pair, options, 32);
+        break;
+    case CONFIG_PMR171_OLIVIA_CENTRE: // 1500 Hz by default
+    {
+        uint32_t c = pmr171_olivia_centre;
+        var_change = UiDriverMenuItemChangeUInt32(var, mode, &c, OLIVIA_CENTRE_MIN, OLIVIA_CENTRE_MAX, OLIVIA_CENTRE_DEFAULT, OLIVIA_CENTRE_STEP);
+        pmr171_olivia_centre = (uint16_t)c;
+        snprintf(options, 32, "%4u Hz", (unsigned)pmr171_olivia_centre);
+        break;
+    }
     case CONFIG_PMR171_FT8_STATION: // read only: set from the link
         Pmr171Ft8_StationText(options, 32);
         if (options[0] == 0)

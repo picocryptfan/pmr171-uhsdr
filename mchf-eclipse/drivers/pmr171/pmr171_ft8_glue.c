@@ -30,6 +30,7 @@
 #include "pmr171_js8_glue.h"
 #include "pmr171_crypt_clear.h"
 #include "pmr171_dec_glue.h"
+#include "pmr171_olivia_glue.h"
 #include "pmr171_wspr_glue.h"   /* after UHSDR's headers: its <stdbool.h> would change their bool */
 
 #define FT8_SLICE   1u          /* candidates a pass after the search: host 1.4 ms at most (test_ft8 test_sliced);
@@ -379,6 +380,17 @@ static void wspr_start(uint32_t rate)
     tap_rate = rate;
 }
 
+/* Olivia and Contestia (pmr171_olivia_glue.c): the same tap and ring; it holds the arena while on */
+static void olivia_start(uint32_t rate)
+{
+    if (Pmr171Olivia_Open(&A, rate) != OLIVIA_OK) { fail_mode = OLIVIA_MODE; fail_rate = rate; return; }
+    fail_mode = 0;
+    open_mode = OLIVIA_MODE;
+    open_rate = rate;
+    fx_ring_init(&R, rate);
+    tap_rate = rate;
+}
+
 /* one FT8_LIST part a pass; dropped when no link wants it */
 static void push_part(void)
 {
@@ -426,10 +438,11 @@ void Pmr171Ft8_Tick(void)
     if (E && (want != open_mode || rate != open_rate)) ft8_close();
     if (Pmr171Js8_IsOpen() && (want != open_mode || rate != open_rate)) js8_stop();
     if (Pmr171Wspr_IsOpen() && (want != open_mode || rate != open_rate)) { tap_on = false; Pmr171Wspr_Close(); open_mode = 0; }
-    if (!want) fail_mode = 0;
-    if (!E && !Pmr171Js8_IsOpen() && !Pmr171Wspr_IsOpen() && want && !(want == fail_mode && rate == fail_rate))
+    if (Pmr171Olivia_IsOpen() && (want != open_mode || rate != open_rate || Pmr171Olivia_Stale())) { tap_on = false; Pmr171Olivia_Close(); open_mode = 0; }
+    if (!want || (want == OLIVIA_MODE && fail_mode == OLIVIA_MODE && Pmr171Olivia_Retry())) fail_mode = 0;   /* Olivia: a new pair or centre, or the arena busy 2 s ago */
+    if (!E && !Pmr171Js8_IsOpen() && !Pmr171Wspr_IsOpen() && !Pmr171Olivia_IsOpen() && want && !(want == fail_mode && rate == fail_rate))
     {
-        if (want == WSPR_MODE) wspr_start(rate); else if (want >= JS8_MODE_FIRST) js8_start(want, rate); else ft8_open(want, rate);
+        if (want == OLIVIA_MODE) olivia_start(rate); else if (want == WSPR_MODE) wspr_start(rate); else if (want >= JS8_MODE_FIRST) js8_start(want, rate); else ft8_open(want, rate);
     }
     if (pushed_mode != pmr171_ft8_mode) {          /* the menu's change too */
         struct oproto_msg m;
@@ -443,6 +456,20 @@ void Pmr171Ft8_Tick(void)
     send_tick(now, (int64_t)now + off);
     Pmr171Js8_SendTick(now, off);                   /* JS8's send: ticked when closed too, so a mode change unkeys */
 #endif
+    if (Pmr171Olivia_IsOpen())
+    {
+        const bool otx = ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req || ts.tune || CatDriver_CatPttActive();
+        tap_on = !otx && ts.dmod_mode == DEMOD_USB;
+        static float ob[256];
+        uint32_t ototal = 0, ogot;
+        int64_t ot;
+        while (ototal < FT8_DRAIN && (ogot = fx_ring_pop(&R, ob, 256u, &ot)) > 0) {
+            ototal += ogot;
+            if (!otx) Pmr171Olivia_Feed(ob, ogot);  /* no feed while sending, as FT8 */
+        }
+        Pmr171Olivia_Run();                         /* its text to the link's TEXT ring */
+        return;
+    }
     if (Pmr171Wspr_IsOpen())
     {
         const bool wtx = ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req || ts.tune || CatDriver_CatPttActive();
