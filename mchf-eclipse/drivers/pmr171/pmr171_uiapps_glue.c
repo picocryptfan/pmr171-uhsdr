@@ -413,6 +413,7 @@ static const char *band_name(void)
 }
 
 static int swr_mk_x = W;   /* the marker line's first x on screen */
+static int swr_at_end = 72;   /* the end of the head's left "at" line, which shares the SWR line's rows */
 static int swr_y(int tenths) { return 196 - (tenths - 10) * 132 / 30; }   /* Y(s) for s up to 4 */
 static int swr_yh(uint16_t v) { return 196 - ((int)(v > 400u ? 400u : v) - 100) * 132 / 300; }   /* the same, x100 */
 static const sws_t *swr_run(void)   /* the sweep, once one has run */
@@ -426,20 +427,24 @@ static void swr_x100(char *t, size_t n, uint16_t v)
     else if (v == SWS_SWR_INF) snprintf(t, n, "inf");
     else snprintf(t, n, "%u.%02u", v / 100u, v % 100u);
 }
+static void swr_hz(char *t, size_t n, uint32_t hz)   /* "432.175.000": mv_fmt_freq cut 3-digit MHz to "432.175.00" */
+{
+    snprintf(t, n, "%lu.%03lu.%03lu", (unsigned long)(hz / 1000000u), (unsigned long)(hz / 1000u % 1000u), (unsigned long)(hz % 1000u));
+}
 
 static void swr_graph(void)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->bg);
     const uint32_t bw = s.band_hi - s.band_lo;
-    char t[24], f[12];
+    char t[24], f[16];
     static const int lv[] = { 10, 15, 20, 30, 40 };
     static const char *const ln[] = { "1", "1.5", "2", "3", "4" };
     rect(0, 52, W, 158, bg);
     for (int i = 0; i < 5; i++)
     {
         rect(24, swr_y(lv[i]), 290, 1, col(c->faint));
-        text(20, swr_y(lv[i]) + 3, ln[i], col(c->dim), bg, F10, 2);
+        text(23, swr_y(lv[i]) + 3, ln[i], col(c->dim), bg, F10, 2);   /* "1.5" is 23 px in F10: right edge at 23, next to the grid */
     }
     const uint32_t mk = s.mk > bw ? bw : s.mk;
     rect(24 + (int)((uint64_t)mk * 290u / (bw ? bw : 1)), 60, 1, 140, col(c->fg));
@@ -469,19 +474,25 @@ static void swr_graph(void)
     snprintf(t, sizeof t, "%lu.%03lu", (unsigned long)(s.band_hi / 1000000u), (unsigned long)(s.band_hi / 1000u % 1000u));
     text(314, 206, t, col(c->dim), bg, F10, 2);
     /* the marker's line in the head */
-    const char *mf = mv_fmt_freq(s.band_lo + mk, f);
-    while (*mf == ' ') mf++;
-    snprintf(t, sizeof t, "marker %s", mf);
+    swr_hz(f, sizeof f, s.band_lo + mk);
+    snprintf(t, sizeof t, "marker %s", f);
     const int mx = 316 - Pmr171Font_Width(t, F11), wx = 316 - Pmr171Font_Width("SWR --", F11B);
-    const int nx = mx < wx ? mx : wx, cx = nx < swr_mk_x ? (nx < 173 ? 173 : nx) : swr_mk_x;   /* "no sweep run" ends at 172 */
-    rect(cx, 16, W - cx, 36, bg);   /* the old marker line's whole box, never under "no sweep run" */
+    const int nx = mx < wx ? mx : wx, bx = 72 + Pmr171Font_Width("best SWR", F11);
+    int cx = nx < swr_mk_x ? nx : swr_mk_x;   /* the old and the new right-hand text's first x */
+    if (cx < bx) cx = bx;
+    /* cleared by row: the marker line's cell ends at row 31, the second row's cells start at 30 and
+     * their glyphs at 32, so at 3-digit MHz ("marker 432.290.000" from x 165, "at 432.175.000" to
+     * x 189) the two lines share columns without touching */
+    rect(cx, 16, W - cx, 14, bg);   /* rows 16-29: the marker line */
+    const int c2 = cx > swr_at_end ? cx : swr_at_end;
+    rect(c2, 30, W - c2, 22, bg);   /* rows 30-51: the SWR line, right of the "at" line */
     swr_mk_x = nx;
     text(316, 29, t, col(c->dim), bg, F11, 2);
     char v[8] = "--";
     if (w)
         swr_x100(v, sizeof v, w->swr[(uint32_t)(((uint64_t)mk * (w->cfg.points - 1u) + bw / 2u) / (bw ? bw : 1))]);
     snprintf(t, sizeof t, "SWR %s", v);
-    text(316, 42, t, col(c->fg), bg, F11B, 2);
+    text(316, 43, t, col(c->fg), bg, F11B, 2);
 }
 
 static void swr_bottom(void)
@@ -515,20 +526,20 @@ static void draw_swr(void)
     strip("VSWR", t, NULL);
     rect(0, 16, W, 36, bg);   /* the head under the strip's 16 rows */
     swr_mk_x = W;
-    char v[8] = "--", f[12];
+    char v[8] = "--", f[16];
     if (w && w->best_swr != SWS_UNREAD)
         swr_x100(v, sizeof v, w->best_swr);
     text(4, 44, v, col(c->amb), bg, F28B, 0);
     text(72, 29, "best SWR", col(c->dim), bg, F11, 0);
     if (w && w->best_swr != SWS_UNREAD)
     {
-        const char *bf = mv_fmt_freq(sws_freq(w, w->best_idx), f);
-        while (*bf == ' ') bf++;
-        snprintf(t, sizeof t, "at %s", bf);
+        swr_hz(f, sizeof f, sws_freq(w, w->best_idx));
+        snprintf(t, sizeof t, "at %s", f);
     }
     else
         snprintf(t, sizeof t, w ? "none read" : "no sweep run");
-    text(72, 42, t, col(c->fg), bg, F11, 0);
+    text(72, 43, t, col(c->fg), bg, F11, 0);
+    swr_at_end = 72 + Pmr171Font_Width(t, F11);
     swr_graph();
     swr_bottom();
 }
