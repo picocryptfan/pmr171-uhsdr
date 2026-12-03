@@ -128,6 +128,9 @@ static uint16_t number_of_entries_cur_fw; // we need this to be able to read con
 // from eeprom, we read -1 from the new location and leave it there. Unless -1 is the default value or the range of the int configuration parameter does not include -1
 // we will not automatically set the default value, which can be a problem.
 
+#ifdef PMR171_BOARD   /* PMR-171: read only from the main loop (store load and save, menus), so it lives in flash sectors 8-9 (layout check 5) */
+__attribute__((section(".bank2_ro.config")))
+#endif
 const ConfigEntryDescriptor ConfigEntryInfo[] =
 {
     // { ConfigEntry_UInt16, EEPROM_ZERO_LOC,&dummy_value16,0xffff,0,0xffff},

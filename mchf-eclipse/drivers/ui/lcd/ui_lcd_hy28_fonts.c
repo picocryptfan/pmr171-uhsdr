@@ -17,6 +17,12 @@
 
 #include "ui_lcd_hy28_fonts.h"
 
+#ifdef PMR171_BOARD   /* PMR-171: drawn only from the main loop, so these tables live in flash sectors 8-9 (layout check 5) */
+#define UHSDR_FONT_ROM __attribute__((section(".bank2_ro.uhsdrfont")))
+#else
+#define UHSDR_FONT_ROM
+#endif
+
 //MFONT24 Large font
 //define:maaberu font
 //undef:regular font
@@ -31,7 +37,7 @@
 //define:Numeric Upper/Lower case all
 //#define MFONT12
 
-const unsigned short GL_ASCII16x24_Table [] =
+const unsigned short GL_ASCII16x24_Table [] UHSDR_FONT_ROM =
 {
     /**
       * @brief        Space ' '
@@ -761,7 +767,7 @@ const unsigned short GL_ASCII16x24_Table [] =
     0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000
 };
 
-const unsigned short GL_ASCII12x12_Table [] =
+const unsigned short GL_ASCII12x12_Table [] UHSDR_FONT_ROM =
 {
     0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
     0x0000, 0x2000, 0x2000, 0x2000, 0x2000, 0x2000, 0x2000, 0x2000, 0x0000, 0x2000, 0x0000, 0x0000,
@@ -862,7 +868,7 @@ const unsigned short GL_ASCII12x12_Table [] =
 };
 
 //const unsigned short GL_ASCII8x12_Table [] =
-const uint8_t GL_ASCII8x12_Table [] =
+const uint8_t GL_ASCII8x12_Table [] UHSDR_FONT_ROM =
 {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x00, 0x10, 0x00,
@@ -965,7 +971,7 @@ const uint8_t GL_ASCII8x12_Table [] =
 /* New Font added by Massimo Panzica - Systems LAB
    ASCII Font8x12: each character is 8 column (8dots large) and 12 raw (12 dots high) */
 //const unsigned short GL_ASCII8x12_bold_Table[] =
-const uint8_t GL_ASCII8x12_bold_Table[] =
+const uint8_t GL_ASCII8x12_bold_Table[] UHSDR_FONT_ROM =
 {
     0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,   /* ' ' 32 */
     0x00,  0x18,  0x3C,  0x3C,  0x3C,  0x18,  0x18,  0x00,  0x18,  0x18,  0x00,  0x00,   /* '!' 33 */
@@ -1275,7 +1281,7 @@ const uint8_t GL_ASCII8x12_bold_Table[] =
 /* New Font added by Massimo Panzica - Systems LAB
    ASCII Font8x12: each character is 8 column (8dots large) and 12 raw (12 dots high) */
 //const unsigned short GL_ASCII8x12_bold_short_Table[] =
-const uint8_t GL_ASCII8x12_bold_short_Table[] =
+const uint8_t GL_ASCII8x12_bold_short_Table[] UHSDR_FONT_ROM =
 {
     0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,   /* ' ' 32 */
     0x00,  0x18,  0x3C,  0x3C,  0x3C,  0x18,  0x18,  0x00,  0x18,  0x18,  0x00,  0x00,   /* '!' 33 */
@@ -1378,7 +1384,7 @@ const uint8_t GL_ASCII8x12_bold_short_Table[] =
 };
 
 //const unsigned short GL_ASCII8x8_Table [] =
-const uint8_t GL_ASCII8x8_Table [] =
+const uint8_t GL_ASCII8x8_Table [] UHSDR_FONT_ROM =
 {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x00, 0x40,
