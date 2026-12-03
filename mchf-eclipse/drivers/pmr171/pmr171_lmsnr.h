@@ -2,7 +2,7 @@
  * WDSP, GPLv3), moved out of audio_driver.c so a host test can run it. */
 #ifndef PMR171_LMSNR_H
 #define PMR171_LMSNR_H
-#include <stdbool.h>
+/* no stdbool.h, and _Bool, not bool: UHSDR has its own `typedef int bool` */
 #include <stdint.h>
 #include "arm_math.h"
 #define LEAKYLMSDLINE_SIZE 256 //512 // was 256 //2048   // dline_size
@@ -45,5 +45,5 @@ extern lLMS leakyLMS;
 
 extern uint8_t pmr171_nr_type;
 void AudioDriver_LeakyLmsNr_Init(void);
-void AudioDriver_LeakyLmsNr(float32_t *in_buff, float32_t *out_buff, int buff_size, bool notch);
+void AudioDriver_LeakyLmsNr(float32_t *in_buff, float32_t *out_buff, int buff_size, _Bool notch);
 #endif

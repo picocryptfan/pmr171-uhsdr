@@ -35,7 +35,7 @@ void AudioDriver_LeakyLmsNr_Init(void)
 // Variable-leak LMS algorithm
 // taken from (c) Warren Pratts wdsp library 2016
 // GPLv3 licensed
-void AudioDriver_LeakyLmsNr (float32_t *in_buff, float32_t *out_buff, int buff_size, bool notch)
+void AudioDriver_LeakyLmsNr (float32_t *in_buff, float32_t *out_buff, int buff_size, _Bool notch)
 {
     int i, j, idx;
     float32_t c0, c1;
