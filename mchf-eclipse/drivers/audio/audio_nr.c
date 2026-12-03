@@ -366,7 +366,11 @@ static void AudioNr_RunNoiseReduction(float32_t* inputsamples, float32_t* output
     }
 
     //    if((ts.dsp_active & DSP_NR_ENABLE) || (ts.dsp_active & DSP_NOTCH_ENABLE))
+#ifdef USE_LEAKY_LMS
+    if(is_dsp_nr() && !ts.enable_leaky_LMS)   // pmr171: one NR at a time, the chosen one
+#else
     if(is_dsp_nr())
+#endif
     {
 		profileTimedEventStart(ProfileTP8);
 
