@@ -6183,12 +6183,9 @@ static void Pmr171_StartupStrip(const char* state, uint16_t clr, bool model)
     Pmr171Font_Print(4, 0, state, clr, SU_STRIP, P171_FONT_14);   /* the 16 rows of the strip, 0-15 */
     if (model)      /* the setting is loaded by now */
     {
-        char m[16];
-        const uint8_t id = pmr171_rfpath_model == PMR171_RFPATH_MODEL_UNSET ? PMR171_RFPATH_MODEL_DEFAULT : pmr171_rfpath_model;
-        snprintf(m, sizeof m, "model %u", id);
-        const char* name = Pmr171_ModelName(id);   /* the model table, pmr171_rfpath_glue.h */
-        if (name != NULL) { snprintf(m, sizeof m, "%s", name); }
-        Pmr171Font_PrintRight(316, 0, m, SU_DIM, SU_STRIP, P171_FONT_14);
+        /* the board found at start-up (rfp_board), never the saved setting */
+        const char* name = rfp_board_name(&pmr171_board);
+        Pmr171Font_PrintRight(316, 0, name != NULL ? name : "Unknown board: receive only", name != NULL ? SU_DIM : SU_AMB, SU_STRIP, P171_FONT_14);
     }
 }
 #define SU_TEXT_W 288   /* a row's text, x 16 to 304 */

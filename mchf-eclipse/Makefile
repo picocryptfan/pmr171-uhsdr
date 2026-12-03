@@ -314,6 +314,7 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 	$(PMR171_FW)/eepromcal/eepromcal.c \
 	$(PMR171_FW)/rfpath/rfp_exp4.c \
 	$(PMR171_FW)/rfpath/rfp_tune.c \
+	$(PMR171_FW)/rfpath/rfp_board.c \
 	$(PMR171_FW)/bk4819/bk4819.c \
 	$(PMR171_FW)/usbid/usb_ident.c \
 	$(PMR171_FW)/meters/meters.c \

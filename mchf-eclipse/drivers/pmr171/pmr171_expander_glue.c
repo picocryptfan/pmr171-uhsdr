@@ -152,6 +152,11 @@ void Pmr171Expander_Init(void)
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
     Pmr171I2c_PinsInit();
     pmr171_expanders_failed = expander_start(&pmr171_expanders, &pmr171_i2c);
+    /* the board identity, before any key-up: variant A (row 0, up to three reads) and
+     * the expanders that answered; anything the table lacks stays unknown, receive only */
+    rfp_board_inputs_t in = { RFP_IO, 0, pmr171_expanders_failed };
+    for (int i = 0; i < 3 && in.a_status == RFP_IO; i++) { in.a_status = rfp_variant_a_read(&pmr171_expanders, &in.a); }
+    (void)rfp_board_identify(&in, &pmr171_board);
 }
 
 /* The Si5351 shares the bus: the stock writes it at 0xC0 (7-bit 0x60) through the
