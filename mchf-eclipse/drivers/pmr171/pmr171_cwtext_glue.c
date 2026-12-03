@@ -467,7 +467,9 @@ static int dt_poll(uint32_t now, struct oproto_msg *a)
             } else {
                 const uint32_t primask = __get_PRIMASK();
                 __disable_irq();
-                if (dt_on) {         /* the EXTI's press takes back both or neither */
+                if (dt_on && (uint32_t)dt_qn + DigiModes_TxBufferHasData() > DT_ROOM) {
+                    dt_cancel(false);   /* the radio's macro took the room since the Send: dropped whole */
+                } else if (dt_on) {  /* the EXTI's press takes back both or neither */
                     for (uint8_t i = 0; i < dt_qn; i++)
                         (void)DigiModes_TxBufferPutChar(dt_q[i], KeyBoard);
                     dt_qn = 0;
