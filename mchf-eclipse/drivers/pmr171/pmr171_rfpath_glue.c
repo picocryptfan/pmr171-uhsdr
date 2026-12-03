@@ -2,6 +2,7 @@
  * PMR-171 open firmware: receive filter switching glue (see pmr171_rfpath_glue.h).
  * Every write goes through expander_set, under the TX-side mask.
  */
+#include "rfp_board.h"
 #include "uhsdr_board.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
@@ -51,9 +52,9 @@ static int Pmr171RfPath_Variant(rfp_variant_t *v)
             pmr171_rfpath_diag.variant_fails++;
         }
     }
-    // a saved model outside 0-7 (the 0xFF older images saved as their default) gives this board's own
+    // a saved model outside 0-7 (the 0xFF older images saved as their default) gives the board found at start-up
     const int ok = rfpath_ready == 1
-        && rfp_variant_for(rfpath_a, pmr171_rfpath_model, PMR171_RFPATH_MODEL_DEFAULT, v) == RFP_OK;
+        && rfp_variant_for(rfpath_a, pmr171_rfpath_model, pmr171_board.model, v) == RFP_OK;
     pmr171_rfpath_diag.variant = (uint32_t)rfpath_ready | (uint32_t)rfpath_a << 8
         | (uint32_t)pmr171_rfpath_model << 16 | (uint32_t)(ok ? v->b : 0xFFu) << 24;
     return ok;
