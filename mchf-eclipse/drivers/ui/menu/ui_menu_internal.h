@@ -118,6 +118,10 @@ enum
     MENU_PMR171_NR_TYPE,        // DSP NR Type (row 563), DSP Notch Freq, DSP Notch Width (row 648): beside RX NB Setting
     MENU_PMR171_NOTCH_FREQ,
     MENU_PMR171_NOTCH_BW,
+    MENU_PMR171_DSP_MODE,       // the DSP key's states, NB on/off, rows 564-565: from the app by SET_VALUE (noise-tools-4)
+    MENU_PMR171_DSP_NB,
+    MENU_PMR171_LMS_GAIN,
+    MENU_PMR171_NB_TC,
     CONFIG_PMR171_TX_RANGE,     // replaces CONFIG_TX_OUT_ENABLE on the PMR-171
     CONFIG_PMR171_SCAN_SLEVEL,  // the S-meter level that stops a scan in SSB, CW and AM
     CONFIG_PMR171_REGION,
