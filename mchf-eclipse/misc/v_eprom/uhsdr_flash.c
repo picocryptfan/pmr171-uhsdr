@@ -222,7 +222,7 @@ static HAL_StatusTypeDef pmr171_flash_ready(uint32_t busy, uint32_t where)
         return pmr171_flash_fail(busy, where, FLASH->SR2, 0u);
     }
     pmr171_ecc_clear();
-    FLASH->CR2 &= ~(FLASH_CR_SER | FLASH_CR_SNB);   /* parity-fix-2: a background erase's bits, if one just ended */
+    FLASH->CR2 &= ~(FLASH_CR_SER | FLASH_CR_SNB);   /* parity-fix-2: an erase's bits, if one ended without clearing them */
     const uint32_t sr = FLASH->SR2 & PMR171_SR_ERRS;
     if (sr != 0)
     {
@@ -397,8 +397,9 @@ static bool pmr171_fw_read_n(uint32_t addr, uint32_t nfw, uint32_t* out, uint32_
     {
         return false;
     }
-    (void)pmr171_flash_idle();                 /* review-pf2: a background erase ends first with interrupts on: under
-                                                  FAULTMASK a bank 2 read would hold every interrupt, audio too, till it ends */
+    (void)pmr171_flash_idle();                 /* review-pf2: bank 2 idle first, with interrupts on: under FAULTMASK a bank 2
+                                                  read would hold every interrupt till an op ends (pf2-fix: erases are inline
+                                                  again, so none should be running here; one SR2 read) */
     __disable_fault_irq();
     pmr171_ecc_clear();
     SCB->CFSR = SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk;
@@ -700,6 +701,10 @@ int Pmr171Flash_Readable(uint32_t addr, uint32_t len)
     return 1;
 }
 
+/* pf2-fix: inline, as before parity-fix-2 (the background erase gained little and was undone).
+ * No code is linked in bank 2, but sectors 8-9 hold const tables (fonts, menus, ConfigEntryInfo,
+ * the JS8 word list) that the main loop reads nearly every pass, and a bank 2 read waits for the
+ * erase (RM0433), so the loop would wait for most of it anyway. Interrupts run on throughout. */
 int Pmr171Flash_ChanErase(uint32_t sector)
 {
     if (sector != 12 && sector != 13)
@@ -715,58 +720,6 @@ int Pmr171Flash_ChanErase(uint32_t sector)
     return retval == HAL_OK ? 0 : -1;
 }
 
-/* parity-fix-2: a channel sector's erase (128 KB, seconds) started and left to run, so the main
- * loop carries on; Pmr171Flash_ChanErasePoll ends it. The same guard as Flash_Erase: sectors 12
- * and 13 only, never with the banks swapped. No code is linked in bank 2, so interrupts run on; but
- * sectors 8-9 hold const tables (fonts, menus, ConfigEntryInfo, the JS8 word list) and a read of bank 2
- * while it erases waits for the erase (RM0433), so the main loop still waits for most of it. Channel
- * saves queue, the settings save waits, TX waits (Pmr171Chan_EraseFinish), reads wait unmasked. */
-static int32_t pmr171_chan_erasing = -1;
-
-int Pmr171Flash_ChanEraseStart(uint32_t sector)
-{
-    if ((sector != 12 && sector != 13) || pmr171_chan_erasing >= 0)
-    {
-        return -1;
-    }
-    if ((FLASH->OPTCR & FLASH_OPTCR_SWAP_BANK) != 0 || !pmr171_flash_sector_writable(sector))
-    {
-        (void)pmr171_flash_fail(PMR171_ST_GUARD, sector, 0, 0u);
-        return -1;
-    }
-    pmr171_flash_unlock();
-    if (pmr171_flash_ready(PMR171_ST_ERASE_BUSY, sector) != HAL_OK)
-    {
-        HAL_FLASH_Lock();
-        return -1;
-    }
-    pmr171_chan_erasing = (int32_t)sector;
-    FLASH_Erase_Sector(sector % PMR171_SECTORS_PER_BANK, FLASH_BANK_2, VOLTAGE_RANGE);   /* sets START, no wait */
-    return 0;
-}
-
-/* 1: still erasing; 0: done, no error bit; -1: failed, or none started */
-int Pmr171Flash_ChanErasePoll(void)
-{
-    if (pmr171_chan_erasing < 0)
-    {
-        return -1;
-    }
-    if (PMR171_FLASH_SR2() & PMR171_SR_BUSY)
-    {
-        return 1;
-    }
-    const uint32_t sector = (uint32_t)pmr171_chan_erasing;
-    pmr171_chan_erasing = -1;
-    pmr171_flash_unlock();                      /* a settings write may have locked it meanwhile */
-    FLASH->CR2 &= ~(FLASH_CR_SER | FLASH_CR_SNB);
-    const HAL_StatusTypeDef r = pmr171_flash_done(HAL_OK, 0u, PMR171_ST_ERASE, PMR171_ST_ERASE_BUSY, sector);
-    HAL_FLASH_Lock();
-#if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
-    SCB_InvalidateDCache_by_Addr((uint32_t*)(FLASH_BANK1_BASE + sector * FLASH_SECTOR_SIZE), FLASH_SECTOR_SIZE);
-#endif
-    return r == HAL_OK ? 0 : -1;
-}
 
 static HAL_StatusTypeDef pmr171_erase_page(uint8_t page)
 {

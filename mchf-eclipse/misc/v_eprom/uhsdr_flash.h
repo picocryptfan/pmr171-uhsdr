@@ -79,8 +79,6 @@ uint16_t Flash_UpdateVariable(uint16_t addr, uint16_t value);
 /* the channel store's writers, sectors 12-13 only: 0 ok, -1 refused or failed */
 int Pmr171Flash_ChanProgram(uint32_t addr, const uint32_t* words);   /* one 32-byte flash word */
 int Pmr171Flash_ChanErase(uint32_t sector);
-int Pmr171Flash_ChanEraseStart(uint32_t sector);   /* parity-fix-2: 0 started */
-int Pmr171Flash_ChanErasePoll(void);               /* 1 busy, 0 done, -1 failed or none */
 int Pmr171Flash_ChanReadable(uint32_t addr);   /* 1: the flash word reads without a bus fault or double ECC error */
 int Pmr171Flash_Readable(uint32_t addr, uint32_t len);   /* 1: every flash word in sectors 10-14 reads; read only */
 /* Key slots 0-3, a 48-byte record each (firmware/keyslot): Get 1 present, 0 empty,
