@@ -109,11 +109,16 @@ static void rly_step(int allowed)
 /* ---- the tune ---------------------------------------------------------------- */
 static tun_t tn;
 static uint8_t inited, tuning, start_req, stop_req, pend_start, auto_pend, last_on = 0xFF, last_band = TUN_NO_BAND;
-static uint8_t saved_level, rec_dirty, push_state = 0xFF, push_band, push_end;
+static uint8_t saved_level, rec_dirty;
 static volatile uint8_t rd_new;
 static volatile float rd_fwd, rd_rev;
-static uint16_t last_swr = TUN_SWR_INF, push_reads;
-static uint32_t last_ms, wall_ms, push_ms;
+static uint16_t last_swr = TUN_SWR_INF;
+static uint32_t last_ms, wall_ms;
+#ifdef PMR171_CAT
+static uint8_t push_state = 0xFF, push_band, push_end;
+static uint16_t push_reads;
+static uint32_t push_ms;
+#endif
 static tun_result_t end_res;
 static char status[24];
 static uint32_t change_n;
