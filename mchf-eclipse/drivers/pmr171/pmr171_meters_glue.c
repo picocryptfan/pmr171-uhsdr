@@ -9,6 +9,7 @@
 #include "pmr171_meters_glue.h"
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_swrsweep_glue.h"
+#include "pmr171_tuner_glue.h"
 #include "pmr171_eepromcal_glue.h"
 #include "meters.h"
 
@@ -76,10 +77,13 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     swrm.rev_dbm = m->pwr.rev_dbm;
     /* the meter shows the trimmed SWR (the stock's rule, which only lowers it; its
      * gate flag ts+0x143 is not traced); the trip keeps the untrimmed one, the larger */
-    float shown = eepromcal_swr_trimmed(m->pwr.swr, eepromcal_swr_trim(&pmr171_cal_bands, band), band);
+    /* with a tuner, the band trim applies only matched, in TX (tun_trim_applies) */
+    float shown = Pmr171Tuner_TrimApplies(ts.txrx_mode == TRX_MODE_TX)
+                ? eepromcal_swr_trimmed(m->pwr.swr, eepromcal_swr_trim(&pmr171_cal_bands, band), band) : m->pwr.swr;
     swrm.vswr = shown >= 1.0f ? shown : 1.0f;   /* clamped only for the bar and UHSDR's uses */
     Pmr171TxProtect_SwrResult(m->pwr.swr);  /* the SWR trip counts results; NaN counts as over */
     Pmr171SwrSweep_Reading(m->pwr.fwd_w, m->pwr.rev_w);
+    Pmr171Tuner_Reading(m->pwr.fwd_w, m->pwr.rev_w);
     return true;
 }
 

@@ -496,6 +496,14 @@ const MenuDescriptor pmr171SetGroup[] =
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_CLOCK, NULL, "GPS CLOCK", UiMenuDesc("With a fix, the clock set to GPS UTC, at most once a minute and only when 2 s or more off. On by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_GRID, NULL, "GPS GRID", UiMenuDesc("With a fix, FT8 and FT4 send the GPS grid instead of the stored one; the stored grid is never changed. On by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_STATE, NULL, "GPS FIX", UiMenuDesc("Read only: the satellites and the 6-character grid with a fix, NO FIX without one, OFF with GPS off.") },
+#ifndef PMR171_RX_ONLY  /* the tuner's tune: not in the receive-only image */
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER, NULL, "TUNER", UiMenuDesc("The antenna tuner, off by default: off, the relays bypass it; on, each band's stored match is switched in. TUNE turns it on or off; long TUNE tunes at the lowest power step, and a second press stops it.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_AUTO, NULL, "TUNER AUTO", UiMenuDesc("Off by default. Else an SWR, 1.5-8.0: a normal TX over it starts a tune once per band, after the unkey.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_ACCEPT, NULL, "VSWR-TUNER", UiMenuDesc("The SWR a tune accepts as a match, 1.5-8.0, 3.0 by default. A tune that ends above it bypasses the tuner.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_TIME, NULL, "TUNER TIME", UiMenuDesc("The longest a tune keys, 2-40 s, 20 by default; TOT ends it too.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_STEPS, NULL, "TUNER STEPS", UiMenuDesc("The most readings a tune takes, 20-1000, 160 by default.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_STATE, NULL, "TUNER STATE", UiMenuDesc("Read only: bypassed, matched with its SWR, tuning with its readings, or no tuner on this board.") },
+#endif
 #ifndef PMR171_RX_ONLY  /* the APRS send: not in the receive-only image */
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_INT, NULL, "APRS BEACON", UiMenuDesc("In FM, the GPS position sent as an APRS beacon every 1-60 min from the FT8 STATION callsign, through the TX check; none without a fix, held while the channel is busy. Off by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_SSID, NULL, "APRS SSID", UiMenuDesc("The SSID after the callsign in APRS beacons, 0-15, 9 by default.") },
