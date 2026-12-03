@@ -397,6 +397,8 @@ static bool pmr171_fw_read_n(uint32_t addr, uint32_t nfw, uint32_t* out, uint32_
     {
         return false;
     }
+    (void)pmr171_flash_idle();                 /* review-pf2: a background erase ends first with interrupts on: under
+                                                  FAULTMASK a bank 2 read would hold every interrupt, audio too, till it ends */
     __disable_fault_irq();
     pmr171_ecc_clear();
     SCB->CFSR = SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk;
@@ -715,9 +717,10 @@ int Pmr171Flash_ChanErase(uint32_t sector)
 
 /* parity-fix-2: a channel sector's erase (128 KB, seconds) started and left to run, so the main
  * loop carries on; Pmr171Flash_ChanErasePoll ends it. The same guard as Flash_Erase: sectors 12
- * and 13 only, never with the banks swapped. Nothing is linked in bank 2 (check-pmr171-layout.sh),
- * so code and interrupts run on; a read of bank 2 while it erases waits for the erase (RM0433),
- * so the channel glue queues the channel saves and the settings save waits meanwhile. */
+ * and 13 only, never with the banks swapped. No code is linked in bank 2, so interrupts run on; but
+ * sectors 8-9 hold const tables (fonts, menus, ConfigEntryInfo, the JS8 word list) and a read of bank 2
+ * while it erases waits for the erase (RM0433), so the main loop still waits for most of it. Channel
+ * saves queue, the settings save waits, TX waits (Pmr171Chan_EraseFinish), reads wait unmasked. */
 static int32_t pmr171_chan_erasing = -1;
 
 int Pmr171Flash_ChanEraseStart(uint32_t sector)

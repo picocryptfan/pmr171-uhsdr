@@ -75,6 +75,7 @@
 #include "pmr171_vox_glue.h"
 #include "pmr171_ft8_glue.h"
 #include "pmr171_aprs_glue.h"
+#include "pmr171_chan_glue.h"
 #endif
 #endif
 
@@ -1088,6 +1089,10 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
     if (txrx_mode != TRX_MODE_RX && RadioManagement_FmRefuse())
     {
         return; // broadcast FM open: whatever path asked, no TX
+    }
+    if (txrx_mode != TRX_MODE_RX && !Pmr171Chan_EraseFinish())
+    {
+        return; // review-pf2: a channel erase in bank 2 ends first, on every TX path (tune too); past 6 s, no TX
     }
 #endif
 #ifdef PMR171_RX_ONLY

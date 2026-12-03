@@ -13,7 +13,8 @@ const struct chan_backend *Pmr171Chan_Backend(void);
 void Pmr171Chan_Poll(void);
 /* Power-off path: writes what waits and runs a waiting erase. */
 void Pmr171Chan_PowerOff(void);
-int Pmr171Chan_EraseBusy(void);   /* parity-fix-2: a channel sector erasing in the background */
+int Pmr171Chan_EraseBusy(void);
+int Pmr171Chan_EraseFinish(void);   /* review-pf2: waits for a background erase (6 s cap) before TX; 1 none running */   /* parity-fix-2: a channel sector erasing in the background */
 /* The menu's import, asked first: replaces every channel with sector 14's. 1 done, 0 not. */
 int Pmr171Chan_ImportStock(void);
 

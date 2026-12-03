@@ -229,6 +229,23 @@ void Pmr171Chan_Poll(void)
         flush(true);                     /* no sector waits for an erase: a copy, if one is due, erases nothing */
 }
 
+/* review-pf2: no TX while a channel sector erases in bank 2. The main loop reads sectors 8-9
+ * (fonts, menus, ConfigEntryInfo) nearly every pass, and such a read waits for the erase, so
+ * in TX the protections (Pmr171TxProtect_Tick, main loop) would wait too. The erase ends here
+ * first, as the old inline erase did. 1: none running now; 0: still running after 6 s. */
+int Pmr171Chan_EraseFinish(void)
+{
+    const uint32_t t0 = HAL_GetTick();
+    while (bg_erasing >= 0 && Pmr171Flash_ChanErasePoll() == 1)
+        if (HAL_GetTick() - t0 >= 6000u)
+            return 0;
+    if (bg_erasing >= 0) {
+        bg_erasing = -1;
+        (void)chanstore_service(&cs, may_erase());   /* as Pmr171Chan_Poll: blank marked clean, a failure erased here in RX */
+    }
+    return 1;
+}
+
 void Pmr171Chan_PowerOff(void)
 {
     if (!cs_open)
