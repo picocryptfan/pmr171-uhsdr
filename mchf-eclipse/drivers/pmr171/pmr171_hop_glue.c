@@ -32,7 +32,7 @@ static uint8_t rkey[32];
 static uint16_t rdv, kid;
 static volatile uint8_t running, muted, retuned;
 static uint8_t pend_rx;                         /* Hop set on in TX: started by Poll back in receive */
-static uint32_t saved_hz;                       /* the LO's frequency before Hop: put back at Hop off */
+static volatile int32_t lo_off;                 /* UHSDR's dial-to-LO offset in RX (translate, CW offset, RIT), added to each cell */
 static const char *note;
 
 static void wipe(void *p, size_t n) { volatile uint8_t *v = p; while (n--) *v++ = 0; }
@@ -51,7 +51,11 @@ static void stop(void)
 {
     if (!running) return;
     running = 0;                                /* the ISR checks it first */
-    if (retuned && saved_hz && ts.txrx_mode == TRX_MODE_RX) Pmr171Pll_Tune(saved_hz);   /* never in transmit */
+    if (retuned && ts.txrx_mode == TRX_MODE_RX) {   /* back to the dial's tune frequency; never in transmit */
+        const uint32_t t = RadioManagement_Dial2TuneFrequency(df.tune_new, TRX_MODE_RX);
+        RadioManagement_SetHWFiltersForTune(t);
+        Pmr171Pll_Tune(t);
+    }
     if (muted) { ts.audio_dac_muting_flag = false; muted = 0; }
     retuned = 0;
     hop_end(&hop);
@@ -96,11 +100,21 @@ void Pmr171Hop_Changed(void)
     if (e != HOP_OK) { note = hop_err_text(e); pmr171_hop_on = 0; return; }   /* Hop stays off */
     kid = ki.id;
     hoprun_init(&run, c, &hop, rdv);
-    saved_hz = Pmr171Pll_LastHz();
+    lo_off = (int32_t)(RadioManagement_Dial2TuneFrequency(df.tune_new, TRX_MODE_RX) - df.tune_new);
     running = 1;
 }
 
 const char *Pmr171Hop_Note(void) { return note; }
+
+int Pmr171Hop_DialTune(void)
+{
+    if (!running) return 0;
+    const int32_t off = (int32_t)(RadioManagement_Dial2TuneFrequency(df.tune_new, TRX_MODE_RX) - df.tune_new);
+    __disable_irq();
+    if (off != lo_off) { lo_off = off; run.have = 0; }   /* a mode, CW offset or RIT change: the next tick retunes */
+    __enable_irq();
+    return 1;
+}
 
 void Pmr171Hop_Tick1ms(void)
 {
@@ -121,7 +135,7 @@ void Pmr171Hop_Tick1ms(void)
             ts.audio_dac_muting_flag = true;
             muted = 1;
             const uint32_t c0 = DWT->CYCCNT;
-            Pmr171Pll_Tune(o.hz);
+            Pmr171Pll_Tune((uint32_t)((int32_t)o.hz + lo_off));   /* heard on the cell, as UHSDR tunes the dial */
             const uint32_t dc = DWT->CYCCNT - c0;
             retuned = 1;
             volatile pmr171_hop_diag_t *d = &pmr171_hop_diag;

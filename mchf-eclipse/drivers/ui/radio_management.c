@@ -843,10 +843,17 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
 
             uint32_t tune_freq_real = ts.tune_freq;
 
+            bool hop_holds = false;
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+            hop_holds = txrx_mode == TRX_MODE_RX && Pmr171Hop_DialTune(); // Hop runs: the LO and band filters stay on the cell
+#endif
             RadioManagement_SetCouplingForFrequency(tune_freq_real);    // adjust wattmeter coupling factor
-            RadioManagement_SetHWFiltersForFrequency(tune_freq_real);  // check the filter status with the new frequency update
+            if (!hop_holds)
+            {
+                RadioManagement_SetHWFiltersForFrequency(tune_freq_real);  // check the filter status with the new frequency update
+            }
 #ifdef PMR171_BOARD
-            if (txrx_mode == TRX_MODE_RX && pmr171_pll_tune != NULL)
+            if (txrx_mode == TRX_MODE_RX && pmr171_pll_tune != NULL && !hop_holds)
             {
                 pmr171_pll_tune(tune_freq_real); // the receive LO, never in transmit
                 if (pmr171_rx_after_lo != NULL)
@@ -1374,6 +1381,12 @@ void (*pmr171_pll_tune)(uint32_t hz); // the receive LO on SPI4 (pmr171_pll_glue
 void (*pmr171_rx_after_lo)(uint32_t hz); // after it: expander 4, the BK4819 (pmr171_bk4819_glue.c)
 #endif
 
+#ifdef PMR171_BOARD
+void RadioManagement_SetHWFiltersForTune(uint32_t tune_freq)
+{
+    RadioManagement_SetHWFiltersForFrequency(tune_freq);
+}
+#endif
 static void RadioManagement_SetHWFiltersForFrequency(uint32_t freq)
 {
 #ifdef PMR171_BOARD
