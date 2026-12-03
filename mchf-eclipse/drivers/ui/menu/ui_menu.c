@@ -1550,6 +1550,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             else if (tx)         pmr171_eq_tx[band - 2u] = (int16_t)v;
             else                 pmr171_eq_rx[band - 2u] = (int16_t)v;
             AudioDriver_SetProcessingChain(ts.dmod_mode, false);   // the EQ's coefficients again, then TxProcessor_Set
+            if (tx) AudioManagement_CalcTxCompLevel();             // a TX peak above 0 dB keeps the ALC on as a limiter
         }
         snprintf(options, 32, "%+3ddB", v);
         break;

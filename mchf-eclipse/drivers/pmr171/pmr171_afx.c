@@ -98,7 +98,15 @@ void Pmr171Afx_TxComp(float32_t *buf, unsigned n)
     if (c->on) afx_comp_process(c, buf, n);
 }
 
+/* UHSDR's level, 0 (the gentlest: unity post-filter gain, the ALC as a
+ * limiter) while ours is on, and also while both are off and a TX peak band
+ * is above 0 dB: those go to +20 dB, past UHSDR's +5 dB shelves, and need a
+ * limiter ahead of the modulator.  With every peak at 0 dB nothing differs. */
 int16_t Pmr171Afx_UhsdrCompLevel(int16_t level)
 {
-    return pmr171_tx_comp ? 0 : level;
+    if (pmr171_tx_comp) return 0;
+    if (level < 0)
+        for (unsigned i = 0; i < PMR171_EQ_PEAKS; i++)
+            if (pmr171_eq_tx[i] > 0) return 0;
+    return level;
 }
