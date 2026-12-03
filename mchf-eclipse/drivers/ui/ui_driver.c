@@ -6182,13 +6182,22 @@ static void Pmr171_StartupSet(int i, const char* status, uint16_t clr)
 }
 static void Pmr171_StartupStrip(const char* state, uint16_t clr, bool model)
 {
-    UiLcdHy28_DrawFullRect(0, 0, 16, 320, SU_STRIP);
-    Pmr171Font_Print(4, 0, state, clr, SU_STRIP, P171_FONT_14);   /* the 16 rows of the strip, 0-15 */
-    if (model)      /* the setting is loaded by now */
+    /* model: the board found at start-up (rfp_board), never the saved setting; the setting is loaded by now */
+    const char* name = model ? rfp_board_name(&pmr171_board) : NULL;
+    if (model && name == NULL && !startUpError)
     {
-        /* the board found at start-up (rfp_board), never the saved setting */
-        const char* name = rfp_board_name(&pmr171_board);
-        Pmr171Font_PrintRight(316, 0, name != NULL ? name : "Unknown board: receive only", name != NULL ? SU_DIM : SU_AMB, SU_STRIP, P171_FONT_14);
+        state = "Unknown board: receive only";   /* the warning takes the strip: it and "Starting up" don't fit side by side */
+        clr = SU_AMB;
+    }
+    UiLcdHy28_DrawFullRect(0, 0, 16, 320, SU_STRIP);
+    const uint16_t x = Pmr171Font_Print(4, 0, state, clr, SU_STRIP, P171_FONT_14);   /* the 16 rows of the strip, 0-15 */
+    if (model && name != NULL)
+    {
+        Pmr171Font_PrintRight(316, 0, name, SU_DIM, SU_STRIP, P171_FONT_14);
+    }
+    else if (model && startUpError && x + 8 + Pmr171Font_Width("RX only", P171_FONT_14) <= 316)
+    {
+        Pmr171Font_PrintRight(316, 0, "RX only", SU_AMB, SU_STRIP, P171_FONT_14);   /* unknown board, problems below */
     }
 }
 #define SU_TEXT_W 288   /* a row's text, x 16 to 304 */
