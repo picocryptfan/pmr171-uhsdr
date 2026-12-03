@@ -224,7 +224,9 @@ int Pmr171Ft8_TxMsg(struct oproto_msg *m)
 void Pmr171Ft8_TxAudio(AudioSample_t *a, uint16_t n)
 {
     const uint8_t js = Pmr171Js8_TxAudio();         /* a JS8 send (pmr171_js8_glue.c): 1 silence, 2 its samples */
-    const uint8_t sv = Pmr171Sstv_TxAudio();        /* an SSTV send (pmr171_dec_glue.c), the same; the arena keeps one */
+    /* an SSTV send (pmr171_dec_glue.c), the same; the arena keeps one. TUNE leaves an armed one as it is: no render,
+     * no key-up counted, the tune tone goes out */
+    const uint8_t sv = ts.tune ? 0u : Pmr171Sstv_TxAudio();
     if (!tx_audio && !js && !sv) return;
     struct fx_tx *const t = tx_buf;
     uint16_t i = 0;
