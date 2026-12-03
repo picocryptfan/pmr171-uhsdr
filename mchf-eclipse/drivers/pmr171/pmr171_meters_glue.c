@@ -8,6 +8,7 @@
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_meters_glue.h"
 #include "pmr171_txprotect_glue.h"
+#include "pmr171_swrsweep_glue.h"
 #include "pmr171_eepromcal_glue.h"
 #include "meters.h"
 
@@ -78,6 +79,7 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     float shown = eepromcal_swr_trimmed(m->pwr.swr, eepromcal_swr_trim(&pmr171_cal_bands, band), band);
     swrm.vswr = shown >= 1.0f ? shown : 1.0f;   /* clamped only for the bar and UHSDR's uses */
     Pmr171TxProtect_SwrResult(m->pwr.swr);  /* the SWR trip counts results; NaN counts as over */
+    Pmr171SwrSweep_Reading(m->pwr.fwd_w, m->pwr.rev_w);
     return true;
 }
 

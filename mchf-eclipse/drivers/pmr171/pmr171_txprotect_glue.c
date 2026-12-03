@@ -6,6 +6,7 @@
 #include "ui_driver.h"
 #include "cat_driver.h"
 #include "pmr171_txprotect_glue.h"
+#include "pmr171_swrsweep_glue.h"
 #include "pmr171_meters_glue.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
@@ -98,7 +99,7 @@ const char *Pmr171TxProtect_Tick(uint32_t ms)
                    || Board_PttDahLinePressed() || CwGen_SenderBusy(),
         .swr_new = swr_new,
         .swr = swr_last,
-        .swr_scan = 0,                  // the VSWR scan job sets this
+        .swr_scan = Pmr171SwrSweep_Scan() != 0, // only while the sweep is keyed
         .temp_known = Pmr171Meters_PaTempC(&temp_c) != 0,
         .temp_c = temp_c,
         .bat_known = 1,                 // 0 until read: out of range, refused
