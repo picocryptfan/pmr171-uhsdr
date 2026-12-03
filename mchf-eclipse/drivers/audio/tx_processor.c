@@ -24,6 +24,9 @@
 #include "cw_gen.h"
 
 #include "usbd_audio_if.h"
+#ifdef PMR171_BOARD
+#include "../pmr171/pmr171_afx.h"
+#endif
 
 
 #include "filters.h"
@@ -79,6 +82,13 @@ void TxProcessor_Set(uint8_t dmod_mode)
     ads.tx_filter_adjusting++;        // disable TX filtering during adjustment
     float32_t coeffs[5];
 
+#ifdef PMR171_BOARD
+    // TX bass and treble are bands 0 and 1 of the five-band EQ (pmr171_afx.c), in place of IIR_TX_biquad
+    (void)coeffs;
+    (void)IIR_TX_biquad;
+    Pmr171Afx_SetTx();
+    Pmr171Afx_SetComp();   // our compressor's level (UHSDR's hold: AudioManagement_CalcTxCompLevel)
+#else
     // coefficient calculation for TX bass & treble adjustment
     // the TX treble filter is in IIR_TX_biquad and works at 48000ksps
     AudioDriver_CalcHighShelf(coeffs, 1700, 0.9, ts.dsp.tx_treble_gain, AUDIO_SAMPLE_RATE);
@@ -87,6 +97,7 @@ void TxProcessor_Set(uint8_t dmod_mode)
     // the TX bass filter is in IIR_TX_biquad and works at 48000 sample rate
     AudioDriver_CalcLowShelf(coeffs, 300, 0.7, ts.dsp.tx_bass_gain, AUDIO_SAMPLE_RATE);
     AudioDriver_SetBiquadCoeffs(&IIR_TX_biquad.pCoeffs[5],coeffs);
+#endif
 
     // Init TX audio filter - Do so "manually" since built-in init functions don't work with CONST coefficients
     const arm_iir_lattice_instance_f32* IIR_TXFilterSelected_ptr;
@@ -178,7 +189,11 @@ static void TxProcessor_VoiceCompressor(audio_block_t a_block, int16_t blockSize
 {
     static uint32_t alc_delay_inbuf = 0, alc_delay_outbuf;
 
+#ifdef PMR171_BOARD
+    if (Pmr171Afx_UhsdrCompLevel(ts.tx_comp_level) > -1)   // held at 0 while our compressor is on
+#else
     if (ts.tx_comp_level > -1)
+#endif
     {
         if(!ts.tune)        // do post-filter gain calculations if we are NOT in TUNE mode
         {
@@ -427,7 +442,11 @@ static void TxProcessor_FilterAudio(bool do_bandpass, bool do_bass_treble, float
     if (do_bass_treble && ads.tx_filter_adjusting == false)
     {
         // biquad filter for bass & treble --> NOT enabled when using USB Audio (eg. for Digimodes)
+#ifdef PMR171_BOARD
+        Pmr171Afx_TxEq(outBlock, blockSize);   // the five-band TX EQ
+#else
         arm_biquad_cascade_df1_f32 (&IIR_TX_biquad, outBlock,outBlock, blockSize);
+#endif
     }
 }
 
@@ -447,6 +466,12 @@ static void TxProcessor_PrepareVoice(audio_block_t a_buffer, AudioSample_t* src,
     if (!ts.tune)
     {
         TxProcessor_FilterAudio(runFilter, ts.tx_audio_source != TX_AUDIO_DIG, a_buffer, a_buffer, blockSize);
+#ifdef PMR171_BOARD
+        if (ts.tx_audio_source != TX_AUDIO_DIG)
+        {
+            Pmr171Afx_TxComp(a_buffer, blockSize);   // our compressor, between the EQ and UHSDR's ALC; not on data
+        }
+#endif
     }
 
     TxProcessor_VoiceCompressor(a_buffer, blockSize, gain);  // Do the TX ALC and speech compression/processing

@@ -103,6 +103,9 @@ const MenuDescriptor baseGroup[] =
     { MENU_BASE, MENU_ITEM, MENU_MIC_GAIN, NULL, "Mic Input Gain", UiMenuDesc("Microphone gain. Also changeable via Encoder 3 if Microphone is selected as Input") },
     { MENU_BASE, MENU_ITEM, MENU_LINE_GAIN, NULL, "Line Input Gain", UiMenuDesc("LineIn gain. Also changeable via Encoder 3 if LineIn Left (L>L) or LineIn Right (L>R) is selected as Input") },
     { MENU_BASE, MENU_ITEM, MENU_TX_COMPRESSION_LEVEL, NULL, "TX Audio Compress", UiMenuDesc("Control the TX audio compressor. Higher values give more compression. Set to CUSTOM for user defined compression parameters. See below. Also changeable via Encoder 1 (CMP).") },
+#ifdef PMR171_BOARD
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_TX_COMP, NULL, "TX Compressor", UiMenuDesc("The TX compressor: OFF, or 1-10, more compression each step (threshold 3 dB lower, 3:1, 5 ms attack, 150 ms release, ceiling -1 dBFS). While it is on, TX Audio Compress is held at 0, its gentlest; not on data modes.") },
+#endif
     { MENU_BASE, MENU_ITEM, MENU_ALC_RELEASE, NULL, "TX ALC Release Time", UiMenuDesc("If Audio Compressor Config is set to CUSTOM, sets the value of the Audio Compressor Release time. Otherwise shows predefined value of selected compression level.") },
     { MENU_BASE, MENU_ITEM, MENU_ALC_POSTFILT_GAIN, NULL, "TX ALC Input Gain", UiMenuDesc("If Audio Compressor Config is set to CUSTOM, sets the value of the ALC Input Gain. Otherwise shows predefined value of selected compression level.") },
     { MENU_BASE, MENU_ITEM, MENU_NOISE_BLANKER_SETTING, NULL, "RX NB Setting", UiMenuDesc("Set the Noise Blanker strength. Higher values mean more agressive blanking. Also changeable using Encoder 2 if Noise Blanker is active.") },
@@ -115,6 +118,16 @@ const MenuDescriptor baseGroup[] =
     { MENU_BASE, MENU_ITEM, MENU_PMR171_DSP_NB, NULL, "DSP NB", UiMenuDesc("The noise blanker on or off, as its key. It blanks only with RX NB Setting above 0.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_LMS_GAIN, NULL, "DSP LMS Gain", UiMenuDesc("Gain of the LMS NR, 1-1000 (millionths). Higher takes out more noise and more of the signal; 50 by default.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_NB_TC, NULL, "DSP NB Time", UiMenuDesc("Time constant of the level the noise blanker's threshold scales from, ms, 0-1000; 0 is per frame, as UHSDR.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_BASS, NULL, "RX EQ Bass", UiMenuDesc("Receive EQ band 1, the low shelf at 250 Hz, dB. The same setting as the BAS control.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_TREBLE, NULL, "RX EQ Treble", UiMenuDesc("Receive EQ band 2, the high shelf at 3.5 kHz, dB. The same setting as the TRB control.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_500, NULL, "RX EQ 500Hz", UiMenuDesc("Receive EQ band 3, a peak at 500 Hz, dB, -20 to 20: body.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_1K, NULL, "RX EQ 1kHz", UiMenuDesc("Receive EQ band 4, a peak at 1 kHz, dB, -20 to 20.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_2K, NULL, "RX EQ 2kHz", UiMenuDesc("Receive EQ band 5, a peak at 2 kHz, dB, -20 to 20: presence.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_BASS, NULL, "TX EQ Bass", UiMenuDesc("TX EQ band 1, the low shelf at 300 Hz, dB. The same setting as the TX BAS control.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_TREBLE, NULL, "TX EQ Treble", UiMenuDesc("TX EQ band 2, the high shelf at 1.7 kHz, dB. The same setting as the TX TRB control.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_500, NULL, "TX EQ 500Hz", UiMenuDesc("TX EQ band 3, a peak at 500 Hz, dB, -20 to 20: body.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_1K, NULL, "TX EQ 1kHz", UiMenuDesc("TX EQ band 4, a peak at 1 kHz, dB, -20 to 20.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_2K, NULL, "TX EQ 2kHz", UiMenuDesc("TX EQ band 5, a peak at 2 kHz, dB, -20 to 20: presence.") },
 #endif
     { MENU_BASE, MENU_ITEM, MENU_TCXO_MODE, NULL, "TCXO Off/On/Stop", UiMenuDesc("The software TCXO can be turned ON (set frequency is adjusted so that generated frequency matches the wanted frequency); OFF (no correction or measurement done); or STOP (no correction but measurement).") },
     { MENU_BASE, MENU_ITEM, MENU_TCXO_C_F, &lo.sensor_present, "TCXO Temp. (C/F)", UiMenuDesc("Show the measure TCXO temperature in Celsius or Fahrenheit.") },

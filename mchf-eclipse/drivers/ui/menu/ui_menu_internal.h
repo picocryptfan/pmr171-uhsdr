@@ -122,6 +122,17 @@ enum
     MENU_PMR171_DSP_NB,
     MENU_PMR171_LMS_GAIN,
     MENU_PMR171_NB_TC,
+    MENU_PMR171_EQ_RX_BASS,     // the five-band EQ, rows 360-361 and 649-651 (RX), 364-365 and 652-654 (TX): in this order
+    MENU_PMR171_EQ_RX_TREBLE,
+    MENU_PMR171_EQ_RX_500,
+    MENU_PMR171_EQ_RX_1K,
+    MENU_PMR171_EQ_RX_2K,
+    MENU_PMR171_EQ_TX_BASS,
+    MENU_PMR171_EQ_TX_TREBLE,
+    MENU_PMR171_EQ_TX_500,
+    MENU_PMR171_EQ_TX_1K,
+    MENU_PMR171_EQ_TX_2K,
+    MENU_PMR171_TX_COMP,        // row 655, our TX compressor: beside TX Audio Compress
     CONFIG_PMR171_TX_RANGE,     // replaces CONFIG_TX_OUT_ENABLE on the PMR-171
     CONFIG_PMR171_SCAN_SLEVEL,  // the S-meter level that stops a scan in SSB, CW and AM
     CONFIG_PMR171_REGION,
