@@ -40,6 +40,14 @@ static const char *note;
 static struct { uint8_t row; struct sat_pass p; } rows[OPROTO_SAT_SLOTS];
 static struct sat_sgp4 list_sg;
 static uint8_t list_sweep, list_at, list_started;
+/* a set's search in slices: SAT_LIST_STEPS elevation steps (SGP4) a tick, never while TX is keyed. 120 of 60 s
+ * is 2 h of the day a call, so 12 calls a set (3 s at the 250 ms tick) and 16 sets in 48 s, inside the minute
+ * between sweeps; at the about 30 ms a day this file guessed before (not measured), about 2.5 ms a call. */
+#define SAT_LIST_STEPS   120u
+static struct sat_pass_search list_q;
+static struct sat_obs list_o;
+static struct sat_pass list_p;              /* the search's pass, copied to its row at the end */
+static int8_t list_busy = -1;               /* the slot being searched */
 static uint32_t list_ms;
 static int32_t list_lat, list_lon;
 
@@ -94,6 +102,7 @@ uint8_t Pmr171Sat_Set(uint8_t slot, const uint8_t *name, uint8_t name_len, const
     if (e < 0) return (uint8_t)-e;
     if (on && slot == cur) stop(OPROTO_SAT_OFF);
     slots[slot].used = 1; slots[slot].name_len = name_len; rows[slot].row = SAT_ROW_WAIT;
+    if (list_busy == (int8_t)slot) list_busy = -1;   /* a search of the old set: dropped */
     memcpy(slots[slot].name, name, name_len); slots[slot].tle = tle;
     return 0;
 }
@@ -255,6 +264,17 @@ static const char *track_tick(uint32_t ms)
  * 1 km, or a set replaced or cleared, searches again. */
 static void list_tick(uint32_t ms)
 {
+    if (ts.txrx_mode != TRX_MODE_RX) return;   /* keyed: PTT is the main loop's, an unkey never waits on this */
+    if (list_busy >= 0) {
+        const uint8_t i = (uint8_t)list_busy;
+        if (!slots[i].used) { list_busy = -1; return; }   /* cleared (a replace drops it where it is set) */
+        const int r = sat_pass_step(&list_q, &list_sg, &list_o, SAT_LIST_STEPS, &list_p);
+        if (r == SAT_PASS_MORE) return;
+        list_busy = -1;
+        rows[i].p = list_p;
+        rows[i].row = r == 1 ? SAT_ROW_PASS : r == 0 ? SAT_ROW_NONE : SAT_ROW_NO_ORBIT;
+        return;
+    }
     if (!list_sweep) {
         if (list_started && ms - list_ms < SAT_LIST_MS) return;
         list_started = 1; list_ms = ms; list_sweep = 1; list_at = 0;
@@ -263,7 +283,6 @@ static void list_tick(uint32_t ms)
     if (list_at >= OPROTO_SAT_SLOTS) { list_sweep = 0; return; }
     const uint8_t i = list_at++;
     struct gps_fix f;
-    struct sat_obs o;
     double jd;
     int32_t lat, lon, alt;
     fix_now(&f);
@@ -275,9 +294,10 @@ static void list_tick(uint32_t ms)
     }
     if (rows[i].row == SAT_ROW_NO_ORBIT || (rows[i].row == SAT_ROW_PASS && jd < rows[i].p.set)) return;
     if (sat_init(&list_sg, &slots[i].tle) < 0) { rows[i].row = SAT_ROW_NO_ORBIT; return; }
-    sat_obs_set(&o, lat, lon, alt);
-    const int r = sat_next_pass(&list_sg, &o, jd, jd + 1.0, 0.0, 60.0, &rows[i].p);
-    rows[i].row = r == 1 ? SAT_ROW_PASS : r == 0 ? SAT_ROW_NONE : SAT_ROW_NO_ORBIT;
+    sat_obs_set(&list_o, lat, lon, alt);
+    rows[i].row = SAT_ROW_WAIT;             /* searching: its old pass is over */
+    sat_pass_begin(&list_q, jd, jd + 1.0, 0.0, 60.0, &list_p);
+    list_busy = (int8_t)i;
 }
 
 const char *Pmr171Sat_Tick(uint32_t ms)

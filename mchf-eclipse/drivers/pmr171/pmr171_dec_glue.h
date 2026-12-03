@@ -23,6 +23,7 @@ int Pmr171Sstv_Send(int port, uint8_t action, uint8_t mode);
 int Pmr171Sstv_Put(uint8_t mode, uint16_t row, uint16_t x0, const uint8_t *px, uint16_t n);
 struct oproto_msg;
 void Pmr171Sstv_TxMsg(struct oproto_msg *m);   /* SSTV_TX now */
+void Pmr171Sstv_SessionEnd(int port);    /* the oproto glue: the session on this link port ended */
 uint8_t Pmr171Sstv_TxAudio(void);         /* the audio interrupt: 0 not ours, 1 silence, 2 the picture's samples */
 uint32_t Pmr171Sstv_TxFill(float *out, uint32_t n);
 #endif
