@@ -12,6 +12,7 @@
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_uiapps_glue.h"
+#include "pmr171_fwupdate_glue.h"
 #include "pmr171_uimodes_glue.h"
 #include "pmr171_modekey_glue.h"
 #if defined(PMR171_CAT)
@@ -637,6 +638,8 @@ void Pmr171UiKeys_Poll(void)
         const bool l = kind == 1u;
         const int a = q[qt].arg;
         qt = (uint8_t)((qt + 1u) & 7u);
+        if (Pmr171Update_Key(k, l, a))
+            continue;   /* the firmware update's confirm takes every key: its own restarts, any other cancels */
         if (ts.menu_mode)
         {
             if (uhsdr_has)

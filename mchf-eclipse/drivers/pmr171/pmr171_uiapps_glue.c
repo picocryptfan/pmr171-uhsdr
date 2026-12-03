@@ -28,6 +28,8 @@
 #include "uiapps.h"
 #include "uimodes.h"   /* um_wrap: the help's word wrap */
 #include "keyscreen.h"
+#include "fwupdate.h"
+#include "pmr171_fwupdate_glue.h"
 #include "pmr171_crypt_glue.h"
 #include "pmr171_swrsweep_glue.h"
 #include <stdio.h>
@@ -269,6 +271,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         if (v) ts.tx_disable |= TX_DISABLE_ALWAYS; else ts.tx_disable &= ~TX_DISABLE_ALWAYS;
         break;
     case UA_R_CWKEYER:     break;   /* one choice: the knob opens the panel */
+    case UA_R_FWUPDATE:    break;   /* one choice: the knob asks for the confirm */
     case UA_R_SCAN_RANGE:  pmr171_scan_range = (uint8_t)v; break;
     case UA_R_SCAN_FROM:   pmr171_scan_from = (uint16_t)v; break;
     case UA_R_SCAN_TO:     pmr171_scan_to = (uint16_t)v; break;
@@ -942,6 +945,11 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     case UA_A_KEYS:   keys_apply(ks_press(&kscr, key, is_long, arg, HAL_GetTick(), Pmr171Crypt_Io())); break;
     case UA_A_HOME:   home(); return false;
     case UA_A_PASS:   home(); return true;
+    case UA_A_FWUPDATE: {  /* SET's firmware update row: the confirm, or why not on the bottom line */
+        uint8_t why = 0;
+        if (Pmr171Update_Request(&why) == FU_REFUSED) { s.msg = fu_why_text(why); draw(); }
+        break;
+    }
     case UA_A_CW_PANEL:    /* SET's CW keyer row: the CW keyer panel over the home screen */
         home();
         Pmr171UiKeys_OpenPanel(UK_P_CW);
@@ -981,9 +989,31 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     return false;
 }
 
+/* The firmware update's confirm, a box over whatever is up (pmr171_fwupdate_glue.c). */
+void Pmr171UiApps_ShowBox(const char *const *lines, unsigned n)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = c ? col(c->strip) : Black, fg = c ? col(c->fg) : White;
+    if (!up)
+        Pmr171MainView_Hide(true);
+    rect(8, 28, W - 16, (int)n * 18 + 12, bg);
+    for (unsigned i = 0; i < n; i++)
+        text(16, 48 + (int)i * 18, lines[i], fg, bg, F11, 0);
+}
+
+/* The confirm gone: the screen under it again, as home() leaves the home screen. */
+void Pmr171UiApps_Restore(void)
+{
+    if (up) { draw(); return; }
+    Pmr171MainView_Hide(false);
+    UiLcdHy28_DrawFullRect(0, 0, 240, W, Black);
+    Pmr171UiKeys_Uncover();
+}
+
 void Pmr171UiApps_Poll(bool home_free)
 {
     init_once();
+    Pmr171Update_Poll();   /* the confirm's 30 s */
     const uint32_t now = HAL_GetTick(), dt = now - last_ms;
     last_ms = now;
     if (bottom_on)
