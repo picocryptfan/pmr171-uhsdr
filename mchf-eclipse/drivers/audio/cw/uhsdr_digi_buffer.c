@@ -145,11 +145,11 @@ void DigiModes_TxBufferReset()
     digimodes_tx_tail = digimodes_tx_buffer_head;
 }
 
-#if defined(_UNIT_TEST_)
 uint32_t DigiModes_TxBufferGetCurrentConsumer( void )
 {
     return active_consumer;
 }
+#if defined(_UNIT_TEST_)
 uint32_t DigiModes_TxBufferGetPrevConsumer( void )
 {
     return prev_consumer;

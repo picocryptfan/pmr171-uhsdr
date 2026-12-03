@@ -307,7 +307,10 @@ int Pmr171CwBeacon_Running(void) { return bc_on; }
  * (an append is at most 126 characters, a few microseconds), so the reader sees all of a send or none
  * and never an index half moved. The modulators ask TX off at an EOT (0x04) and idle while the buffer
  * is empty, so the main loop puts the EOT when the buffer runs dry; text in the moment between that and
- * TX off is BUSY (the EOT can't be taken back). The stop rules are typed CW's. */
+ * TX off is BUSY (the EOT can't be taken back). The stop rules are typed CW's.
+ * The modulators read the buffer whenever TX is up in their mode, whoever keyed it (the operator's PTT,
+ * CAT, the radio's macro, PSK's postamble after a stop), so text waits in the glue's own queue (dt_q)
+ * and goes into the buffer only when the send asks for TX, and only from RX. */
 #define DT_RING     128u     /* DIGIMODES_TX_BUFFER_SIZE: it holds 127 */
 #define DT_ROOM     126u     /* one kept for the EOT */
 #define DT_EOT      0x04u
@@ -317,6 +320,10 @@ static volatile uint8_t dt_on;        /* a send's text is queued or going out; t
 static volatile uint8_t dt_state;     /* CT_IDLE, CT_WAIT, CT_RUN */
 static volatile uint8_t dt_asked;     /* it asked for TX and hasn't let it go */
 static uint8_t dt_target, dt_held, dt_eot, dt_had, dt_last;
+static uint8_t dt_q[DT_ROOM];       /* text before its send asks TX: none of it in UHSDR's buffer */
+static uint8_t dt_qn;
+static volatile uint8_t dt_drop;     /* a stop emptied a send's text: the next push says so */
+static uint8_t dt_eotpush;           /* the EOT just went in: push at once, so the app sees the end */
 static int dt_owner = -1;
 static uint32_t dt_wait_ms, dt_moved_ms, dt_push_ms;
 
@@ -326,10 +333,17 @@ static bool dt_mode_ok(uint8_t target)
         && ts.digital_mode == (target == 2 ? DigitalMode_RTTY : DigitalMode_BPSK);
 }
 
+/* the buffer's reader is the mode's modulator, not the radio's keyer macro recorder (ui_driver.c gives it
+ * the buffer while it records, and would put the link's text into the macro) */
+static bool dt_reader_ok(uint8_t target)
+{
+    return DigiModes_TxBufferGetCurrentConsumer() == (uint32_t)(target == 2 ? RTTY : BPSK);
+}
+
 static uint16_t dt_queued(void)
 {
     const uint16_t n = DigiModes_TxBufferHasData();
-    return dt_eot && n ? (uint16_t)(n - 1u) : n;   /* the EOT, last, is no text */
+    return (uint16_t)(dt_qn + (dt_eot && n ? n - 1u : n));   /* the EOT, last, is no text */
 }
 
 /* the queue emptied, the send ended; TX let go if it asked, pending or up, unless the operator's own
@@ -339,15 +353,18 @@ static void dt_cancel(bool drop)
     const uint32_t primask = __get_PRIMASK();
     __disable_irq();
     if (dt_on) {
-        DigiModes_TxBufferReset();
+        if (dt_state != CT_IDLE)     /* before that its text is only in dt_q */
+            DigiModes_TxBufferReset();
         if (dt_asked && drop)
             RadioManagement_Request_TxOff();
+        dt_drop = 1;
     }
     dt_on = 0;
     dt_state = CT_IDLE;
     dt_asked = 0;
     dt_held = 0;
     dt_eot = 0;
+    dt_qn = 0;
     __set_PRIMASK(primask);
 }
 
@@ -363,6 +380,7 @@ static int dt_send(int port, uint8_t target, uint8_t flags, const uint8_t *text,
     }
     if (!dt_mode_ok(target) || Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK)
         return OPE_TX_REFUSED;       /* the wrong mode for the target, TX lock, the TX range */
+    if (!dt_reader_ok(target)) return OPE_BUSY;   /* the radio records a keyer macro */
     if (dt_eot || len > DT_ROOM) return OPE_BUSY;
     uint8_t buf[DT_ROOM];
     for (uint16_t i = 0; i < len; i++) {
@@ -371,13 +389,19 @@ static int dt_send(int port, uint8_t target, uint8_t flags, const uint8_t *text,
     }
     const uint32_t primask = __get_PRIMASK();
     __disable_irq();
-    const bool fits = DigiModes_TxBufferHasData() + len <= DT_ROOM;
+    const bool fits = (uint32_t)dt_qn + DigiModes_TxBufferHasData() + len <= DT_ROOM;
     const bool was = dt_on;
     if (fits) {
-        for (uint16_t i = 0; i < len; i++)
-            (void)DigiModes_TxBufferPutChar(buf[i], KeyBoard);
+        if (dt_state == CT_IDLE) {   /* held, or not yet started: the glue keeps it */
+            memcpy(dt_q + dt_qn, buf, len);
+            dt_qn = (uint8_t)(dt_qn + len);
+        } else {                     /* the send's own TX: straight to the modulator */
+            for (uint16_t i = 0; i < len; i++)
+                (void)DigiModes_TxBufferPutChar(buf[i], KeyBoard);
+        }
         dt_on = 1;
         dt_target = target;
+        dt_drop = 0;
     }
     __set_PRIMASK(primask);
     if (!fits) return OPE_BUSY;      /* all of it or nothing */
@@ -422,16 +446,22 @@ static int dt_poll(uint32_t now, struct oproto_msg *a)
         } else if (dt_state == CT_RUN && n == 0 && !dt_eot) {
             const uint32_t primask = __get_PRIMASK();
             __disable_irq();
-            (void)DigiModes_TxBufferPutChar(DT_EOT, KeyBoard);
-            dt_eot = 1;
+            if (dt_on) {             /* the EXTI's press may have ended the send since the check */
+                (void)DigiModes_TxBufferPutChar(DT_EOT, KeyBoard);
+                dt_eot = 1;
+                dt_eotpush = 1;
+            }
             __set_PRIMASK(primask);
-        } else if (dt_state == CT_IDLE && !dt_held) {
-            if (Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK) {
-                dt_cancel(false);    /* the policy changed while it waited: nothing asked yet */
+        } else if (dt_state == CT_IDLE && !dt_held && !tx) {   /* TX up for another reason: it waits */
+            if (Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK || !dt_reader_ok(dt_target)) {
+                dt_cancel(false);    /* the policy changed, or a macro recording started, while it waited */
             } else {
                 const uint32_t primask = __get_PRIMASK();
                 __disable_irq();
                 if (dt_on) {         /* the EXTI's press takes back both or neither */
+                    for (uint8_t i = 0; i < dt_qn; i++)
+                        (void)DigiModes_TxBufferPutChar(dt_q[i], KeyBoard);
+                    dt_qn = 0;
                     dt_state = CT_WAIT;
                     dt_wait_ms = now;
                     RadioManagement_Request_TxOn();   /* the TX check again in RadioManagement_SwitchTxRx */
@@ -442,8 +472,18 @@ static int dt_poll(uint32_t now, struct oproto_msg *a)
         }
     }
     if (dt_owner < 0) return -1;
-    if (dt_on) {
-        if ((int32_t)(now - dt_push_ms) < (int32_t)CT_PUSH_MS) return -1;
+    if (dt_drop && !dt_on) {         /* queued 0 with all the room and no EOT push before it: dropped */
+        dt_drop = 0;
+        dt_had = 1;                  /* the real state (room 0 out of the mode) on the next pass */
+        dt_push_ms = now;
+        dt_state_msg(dt_target, a);
+        a->u.text_state.queued = 0;
+        a->u.text_state.room = DT_ROOM;
+        return dt_owner;
+    }
+    if (dt_on) {                     /* the EOT's push (queued 0, room 0) at once: the text went out */
+        if (!dt_eotpush && (int32_t)(now - dt_push_ms) < (int32_t)CT_PUSH_MS) return -1;
+        dt_eotpush = 0;
         dt_had = 1;
     } else if (dt_had) {
         dt_had = 0;                  /* the queue emptied */
