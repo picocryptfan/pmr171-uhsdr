@@ -100,6 +100,29 @@ codec2_fft_cfg codec2_fft_alloc(int nfft, int inverse_fft, void* mem, size_t* le
     return retval;
 }
 
+#if defined(PMR171_BOARD) && !defined(USE_KISS_FFT)
+#include "arm_common_tables.h"
+#include "arm_const_structs.h"
+/* PMR-171: CMSIS's arm_rfft_fast_init_f32 takes the size at run time, so it keeps the twiddle and
+   bit-reversal tables of every size from 32 to 4096 points (about 64 KiB of flash). codec2 asks for
+   FFT_ENC and FFT_DEC points only: this sets up the same instance from that one size's tables, so
+   the others drop out at link time. */
+_Static_assert(FFT_ENC == 512 && FFT_DEC == 512, "codec2_rfft_fast_init_f32: add the new size");
+static arm_status codec2_rfft_fast_init_f32(arm_rfft_fast_instance_f32* S, uint16_t fftLen)
+{
+    S->fftLenRFFT = fftLen;
+    S->Sint.fftLen = fftLen / 2u;
+    if (fftLen != 512u)
+    {
+        return ARM_MATH_ARGUMENT_ERROR;  /* as arm_rfft_fast_init_f32 does for a size it lacks */
+    }
+    S->Sint = arm_cfft_sR_f32_len256;  /* the 256-point tables, as arm_rfft_fast_init_f32 sets them */
+    S->pTwiddleRFFT = (float32_t *) twiddleCoef_rfft_512;
+    return ARM_MATH_SUCCESS;
+}
+#define arm_rfft_fast_init_f32 codec2_rfft_fast_init_f32
+#endif
+
 codec2_fftr_cfg codec2_fftr_alloc(int nfft, int inverse_fft, void* mem, size_t* lenmem)
 {
     codec2_fftr_cfg retval;
