@@ -4,9 +4,9 @@
  * With Crypt off nothing is refused. APRS, KISS and link frames are sealed (pmr171_aprs_glue.c). */
 #ifndef PMR171_CRYPT_CLEAR_H
 #define PMR171_CRYPT_CLEAR_H
-#define PMR171_CRYPT_NO_VOICE "Crypt: voice not sealed"
-#define PMR171_CRYPT_NO_JS8   "Crypt: JS8 not sealed"
-#define PMR171_CRYPT_NO_FT8   "Crypt: text not sealed"
-#define PMR171_CRYPT_NO_DIGI  "Crypt: PSK/RTTY not sealed"
+#define PMR171_CRYPT_NO_VOICE "Crypt: no voice"
+#define PMR171_CRYPT_NO_JS8   "Crypt: no JS8"
+#define PMR171_CRYPT_NO_FT8   "Crypt: no text"
+#define PMR171_CRYPT_NO_DIGI  "Crypt: no digi"   /* PSK and RTTY: UHSDR's DIGI, shown before it */
 int Pmr171Crypt_ClearRefuse(const char *why);   /* 0 with Crypt off; 1 with Crypt on: why on the strip, counted */
 #endif
