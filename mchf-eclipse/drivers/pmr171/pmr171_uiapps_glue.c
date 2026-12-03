@@ -427,13 +427,17 @@ static void swr_x100(char *t, size_t n, uint16_t v)
     else if (v == SWS_SWR_INF) snprintf(t, n, "inf");
     else snprintf(t, n, "%u.%02u", v / 100u, v % 100u);
 }
+static void swr_hz(char *t, size_t n, uint32_t hz)   /* "432.175.000": mv_fmt_freq cut 3-digit MHz to "432.175.00" */
+{
+    snprintf(t, n, "%lu.%03lu.%03lu", (unsigned long)(hz / 1000000u), (unsigned long)(hz / 1000u % 1000u), (unsigned long)(hz % 1000u));
+}
 
 static void swr_graph(void)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->bg);
     const uint32_t bw = s.band_hi - s.band_lo;
-    char t[24], f[12];
+    char t[24], f[16];
     static const int lv[] = { 10, 15, 20, 30, 40 };
     static const char *const ln[] = { "1", "1.5", "2", "3", "4" };
     rect(0, 52, W, 158, bg);
@@ -470,9 +474,8 @@ static void swr_graph(void)
     snprintf(t, sizeof t, "%lu.%03lu", (unsigned long)(s.band_hi / 1000000u), (unsigned long)(s.band_hi / 1000u % 1000u));
     text(314, 206, t, col(c->dim), bg, F10, 2);
     /* the marker's line in the head */
-    const char *mf = mv_fmt_freq(s.band_lo + mk, f);
-    while (*mf == ' ') mf++;
-    snprintf(t, sizeof t, "marker %s", mf);
+    swr_hz(f, sizeof f, s.band_lo + mk);
+    snprintf(t, sizeof t, "marker %s", f);
     const int mx = 316 - Pmr171Font_Width(t, F11), wx = 316 - Pmr171Font_Width("SWR --", F11B);
     const int nx = mx < wx ? mx : wx, bx = 72 + Pmr171Font_Width("best SWR", F11);
     int cx = nx < swr_mk_x ? nx : swr_mk_x;   /* the old and the new right-hand text's first x */
@@ -523,16 +526,15 @@ static void draw_swr(void)
     strip("VSWR", t, NULL);
     rect(0, 16, W, 36, bg);   /* the head under the strip's 16 rows */
     swr_mk_x = W;
-    char v[8] = "--", f[12];
+    char v[8] = "--", f[16];
     if (w && w->best_swr != SWS_UNREAD)
         swr_x100(v, sizeof v, w->best_swr);
     text(4, 44, v, col(c->amb), bg, F28B, 0);
     text(72, 29, "best SWR", col(c->dim), bg, F11, 0);
     if (w && w->best_swr != SWS_UNREAD)
     {
-        const char *bf = mv_fmt_freq(sws_freq(w, w->best_idx), f);
-        while (*bf == ' ') bf++;
-        snprintf(t, sizeof t, "at %s", bf);
+        swr_hz(f, sizeof f, sws_freq(w, w->best_idx));
+        snprintf(t, sizeof t, "at %s", f);
     }
     else
         snprintf(t, sizeof t, w ? "none read" : "no sweep run");
