@@ -108,7 +108,8 @@ static const char *mode_name(void)
     {
     case UM_M_CW: return "CW";
     case UM_M_RTTY: return "RTTY";
-    case UM_M_PSK: return "PSK31";
+    case UM_M_PSK:                  /* UHSDR's table: 31.25, 62.5 or 125 baud, RX and TX alike */
+        return psk_ctrl_config.speed_idx == PSK_SPEED_63 ? "PSK63" : psk_ctrl_config.speed_idx == PSK_SPEED_125 ? "PSK125" : "PSK31";
     default: return Pmr171Js8Ui_On() ? "JS8" : pmr171_ft8_mode == 2u ? "FT4" : "FT8";
     }
 }

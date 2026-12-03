@@ -43,6 +43,9 @@
 #include "ui_lcd_layouts.h"
 #include "ui_driver.h"
 #include "cw_decoder.h"
+#ifdef PMR171_BOARD
+#include "pmr171_kbdrx_glue.h"   /* the decoder text to the link (TEXT, stream 4) */
+#endif
 #include "audio_driver.h"
 #include "rtty.h"
 #include "cw_gen.h"
@@ -720,6 +723,9 @@ void CodeGenFunc()
 
 void lcdLineScrollPrint(char c)
 {
+#ifdef PMR171_BOARD
+	Pmr171KbdRx_Char(KBDRX_CW, c);
+#endif
 	UiDriver_TextMsgPutChar(c);
 }
 

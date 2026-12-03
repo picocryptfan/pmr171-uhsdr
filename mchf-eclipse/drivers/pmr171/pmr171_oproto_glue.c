@@ -42,6 +42,7 @@
 #include "pmr171_dec_glue.h"
 #include "pmr171_cwtext_glue.h"
 #include "pmr171_koch_glue.h"
+#include "pmr171_kbdrx_glue.h"
 #include <string.h>
 
 #define OP_RING        2048u      /* two whole frames */
@@ -824,8 +825,12 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
             P->sub[OPS_GPS].points = 0;
             P->sub[OPS_GPS].last_ms = now;
             P->gps_once = true;
+        } else if (r.u.sub.stream == OPS_TEXT) {
+            r.u.sub.rate = r.u.sub.rate ? 1u : 0u;   /* on or off: the decoders' batches as they close */
+            r.u.sub.points = 0;
+            P->sub[OPS_TEXT].rate = r.u.sub.rate;
         } else {
-            r.u.sub.rate = 0;               /* text and audio: not on this link yet */
+            r.u.sub.rate = 0;               /* audio: not on this link yet */
             r.u.sub.points = 0;
         }
         oproto_link_send(l, &r, seq);
@@ -1121,6 +1126,25 @@ static void send_gps(void)
     oproto_link_send(&P->link, &m, -1);
 }
 
+/* TEXT (stream 4): a decoder batch to each session that takes the stream and has room;
+ * 1 sent to one at least, 0 none had room (it waits), -1 no session takes it (it goes) */
+static int text_push(const struct oproto_msg *m)
+{
+    struct op_port *const was = P;
+    int sent = 0, any = 0;
+    for (int i = 0; i < OP_PORTS; i++)
+        if (ports[i].link.hello && ports[i].sub[OPS_TEXT].rate) {
+            any = 1;
+            P = &ports[i];
+            if (stream_fits(OPROTO_HEADER + 4u + m->u.text.len)) {
+                oproto_link_send(&P->link, m, -1);
+                sent = 1;
+            }
+        }
+    P = was;
+    return any ? sent : -1;
+}
+
 static void streams_poll(uint32_t now)
 {
     if ((P->gps_once || due(OPS_GPS, now))
@@ -1328,7 +1352,7 @@ void Pmr171Oproto_Poll(int connected)
     const uint32_t now = HAL_GetTick();
     if (!inited) {
         for (int i = 0; i < OP_PORTS; i++) {
-            oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | OPROTO_CAP_NOISE | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u) | OPROTO_CAP_SAT | OPROTO_CAP_SSTV | OPROTO_CAP_WEFAX, &handlers, &ports[i]);
+            oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | OPROTO_CAP_NOISE | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u) | OPROTO_CAP_SAT | OPROTO_CAP_SSTV | OPROTO_CAP_WEFAX | OPROTO_CAP_TEXT, &handlers, &ports[i]);
             ports[i].link.release = Pmr171_FirmwareName();   /* HELLO_ACK's release name (1.3) */
             opctl_init(&ports[i].ctl);
             opctl_share(&ports[i].ctl, port_ctl, OP_PORTS);
@@ -1375,6 +1399,11 @@ void Pmr171Oproto_Poll(int connected)
         streams_poll(now);
     }
     panel_poll(now);
+    for (int n = 0; n < 4; n++) {           /* decoder text (stream 4), a few batches a pass at most */
+        static struct oproto_msg kb;
+        if (!Pmr171KbdRx_Poll(now, &kb) || text_push(&kb) == 0) break;
+        Pmr171KbdRx_Sent();
+    }
     if (lk_code != KEYS_NONE && (int32_t)(now - lk_until) >= 0)
         lk_code = KEYS_NONE;                /* a press's end, or a hold's 5 s */
     if (!held)

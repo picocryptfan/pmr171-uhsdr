@@ -14,6 +14,9 @@
 #include "softdds.h"
 #include "uhsdr_digi_buffer.h"
 #include "ui_driver.h" // only necessary because of UiDriver_TextMsgPutChar
+#ifdef PMR171_BOARD
+#include "pmr171_kbdrx_glue.h"   /* the decoder text to the link (TEXT, stream 4) */
+#endif
 #include "radio_management.h" // only necessary because of RadioManagement_Request_TxOff
 
 
@@ -564,7 +567,13 @@ static void BpskDecoder_NextSymbol(float32_t symbol_out)
         {
             // we lookup up the bits received (minus the last zero, which we shift out to the right)
             // and put it into the buffer
-            UiDriver_TextMsgPutChar(Bpsk_DecodeVaricode(psk_state.rx_word >> 1));
+            {
+                const char ch = Bpsk_DecodeVaricode(psk_state.rx_word >> 1);
+#ifdef PMR171_BOARD
+                Pmr171KbdRx_Char(KBDRX_PSK, ch);
+#endif
+                UiDriver_TextMsgPutChar(ch);
+            }
 
             // clean out the stored bit pattern
             psk_state.rx_word = 0;
