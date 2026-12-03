@@ -89,6 +89,7 @@ bool env_fm_path(void);
 uint32_t env_freq(void);
 void env_refused(int port, uint8_t seq);
 uint32_t env_tot_ms(void);
+uint16_t Pmr171Crypt_Seal(const uint8_t *f, uint16_t n, uint8_t *out, uint16_t max, uint8_t *err);
 #else
 /* a panel key, or another source holds or asks for TX (CAT, the link's PTT, VOX, tune, FT8) */
 static bool env_other(void)
