@@ -7,6 +7,7 @@
 #include "ui_spectrum.h"
 #include "ui_configuration.h"
 #include "pmr171_tune_glue.h"
+#include "pmr171_tuner_glue.h"
 #include "pmr171_meters_glue.h"
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
@@ -573,6 +574,8 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_VFO_MEM:     UiDriver_Pmr171Action(P171_UA_VFOMEM); break;
     case UK_A_DISPLAY:     UiDriver_Pmr171Action(P171_UA_DISPLAY); break;
     case UK_A_METER:       Pmr171MainView_NextMeter(); break;
+    case UK_A_TUNER:       st.msg = Pmr171Tuner_Key(0); break;   /* TUNE: the tuner on or off, or stops a tune */
+    case UK_A_TUNE_TX:     st.msg = Pmr171Tuner_Key(1); break;   /* long TUNE: a tune (the stock's), or stops one */
     case UK_A_SCAN:        Pmr171ChanUi_KeyEvent(KEYS_EV_LONG, o.arg > 0 ? KEY_RIGHT : KEY_LEFT); break;   /* the scan engine (chanui) */
     case UK_A_MUTE:
         if (o.arg) { mute_vol = Pmr171Cat_RxGet(RXP_SVOL); Pmr171Cat_RxSet(RXP_SVOL, 0); st.msg = "Muted: hold AF"; }

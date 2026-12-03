@@ -2881,6 +2881,7 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 #ifdef PMR171_BOARD
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_swrsweep_glue.h"
+#include "pmr171_tuner_glue.h"
 #ifdef PMR171_CAT
 #include "pmr171_oproto_glue.h"
 #include "pmr171_chan_glue.h"
@@ -7784,6 +7785,13 @@ void UiDriver_TaskHandler_MainTasks()
 #endif
 	        RadioManagement_HandlePttOnOff();
 	        Pmr171SwrSweep_Tick(ms);   // the SWR sweep: its key-up, points and scan flag, before the protections
+	        {
+	            const char *tt = Pmr171Tuner_Tick(ms);   // the tuner: its relays, its tune's key-up and ends
+	            if (tt != NULL)
+	            {
+	                UiDriver_ShowTxProtect(tt);   // a tune's end, in plain words, where the notes show
+	            }
+	        }
 	        const char *txt = Pmr171TxProtect_Tick(ms); // SWR, PA temperature, battery, TX timer, watchdogs
 	        if (txt != NULL)
 	        {

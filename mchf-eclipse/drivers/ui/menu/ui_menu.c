@@ -137,6 +137,7 @@ void float2fixedstr(char* buf, int maxchar, float32_t f, uint16_t digitsBefore, 
 #endif
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_tuner_glue.h"
 #include "pmr171_fm_glue.h"
 #include "pmr171_usb_glue.h"
 #include "pmr171_uart_glue.h"
@@ -2844,6 +2845,39 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_kiss_tnc, KISS_TNC_DEFAULT, options, &clr);
         break;
 #endif
+    case CONFIG_PMR171_TUNER:       // the tuner, off by default; no layout row, no tuner
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_tuner_on, 0, options, &clr);
+        if (!Pmr171Tuner_Present())
+        {
+            txt_ptr = "NO TUNER";
+        }
+        break;
+    case CONFIG_PMR171_TUNER_AUTO:  // SWR x10, 14 off (the default), 15-80
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tuner_auto, PMR171_TUNER_AUTO_OFF, 80, PMR171_TUNER_AUTO_OFF, 1);
+        if (pmr171_tuner_auto <= PMR171_TUNER_AUTO_OFF)
+        {
+            txt_ptr = "OFF";
+        }
+        else
+        {
+            snprintf(options, 32, "%u.%u", pmr171_tuner_auto / 10u, pmr171_tuner_auto % 10u);
+        }
+        break;
+    case CONFIG_PMR171_TUNER_ACCEPT: // SWR x10, 15-80, 30
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tuner_accept, 15, 80, 30, 1);
+        snprintf(options, 32, "%u.%u", pmr171_tuner_accept / 10u, pmr171_tuner_accept % 10u);
+        break;
+    case CONFIG_PMR171_TUNER_TIME:  // s, 2-40, 20
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tuner_time, 2, 40, 20, 1);
+        snprintf(options, 32, "%2u s", pmr171_tuner_time);
+        break;
+    case CONFIG_PMR171_TUNER_STEPS: // readings / 10, 2-100, 16
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tuner_steps, 2, 100, 16, 1);
+        snprintf(options, 32, "%4u", pmr171_tuner_steps * 10u);
+        break;
+    case CONFIG_PMR171_TUNER_STATE: // read only
+        txt_ptr = Pmr171Tuner_StatusText();
+        break;
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)   /* the crypt rows (crypt-glue) */
     case CONFIG_PMR171_CRYPT:       // sealed data on the packet paths; off by default
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_crypt_on, CRYPT_ON_DEFAULT, options, &clr);
