@@ -7536,7 +7536,7 @@ void UiDriver_TaskHandler_HighPrioTasks()
 #endif // USE_FREEDV
 
 #ifdef USE_ALTERNATE_NR
-        if ((is_dsp_nb_active() || is_dsp_nr()) && (ads.decimated_freq == 12000))
+        if ((is_dsp_nr() && ads.decimated_freq == 12000) || (is_dsp_nb_active() && ads.decimated_freq <= 24000))  // pmr171: the NB at 24 kHz too
         {
 
             AudioNr_HandleNoiseReduction();

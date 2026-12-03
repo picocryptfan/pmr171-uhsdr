@@ -29,6 +29,7 @@
 
 #include "audio_driver.h"
 #include "audio_nr.h"
+#include "../pmr171/pmr171_nb.h"
 #include "audio_agc.h"
 #include "audio_management.h"
 #include "radio_management.h"
@@ -2272,6 +2273,7 @@ static void AudioDriver_RxProcessorNoiseReduction(uint16_t blockSizeDecim, float
         // see below
 
         nr_params.NR_decimation_active = nr_params.NR_decimation_enable && (FilterInfo[ts.filters_p->id].width < 2701);
+        pmr171_nb_fs = pmr171_nr_in_rate / (nr_params.NR_decimation_active ? 2u : 1u);  // pmr171: the NB's frame rate
 
         if (nr_params.NR_decimation_active == true)
         {
@@ -2420,8 +2422,10 @@ static void RxProcessor_DemodAudioPostprocessing(float32_t (*a_buffer)[AUDIO_BLO
     }
 #endif
 
-    if (sampleRateDecim == 12000 && (is_dsp_nb_active() || is_dsp_nr())) //start of new nb or new noise reduction
+    // pmr171: the NB at 12 and 24 kHz (every filter but FM's 48 kHz ones), the NRs at 12 kHz only
+    if ((sampleRateDecim == 12000 && is_dsp_nr()) || (sampleRateDecim <= 24000 && is_dsp_nb_active())) //start of new nb or new noise reduction
     {
+        pmr171_nr_in_rate = sampleRateDecim;
         // NR_in and _out buffers are using the same physical space than the freedv_iq_buffer in a
         // shared MultiModeBuffer union.
         // for NR reduction we use a maximum of 256 real samples

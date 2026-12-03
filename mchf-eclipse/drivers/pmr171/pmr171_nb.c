@@ -7,6 +7,8 @@
 
 volatile uint32_t pmr171_nb_pulses;
 uint16_t pmr171_nb_tc_ms = PMR171_NB_TC_DEFAULT;
+volatile uint32_t pmr171_nr_in_rate = 12000u;
+volatile uint32_t pmr171_nb_fs = 12000u;
 
 /* tc_ms 0: the frame's own variance, as UHSDR.  Otherwise the lower of the
  * frame's and a running average with time constant tc_ms, so a burst that
@@ -21,7 +23,7 @@ float32_t Pmr171Nb_Floor(float32_t sigma2, int Nsam, uint16_t tc_ms)
     }
     if (avg < 0.0f)
         avg = sigma2;
-    const float32_t a = expf(-((float32_t)Nsam * 1000.0f / PMR171_NB_FS) / (float32_t)tc_ms);
+    const float32_t a = expf(-((float32_t)Nsam * 1000.0f / (float32_t)pmr171_nb_fs) / (float32_t)tc_ms);
     const float32_t floor = fminf(sigma2, avg);
     avg = a * avg + (1.0f - a) * sigma2;
     return floor;
@@ -91,8 +93,12 @@ const float32_t NR_test_sinus_samp[128] = {
     arm_fir_instance_f32 LPC;
     float32_t lpcs[order+1]; // we reserve one more than "order" because of a leading "1"
     float32_t reverse_lpcs[order+1]; //this takes the reversed order lpc coefficients
-    float32_t firStateF32[NR_FFT_SIZE + order];
-    float32_t tempsamp[NR_FFT_SIZE];
+    float32_t firStateF32[NR_FFT_SIZE + 3*order + 2*PL];
+    float32_t tempsamp[NR_FFT_SIZE + 2*order + 2*PL];
+    /* pmr171: both filters run from working_buffer[0] (13 samples before the frame) to 10
+     * after it, so a pulse anywhere in the frame peaks inside the search; UHSDR filtered
+     * the frame alone and missed pulses in its first 3 and last 10 samples (1 in 10) */
+    const int nfir = Nsam + 2*order + PL;
     float32_t sigma2; //taking the variance of the inpo
     float32_t lpc_power;
     float32_t impulse_threshold;
@@ -240,14 +246,14 @@ const float32_t NR_test_sinus_samp[128] = {
     for (int o = 0; o < order+1; o++ )             //store the reverse order coefficients separately
         reverse_lpcs[order-o]=lpcs[o];        // for the matched impulse filter
 
-    arm_fir_init_f32(&LPC,order+1,&reverse_lpcs[0],&firStateF32[0],NR_FFT_SIZE);                                         // we are using the same function as used in freedv
+    arm_fir_init_f32(&LPC,order+1,&reverse_lpcs[0],&firStateF32[0],nfir);                                         // we are using the same function as used in freedv
 
     //arm_fir_f32(&LPC,insamp,tempsamp,Nsam); //do the inverse filtering to eliminate voice and enhance the impulses
-    arm_fir_f32(&LPC,&working_buffer[order+PL],tempsamp,Nsam); //do the inverse filtering to eliminate voice and enhance the impulses
+    arm_fir_f32(&LPC,&working_buffer[0],tempsamp,nfir); //do the inverse filtering to eliminate voice and enhance the impulses
 
-    arm_fir_init_f32(&LPC,order+1,&lpcs[0],&firStateF32[0],NR_FFT_SIZE);                                         // we are using the same function as used in freedv
+    arm_fir_init_f32(&LPC,order+1,&lpcs[0],&firStateF32[0],nfir);                                         // we are using the same function as used in freedv
 
-    arm_fir_f32(&LPC,tempsamp,tempsamp,Nsam); // do a matched filtering to detect an impulse in our now voiceless signal
+    arm_fir_f32(&LPC,tempsamp,tempsamp,nfir); // do a matched filtering to detect an impulse in our now voiceless signal
 
 
     arm_var_f32(tempsamp,NR_FFT_SIZE,&sigma2); //calculate sigma2 of the original signal ? or tempsignal
@@ -261,7 +267,7 @@ const float32_t NR_test_sinus_samp[128] = {
     //if ((nr_setting > 20) && (nr_setting <51))
     //    impulse_threshold = impulse_threshold / (0.9 + (nr_setting-20.0)/10);  //scaling the threshold by 1 ... 0.26
 
-    search_pos = order+PL;  // lower boundary problem has been solved! - so here we start from 1 or 0?
+    search_pos = 2*order+PL;  // pmr171: tempsamp[p + 2*order + PL] peaks for a pulse at frame sample p; lower boundary problem has been solved! - so here we start from 1 or 0?
     //search_pos = 1;
     impulse_count=0;
 
@@ -269,7 +275,7 @@ const float32_t NR_test_sinus_samp[128] = {
 
         if ((tempsamp[search_pos] > impulse_threshold)||(tempsamp[search_pos] < (-impulse_threshold)))
         {
-            impulse_positions[impulse_count]=search_pos - order;  // save the impulse positions and correct it by the filter delay
+            impulse_positions[impulse_count]=search_pos - 2*order - PL;  // save the impulse positions and correct it by the filter delay
             impulse_count++;
             search_pos+=PL;   //  set search_pos a bit away, cause we are already repairing this area later
             //  and the next impulse should not be that close
@@ -278,7 +284,7 @@ const float32_t NR_test_sinus_samp[128] = {
         search_pos++;
 
     //} while ((search_pos < NR_FFT_SIZE-boundary_blank) && (impulse_count < 5));// avoid upper boundary
-    } while ((search_pos < NR_FFT_SIZE) && (impulse_count < 5));
+    } while ((search_pos < nfir) && (impulse_count < 5));
 
 
     // from here: reconstruction of the impulse-distorted audio part:
@@ -287,7 +293,15 @@ const float32_t NR_test_sinus_samp[128] = {
     // that is easy, as they are just the negated coefficients  without the leading "1"
     // we can do this in place of the lpcs, as they are not used here anymore and being recalculated in the next frame!
 
-    pmr171_nb_pulses += (uint32_t)impulse_count;  // pmr171: pulses found and repaired, read by the screens and the apps
+    // pmr171: pulses found and repaired, read by the screens and the apps; detections closer than
+    // the filters' length (order) are one pulse's side lobes, counted once, across frames too
+    static int last_pulse = -1000;
+    for (int j = 0; j < impulse_count; j++)
+    {
+        if (impulse_positions[j] - last_pulse > order) pmr171_nb_pulses++;
+        last_pulse = impulse_positions[j];
+    }
+    last_pulse = (last_pulse - Nsam < -1000) ? -1000 : last_pulse - Nsam;
     arm_negate_f32(&lpcs[1],&lpcs[1],order);
     arm_negate_f32(&reverse_lpcs[0],&reverse_lpcs[0],order);
 
