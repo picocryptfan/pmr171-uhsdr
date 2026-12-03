@@ -322,6 +322,8 @@ static volatile uint8_t dt_asked;     /* it asked for TX and hasn't let it go */
 static uint8_t dt_target, dt_held, dt_eot, dt_had, dt_last;
 static uint8_t dt_q[DT_ROOM];       /* text before its send asks TX: none of it in UHSDR's buffer */
 static uint8_t dt_qn;
+static volatile uint8_t dt_drop;     /* a stop emptied a send's text: the next push says so */
+static uint8_t dt_eotpush;           /* the EOT just went in: push at once, so the app sees the end */
 static int dt_owner = -1;
 static uint32_t dt_wait_ms, dt_moved_ms, dt_push_ms;
 
@@ -348,6 +350,7 @@ static void dt_cancel(bool drop)
             DigiModes_TxBufferReset();
         if (dt_asked && drop)
             RadioManagement_Request_TxOff();
+        dt_drop = 1;
     }
     dt_on = 0;
     dt_state = CT_IDLE;
@@ -390,6 +393,7 @@ static int dt_send(int port, uint8_t target, uint8_t flags, const uint8_t *text,
         }
         dt_on = 1;
         dt_target = target;
+        dt_drop = 0;
     }
     __set_PRIMASK(primask);
     if (!fits) return OPE_BUSY;      /* all of it or nothing */
@@ -436,6 +440,7 @@ static int dt_poll(uint32_t now, struct oproto_msg *a)
             __disable_irq();
             (void)DigiModes_TxBufferPutChar(DT_EOT, KeyBoard);
             dt_eot = 1;
+            dt_eotpush = 1;
             __set_PRIMASK(primask);
         } else if (dt_state == CT_IDLE && !dt_held && !tx) {   /* TX up for another reason: it waits */
             if (Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK) {
@@ -457,8 +462,18 @@ static int dt_poll(uint32_t now, struct oproto_msg *a)
         }
     }
     if (dt_owner < 0) return -1;
-    if (dt_on) {
-        if ((int32_t)(now - dt_push_ms) < (int32_t)CT_PUSH_MS) return -1;
+    if (dt_drop && !dt_on) {         /* queued 0 with all the room and no EOT push before it: dropped */
+        dt_drop = 0;
+        dt_had = 1;                  /* the real state (room 0 out of the mode) on the next pass */
+        dt_push_ms = now;
+        dt_state_msg(dt_target, a);
+        a->u.text_state.queued = 0;
+        a->u.text_state.room = DT_ROOM;
+        return dt_owner;
+    }
+    if (dt_on) {                     /* the EOT's push (queued 0, room 0) at once: the text went out */
+        if (!dt_eotpush && (int32_t)(now - dt_push_ms) < (int32_t)CT_PUSH_MS) return -1;
+        dt_eotpush = 0;
         dt_had = 1;
     } else if (dt_had) {
         dt_had = 0;                  /* the queue emptied */
