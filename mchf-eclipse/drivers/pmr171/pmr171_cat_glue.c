@@ -859,6 +859,8 @@ uint8_t Pmr171Cat_Ft817Send(uint8_t *buf, uint16_t len)
 }
 
 /* Main loop (ui_driver.c), never the USB interrupt. */
+static void cat_usb_service(void);
+
 void CatDriver_HandleProtocol(void)
 {
     Pmr171Pll_Poll();      /* a gain change held through TX */
@@ -872,6 +874,28 @@ void CatDriver_HandleProtocol(void)
     Pmr171Lights_Poll();   /* the fan rule; PG12 set up on the first pass */
 #endif
 
+    cat_usb_service();
+
+    /* FT-817 commands and clone mode, and UHSDR's PTT over virtual RTS, which
+     * the FT-817 driver's loop runs (through RadioManagement_Request_TxOn, as before). */
+#ifdef PMR171_BOARD
+    Pmr171Crypt_Tick();                         /* the time base into sealed frames; CRYPT_STATE, HOP_STATE */
+    rs232_poll();
+#endif
+    pmr171_ft817_link.dev_state = ft817_port == CAT_IF_RS232 ? USBD_STATE_CONFIGURED
+                                                             : hUsbDeviceFS.dev_state;
+    Ft817Cat_HandleProtocol();
+}
+
+/* parity-fix-2: the USB bytes parsed and answered (the stock frames, the open protocol) at more
+ * points of the main loop's pass than its start, so a reply doesn't wait behind the panel draws
+ * or a retune's relay waits. Main loop context only, as at the pass's start. */
+static void cat_usb_service(void)
+{
+    static bool in;
+    if (in)
+        return;
+    in = true;
     if (CatDriver_GetInterfaceState() == CAT_DISCONNECTED) {
         if (was_connected) {
             rx_tail = rx_head;
@@ -896,15 +920,14 @@ void CatDriver_HandleProtocol(void)
             cat_rx(&ctx, CAT_IF_USB, chunk, n);
         pmr_frame_poll(grew);
     }
-
-    /* FT-817 commands and clone mode, and UHSDR's PTT over virtual RTS, which
-     * the FT-817 driver's loop runs (through RadioManagement_Request_TxOn, as before). */
 #ifdef PMR171_BOARD
     Pmr171Oproto_Poll(CatDriver_GetInterfaceState() == CAT_CONNECTED);
-    Pmr171Crypt_Tick();                         /* the time base into sealed frames; CRYPT_STATE, HOP_STATE */
-    rs232_poll();
 #endif
-    pmr171_ft817_link.dev_state = ft817_port == CAT_IF_RS232 ? USBD_STATE_CONFIGURED
-                                                             : hUsbDeviceFS.dev_state;
-    Ft817Cat_HandleProtocol();
+    in = false;
+}
+
+void Pmr171Cat_ServiceMid(void)
+{
+    if (inited)                          /* after the pass start's Pmr171Cat_Init */
+        cat_usb_service();
 }

@@ -2883,6 +2883,7 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_swrsweep_glue.h"
 #include "uitime.h"
+void Pmr171Cat_ServiceMid(void);   // pmr171_cat_glue.c (parity-fix-2)
 #include "pmr171_keys_glue.h"
 #include "pmr171_tuner_glue.h"
 #include "pmr171_sat_glue.h"
@@ -7963,11 +7964,21 @@ void UiDriver_TaskHandler_MainTasks()
 		}
         UiDriver_HandleUSB_Keyboard();
 	}
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+	RadioManagement_TxRxSwitching_Disable();
+	Pmr171Cat_ServiceMid();   // parity-fix-2: CAT bytes answered after a retune's relay waits
+	RadioManagement_TxRxSwitching_Enable();
+#endif
 
 #ifdef PMR171_BOARD
 	if (!ui_note.up)   // parity-fix: a note holds the spectrum window for its 1 s
 #endif
 	UiSpectrum_Redraw();
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+	RadioManagement_TxRxSwitching_Disable();
+	Pmr171Cat_ServiceMid();   // parity-fix-2: and after the panel draws
+	RadioManagement_TxRxSwitching_Enable();
+#endif
 
 	// Expect the code below to be executed around every 40 - 80ms.
 	// The exact time between two calls is unknown and varies with different
