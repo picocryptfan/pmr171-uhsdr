@@ -20,6 +20,12 @@
 #include "pmr171_ft8_glue.h"
 #include "arena.h"
 #include "sstv.h"
+#ifndef PMR171_RX_ONLY
+#include "audio_driver.h"
+#include "pmr171_crypt_clear.h"
+#define SSTV_RING_FENCE() __DSB()
+#include "sstv_ring.h"
+#endif
 #include "ui_lcd_hy28.h"
 #include "ui_spectrum.h"
 #include <stdio.h>
@@ -119,10 +125,13 @@ static bool sstv_open(uint32_t rate)
     return false;
 }
 
+static void sstv_send_close(void);
+
 static void dec_close(void)
 {
     tap_on = false;
     if (open_mode == DECRX_SSTV) {          /* the arena back, the spectrum redrawn */
+        sstv_send_close();
         (void)arena_release(SA, ARENA_SSTV);
         S = NULL;
         UiSpectrum_Init();
@@ -207,8 +216,113 @@ static void sstv_push(void)
     if (r < 0 || s_x0 >= S->w[i]) { s_rt++; s_x0 = 0; }
 }
 
+#ifndef PMR171_RX_ONLY
+/* SSTV send: the encoder and an 8-row ring (firmware/sstv/sstv_ring.h) in the mode arena, taken at the first arm
+ * while SSTV holds it. Armed by SSTV_SEND, rows by SSTV_PUT; the picture goes out only while the operator holds TX
+ * (their PTT, through every TX check and protection), ends in silence at its last row, never keys or unkeys. */
+struct sstv_send { struct sstv_tx tx; struct sstv_ring g; };
+static struct sstv_send *volatile T;
+static volatile uint8_t t_state, t_keyed, t_done;  /* OPROTO_SSTV_*; samples sent this key-up; the picture's end */
+static uint8_t t_mode;
+static struct { uint8_t state; uint16_t want, row, late; } t_pushed = { 0xFFu, 0, 0, 0 };
+
+static bool usb_dig(void) { return ts.dmod_mode == DEMOD_USB && ts.tx_audio_source == TX_AUDIO_DIG; }
+static bool t_live(uint8_t s) { return s == OPROTO_SSTV_ARMED || s == OPROTO_SSTV_SENDING; }
+
+static void sstv_send_close(void)
+{
+    if (t_live(t_state)) t_state = OPROTO_SSTV_STOPPED;
+    T = NULL;                               /* the interrupt sends silence from here; the arena goes after */
+    __DSB();
+}
+
+int Pmr171Sstv_Send(int port, uint8_t action, uint8_t mode)
+{
+    (void)port;
+    if (!action) { if (t_live(t_state)) t_state = OPROTO_SSTV_STOPPED; return 0; }
+    if (Pmr171Crypt_ClearRefuse(PMR171_CRYPT_NO_SSTV)) return OPE_TX_REFUSED;   /* Crypt on: SSTV isn't sealed */
+    if (open_mode != DECRX_SSTV || !S || !usb_dig() || RadioManagement_IsTxDisabled()) return OPE_TX_REFUSED;
+    if (t_state == OPROTO_SSTV_SENDING) return OPE_BUSY;
+    const struct sstv_mode *md = sstv_mode_get(mode);
+    if (!md) return OPE_BAD_VALUE;
+    if (!T) T = arena_take(SA, ARENA_SSTV, sizeof *T, 8u);
+    if (!T) return OPE_BUSY;
+    t_state = OPROTO_SSTV_IDLE;             /* the interrupt leaves it while it is set up */
+    __DSB();
+    sstv_ring_reset(&T->g, md->width, md->rows);
+    if (!sstv_tx_init(&T->tx, mode, (float)AUDIO_SAMPLE_RATE, 1.0f, 1.0, sstv_ring_src, &T->g)) return OPE_BAD_VALUE;
+    t_mode = mode;
+    t_done = 0;
+    __DSB();
+    t_state = OPROTO_SSTV_ARMED;
+    return 0;
+}
+
+int Pmr171Sstv_Put(uint8_t mode, uint16_t row, uint16_t x0, const uint8_t *px, uint16_t n)
+{
+    struct sstv_send *const t = T;
+    if (!t || !t_live(t_state)) return OPE_TX_REFUSED;
+    if (mode != t_mode) return OPE_BAD_VALUE;
+    (void)sstv_ring_put(&t->g, row, x0, px, n);   /* a row behind the one on air or past the ring: dropped, want says */
+    return 0;
+}
+
+void Pmr171Sstv_TxMsg(struct oproto_msg *m)
+{
+    struct sstv_send *const t = T;
+    m->type = OP_SSTV_TX;
+    m->u.sstv_tx.state = t_state;
+    m->u.sstv_tx.mode = t_mode;
+    m->u.sstv_tx.want = t ? sstv_ring_want(&t->g) : 0u;
+    m->u.sstv_tx.row = t ? t->g.next : 0u;
+    m->u.sstv_tx.late = t ? t->g.late : 0u;
+}
+
+uint8_t Pmr171Sstv_TxAudio(void)
+{
+    if (t_live(t_state)) return t_done ? 1u : 2u;
+    return t_keyed ? 1u : 0u;               /* ended or stopped while TX is held: silence, never the PC's audio */
+}
+
+uint32_t Pmr171Sstv_TxFill(float *out, uint32_t n)
+{
+    struct sstv_send *const t = T;
+    t_keyed = 1;
+    const uint32_t got = t ? (uint32_t)sstv_tx_render(&t->tx, out, n) : 0u;
+    if (got < n) t_done = 1;
+    return got;
+}
+
+/* each pass: the state from what the interrupt did, a stop on a mode, source or Crypt change, SSTV_TX on a change */
+static void sstv_send_tick(void)
+{
+    const bool on = ts.txrx_mode == TRX_MODE_TX;
+    uint8_t s = t_state;
+    if (t_live(s) && (!usb_dig() || !T || Pmr171Crypt_ClearRefuse(PMR171_CRYPT_NO_SSTV))) s = OPROTO_SSTV_STOPPED;
+    if (s == OPROTO_SSTV_ARMED && t_keyed) s = OPROTO_SSTV_SENDING;
+    if (s == OPROTO_SSTV_SENDING && t_done) s = OPROTO_SSTV_DONE;
+    if (s == OPROTO_SSTV_SENDING && !on) s = OPROTO_SSTV_STOPPED;   /* unkeyed mid-picture */
+    t_state = s;
+    if (!on) t_keyed = 0;
+    struct oproto_msg m;
+    Pmr171Sstv_TxMsg(&m);
+    if (t_pushed.state == 0xFFu && s == OPROTO_SSTV_IDLE) return;  /* nothing sent yet: nothing to say */
+    if (m.u.sstv_tx.state != t_pushed.state || m.u.sstv_tx.want != t_pushed.want || m.u.sstv_tx.row != t_pushed.row
+        || m.u.sstv_tx.late != t_pushed.late) {
+        if (Pmr171Oproto_PushDecode(&m) != 0) {     /* -1: no link wants it; else wait for room */
+            t_pushed.state = m.u.sstv_tx.state; t_pushed.want = m.u.sstv_tx.want;
+            t_pushed.row = m.u.sstv_tx.row; t_pushed.late = m.u.sstv_tx.late;
+        }
+    }
+}
+#else
+static void sstv_send_close(void) { }
+static void sstv_send_tick(void) { }
+#endif
+
 void Pmr171Dec_Tick(void)
 {
+    sstv_send_tick();
     const uint8_t want = pmr171_decoder <= DECODER_MAX ? pmr171_decoder : 0u;
     const bool fm = want == DECRX_DSC_VHF || want == DECRX_APRS;
     const uint32_t rate = fm ? seen_fm : seen_ssb;

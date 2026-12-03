@@ -39,6 +39,7 @@
 #include "pmr171_keys_glue.h"
 #include "keys.h"
 #include "pmr171_bt_glue.h"
+#include "pmr171_dec_glue.h"
 #include <string.h>
 
 #define OP_RING        2048u      /* two whole frames */
@@ -975,6 +976,28 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         struct oproto_msg a = { .type = OP_JS8_TX };
         if (Pmr171Js8_TxMsg(&a))
             reply_send(&a, seq);
+#endif
+        break;
+    }
+    case OP_SSTV_SEND: {                    /* the link lets it through only in control, but a stop */
+        P->ft8_on = true;                   /* SSTV_TX reaches it */
+#ifdef PMR171_RX_ONLY
+        send_error(OPE_RX_ONLY, m->type, seq);   /* no send code in this image */
+#else
+        const int e = Pmr171Sstv_Send((int)(P - ports), m->u.sstv_send.action, m->u.sstv_send.mode);
+        if (e) { send_error((uint8_t)e, m->type, seq); break; }
+        struct oproto_msg a;
+        Pmr171Sstv_TxMsg(&a);
+        reply_send(&a, seq);
+#endif
+        break;
+    }
+    case OP_SSTV_PUT: {                     /* a row's part to send: no answer, SSTV_TX's want moves */
+#ifdef PMR171_RX_ONLY
+        send_error(OPE_RX_ONLY, m->type, seq);
+#else
+        const int e = Pmr171Sstv_Put(m->u.sstv_row.mode, m->u.sstv_row.row, m->u.sstv_row.x0, m->u.sstv_row.px, m->u.sstv_row.n);
+        if (e) send_error((uint8_t)e, m->type, seq);
 #endif
         break;
     }
