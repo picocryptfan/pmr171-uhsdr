@@ -2,6 +2,7 @@
  * PMR-171 open firmware: the open protocol on USB (pmr171_oproto_glue.h). */
 #include "uhsdr_board.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_tuner_glue.h"
 #include "pmr171_aprs_glue.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_oproto_glue.h"
@@ -623,6 +624,35 @@ static void ft8_push_state(void)
 #endif
 }
 
+/* TUNER_STATE (cap bit 23): to the port being served (after HELLO, on taking control) */
+static void tuner_push_here(void)
+{
+    struct oproto_msg a = { .type = OP_TUNER_STATE };
+    if (Pmr171Tuner_State(&a.u.tuner_state.state, &a.u.tuner_state.band, &a.u.tuner_state.swr_x100,
+                          &a.u.tuner_state.readings, &a.u.tuner_state.end))
+        oproto_link_send(&P->link, &a, -1);
+}
+
+/* TUNER_STATE on a change: to every port with a session; -1 when none has one,
+ * else whether each took it (room left for replies) */
+int Pmr171Oproto_PushTuner(void)
+{
+    struct oproto_msg a = { .type = OP_TUNER_STATE };
+    if (!inited || !Pmr171Tuner_State(&a.u.tuner_state.state, &a.u.tuner_state.band, &a.u.tuner_state.swr_x100,
+                                      &a.u.tuner_state.readings, &a.u.tuner_state.end))
+        return -1;
+    struct op_port *const was = P;
+    int open = 0, sent = 1;
+    for (int i = 0; i < OP_PORTS; i++)
+        if (ports[i].link.hello) {
+            open = 1;
+            P = &ports[i];
+            sent &= menu_send(&a, -1) ? 1 : 0;
+        }
+    P = was;
+    return open ? sent : -1;
+}
+
 static void streams_off(void)
 {
     memset(P->sub, 0, sizeof P->sub);
@@ -661,6 +691,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         streams_off();
         ctl_msg(l, seq, m, now);            /* listen-only, the prompt and any key-up gone */
         ft8_push_state();
+        tuner_push_here();
         break;
     }
     case OP_BYE:
@@ -669,8 +700,10 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         break;
     case OP_CONTROL:
         ctl_msg(l, seq, m, now);
-        if (P->ctl.access == OPA_CONTROL)
+        if (P->ctl.access == OPA_CONTROL) {
             ft8_push_state();
+            tuner_push_here();
+        }
         break;
     case OP_STATE_GET:
         send_state(seq);
@@ -1122,7 +1155,7 @@ void Pmr171Oproto_Poll(int connected)
     const uint32_t now = HAL_GetTick();
     if (!inited) {
         for (int i = 0; i < OP_PORTS; i++) {
-            oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS, &handlers, &ports[i]);
+            oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u), &handlers, &ports[i]);
             opctl_init(&ports[i].ctl);
             opctl_share(&ports[i].ctl, port_ctl, OP_PORTS);
             kiss_port_init(&kp[i]);

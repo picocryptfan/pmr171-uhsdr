@@ -674,7 +674,13 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_NR_TYPE                       563     // PMR-171 NR: 0 UHSDR's spectral NR (default), 1 its leaky LMS NR (pmr171_nr_type)
 #define EEPROM_PMR171_LMS_GAIN                      564     // PMR-171 LMS NR: two_mu in millionths, 1-1000 (50; UHSDR had 100)
 #define EEPROM_PMR171_NB_TC                         565     // PMR-171 NB: time constant of the level its threshold scales from, ms, 0-1000 (0 = per frame, as UHSDR)
-#define EEPROM_FIRST_UNUSED                         566		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_TUNER_ON                      566     // PMR-171 tuner: 0 off (default), 1 on
+#define EEPROM_PMR171_TUNER_AUTO                    567     // PMR-171 tuner: auto trigger SWR x10, 14 off (default), 15-80
+#define EEPROM_PMR171_TUNER_ACCEPT                  568     // PMR-171 tuner: VSWR-TUNER x10, 15-80 (30)
+#define EEPROM_PMR171_TUNER_TIME                    569     // PMR-171 tuner: time limit, 2-40 s (20)
+#define EEPROM_PMR171_TUNER_STEPS                   570     // PMR-171 tuner: readings / 10, 2-100 (16)
+#define EEPROM_PMR171_TUNER_MATCH                   571     // PMR-171 tuner: 12 bands' matches, 4 ids each (571-618), written by the tuner glue
+#define EEPROM_FIRST_UNUSED                         619		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif
