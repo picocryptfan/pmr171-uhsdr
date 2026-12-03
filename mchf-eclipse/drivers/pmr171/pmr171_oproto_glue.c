@@ -20,6 +20,8 @@
 #include "pmr171_meters_glue.h"
 #include "pmr171_js8_glue.h"   /* after UHSDR's headers: its <stdbool.h> would change their bool */
 #include "oproto.h"
+#include "keymsg.h"
+#include "pmr171_crypt_glue.h"
 #include "gps.h"                /* after UHSDR's headers: its <stdbool.h> would change their bool */
 #include "rtsrule.h"
 #include "opctl.h"
@@ -37,9 +39,9 @@
 #define OP_RESERVE     256u       /* CDC room a stream frame leaves for replies */
 #define OP_NOTICE_MS   3000u      /* how long "control taken back" stays up */
 #ifdef PMR171_RX_ONLY
-#define OP_CAPS        0x3AE4Fu   /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8, 15 PACKET, 16 GPS, 17 JS8 */
+#define OP_CAPS        0xBAE4Fu   /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8, 15 PACKET, 16 GPS, 17 JS8, 19 crypt (key slots) */
 #else
-#define OP_CAPS        0x7EE4Fu   /* and 14 FT8 sending, 18 JS8 sending */
+#define OP_CAPS        0xFEE4Fu   /* and 14 FT8 sending, 18 JS8 sending */
 #endif
 #define LK_HOLD_MS     5000u      /* a link's held key is let go after this */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
@@ -865,6 +867,16 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
 #endif
         if (e) { send_error((uint8_t)e, m->type, seq); break; }
         reply_send(m, seq);                 /* the frame as it goes; PACKET again when it is sent */
+        break;
+    }
+    case OP_KEY_LIST:                       /* the key slots; the link takes KEY_SET on USB and Bluetooth only, */
+    case OP_KEY_SET:                        /* KEY_SET and KEY_CLEAR in control only, and wipes the master after */
+    case OP_KEY_CLEAR: {
+        static struct keymsg_list a;
+        if (m->type != OP_KEY_LIST && ts.txrx_mode == TRX_MODE_TX) { send_error(OPE_BUSY, m->type, seq); break; }   /* no flash write in TX */
+        const int e = keymsg_answer(Pmr171Crypt_Io(), m, &a);
+        if (e) send_error((uint8_t)e, m->type, seq);
+        else oproto_link_send(l, &a.msg, seq);
         break;
     }
     case OP_PING: case OP_PONG: case OP_ERROR:
