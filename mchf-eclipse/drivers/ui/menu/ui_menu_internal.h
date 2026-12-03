@@ -115,6 +115,9 @@ enum
     CONFIG_BANDEF_SELECT,
     CONFIG_TX_DISABLE,
 #ifdef PMR171_BOARD
+    MENU_PMR171_NR_TYPE,        // DSP NR Type (row 563), DSP Notch Freq, DSP Notch Width (row 648): beside RX NB Setting
+    MENU_PMR171_NOTCH_FREQ,
+    MENU_PMR171_NOTCH_BW,
     CONFIG_PMR171_TX_RANGE,     // replaces CONFIG_TX_OUT_ENABLE on the PMR-171
     CONFIG_PMR171_SCAN_SLEVEL,  // the S-meter level that stops a scan in SSB, CW and AM
     CONFIG_PMR171_REGION,

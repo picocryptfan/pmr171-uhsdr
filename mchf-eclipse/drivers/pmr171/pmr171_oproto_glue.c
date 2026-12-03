@@ -6,6 +6,9 @@
 #include "pmr171_aprs_glue.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_oproto_glue.h"
+#include "pmr171_nb.h"
+#include "pmr171_lmsnr.h"
+#include "pmr171_notch.h"
 #include "usb_device.h"
 #include "audio_driver.h"
 #include "audio_filter.h"
@@ -667,6 +670,43 @@ int Pmr171Oproto_PushTuner(void)
     return open ? sent : -1;
 }
 
+/* NOISE_STATE (cap bit 24): the noise tools as the DSP box shows them */
+static void noise_state(struct oproto_msg *a)
+{
+    memset(a, 0, sizeof *a);
+    a->type = OP_NOISE_STATE;
+    const uint32_t d = ts.dsp.active;
+    a->u.noise_state.flags = (uint8_t)(((d & DSP_NR_ENABLE) ? OPROTO_NOISE_NR : 0u)
+        | ((ts.dsp.nb_setting > 0 && (d & DSP_NB_ENABLE)) ? OPROTO_NOISE_NB : 0u)    /* as audio_driver.c gates the blanker */
+        | ((d & DSP_NOTCH_ENABLE) ? OPROTO_NOISE_AUTO_NOTCH : 0u) | ((d & DSP_MNOTCH_ENABLE) ? OPROTO_NOISE_NOTCH : 0u)
+        | ((d & DSP_MPEAK_ENABLE) ? OPROTO_NOISE_TONE : 0u));
+    a->u.noise_state.nr_type = pmr171_nr_type ? 1u : 0u;
+    a->u.noise_state.nb_pulses = pmr171_nb_pulses;
+    a->u.noise_state.notch_hz = (uint16_t)ts.dsp.notch_frequency;
+    a->u.noise_state.notch_bw_hz = pmr171_notch_bw_hz;
+}
+/* to the port being served (after HELLO, on taking control) */
+static void noise_push_here(void)
+{
+    struct oproto_msg a;
+    noise_state(&a);
+    oproto_link_send(&P->link, &a, -1);
+}
+/* on a change to every session, the pulse count alone at most once a second; a port with no room: next pass */
+static void noise_poll(void)
+{
+    static struct oproto_msg was;
+    static uint32_t sent_ms;
+    if (!inited) return;
+    struct oproto_msg a;
+    noise_state(&a);
+    const uint32_t now = HAL_GetTick();
+    if (a.u.noise_state.flags == was.u.noise_state.flags && a.u.noise_state.nr_type == was.u.noise_state.nr_type
+        && a.u.noise_state.notch_hz == was.u.noise_state.notch_hz && a.u.noise_state.notch_bw_hz == was.u.noise_state.notch_bw_hz
+        && (a.u.noise_state.nb_pulses == was.u.noise_state.nb_pulses || now - sent_ms < 1000u)) return;
+    if (Pmr171Oproto_PushAll(&a) != 0) { was = a; sent_ms = now; }
+}
+
 static void streams_off(void)
 {
     memset(P->sub, 0, sizeof P->sub);
@@ -706,6 +746,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         ctl_msg(l, seq, m, now);            /* listen-only, the prompt and any key-up gone */
         ft8_push_state();
         tuner_push_here();
+        noise_push_here();
         break;
     }
     case OP_BYE:
@@ -717,6 +758,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         if (P->ctl.access == OPA_CONTROL) {
             ft8_push_state();
             tuner_push_here();
+            noise_push_here();
         }
         break;
     case OP_STATE_GET:
@@ -1171,10 +1213,11 @@ static void usb_pass(uint32_t now)
 
 void Pmr171Oproto_Poll(int connected)
 {
+    noise_poll();
     const uint32_t now = HAL_GetTick();
     if (!inited) {
         for (int i = 0; i < OP_PORTS; i++) {
-            oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u), &handlers, &ports[i]);
+            oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | OPROTO_CAP_NOISE | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u), &handlers, &ports[i]);
             opctl_init(&ports[i].ctl);
             opctl_share(&ports[i].ctl, port_ctl, OP_PORTS);
             kiss_port_init(&kp[i]);

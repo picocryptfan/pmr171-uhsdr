@@ -45,6 +45,8 @@
 #include "tx_processor.h"
 #ifdef PMR171_BOARD
 #include "pmr171_menu_glue.h"
+#include "pmr171_lmsnr.h"
+#include "pmr171_notch.h"
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
 #include "pmr171_bt_glue.h"
 #include "pmr171_lights_glue.h"
@@ -1470,6 +1472,27 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             clr = Red;
         }
         break;
+#ifdef PMR171_BOARD
+    case MENU_PMR171_NR_TYPE:       // row 563: read each block, so no chain rebuild
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_nr_type, 0, 1, 0, 1);
+        snprintf(options, 32, "%s", pmr171_nr_type ? "     LMS" : "SPECTRAL");
+        break;
+    case MENU_PMR171_NOTCH_FREQ:    // EEPROM_MANUAL_NOTCH: the encoder's bounds and step
+    case MENU_PMR171_NOTCH_BW:      // row 648, beside it
+    {
+        const bool bw = select == MENU_PMR171_NOTCH_BW;
+        uint32_t v = bw ? pmr171_notch_bw_hz : (uint32_t)ts.dsp.notch_frequency;
+        var_change = bw ? UiDriverMenuItemChangeUInt32(var, mode, &v, PMR171_NOTCH_BW_MIN, PMR171_NOTCH_BW_MAX, PMR171_NOTCH_BW_DEFAULT, 10)
+                        : UiDriverMenuItemChangeUInt32(var, mode, &v, MIN_PEAK_NOTCH_FREQ, PMR171_NOTCH_FREQ_MAX, 800, 5);
+        if (var_change)
+        {
+            if (bw) pmr171_notch_bw_hz = (uint16_t)v; else ts.dsp.notch_frequency = v;
+            AudioDriver_SetProcessingChain(ts.dmod_mode, false);   // the notch's coefficients again
+        }
+        snprintf(options, 32, "%5luHz", (unsigned long)v);
+        break;
+    }
+#endif
     case MENU_NOISE_BLANKER_SETTING:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.dsp.nb_setting,
                                               0,

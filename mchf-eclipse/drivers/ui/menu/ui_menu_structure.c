@@ -107,6 +107,11 @@ const MenuDescriptor baseGroup[] =
     { MENU_BASE, MENU_ITEM, MENU_ALC_POSTFILT_GAIN, NULL, "TX ALC Input Gain", UiMenuDesc("If Audio Compressor Config is set to CUSTOM, sets the value of the ALC Input Gain. Otherwise shows predefined value of selected compression level.") },
     { MENU_BASE, MENU_ITEM, MENU_NOISE_BLANKER_SETTING, NULL, "RX NB Setting", UiMenuDesc("Set the Noise Blanker strength. Higher values mean more agressive blanking. Also changeable using Encoder 2 if Noise Blanker is active.") },
     { MENU_BASE, MENU_ITEM, MENU_DSP_NR_STRENGTH, NULL, "DSP NR Strength", UiMenuDesc("Set the Noise Reduction Strength. Higher values mean more agressive noise reduction but also higher CPU load. Use with extreme care. Also changeable using Encoder 2 if DSP is active.") }, // via knob
+#ifdef PMR171_BOARD
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_NR_TYPE, NULL, "DSP NR Type", UiMenuDesc("Which noise reduction the NR runs: SPECTRAL, UHSDR's spectral NR, or LMS, its leaky LMS NR.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_NOTCH_FREQ, NULL, "DSP Notch Freq", UiMenuDesc("Centre of the manual notch, Hz. Also changeable using Encoder 2 while the manual notch is on.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_NOTCH_BW, NULL, "DSP Notch Width", UiMenuDesc("Width of the manual notch at -3 dB, Hz, 10-600: what it takes out around the notch frequency.") },
+#endif
     { MENU_BASE, MENU_ITEM, MENU_TCXO_MODE, NULL, "TCXO Off/On/Stop", UiMenuDesc("The software TCXO can be turned ON (set frequency is adjusted so that generated frequency matches the wanted frequency); OFF (no correction or measurement done); or STOP (no correction but measurement).") },
     { MENU_BASE, MENU_ITEM, MENU_TCXO_C_F, &lo.sensor_present, "TCXO Temp. (C/F)", UiMenuDesc("Show the measure TCXO temperature in Celsius or Fahrenheit.") },
 #ifdef USE_CONFIGSTORAGE_FLASH
