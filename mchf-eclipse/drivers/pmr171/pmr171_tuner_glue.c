@@ -58,16 +58,12 @@ int Pmr171Tuner_Present(void) { return layout() != NULL; }
 
 #ifndef PMR171_RX_ONLY
 /* ---- the relay driver ------------------------------------------------------ */
-#define RLY_N 20u
 static const struct { uint8_t first; uint8_t shift; uint8_t exp; uint16_t strobe; uint8_t rest_high; } grp[3] = {
     { 0u,  0u, EXP_ROW_STROBE, EXP_STROBE_LOW_NIBBLE,  1u },   /* exp 5 bit 14: high at rest, latched on the rising edge */
     { 4u,  4u, EXP_ROW_LATCH,  1u << 13,               0u },   /* exp 6 bit 13: low at rest, "written with bit 13 high" */
     { 12u, 8u, EXP_ROW_STROBE, EXP_STROBE_HIGH_NIBBLE, 1u },   /* exp 5 bit 10 */
 };
-static uint32_t rly_want, rly_latched, rly_known;   /* bit = relay number */
-static uint8_t  rly_hold;                           /* 1: a coil's code is latched; its group in rly_g */
-static uint8_t  rly_g, rly_prev;                    /* the group's code from before */
-static uint32_t rly_pulses, rly_fail;
+static tun_rly_t rly;   /* the planner (firmware/tuner): one coil at a time, only changed relays */
 
 static int put_reg(uint8_t n, uint16_t v)
 {
@@ -90,43 +86,24 @@ static int latch(unsigned g, uint8_t code)
     return ok;
 }
 
-static unsigned group_of(unsigned r) { return r < 4u ? 0u : r < 12u ? 1u : 2u; }
-static int rly_busy(void) { return rly_hold || ((rly_want ^ rly_latched) | ~rly_known) & ((1u << RLY_N) - 1u); }
-static void rly_forget(void) { rly_known = 0; }
+static int rly_busy(void) { return tun_rly_busy(&rly); }
+static void rly_forget(void) { rly.known = 0; }
 
-/* One step per tick: release the coil held since the last tick, or pulse the
- * next relay that has to move.  allowed 0: only the release. */
+/* One step per 10 ms tick: release the coil held since the last tick, or pulse
+ * the next relay that has to move.  allowed 0: only the release. */
 static void rly_step(int allowed)
 {
     if ((pmr171_expanders.started & (1u << EXP_ROW_STROBE | 1u << EXP_ROW_LATCH)) !=
         (1u << EXP_ROW_STROBE | 1u << EXP_ROW_LATCH) || !Pmr171Codec_BusFree())
         return;
-    if (rly_hold) {
-        if (!latch(rly_g, rly_prev))
-            rly_fail++;
-        rly_hold = 0;
-        return;
-    }
-    if (!allowed)
-        return;
-    const uint32_t todo = ((rly_want ^ rly_latched) | ~rly_known) & ((1u << RLY_N) - 1u);
-    if (!todo)
-        return;
-    unsigned r = 0;
-    while (!(todo & (1u << r)))
-        r++;
-    const unsigned g = group_of(r);
-    const int on = (rly_want >> r) & 1u;
-    const uint8_t code = (uint8_t)(2u * (r - grp[g].first) + (on ? 0u : 1u));   /* guess: code for 1, code + 1 for 0 */
-    rly_prev = (uint8_t)((expander_output(&pmr171_expanders, EXP_ROW_LATCH) >> grp[g].shift) & 0xFu);
-    rly_g = (uint8_t)g;
-    rly_hold = 1;   /* released on the next tick, at least 10 ms on */
-    if (latch(g, code)) {
-        rly_latched = (rly_latched & ~(1u << r)) | ((uint32_t)on << r);
-        rly_known |= 1u << r;
-        rly_pulses++;
-    } else
-        rly_fail++;
+    const uint16_t now = expander_output(&pmr171_expanders, EXP_ROW_LATCH);
+    uint8_t cur[3];
+    for (unsigned g = 0; g < 3u; g++)
+        cur[g] = (uint8_t)((now >> grp[g].shift) & 0xFu);
+    tun_rly_act_t a;
+    tun_rly_step(&rly, allowed != 0, cur, &a);
+    if (a.kind != TUN_RLY_NONE)
+        tun_rly_done(&rly, &a, latch(a.group, a.code) != 0);
 }
 
 /* ---- the tune ---------------------------------------------------------------- */
@@ -177,7 +154,7 @@ static int setup(void)
 static void apply(const tun_out_t *o)
 {
     if (o->relays_changed || o->state == TUN_BYPASSED)
-        rly_want = o->relays;
+        rly.want = o->relays;
     if (o->changed)
         change_n++;
 }
@@ -251,7 +228,7 @@ const char *Pmr171Tuner_Tick(uint32_t ms)
     if (pend_start) {   /* every relay to a known position (bypass), then the search */
         if (stop_req) {
             pend_start = stop_req = 0;
-            rly_want = tn.lay->bypass;
+            rly.want = tn.lay->bypass;
             say = "Tune stopped";
         } else if (!rly_busy()) {
             pend_start = 0;
@@ -304,7 +281,7 @@ const char *Pmr171Tuner_Tick(uint32_t ms)
         if (!tx && start_req) {
             start_req = 0;
             rly_forget();
-            rly_want = tn.lay->bypass;
+            rly.want = tn.lay->bypass;
             pend_start = 1;
         } else if (!tx) {
             const uint8_t band = tun_band(hz);
@@ -324,7 +301,7 @@ const char *Pmr171Tuner_Tick(uint32_t ms)
                 auto_pend = 0;
                 if (pmr171_tuner_on && !sweep_running()) {
                     rly_forget();
-                    rly_want = tn.lay->bypass;
+                    rly.want = tn.lay->bypass;
                     pend_start = 1;
                     say = "Auto tune, lowest power: TUNE stops";
                 }
