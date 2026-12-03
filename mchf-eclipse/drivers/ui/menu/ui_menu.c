@@ -2916,7 +2916,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     case CONFIG_PMR171_DECODER:     // NavTex, DSC HF, DSC VHF, Feld Hell or APRS receive, off by default
     {
-        static const char *const names[DECODER_MAX + 1u] = { "OFF", "NAVTEX", "DSC HF", "DSC VHF", "HELL", "APRS" };
+        static const char *const names[DECODER_MAX + 1u] = { "OFF", "NAVTEX", "DSC HF", "DSC VHF", "HELL", "APRS", "SSTV" };
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_decoder, 0, DECODER_MAX, DECODER_DEFAULT, 1);
         txt_ptr = names[pmr171_decoder <= DECODER_MAX ? pmr171_decoder : 0];
         break;

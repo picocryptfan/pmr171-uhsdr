@@ -518,3 +518,5 @@ const struct fx_decode *Pmr171Ft8_Decodes(int *n, uint32_t *gen)
         return NULL;
     return fx_list(E, n);
 }
+
+struct arena *Pmr171Ft8_Arena(void) { return a_ok ? &A : NULL; }

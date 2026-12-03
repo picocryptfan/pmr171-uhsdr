@@ -17,6 +17,13 @@
 #include "pmr171_dec_glue.h"
 #include "pmr171_crypt_glue.h"
 #include "pmr171_hop_glue.h"
+#include "pmr171_ft8_glue.h"
+#include "arena.h"
+#include "sstv.h"
+#include "ui_lcd_hy28.h"
+#include "ui_spectrum.h"
+#include <stdio.h>
+#include <string.h>
 
 #define DEC_DRAIN    1024u      /* samples a pass at most: 21 ms of FM audio, 85 ms at 12 kHz */
 #define DEC_FLUSH_MS 500u       /* a part-filled text or Hell record goes out after this */
@@ -43,15 +50,89 @@ static void screen(void *user, char c)
     UiDriver_TextMsgPutChar(c);
 }
 
+/* SSTV (6): its receive and a ring of rows for the links, in the mode arena (pmr171_ft8_glue.c) while it's on */
+#define SSTV_LINK_ROWS 4u
+struct sstv_ram {
+    struct sstv_rx rx;
+    uint16_t px[SSTV_LINK_ROWS][SSTV_MAXW];
+    uint16_t row[SSTV_LINK_ROWS], w[SSTV_LINK_ROWS];
+    uint8_t mode[SSTV_LINK_ROWS], pic[SSTV_LINK_ROWS];
+};
+static struct sstv_ram *S;
+static struct arena *SA;
+static uint8_t s_pic, s_rh, s_rt;           /* pictures begun; ring rows put and taken */
+static uint16_t s_x0, s_last = 0xFFFFu;     /* the oldest row's next part; the last row in */
+static uint32_t s_lost;                     /* rows a link missed: the ring was full */
+
+uint8_t Pmr171Dec_Covers(void) { return open_mode == DECRX_SSTV; }
+
+/* a row to the spectrum window: the largest size with the picture's shape, the nearest
+ * line and column kept and the others dropped (no blending), not while a menu is up */
+static void sstv_draw(const struct sstv_mode *m, uint16_t row, const uint16_t *px, uint16_t w)
+{
+    static uint16_t line[320];
+    const UiArea_t *a = &ts.Layout->SpectrumWindow;
+    if (!a->w || !a->h || ts.menu_mode) return;
+    uint32_t dw = a->w, dh = (uint32_t)a->w * m->rows / m->width;
+    if (dh > a->h) { dh = a->h; dw = (uint32_t)a->h * m->width / m->rows; }
+    if (dw > 320u) dw = 320u;
+    if (row == 0u) UiLcdHy28_DrawFullRect(a->x, a->y, a->h, a->w, Black);
+    const uint32_t y = (uint32_t)row * dh / m->rows;
+    if (row && (uint32_t)(row - 1u) * dh / m->rows == y) return;   /* a line already there: this one dropped */
+    for (uint32_t x = 0; x < dw; x++) line[x] = px[x * w / dw];
+    UiLcdHy28_BulkPixel_OpenWrite((uint16_t)(a->x + (a->w - dw) / 2u), (uint16_t)dw, (uint16_t)(a->y + y), 1);
+    UiLcdHy28_BulkPixel_PutBuffer(line, dw);
+    UiLcdHy28_BulkPixel_CloseWrite();
+}
+
+/* each row as it completes (decrx_feed, the main loop): the screen, the progress line, the links' ring */
+static void sstv_row(void *user, uint8_t mode, uint16_t row, const uint16_t *px, uint16_t w)
+{
+    (void)user;
+    const struct sstv_mode *m = sstv_mode_get(mode);
+    if (!m || !S || w > SSTV_MAXW) return;
+    if (row == 0u || s_last == 0xFFFFu || row <= s_last) s_pic++;
+    s_last = row;
+    sstv_draw(m, row, px, w);
+    if (row % 8u == 0u || row + 1u >= m->rows) {   /* the mode's name and the rows in, on the decoders' text line */
+        char t[40];
+        snprintf(t, sizeof t, "SSTV %s %u/%u", m->name, (unsigned)row + 1u, (unsigned)m->rows);
+        UiDriver_TextMsgClear();
+        for (const char *p = t; *p; p++) UiDriver_TextMsgPutChar(*p);
+    }
+    if ((uint8_t)(s_rh - s_rt) >= SSTV_LINK_ROWS) { s_rt++; s_x0 = 0; s_lost++; }   /* full: the oldest goes, the app sees a gap */
+    const uint8_t i = s_rh % SSTV_LINK_ROWS;
+    memcpy(S->px[i], px, (size_t)w * 2u);
+    S->row[i] = row; S->w[i] = w; S->mode[i] = mode; S->pic[i] = s_pic;
+    s_rh++;
+}
+
+/* the mode arena: refused while FT8, FT4, JS8 or WSPR holds it (and they while SSTV does) */
+static bool sstv_open(uint32_t rate)
+{
+    SA = Pmr171Ft8_Arena();
+    if (!SA || arena_claim(SA, ARENA_SSTV) != ARENA_OK) return false;
+    S = arena_take(SA, ARENA_SSTV, sizeof *S, 8u);
+    if (S && decrx_open_sstv(&D, rate, &S->rx, sstv_row, NULL)) { s_rh = s_rt = 0; s_x0 = 0; s_last = 0xFFFFu; return true; }
+    (void)arena_release(SA, ARENA_SSTV);
+    S = NULL;
+    return false;
+}
+
 static void dec_close(void)
 {
     tap_on = false;
+    if (open_mode == DECRX_SSTV) {          /* the arena back, the spectrum redrawn */
+        (void)arena_release(SA, ARENA_SSTV);
+        S = NULL;
+        UiSpectrum_Init();
+    }
     open_mode = 0;
 }
 
 static void dec_open(uint8_t mode, uint32_t rate)
 {
-    if (!decrx_open(&D, mode, rate, screen, NULL)) { fail_mode = mode; fail_rate = rate; return; }   /* not tried again until either changes */
+    if (mode == DECRX_SSTV ? !sstv_open(rate) : !decrx_open(&D, mode, rate, screen, NULL)) { fail_mode = mode; fail_rate = rate; return; }   /* not tried again until either changes */
     fail_mode = 0;
     decrx_ring_init(&R);
     open_mode = mode;
