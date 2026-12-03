@@ -18,5 +18,12 @@ void Pmr171Crypt_KeysChanged(void);
  * protocol error (OPE_TX_REFUSED: no key, an RNG fault; OPE_BAD_VALUE: too long): nothing keys. */
 uint16_t Pmr171Crypt_Seal(const uint8_t *f, uint16_t n, uint8_t *out, uint16_t max, uint8_t *err);
 /* A received frame: 1 and *outn bytes to hand on (opened, or as heard), 0 dropped. */
+/* TIME_SET (0xA6): the app's UTC ms and its round trip, into the time base. */
+void Pmr171Crypt_TimeSet(uint64_t utc_ms, uint16_t rtt_ms);
+/* The RTC was set (GPS): its reading into the time base. */
+void Pmr171Crypt_RtcSet(void);
+/* Each main-loop pass: the clock into the sealed frames' times; CRYPT_STATE and HOP_STATE pushed
+ * when they change, when a link says HELLO and when one takes control. */
+void Pmr171Crypt_Tick(void);
 int Pmr171Crypt_Open(const uint8_t *f, uint16_t n, uint8_t *out, uint16_t max, uint16_t *outn);
 #endif

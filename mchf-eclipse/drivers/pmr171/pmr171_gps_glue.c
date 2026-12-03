@@ -8,6 +8,7 @@
 #include "pmr171_full_pins.h"
 #include "gps.h"
 #include "pmr171_gps_glue.h"
+#include "pmr171_crypt_glue.h"
 
 #ifndef USART_CR1_RXNEIE
 #define USART_CR1_RXNEIE USART_CR1_RXNEIE_RXFNEIE
@@ -208,6 +209,7 @@ static void clock_tick(uint32_t now)
     d.WeekDay = weekday(f.year, f.month, f.day);
     HAL_RTC_SetTime(&hrtc, &t, RTC_FORMAT_BIN);
     HAL_RTC_SetDate(&hrtc, &d, RTC_FORMAT_BIN);
+    Pmr171Crypt_RtcSet();                       /* the time base takes the RTC again */
 }
 
 void Pmr171Gps_Tick(void)

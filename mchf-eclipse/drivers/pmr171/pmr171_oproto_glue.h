@@ -45,6 +45,7 @@ int  Pmr171Oproto_LinkState(int port, const char **client);   /* 1 a session, 2 
 int  Pmr171Oproto_PanelKey(int allow);   /* a short RIGHT or LEFT from our key glue: 1 when the link code used it */
 /* FT8_LIST pushes (pmr171_ft8_glue.c): -1 when no port wants them, else whether one took it. */
 struct oproto_msg;
+int  Pmr171Oproto_PushAll(const struct oproto_msg *m);
 int  Pmr171Oproto_PushFt8(const struct oproto_msg *m);
 int  Pmr171Oproto_PushDecode(const struct oproto_msg *m);
 void Pmr171Oproto_SendError(int port, uint8_t code, uint8_t type, uint8_t seq);   /* ERROR on a port with a session */   /* DECODE: as PushFt8 */
