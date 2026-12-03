@@ -1,6 +1,7 @@
 /* The key slots over the config store. The store wipes its flash words once
  * written; keyslot wipes its records; the link wipes a KEY_SET's master in
  * its frame buffer (firmware/oproto). No master is kept anywhere else. */
+#include "uhsdr_board.h"     /* first: UHSDR's own bool and the chip family, before uhsdr_flash.h */
 #include "pmr171_crypt_glue.h"
 #include "uhsdr_flash.h"
 
