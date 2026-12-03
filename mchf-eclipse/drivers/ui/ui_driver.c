@@ -3575,8 +3575,16 @@ static bool UiDriver_CheckFrequencyEncoder()
 
 	if (pot_diff != 0)
 	{
+#ifdef PMR171_BOARD
+		// parity-fix-2: ms from SysTick, not the audio interrupt's count (1500/s here, 4000/s assumed)
+		static uint32_t enc_last_ms;
+		const uint32_t enc_ms = HAL_GetTick();
+		delta_t = (int)((enc_ms - enc_last_ms) > 100000u ? 100000u : (enc_ms - enc_last_ms));
+		enc_last_ms = enc_ms;
+#else
 		delta_t = ts.audio_int_counter;  // get ticker difference since last enc. change
 		ts.audio_int_counter = 0;		 //reset tick counter
+#endif
 
 		UiDriver_LcdBlankingStartTimer();	// calculate/process LCD blanking timing
 
