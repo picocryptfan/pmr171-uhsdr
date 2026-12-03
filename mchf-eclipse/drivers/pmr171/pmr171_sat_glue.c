@@ -32,6 +32,8 @@ static double pass_next;
 static uint8_t on, first, have_pass, cur, last = 0xFFu, state = OPROTO_SAT_OFF, tsrc, psrc, app_pos, fresh;
 static int32_t app_lat, app_lon, app_alt, rx_corr, tx_corr, rx_done, tx_done;
 static uint32_t down_hz, up_hz, set_rx, last_ms;
+static uint8_t pend_split;                      /* started keyed: split waits for receive, as Hop's pend_rx */
+static const void *trk_band;                    /* the band tracked on: a band change stops the track */
 static const char *note;
 
 static uint32_t freq_delta(void)
@@ -66,7 +68,9 @@ static void start(uint8_t slot, uint32_t down, uint32_t up)
     if (slot >= OPROTO_SAT_SLOTS || !slots[slot].used) { stop(OPROTO_SAT_EMPTY); return; }
     if (down == 0) { stop(OPROTO_SAT_BAD_FREQ); return; }
     if (sat_init(&sg, &slots[slot].tle) < 0) { stop(OPROTO_SAT_DECAYED); return; }
-    if (up && !is_splitmode()) UiDriver_SetSplitMode(true);   /* TX on the other VFO, set below */
+    pend_split = up && !is_splitmode();         /* TX on the other VFO, set in receive by the tick */
+    if (pend_split && ts.txrx_mode == TRX_MODE_RX) { UiDriver_SetSplitMode(true); pend_split = 0; }
+    trk_band = ts.band;
     on = 1; state = OPROTO_SAT_TRACK; fresh = 1; note = NULL;
 }
 
@@ -159,6 +163,7 @@ const char *Pmr171Sat_Tick(uint32_t ms)
         if (fresh) { fresh = 0; Pmr171Oproto_PushSat(); }
         return n;
     }
+    if ((const void *)ts.band != trk_band) { stop(OPROTO_SAT_OFF); return Pmr171Sat_Tick(ms); }   /* a band key: not a turn */
     if (ms - last_ms < SAT_TICK_MS && !fresh) return NULL;
     last_ms = ms;
 
@@ -192,6 +197,10 @@ const char *Pmr171Sat_Tick(uint32_t ms)
         if (state != OPROTO_SAT_HELD) state = OPROTO_SAT_HELD;
     } else {
         state = OPROTO_SAT_TRACK;
+        if (pend_split) {                      /* started keyed: split now, then the first retune below */
+            pend_split = 0;
+            if (up_hz && !is_splitmode()) UiDriver_SetSplitMode(true);
+        }
         const int32_t step = ts.dmod_mode == DEMOD_FM ? 500 : 10;
         int moved = 0;
         if (!first && df.tune_new != set_rx) {   /* the dial: the satellite's own frequency moves */
