@@ -4381,7 +4381,7 @@ static void UiDriver_DisplayDSPMode(bool encoder_active)
 		txt_is_value = true;
 		break;
 	case DSP_MPEAK_ENABLE:
-		txt[0] = "PEAK";
+		txt[0] = "TONE";  // pmr171: was PEAK, a band-pass on one audio tone
 		snprintf(val_txt,7,"%5lu", ts.dsp.peak_frequency);
 		txt[1] = val_txt;
 		txt_is_value = true;

@@ -30,6 +30,7 @@
 #include "audio_driver.h"
 #include "audio_nr.h"
 #include "../pmr171/pmr171_nb.h"
+#include "../pmr171/pmr171_notch.h"
 #include "audio_agc.h"
 #include "audio_management.h"
 #include "radio_management.h"
@@ -750,18 +751,8 @@ void AudioDriver_ScaleBiquadCoeffs(float32_t coeffs[5],const float32_t scalingA,
  */
 void AudioDriver_CalcBandstop(float32_t coeffs[5], float32_t f0, float32_t FS)
 {
-     float32_t Q = 10; // larger Q gives narrower notch
-     float32_t w0 = 2 * PI * f0 / FS;
-     float32_t alpha = sinf(w0) / (2 * Q);
-
-     coeffs[B0] = 1;
-     coeffs[B1] = - 2 * cosf(w0);
-     coeffs[B2] = 1;
-     float32_t scaling = 1 + alpha;
-     coeffs[A1] = 2 * cosf(w0); // already negated!
-     coeffs[A2] = alpha - 1; // already negated!
-
-     AudioDriver_ScaleBiquadCoeffs(coeffs,scaling, scaling);
+     // pmr171: the width is a setting (row EEPROM_PMR171_NOTCH_BW), Q = f0 / width
+     Pmr171Notch_Bandstop(coeffs, f0, (float32_t)pmr171_notch_bw_hz, FS);
 }
 
 /**
