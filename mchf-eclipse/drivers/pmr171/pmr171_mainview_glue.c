@@ -186,8 +186,9 @@ void Pmr171MainView_Refresh(void)
     strip_end = rx - 7;
     strip_text(&x, y, vfo_b ? "VFO B" : "VFO A", C(fg), sb);
     strip_text(&x, y, mode_name(), C(amb), sb);
-    char lock[16], crx[40];
+    char lock[28], crx[40];   /* lock: or the reason a sender was refused with Crypt on */
     Pmr171Crypt_Words(lock, sizeof lock, crx, sizeof crx);
+    for (size_t n = strlen(lock); n && x + Pmr171Font_Width(lock, MV_F_TOPS) > strip_end; ) { lock[--n] = 0; }   /* too wide: cut, never dropped */
     strip_text(&x, y, lock, C(amb), sb);   /* Crypt on: the lock with its key id, after the mode */
     char hmk[12], ham[20];
     Pmr171Hop_Words(hmk, sizeof hmk, ham, sizeof ham);

@@ -335,6 +335,10 @@ bool RadioManagement_Tune(bool tune);
 bool RadioManagement_UpdatePowerAndVSWR(void);
 void RadioManagement_ChangeCodec(uint32_t codec, bool enableCodec);
 bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8_t txrx_mode);
+uint32_t RadioManagement_Dial2TuneFrequency(const uint32_t dial_freq, uint8_t txrx_mode);
+#ifdef PMR171_BOARD
+void RadioManagement_SetHWFiltersForTune(uint32_t tune_freq);   // the band filters for a tune frequency (Hop off)
+#endif
 void RadioManagement_HandlePttOnOff(void);
 void RadioManagement_MuteTemporarilyRxAudio(void);
 

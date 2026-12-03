@@ -180,6 +180,7 @@ void PendSV_Handler(void)
 * @brief This function handles System tick timer.
 */
 #ifdef PMR171_BOARD
+volatile uint64_t pmr171_ms64;  // ms since boot, past HAL_GetTick's 49.7-day wrap: the crypt and hop glue's one tick
 void Pmr171Keys_EncoderEdge(void);
 void Pmr171Hop_Tick1ms(void);
 #endif
@@ -192,6 +193,7 @@ void SysTick_Handler(void)
   HAL_SYSTICK_IRQHandler();
   /* USER CODE BEGIN SysTick_IRQn 1 */
 #ifdef PMR171_BOARD
+  pmr171_ms64++;              // read whole with IRQs off: Pmr171Crypt_TickUs
   Pmr171Keys_EncoderEdge();   // the main encoder's 1 kHz poll (drivers/pmr171/pmr171_keys_glue.c)
 #ifdef PMR171_CAT
   Pmr171Hop_Tick1ms();        // receive hopping's dwell edges; returns at once while Hop is off

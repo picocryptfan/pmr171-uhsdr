@@ -23,6 +23,7 @@
 #include "pmr171_oproto_glue.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_js8_glue.h"
+#include "pmr171_crypt_clear.h"
 #ifndef PMR171_RX_ONLY
 #include "js8_run.h"
 #endif
@@ -330,6 +331,7 @@ int Pmr171Js8_Send(int port, uint8_t action, uint16_t value, const uint8_t *t, u
         return 0;
     }
     if (action > OPROTO_JS8_CQ) return OPE_BAD_VALUE;
+    if (Pmr171Crypt_ClearRefuse(PMR171_CRYPT_NO_JS8)) return OPE_TX_REFUSED;   /* Crypt on: JS8 isn't sealed */
     if (!usb_dig()) return OPE_TX_REFUSED;
     char text[JS8_TEXT_LEN], call[12], grid[5];
     if (n >= sizeof text) return OPE_BAD_VALUE;
@@ -403,7 +405,8 @@ void Pmr171Js8_SendTick(uint32_t now, int64_t off)
     case JS8R_KEY:
         tx_done = 0;
         tx_audio = 1;                               /* silence, not the PC's audio, while keyed for a send */
-        if (!RadioManagement_IsTxDisabled())        /* as CAT TX; otherwise no TX shows and js8_run stops, refused */
+        if (!RadioManagement_IsTxDisabled()         /* as CAT TX; otherwise no TX shows and js8_run stops, refused */
+                && !Pmr171Crypt_ClearRefuse(PMR171_CRYPT_NO_JS8))   /* Crypt on: automatic replies too */
             RadioManagement_Request_TxOn();         /* the TX check again in RadioManagement_SwitchTxRx */
         break;
     case JS8R_AUDIO: {

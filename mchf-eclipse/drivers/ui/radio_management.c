@@ -60,6 +60,7 @@
 #ifdef PMR171_BOARD
 #ifdef PMR171_CAT
 #include "pmr171_hop_glue.h"
+#include "pmr171_crypt_clear.h"
 #endif
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
@@ -842,10 +843,17 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
 
             uint32_t tune_freq_real = ts.tune_freq;
 
+            bool hop_holds = false;
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+            hop_holds = txrx_mode == TRX_MODE_RX && Pmr171Hop_DialTune(); // Hop runs: the LO and band filters stay on the cell
+#endif
             RadioManagement_SetCouplingForFrequency(tune_freq_real);    // adjust wattmeter coupling factor
-            RadioManagement_SetHWFiltersForFrequency(tune_freq_real);  // check the filter status with the new frequency update
+            if (!hop_holds)
+            {
+                RadioManagement_SetHWFiltersForFrequency(tune_freq_real);  // check the filter status with the new frequency update
+            }
 #ifdef PMR171_BOARD
-            if (txrx_mode == TRX_MODE_RX && pmr171_pll_tune != NULL)
+            if (txrx_mode == TRX_MODE_RX && pmr171_pll_tune != NULL && !hop_holds)
             {
                 pmr171_pll_tune(tune_freq_real); // the receive LO, never in transmit
                 if (pmr171_rx_after_lo != NULL)
@@ -1169,6 +1177,17 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             CatDriver_DropPtt();
             Pmr171Oproto_TxRefused((uint8_t)TXP_RESULT_COUNT); // no txpolicy reason: the app sees HOP_STATE on
         }
+        else if (ts.dmod_mode == DEMOD_DIGI && Pmr171Crypt_ClearRefuse(
+#ifdef USE_FREEDV
+                    ts.digital_mode == DigitalMode_FreeDV ? PMR171_CRYPT_NO_VOICE :
+#endif
+                    PMR171_CRYPT_NO_DIGI)) // Crypt on: FreeDV, PSK and RTTY aren't sealed; nothing keys
+        {
+            tx_ok = false;
+            ts.ptt_req = false;
+            CatDriver_DropPtt();
+            Pmr171Oproto_TxRefused((uint8_t)TXP_RESULT_COUNT); // the reason in the strip
+        }
 #endif
 #endif
 
@@ -1362,6 +1381,12 @@ void (*pmr171_pll_tune)(uint32_t hz); // the receive LO on SPI4 (pmr171_pll_glue
 void (*pmr171_rx_after_lo)(uint32_t hz); // after it: expander 4, the BK4819 (pmr171_bk4819_glue.c)
 #endif
 
+#ifdef PMR171_BOARD
+void RadioManagement_SetHWFiltersForTune(uint32_t tune_freq)
+{
+    RadioManagement_SetHWFiltersForFrequency(tune_freq);
+}
+#endif
 static void RadioManagement_SetHWFiltersForFrequency(uint32_t freq)
 {
 #ifdef PMR171_BOARD

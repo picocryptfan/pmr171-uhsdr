@@ -30,28 +30,28 @@ static hop_t hop;
 static hoprun_t run;
 static uint8_t rkey[32];
 static uint16_t rdv, kid;
-static volatile uint8_t running, muted, retuned;
-static uint32_t saved_hz;                       /* the LO's frequency before Hop: put back at Hop off */
+static volatile uint8_t running, retuned;
+volatile uint8_t pmr171_hop_mute;              /* the hop's own mute: UHSDR's ts.audio_dac_muting_flag is never touched */
+static uint8_t pend_rx;                         /* Hop set on in TX: started by Poll back in receive */
+static volatile int32_t lo_off;                 /* UHSDR's dial-to-LO offset in RX (translate, CW offset, RIT), added to each cell */
 static const char *note;
 
-static void wipe(void *p, size_t n) { volatile uint8_t *v = p; while (n--) *v++ = 0; }
+#define PMR171_HOP_IRQn        CEC_IRQn         /* a spare vector: see PMR171_HOP_IRQHandler */
+#define PMR171_HOP_IRQHandler  CEC_IRQHandler
+void PMR171_HOP_IRQHandler(void);
 
-static uint64_t isr_tick_us(void)               /* the crypt glue's tick base, kept apart for the ISR */
-{
-    static uint32_t last;
-    static uint64_t hi;
-    const uint32_t t = HAL_GetTick();
-    if (t < last) hi += 1ull << 32;
-    last = t;
-    return (hi + t) * 1000ull;
-}
+static void wipe(void *p, size_t n) { volatile uint8_t *v = p; while (n--) *v++ = 0; }
 
 static void stop(void)
 {
     if (!running) return;
     running = 0;                                /* the ISR checks it first */
-    if (retuned && saved_hz) Pmr171Pll_Tune(saved_hz);
-    if (muted) { ts.audio_dac_muting_flag = false; muted = 0; }
+    if (retuned && ts.txrx_mode == TRX_MODE_RX) {   /* back to the dial's tune frequency; never in transmit */
+        const uint32_t t = RadioManagement_Dial2TuneFrequency(df.tune_new, TRX_MODE_RX);
+        RadioManagement_SetHWFiltersForTune(t);
+        Pmr171Pll_Tune(t);
+    }
+    pmr171_hop_mute = 0;
     retuned = 0;
     hop_end(&hop);
     wipe(rkey, sizeof rkey);
@@ -61,6 +61,7 @@ void Pmr171Hop_Changed(void)
 {
     stop();
     note = NULL;
+    pend_rx = 0;
     hs_clock_t *c = Pmr171Crypt_Clock();       /* Hop time and Hop hold into the clock (hs_init's fields; a fix is kept) */
     __disable_irq();
     c->mode = pmr171_hop_time;
@@ -68,6 +69,7 @@ void Pmr171Hop_Changed(void)
     if (hop_rate_ok(pmr171_hop_rate)) c->rate = pmr171_hop_rate;
     __enable_irq();
     if (!pmr171_hop_on) return;
+    if (ts.txrx_mode != TRX_MODE_RX) { pend_rx = 1; return; }   /* no retune in TX: start in receive */
     hop_settings_t s;
     hop_settings_default(&s, df.tune_new);
     s.on = 1; s.set = pmr171_hop_set; s.step_khz = pmr171_hop_step;
@@ -93,16 +95,36 @@ void Pmr171Hop_Changed(void)
     if (e != HOP_OK) { note = hop_err_text(e); pmr171_hop_on = 0; return; }   /* Hop stays off */
     kid = ki.id;
     hoprun_init(&run, c, &hop, rdv);
-    saved_hz = Pmr171Pll_LastHz();
+    lo_off = (int32_t)(RadioManagement_Dial2TuneFrequency(df.tune_new, TRX_MODE_RX) - df.tune_new);
+    HAL_NVIC_SetPriority(PMR171_HOP_IRQn, 15, 0);  /* the lowest, as PendSV: under audio DMA, the UARTs and SysTick */
+    HAL_NVIC_EnableIRQ(PMR171_HOP_IRQn);
     running = 1;
 }
 
 const char *Pmr171Hop_Note(void) { return note; }
 
-void Pmr171Hop_Tick1ms(void)
+int Pmr171Hop_DialTune(void)
+{
+    if (!running) return 0;
+    const int32_t off = (int32_t)(RadioManagement_Dial2TuneFrequency(df.tune_new, TRX_MODE_RX) - df.tune_new);
+    __disable_irq();
+    if (off != lo_off) { lo_off = off; run.have = 0; }   /* a mode, CW offset or RIT change: the next tick retunes */
+    __enable_irq();
+    return 1;
+}
+
+/* The retune runs here, not in SysTick (priority 0): SysTick only pends this interrupt. CEC_IRQn is
+ * HDMI-CEC's vector: no CEC on this board, the startup file's weak Default_Handler is the only other
+ * definition, and nothing else in the image enables it or sets it pending. HAL_GetTick advances in here. */
+void PMR171_HOP_IRQHandler(void)
 {
     if (!running) return;
-    const uint64_t now = isr_tick_us();
+    if (ts.txrx_mode != TRX_MODE_RX) {          /* no PLL word in TX; the next receive tick retunes */
+        run.have = 0;
+        pmr171_hop_mute = 0;
+        return;
+    }
+    const uint64_t now = Pmr171Crypt_TickUs();   /* the clock's own tick, so the anchors agree */
     hoprun_out_t o;
     hoprun_tick(&run, now, &o);
     if (o.retune) {
@@ -110,10 +132,9 @@ void Pmr171Hop_Tick1ms(void)
             pmr171_hop_diag.deferred++;
             run.have = 0;
         } else {
-            ts.audio_dac_muting_flag = true;
-            muted = 1;
+            pmr171_hop_mute = 1;
             const uint32_t c0 = DWT->CYCCNT;
-            Pmr171Pll_Tune(o.hz);
+            Pmr171Pll_Tune((uint32_t)((int32_t)o.hz + lo_off));   /* heard on the cell, as UHSDR tunes the dial */
             const uint32_t dc = DWT->CYCCNT - c0;
             retuned = 1;
             volatile pmr171_hop_diag_t *d = &pmr171_hop_diag;
@@ -128,7 +149,12 @@ void Pmr171Hop_Tick1ms(void)
             }
         }
     }
-    if (muted && !o.mute) { ts.audio_dac_muting_flag = false; muted = 0; }
+    if (!o.mute) pmr171_hop_mute = 0;
+}
+
+void Pmr171Hop_Tick1ms(void)
+{
+    if (running) NVIC_SetPendingIRQ(PMR171_HOP_IRQn);
 }
 
 int Pmr171Hop_TxRefuse(void)
@@ -160,6 +186,7 @@ void Pmr171Hop_Poll(int fresh)
     static uint8_t first = 1;
     static struct { uint8_t on, rate, time, synced; uint16_t n; uint32_t refused; } was;
     if (first) { first = 0; Pmr171Hop_Changed(); }      /* Hop on from the store: start after the config is read */
+    if (pend_rx && ts.txrx_mode == TRX_MODE_RX) Pmr171Hop_Changed();   /* set on in TX: start now */
     uint8_t t = 0, sy = 0;
     if (running) hs_hop_state(run.clk, Pmr171Crypt_TickUs(), &t, &sy);
     else hs_hop_state(Pmr171Crypt_Clock(), Pmr171Crypt_TickUs(), &t, &sy);

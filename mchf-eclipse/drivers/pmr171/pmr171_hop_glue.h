@@ -22,9 +22,15 @@ typedef struct {
 } pmr171_hop_diag_t;
 extern volatile pmr171_hop_diag_t pmr171_hop_diag;
 
+/* The hop's mute over a retune, its own flag: the audio driver ORs it with ts.audio_dac_muting_flag. */
+extern volatile uint8_t pmr171_hop_mute;
+#define PMR171_HOP_MUTE (pmr171_hop_mute != 0)
+
 void        Pmr171Hop_Changed(void);     /* a Hop row (or the Crypt key) changed: check the set, start or stop */
+int         Pmr171Hop_DialTune(void);    /* UHSDR's RX frequency change: 1 while Hop runs (the LO and band filters stay on
+                                          * the cell; the dial-to-LO offset is taken again), else 0 */
 const char *Pmr171Hop_Note(void);        /* why the last set was refused, else NULL */
-void        Pmr171Hop_Tick1ms(void);     /* SysTick: edges, mute, retune; nothing while Hop is off */
+void        Pmr171Hop_Tick1ms(void);     /* SysTick: pends the retune interrupt (CEC_IRQn, priority 15); nothing while Hop is off */
 void        Pmr171Hop_Poll(int fresh);   /* main loop (the crypt tick): HOP_STATE on change, fresh = on request */
 int         Pmr171Hop_TxRefuse(void);    /* 1 while Hop is on: the key-up is refused (counted) */
 void        Pmr171Hop_Words(char *mark, size_t nm, char *amber, size_t na);

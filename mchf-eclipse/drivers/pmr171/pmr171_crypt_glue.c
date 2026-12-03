@@ -11,6 +11,7 @@
 #include "hopsync.h"
 #include "pmr171_oproto_glue.h"
 #include "pmr171_hop_glue.h"
+#include "pmr171_crypt_clear.h"
 
 static int key_put(void *ctx, uint8_t slot, const uint8_t rec[KEYSLOT_REC])
 {
@@ -35,14 +36,15 @@ static struct cryptlink C;
 static bool up;
 static hs_clock_t clk;                          /* the one time base: TIME_SET, the RTC (and the hop glue later) */
 
-static uint64_t tick_us(void)                   /* HAL_GetTick in us, past its 49-day wrap */
+extern volatile uint64_t pmr171_ms64;          /* SysTick's ms count (stm32h7xx_it.c): never wraps */
+
+static uint64_t tick_us(void)                   /* the one tick of the crypt and hop glue, in us; safe in the hop ISR */
 {
-    static uint32_t last;
-    static uint64_t hi;
-    const uint32_t t = HAL_GetTick();
-    if (t < last) hi += 1ull << 32;
-    last = t;
-    return (hi + t) * 1000ull;
+    const uint32_t pm = __get_PRIMASK();
+    __disable_irq();                            /* SysTick can't land between the two halves */
+    const uint64_t ms = pmr171_ms64;
+    __set_PRIMASK(pm);
+    return ms * 1000ull;
 }
 
 void Pmr171Crypt_RtcSet(void)
@@ -114,12 +116,27 @@ uint16_t Pmr171Crypt_Seal(const uint8_t *f, uint16_t n, uint8_t *out, uint16_t m
     return 0;
 }
 
+static const char *clear_why;                   /* the last sender refused with Crypt on */
+static uint32_t clear_at;                       /* HAL ms of it, | 1: the strip shows it 3 s */
+uint32_t pmr171_crypt_clear_refused;
+
+int Pmr171Crypt_ClearRefuse(const char *why)
+{
+    if (!pmr171_crypt_on) return 0;
+    clear_why = why;
+    clear_at = HAL_GetTick() | 1u;
+    pmr171_crypt_clear_refused++;
+    return 1;
+}
+
 void Pmr171Crypt_Words(char *lock, size_t nl, char *rx, size_t nr)
 {
     struct cryptlink_state s;
     memset(&s, 0, sizeof s);
     cryptlink_state(cl_get(), &s);
     cryptlink_words(&s, lock, nl, rx, nr);
+    if (clear_at && HAL_GetTick() - clear_at < 3000u && nl) snprintf(lock, nl, "%s", clear_why);
+    else clear_at = 0;
 }
 
 void Pmr171Crypt_Tick(void)
