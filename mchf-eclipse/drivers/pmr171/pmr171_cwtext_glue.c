@@ -184,13 +184,17 @@ int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
 {
     struct oproto_msg b;
     const int d = dt_poll(now, &b);  /* both run their stop rules every pass; the modes rule out both pushing */
-    struct oproto_msg o;
-    const int v = Pmr171Olivia_Poll(now, &o);   /* Olivia's send, its own rules */
+    static struct oproto_msg o;      /* Olivia's push (its EOT or drop), kept until it goes */
+    static int v = -1;
+    struct oproto_msg o2;
+    const int v2 = Pmr171Olivia_Poll(now, &o2);   /* Olivia's send, its own rules */
+    if (v2 >= 0) { o = o2; v = v2; }
     const int c = ct_poll(now, a);
     if (c >= 0) return c;
     if (d >= 0) { *a = b; return d; }
-    if (v >= 0) *a = o;
-    return v;
+    const int p = v;
+    if (p >= 0) { *a = o; v = -1; }
+    return p;
 }
 
 static int ct_poll(uint32_t now, struct oproto_msg *a)
