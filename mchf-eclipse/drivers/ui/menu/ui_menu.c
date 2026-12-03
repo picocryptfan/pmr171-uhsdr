@@ -2886,6 +2886,11 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     case CONFIG_PMR171_CRYPT_KEY:   // slot 1-4; 1 by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_crypt_slot, 1, 4, CRYPT_SLOT_DEFAULT, 1);
         snprintf(options, 32, "%u", pmr171_crypt_slot);
+        if (var_change)
+        {
+            Pmr171Crypt_KeysChanged();  // as KEY_SET: the slots reload
+            Pmr171Hop_Changed();        // Hop restarts on the new slot's key and rendezvous
+        }
         break;
     case CONFIG_PMR171_CRYPT_RX:    // clear and sealed by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_crypt_rx, 0, 1, CRYPT_RX_DEFAULT, 1);
