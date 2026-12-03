@@ -594,7 +594,7 @@ static void draw_linked(void)
     text(6, 141, "The laptop has the full controls.", col(c->fg), bg, F11, 0);
     rect(0, 192, W, 32, sb);   /* two 16-row lines, 192-223, above the key bar */
     text(6, 205, "The laptop has the full screen.", col(c->dim), sb, F10, 0);   /* wrapped inside the screen */
-    text(6, 221, "The radio keys still work. Hold MENU for the apps.", col(c->dim), sb, F10, 0);
+    text(6, 221, "Keys still work. Hold MENU for the apps.", col(c->dim), sb, F10, 0);
 }
 
 /* ---- the key line (drawBar): rows 224-240 under each screen's own bottom line, UK_BAR_MS after

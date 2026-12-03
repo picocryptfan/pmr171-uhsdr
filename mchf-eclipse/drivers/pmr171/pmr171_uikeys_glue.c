@@ -532,7 +532,6 @@ static void apply(unsigned key, uint8_t kind, int arg)
     if (si >= 0)
         st.step = (uint8_t)si;
     limits();
-    st.modes = pmr171_mode_keys;
     st.mode_now = (uint8_t)Pmr171ModeKey_Now();
     const uk_out_t o = kind == 2u ? uk_double(&st, key, arg) : uk_press(&st, key, kind == 1u, arg);
     UiDriver_LcdBlankingStartTimer();
