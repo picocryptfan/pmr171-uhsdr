@@ -18,6 +18,7 @@
 #include "pmr171_sat_glue.h"
 #include "oproto.h"
 #include "sat.h"
+#include <stdio.h>
 #include <string.h>
 
 #define SAT_TICK_MS      250u
@@ -35,6 +36,12 @@ static uint32_t down_hz, up_hz, set_rx, last_ms;
 static uint8_t pend_split;                      /* started keyed: split waits for receive, as Hop's pend_rx */
 static const void *trk_band;                    /* the band tracked on: a band change stops the track */
 static const char *note;
+#define SAT_LIST_MS      60000u               /* SAT LIST: a sweep of the next passes at most once a minute */
+static struct { uint8_t row; struct sat_pass p; } rows[OPROTO_SAT_SLOTS];
+static struct sat_sgp4 list_sg;
+static uint8_t list_sweep, list_at, list_started;
+static uint32_t list_ms;
+static int32_t list_lat, list_lon;
 
 static uint32_t freq_delta(void)
 {
@@ -86,7 +93,7 @@ uint8_t Pmr171Sat_Set(uint8_t slot, const uint8_t *name, uint8_t name_len, const
     if (e == 0) e = sat_init(&t, &tle);
     if (e < 0) return (uint8_t)-e;
     if (on && slot == cur) stop(OPROTO_SAT_OFF);
-    slots[slot].used = 1; slots[slot].name_len = name_len;
+    slots[slot].used = 1; slots[slot].name_len = name_len; rows[slot].row = SAT_ROW_WAIT;
     memcpy(slots[slot].name, name, name_len); slots[slot].tle = tle;
     return 0;
 }
@@ -96,7 +103,7 @@ void Pmr171Sat_Clear(uint8_t slot)
     for (uint8_t i = 0; i < OPROTO_SAT_SLOTS; i++)
         if (slot == OPROTO_SAT_ALL || slot == i) {
             if (on && cur == i) stop(OPROTO_SAT_OFF);
-            slots[i].used = 0;
+            slots[i].used = 0; rows[i].row = SAT_ROW_WAIT;
         }
 }
 
@@ -155,7 +162,35 @@ void Pmr171Sat_Menu(uint8_t want)
 
 static int32_t iabs(int32_t x) { return x < 0 ? -x : x; }
 
-const char *Pmr171Sat_Tick(uint32_t ms)
+/* the time: the GPS fix's date, else the hop time base when it traces to GPS or the app's TIME_SET */
+static void fix_now(struct gps_fix *f)
+{
+    char grid[9];
+    memset(f, 0, sizeof *f);
+    (void)Pmr171Gps_Now(f, grid);
+}
+
+static uint8_t when(const struct gps_fix *f, double *jd)
+{
+    uint64_t u;
+    if (f->year >= 2000u) { *jd = sat_jd(f->year, f->month, f->day, f->utc_ms); return OPROTO_SAT_SRC_GPS; }
+    if (hs_utc_trusted(Pmr171Crypt_Clock(), Pmr171Crypt_TickUs(), &u)) {
+        *jd = SAT_JD_UNIX + (double)u / 86400000.0;
+        return hs_src_now(Pmr171Crypt_Clock(), Pmr171Crypt_TickUs()) == HS_SRC_GPS ? OPROTO_SAT_SRC_GPS : OPROTO_SAT_SRC_APP;
+    }
+    return OPROTO_SAT_SRC_NONE;
+}
+
+/* the position: the fix's, else the one sent in SAT_CTL */
+static uint8_t where(const struct gps_fix *f, int32_t *lat, int32_t *lon, int32_t *alt)
+{
+    if (f->fix) { *lat = f->lat_e7; *lon = f->lon_e7; *alt = f->alt_dm; return OPROTO_SAT_SRC_GPS; }
+    if (app_pos) { *lat = app_lat; *lon = app_lon; *alt = app_alt; return OPROTO_SAT_SRC_APP; }
+    return OPROTO_SAT_SRC_NONE;
+}
+
+
+static const char *track_tick(uint32_t ms)
 {
     if (!on) {
         const char *n = note;
@@ -163,29 +198,20 @@ const char *Pmr171Sat_Tick(uint32_t ms)
         if (fresh) { fresh = 0; Pmr171Oproto_PushSat(); }
         return n;
     }
-    if ((const void *)ts.band != trk_band) { stop(OPROTO_SAT_OFF); return Pmr171Sat_Tick(ms); }   /* a band key: not a turn */
+    if ((const void *)ts.band != trk_band) { stop(OPROTO_SAT_OFF); return track_tick(ms); }   /* a band key: not a turn */
     if (ms - last_ms < SAT_TICK_MS && !fresh) return NULL;
     last_ms = ms;
 
     struct gps_fix f;
-    char grid[9];
-    uint64_t u;
     double jd;
     int32_t lat, lon, alt;
-    memset(&f, 0, sizeof f);
-    (void)Pmr171Gps_Now(&f, grid);
-    if (f.year >= 2000u) { jd = sat_jd(f.year, f.month, f.day, f.utc_ms); tsrc = OPROTO_SAT_SRC_GPS; }
-    else if (hs_utc_trusted(Pmr171Crypt_Clock(), Pmr171Crypt_TickUs(), &u)) {
-        jd = SAT_JD_UNIX + (double)u / 86400000.0;
-        tsrc = hs_src_now(Pmr171Crypt_Clock(), Pmr171Crypt_TickUs()) == HS_SRC_GPS ? OPROTO_SAT_SRC_GPS : OPROTO_SAT_SRC_APP;
-    } else { tsrc = OPROTO_SAT_SRC_NONE; stop(OPROTO_SAT_NO_TIME); return Pmr171Sat_Tick(ms); }
-    if (f.fix) { lat = f.lat_e7; lon = f.lon_e7; alt = f.alt_dm; psrc = OPROTO_SAT_SRC_GPS; }
-    else if (app_pos) { lat = app_lat; lon = app_lon; alt = app_alt; psrc = OPROTO_SAT_SRC_APP; }
-    else { psrc = OPROTO_SAT_SRC_NONE; stop(OPROTO_SAT_NO_POS); return Pmr171Sat_Tick(ms); }
+    fix_now(&f);
+    if ((tsrc = when(&f, &jd)) == OPROTO_SAT_SRC_NONE) { stop(OPROTO_SAT_NO_TIME); return track_tick(ms); }
+    if ((psrc = where(&f, &lat, &lon, &alt)) == OPROTO_SAT_SRC_NONE) { stop(OPROTO_SAT_NO_POS); return track_tick(ms); }
 
     struct sat_obs o;
     sat_obs_set(&o, lat, lon, alt);
-    if (sat_look_at(&sg, &o, jd, &look) < 0) { stop(OPROTO_SAT_DECAYED); return Pmr171Sat_Tick(ms); }
+    if (sat_look_at(&sg, &o, jd, &look) < 0) { stop(OPROTO_SAT_DECAYED); return track_tick(ms); }
     rx_corr = (int32_t)(sat_rx_hz(down_hz, look.rate) - (int64_t)down_hz);
     tx_corr = up_hz ? (int32_t)(sat_tx_hz(up_hz, look.rate) - (int64_t)up_hz) : 0;
     if (!have_pass || jd >= pass_next) {   /* about 30 ms for a day's search, once a pass */
@@ -221,4 +247,79 @@ const char *Pmr171Sat_Tick(uint32_t ms)
     fresh = 0;
     Pmr171Oproto_PushSat();
     return NULL;
+}
+
+/* SAT LIST: each stored set's next pass, searched in the main loop (this tick, never the audio interrupt).
+ * A sweep starts at most once a minute and searches one set per call (a day at a 60 s step, about 30 ms);
+ * a pass still ahead or up is kept, so most sweeps search nothing. A move of the position over about
+ * 1 km, or a set replaced or cleared, searches again. */
+static void list_tick(uint32_t ms)
+{
+    if (!list_sweep) {
+        if (list_started && ms - list_ms < SAT_LIST_MS) return;
+        list_started = 1; list_ms = ms; list_sweep = 1; list_at = 0;
+    }
+    while (list_at < OPROTO_SAT_SLOTS && !slots[list_at].used) list_at++;
+    if (list_at >= OPROTO_SAT_SLOTS) { list_sweep = 0; return; }
+    const uint8_t i = list_at++;
+    struct gps_fix f;
+    struct sat_obs o;
+    double jd;
+    int32_t lat, lon, alt;
+    fix_now(&f);
+    if (when(&f, &jd) == OPROTO_SAT_SRC_NONE) { rows[i].row = SAT_ROW_NO_TIME; return; }
+    if (where(&f, &lat, &lon, &alt) == OPROTO_SAT_SRC_NONE) { rows[i].row = SAT_ROW_NO_POS; return; }
+    if (iabs(lat - list_lat) > 100000 || iabs(lon - list_lon) > 100000) {   /* 0.01 deg */
+        list_lat = lat; list_lon = lon;
+        for (uint8_t k = 0; k < OPROTO_SAT_SLOTS; k++) rows[k].row = SAT_ROW_WAIT;
+    }
+    if (rows[i].row == SAT_ROW_NO_ORBIT || (rows[i].row == SAT_ROW_PASS && jd < rows[i].p.set)) return;
+    if (sat_init(&list_sg, &slots[i].tle) < 0) { rows[i].row = SAT_ROW_NO_ORBIT; return; }
+    sat_obs_set(&o, lat, lon, alt);
+    const int r = sat_next_pass(&list_sg, &o, jd, jd + 1.0, 0.0, 60.0, &rows[i].p);
+    rows[i].row = r == 1 ? SAT_ROW_PASS : r == 0 ? SAT_ROW_NONE : SAT_ROW_NO_ORBIT;
+}
+
+const char *Pmr171Sat_Tick(uint32_t ms)
+{
+    list_tick(ms);
+    return track_tick(ms);
+}
+
+static uint8_t nth(uint8_t row)   /* SAT LIST's row'th stored set's slot, or OPROTO_SAT_SLOTS */
+{
+    for (uint8_t i = 0; i < OPROTO_SAT_SLOTS; i++)
+        if (slots[i].used && row-- == 0) return i;
+    return OPROTO_SAT_SLOTS;
+}
+
+uint8_t Pmr171Sat_Count(void)
+{
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < OPROTO_SAT_SLOTS; i++) n += slots[i].used;
+    return n;
+}
+
+void Pmr171Sat_RowText(uint8_t row, char *buf, uint8_t n)
+{
+    const uint8_t i = nth(row);
+    struct gps_fix f;
+    double jd = 0;
+    int32_t lat, lon, alt;
+    int r;
+    if (n == 0) return;
+    if (i >= OPROTO_SAT_SLOTS) { snprintf(buf, n, "No sets (the app)"); return; }
+    fix_now(&f);
+    if (when(&f, &jd) == OPROTO_SAT_SRC_NONE) r = SAT_ROW_NO_TIME;
+    else if (where(&f, &lat, &lon, &alt) == OPROTO_SAT_SRC_NONE) r = SAT_ROW_NO_POS;
+    else r = rows[i].row;
+    (void)sat_row_text(buf, n, (const char *)slots[i].name, slots[i].name_len, r, &rows[i].p, jd);
+}
+
+void Pmr171Sat_Pick(uint8_t row)
+{
+    const uint8_t i = nth(row);
+    if (i >= OPROTO_SAT_SLOTS) return;
+    if (i == last && down_hz) start(i, down_hz, up_hz);                  /* the last one: its downlink and uplink again */
+    else start(i, (uint32_t)(df.tune_new + freq_delta()), 0);         /* another: the dial is its downlink, no uplink */
 }

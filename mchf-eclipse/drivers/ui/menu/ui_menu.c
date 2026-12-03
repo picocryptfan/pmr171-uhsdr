@@ -3013,6 +3013,20 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     }
 #endif
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_sat_glue.c is in the CAT list
+    case CONFIG_PMR171_SAT_LIST: { // the stored sets, each with its next pass; DEFLT tracks the one shown
+        static uint8_t sat_row;
+        const uint8_t sat_n = Pmr171Sat_Count();
+        if (sat_row >= sat_n) sat_row = 0;
+        if (mode == MENU_PROCESS_VALUE_SETDEFAULT) {
+            if (sat_n) Pmr171Sat_Pick(sat_row);
+        } else if (sat_n) {
+            var_change = UiDriverMenuItemChangeUInt8(var, mode, &sat_row, 0, sat_n - 1, 0, 1);
+        }
+        Pmr171Sat_RowText(sat_row, options, 32);
+        break;
+    }
+#endif
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)   /* the crypt rows (crypt-glue) */
     case CONFIG_PMR171_CRYPT:       // sealed data on the packet paths; off by default
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_crypt_on, CRYPT_ON_DEFAULT, options, &clr);

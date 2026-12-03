@@ -530,6 +530,7 @@ const MenuDescriptor pmr171SetGroup[] =
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_STEPS, NULL, "TUNER STEPS", UiMenuDesc("The most readings a tune takes, 20-1000, 160 by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_STATE, NULL, "TUNER STATE", UiMenuDesc("Read only: bypassed, matched with its SWR, tuning with its readings, or no tuner on this board.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_SAT_TRACK, NULL, "SAT TRACK", UiMenuDesc("Satellite Doppler tracking, started from the app. OFF stops it; ON tracks the last satellite again.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_SAT_LIST, NULL, "SAT LIST", UiMenuDesc("The satellites sent from the app, each with its next pass: the rise in UTC and the peak elevation, or now while it is up. Turn to pick one; DEFLT tracks it, on the dial's frequency (the last one tracked keeps the app's downlink and uplink).") },
 #endif
 #ifndef PMR171_RX_ONLY  /* the APRS send: not in the receive-only image */
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_INT, NULL, "APRS BEACON", UiMenuDesc("In FM, the GPS position sent as an APRS beacon every 1-60 min from the FT8 STATION callsign, through the TX check; none without a fix, held while the channel is busy. Off by default.") },
