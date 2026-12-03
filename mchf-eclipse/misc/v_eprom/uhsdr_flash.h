@@ -81,6 +81,10 @@ int Pmr171Flash_ChanProgram(uint32_t addr, const uint32_t* words);   /* one 32-b
 int Pmr171Flash_ChanErase(uint32_t sector);
 int Pmr171Flash_ChanReadable(uint32_t addr);   /* 1: the flash word reads without a bus fault or double ECC error */
 int Pmr171Flash_Readable(uint32_t addr, uint32_t len);   /* 1: every flash word in sectors 10-14 reads; read only */
+/* Key slots 0-3, a 48-byte record each (firmware/keyslot): Get 1 present, 0 empty,
+ * -1 bad slot or no store; Put (rec NULL or rec[0] 0: clear) 0 or -1. */
+int Pmr171Flash_KeyGet(uint8_t slot, uint8_t rec[48]);
+int Pmr171Flash_KeyPut(uint8_t slot, const uint8_t rec[48]);
 uint32_t Pmr171Flash_EccCount(void);           /* bank-2 ECC flags found and cleared */
 #endif
 
