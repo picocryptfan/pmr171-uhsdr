@@ -680,7 +680,12 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_TUNER_TIME                    569     // PMR-171 tuner: time limit, 2-40 s (20)
 #define EEPROM_PMR171_TUNER_STEPS                   570     // PMR-171 tuner: readings / 10, 2-100 (16)
 #define EEPROM_PMR171_TUNER_MATCH                   571     // PMR-171 tuner: 12 bands' matches, 4 ids each (571-618), written by the tuner glue
-#define EEPROM_FIRST_UNUSED                         619		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_CRYPT                         619     // PMR-171 Crypt: sealed data on the packet paths, 0 off (default), 1 on (crypt-glue)
+#define EEPROM_PMR171_CRYPT_KEY                     620     // PMR-171 Crypt key: slot 1-4 (1)
+#define EEPROM_PMR171_CRYPT_RX                      621     // PMR-171 Crypt receive: 0 clear and sealed (default), 1 sealed only
+#define EEPROM_PMR171_OWN_ID                        622     // PMR-171 OWN ID: 1-255 (1)
+#define EEPROM_PMR171_TARGET_ID                     623     // PMR-171 Target ID: 0-255, 0 everyone (0)
+#define EEPROM_FIRST_UNUSED                         624		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

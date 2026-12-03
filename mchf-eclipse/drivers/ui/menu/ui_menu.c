@@ -51,6 +51,7 @@
 #include "pmr171_vox_glue.h"
 #include "pmr171_ft8_glue.h"
 #include "pmr171_aprs_glue.h"
+#include "pmr171_crypt_glue.h"
 #include "uiapps.h"
 #include "pmr171_uiapps_glue.h"
 #include "pmr171_fdv.h"
@@ -2877,6 +2878,28 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     case CONFIG_PMR171_TUNER_STATE: // read only
         txt_ptr = Pmr171Tuner_StatusText();
         break;
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   /* the crypt rows (crypt-glue) */
+    case CONFIG_PMR171_CRYPT:       // sealed data on the packet paths; off by default
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_crypt_on, CRYPT_ON_DEFAULT, options, &clr);
+        break;
+    case CONFIG_PMR171_CRYPT_KEY:   // slot 1-4; 1 by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_crypt_slot, 1, 4, CRYPT_SLOT_DEFAULT, 1);
+        snprintf(options, 32, "%u", pmr171_crypt_slot);
+        break;
+    case CONFIG_PMR171_CRYPT_RX:    // clear and sealed by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_crypt_rx, 0, 1, CRYPT_RX_DEFAULT, 1);
+        txt_ptr = pmr171_crypt_rx ? "SEALED ONLY" : "CLEAR+SEALED";
+        break;
+    case CONFIG_PMR171_OWN_ID:      // 1 by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_crypt_own, 1, 255, CRYPT_OWN_DEFAULT, 1);
+        snprintf(options, 32, "%3u", pmr171_crypt_own);
+        break;
+    case CONFIG_PMR171_TARGET_ID:   // 0 everyone by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_crypt_target, 0, 255, CRYPT_TARGET_DEFAULT, 1);
+        if (pmr171_crypt_target) snprintf(options, 32, "%3u", pmr171_crypt_target);
+        else txt_ptr = "ALL";
+        break;
+#endif
     case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tot_timer,
                 40, 61, PMR171_TOT_DEFAULT, 1);

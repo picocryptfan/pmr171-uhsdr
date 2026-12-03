@@ -40,9 +40,9 @@
 #define OP_RESERVE     256u       /* CDC room a stream frame leaves for replies */
 #define OP_NOTICE_MS   3000u      /* how long "control taken back" stays up */
 #ifdef PMR171_RX_ONLY
-#define OP_CAPS        0xBAE4Fu   /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8, 15 PACKET, 16 GPS, 17 JS8, 19 crypt (key slots) */
+#define OP_CAPS        0x1BAE4Fu  /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8, 15 PACKET, 16 GPS, 17 JS8, 19 crypt, 20 hop (HOP_STATE, TIME_SET) */
 #else
-#define OP_CAPS        0xFEE4Fu   /* and 14 FT8 sending, 18 JS8 sending */
+#define OP_CAPS        0x1FEE4Fu  /* and 14 FT8 sending, 18 JS8 sending */
 #endif
 #define LK_HOLD_MS     5000u      /* a link's held key is let go after this */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
@@ -560,6 +560,20 @@ int Pmr171Oproto_PushFt8(const struct oproto_msg *m)
     P = was;
     return any ? sent : -1;
 }
+/* CRYPT_STATE, HOP_STATE: to each session past HELLO; -1 when none, 0 when one had no room */
+int Pmr171Oproto_PushAll(const struct oproto_msg *m)
+{
+    struct op_port *const was = P;
+    int sent = 1, any = 0;
+    for (int i = 0; i < OP_PORTS; i++)
+        if (inited && ports[i].link.hello) {
+            any = 1;
+            P = &ports[i];
+            if (port_room() < 2u * OP_RESERVE || oproto_link_offer(&P->link, m, -1) == OPL_NOT_SENT) sent = 0;
+        }
+    P = was;
+    return any ? sent : -1;
+}
 /* DECODE (0x94) and PACKET (0x98) to each session that turned on settings or FT8; -1 when none */
 int Pmr171Oproto_PushDecode(const struct oproto_msg *m)
 {
@@ -902,6 +916,10 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         reply_send(m, seq);                 /* the frame as it goes; PACKET again when it is sent */
         break;
     }
+    case OP_TIME_SET:                       /* the app's UTC into the time base; no answer */
+        if (!Pmr171Oproto_InControl((int)(P - ports))) { send_error(OPE_LISTEN_ONLY, m->type, seq); break; }
+        Pmr171Crypt_TimeSet(m->u.time_set.utc_ms, m->u.time_set.rtt_ms);
+        break;
     case OP_KEY_LIST:                       /* the key slots; the link takes KEY_SET on USB and Bluetooth only, */
     case OP_KEY_SET:                        /* KEY_SET and KEY_CLEAR in control only, and wipes the master after */
     case OP_KEY_CLEAR: {
@@ -910,6 +928,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         const int e = keymsg_answer(Pmr171Crypt_Io(), m, &a);
         if (e) send_error((uint8_t)e, m->type, seq);
         else oproto_link_send(l, &a.msg, seq);
+        if (!e && m->type != OP_KEY_LIST) Pmr171Crypt_KeysChanged();   /* the held keys again */
         break;
     }
     case OP_PING: case OP_PONG: case OP_ERROR:

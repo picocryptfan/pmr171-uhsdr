@@ -41,6 +41,7 @@
 #ifndef APRS_GLUE_HOST
 #include "txprotect.h"
 #include "pmr171_txprotect_glue.h"
+#include "pmr171_crypt_glue.h"
 #endif
 #endif
 
@@ -157,6 +158,8 @@ static uint32_t t0, t_on, send_ms, f_on, bcn_last;
 static bool bcn_any;                            /* a beacon asked for TX since power-up, at bcn_last */
 static uint8_t frame[OPROTO_PACKET_MAX];
 static uint16_t flen;
+static uint8_t clr[OPROTO_PACKET_MAX];         /* the frame as given, for PACKET to the app once sent */
+static uint16_t clen;
 static uint8_t lv[(HDLC_TX_BITS(OPROTO_PACKET_MAX, APRS_PRE_MAX, APRS_TAIL_MAX) + 7u) / 8u];
 static struct afsk_mod M;
 static volatile uint8_t aud;                    /* 0 off, 1 keyed for a send: silence, 2 the samples */
@@ -207,6 +210,11 @@ static unsigned tail_of(uint8_t w) { return w == W_KISS ? acc_tail : APRS_TAIL; 
 
 static int start(uint8_t w, int port, uint32_t now)
 {
+    uint8_t err = 0;
+    memcpy(clr, frame, flen);
+    clen = flen;
+    flen = Pmr171Crypt_Seal(clr, clen, frame, sizeof frame, &err);   /* Crypt on: sealed, or refused here */
+    if (flen == 0u) return err;
     const size_t nb = hdlc_tx_build(frame, flen, pre_of(w), tail_of(w), lv, sizeof lv * 8u);
     struct afsk_cfg c;
     afsk_cfg_bell202(&c, (float)AUDIO_SAMPLE_RATE);
@@ -255,7 +263,7 @@ static void run(uint32_t now)
     if (env_freq() != f_on) { end(APRS_S_FREQ); return; }
     if (why == W_KISS && kiss_held + (now - t_on) >= env_tot_ms()) { end(APRS_S_HOLD); return; }
     if (aud_done) {
-        env_push(frame, flen);
+        env_push(clr, clen);
         end(APRS_S_DONE);
     } else if (now - t_on >= send_ms)
         end(APRS_S_TIME);                       /* the samples never ran out: the audio skipped the FM branch */

@@ -511,6 +511,11 @@ const MenuDescriptor pmr171SetGroup[] =
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_SYM, NULL, "APRS SYMBOL", UiMenuDesc("The map symbol of APRS beacons: car (the default), house, walker, bicycle, truck or boat.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_KISS_TNC, NULL, "KISS TNC", UiMenuDesc("In FM, frames from an APRS or packet program on USB or Bluetooth (KISS) are sent on the air through the TX check. Frames the radio decodes go to that program either way. Off by default.") },
 #endif
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_CRYPT, NULL, "CRYPT", UiMenuDesc("Packet frames sent sealed under the Crypt key's slot; a send with no key there, or an RNG fault, is refused, never sent in clear. Off by default.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_CRYPT_KEY, NULL, "CRYPT KEY", UiMenuDesc("The key slot, 1-4, that sealed frames go out under. 1 by default.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_CRYPT_RX, NULL, "CRYPT RECEIVE", UiMenuDesc("Clear and sealed frames (the default), or sealed only: clear frames are dropped.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_OWN_ID, NULL, "OWN ID", UiMenuDesc("This radio's id in sealed frames, 1-255; frames sent to another id are dropped. 1 by default.") },
+    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TARGET_ID, NULL, "TARGET ID", UiMenuDesc("The id sealed frames are sent to, 1-255, or 0 for everyone (the default).") },
     { MENU_PMR171_SET, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 #endif

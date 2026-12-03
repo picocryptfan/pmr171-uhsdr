@@ -47,6 +47,7 @@ uhsdr_bool Ft817Cat_CatPttActive(void);
 #ifdef PMR171_BOARD
 #include "pmr171_uart_glue.h"
 #include "pmr171_oproto_glue.h"
+#include "pmr171_crypt_glue.h"
 #include "pmr171_bt_glue.h"
 uhsdr_bool Ft817Cat_Cloning(void);
 #endif
@@ -897,6 +898,7 @@ void CatDriver_HandleProtocol(void)
      * the FT-817 driver's loop runs (through RadioManagement_Request_TxOn, as before). */
 #ifdef PMR171_BOARD
     Pmr171Oproto_Poll(CatDriver_GetInterfaceState() == CAT_CONNECTED);
+    Pmr171Crypt_Tick();                         /* the time base into sealed frames; CRYPT_STATE, HOP_STATE */
     rs232_poll();
 #endif
     pmr171_ft817_link.dev_state = ft817_port == CAT_IF_RS232 ? USBD_STATE_CONFIGURED
