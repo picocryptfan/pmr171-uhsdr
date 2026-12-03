@@ -4,4 +4,19 @@
 #define PMR171_CRYPT_GLUE_H
 #include "keyslot.h"
 const struct keyslot_io *Pmr171Crypt_Io(void);
+/* The settings (design §4), kept in the config store: Crypt (0 off, 1 on), Crypt key (slot 1-4),
+ * Crypt receive (0 clear and sealed, 1 sealed only), OWN ID (1-255), Target ID (0-255, 0 everyone). */
+extern uint8_t pmr171_crypt_on, pmr171_crypt_slot, pmr171_crypt_rx, pmr171_crypt_own, pmr171_crypt_target;
+#define CRYPT_ON_DEFAULT     0u
+#define CRYPT_SLOT_DEFAULT   1u
+#define CRYPT_RX_DEFAULT     0u
+#define CRYPT_OWN_DEFAULT    1u
+#define CRYPT_TARGET_DEFAULT 0u
+/* The key slots changed (KEY_SET, KEY_CLEAR): the held keys again. */
+void Pmr171Crypt_KeysChanged(void);
+/* A frame to send, sealed when Crypt is on (out may be f): its length, or 0 and *err the open
+ * protocol error (OPE_TX_REFUSED: no key, an RNG fault; OPE_BAD_VALUE: too long): nothing keys. */
+uint16_t Pmr171Crypt_Seal(const uint8_t *f, uint16_t n, uint8_t *out, uint16_t max, uint8_t *err);
+/* A received frame: 1 and *outn bytes to hand on (opened, or as heard), 0 dropped. */
+int Pmr171Crypt_Open(const uint8_t *f, uint16_t n, uint8_t *out, uint16_t max, uint16_t *outn);
 #endif

@@ -877,6 +877,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         const int e = keymsg_answer(Pmr171Crypt_Io(), m, &a);
         if (e) send_error((uint8_t)e, m->type, seq);
         else oproto_link_send(l, &a.msg, seq);
+        if (!e && m->type != OP_KEY_LIST) Pmr171Crypt_KeysChanged();   /* the held keys again */
         break;
     }
     case OP_PING: case OP_PONG: case OP_ERROR:

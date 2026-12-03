@@ -238,6 +238,8 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_menu_glue.c $(PMR171_FW)/menuwalk/menuwalk.c   # the menu over the open protocol
     SRC += drivers/pmr171/pmr171_crypt_glue.c $(PMR171_FW)/keyslot/keyslot.c $(PMR171_FW)/keyslot/keymsg.c $(PMR171_FW)/crypt/crypt.c $(PMR171_FW)/third_party/monocypher/src/monocypher.c $(PMR171_FW)/third_party/monocypher/src/optional/monocypher-ed25519.c   # the key slots, KEY_* (crypt cap bit 19), over Monocypher
     INC_DIRS += -I$(PMR171_FW)/keyslot -I$(PMR171_FW)/crypt -I$(PMR171_FW)/third_party/monocypher/src -I$(PMR171_FW)/third_party/monocypher/src/optional
+    SRC += $(PMR171_FW)/cryptdata/cryptdata.c $(PMR171_FW)/cryptlink/cryptlink.c $(PMR171_FW)/rng/rng.c   # sealed data on the packet paths (crypt-glue)
+    INC_DIRS += -I$(PMR171_FW)/cryptdata -I$(PMR171_FW)/cryptlink -I$(PMR171_FW)/rng
     SRC += drivers/pmr171/pmr171_oproto_glue.c $(PMR171_FW)/oproto/oproto.c $(PMR171_FW)/rtsrule/rtsrule.c $(PMR171_FW)/opctl/opctl.c $(PMR171_FW)/packet/kiss.c $(PMR171_FW)/packet/kissport.c   # the open protocol on USB; KISS beside it
     SRC += drivers/pmr171/pmr171_chan_glue.c $(PMR171_FW)/chanstore/chanstore.c $(PMR171_FW)/chanstore/chanimport.c $(PMR171_FW)/calib/calib.c $(PMR171_FW)/memmap/memmap.c   # channels in sectors 12-13, MEM
     SRC += drivers/pmr171/pmr171_chanui_glue.c $(PMR171_FW)/chanui/chanui.c $(PMR171_FW)/scan/scan.c   # channel mode, memory and band scan

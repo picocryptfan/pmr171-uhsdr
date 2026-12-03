@@ -15,6 +15,7 @@
 #include "oproto.h"
 #include "pmr171_oproto_glue.h"
 #include "pmr171_dec_glue.h"
+#include "pmr171_crypt_glue.h"
 
 #define DEC_DRAIN    1024u      /* samples a pass at most: 21 ms of FM audio, 85 ms at 12 kHz */
 #define DEC_FLUSH_MS 500u       /* a part-filled text or Hell record goes out after this */
@@ -61,6 +62,11 @@ static void dec_open(uint8_t mode, uint32_t rate)
 
 /* the packet record already sent as KISS: once, however long the links wait */
 static const struct decrx_rec *kissed;
+/* the packet record opened (Crypt receive, the Target ID filter): once, so a wait isn't a replay */
+static const struct decrx_rec *opened;
+static uint8_t ob[328];                     /* OPROTO_PACKET_MAX */
+static uint16_t obn;
+static int opass;
 
 /* one record a pass: sent, or dropped when no session wants it; kept when the link has no room */
 static void push_rec(void)
@@ -72,15 +78,24 @@ static void push_rec(void)
         m.type = OP_PACKET;
         m.u.packet.port = r->b[0];
         m.u.packet.flags = r->b[1];
-        m.u.packet.len = (uint16_t)(r->len - 2u);
-        m.u.packet.frame = r->b + 2;
+        if (opened != r) {
+            opass = Pmr171Crypt_Open(r->b + 2, (uint16_t)(r->len - 2u), ob, sizeof ob, &obn);
+            opened = r;
+        }
+        if (!opass) {                       /* dropped: sealed only, not for us, a bad tag, a replay */
+            decrx_pop(&D);
+            opened = kissed = NULL;
+            return;
+        }
+        m.u.packet.len = obn;
+        m.u.packet.frame = ob;
         if (kissed != r) {
             Pmr171Oproto_KissOut(m.u.packet.frame, m.u.packet.len);
             kissed = r;
         }
         if (Pmr171Oproto_PushDecode(&m) != 0) {
             decrx_pop(&D);
-            kissed = NULL;
+            kissed = opened = NULL;
         }
         return;
     }
