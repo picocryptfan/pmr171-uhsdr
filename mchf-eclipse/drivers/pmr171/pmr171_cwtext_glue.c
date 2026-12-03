@@ -33,7 +33,7 @@ static int ct_owner = -1;            /* the port whose text it is */
 static uint32_t ct_wait_ms, ct_push_ms;
 static uint8_t ct_had;               /* the last push saw text: one more when the queue empties */
 static uint8_t ct_inited;
-static uint8_t bc_on;                /* the beacon runs */
+static volatile uint8_t bc_on;       /* the beacon runs; the interrupt reads it */
 static volatile uint8_t ct_dropped;  /* the interrupt saw TX drop under a send */
 static volatile uint8_t ct_keyed;    /* the send keyed an element since it asked for TX */
 static uint8_t ct_asked;             /* the send asked for TX and hasn't let it go */
@@ -102,6 +102,7 @@ int Pmr171CwText_Tick(void)
     const struct cwt_out o = cwt_step(&snd, HAL_GetTick());
     if (o.down) ct_keyed = 1;
     if (!o.sending) {
+        if (bc_on) return 0;         /* between beacon passes: key up, TX held, still CT_RUN so a drop is seen */
         ct_state = CT_IDLE;          /* done: the break timer takes it back to receive */
         return -1;
     }
@@ -159,8 +160,23 @@ int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
         ct_dropped = 0;
         bc_on = 0;                   /* a protection or a take-back ends the beacon too */
     }
-    if (bc_on && !cwt_sending(&snd) && ct_state == CT_IDLE && Pmr171CwBeacon_Start() != NULL)
-        bc_on = 0;                   /* the next pass: refused, or the mode left CW */
+    if (bc_on && !cwt_sending(&snd) && ct_state == CT_RUN) {
+        if (ts.txrx_mode != TRX_MODE_TX)
+            bc_on = 0;               /* TX dropped before the interrupt saw it: the stop rule below */
+        else if (Pmr171CwBeacon_Start() != NULL)
+            bc_on = 0;               /* the next pass: refused, or the mode left CW; the break timer ends TX */
+        else {                       /* the next pass in the same TX, at the settings now */
+            struct cwt_cfg c;
+            ct_cfg(&c);
+            const uint32_t primask = __get_PRIMASK();
+            __disable_irq();
+            if (snd.phase == 0) {
+                (void)cwt_times(&c, &snd.tm);
+                snd.mode = c.mode;
+            }
+            __set_PRIMASK(primask);
+        }
+    }
     if (cwt_sending(&snd)) {
         const bool op = Board_PttDahLinePressed() || Board_DitLinePressed();  /* the radio's own PTT or key */
         bool stop = ts.dmod_mode != DEMOD_CW                          /* the mode left CW */
