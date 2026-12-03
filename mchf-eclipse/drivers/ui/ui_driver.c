@@ -3595,12 +3595,20 @@ static bool UiDriver_CheckFrequencyEncoder()
 			&& ts.frequency_lock == false)
 	{
 		// allow tuning only if in rx mode, no freq lock,
+#ifdef PMR171_BOARD
+		if (delta_t > (int)UITIME_ENC_RESET_MS)
+		{
+			enc_speed_avg = 0;    // a pause: a new turn
+		}
+		enc_speed = uitime_enc_speed((uint32_t)delta_t, pot_diff);   // 80, 160, 300 = 8, 16, 30 detents/s
+#else
 		if (delta_t > 300)
 		{
 			enc_speed_avg = 0;    //when leaving speedy turning set avg_speed to 0
 		}
 
 		enc_speed = div(4000,delta_t).quot*pot_diff;  // app. 4000 tics per second -> calc. enc. speed.
+#endif
 
 		if (enc_speed > 500)
 		{
