@@ -66,13 +66,6 @@ enum
 	MENU_CW_DECODER_USE_3_GOERTZEL,
 	MENU_CW_DECODER_SNAP_ENABLE,
 	MENU_CW_DECODER_SHOW_CW_LED,
-    MENU_CW_BEACON_MODE,        // PMR-171: the QRSS and DFCW beacon (full image)
-    MENU_CW_BEACON_DOT,
-    MENU_CW_BEACON_RUN,
-    MENU_CW_KOCH_LESSON,        // PMR-171: the Koch sender (both images)
-    MENU_CW_KOCH_WPM,
-    MENU_CW_KOCH_EFF,
-    MENU_CW_KOCH_RUN,
     MENU_TCXO_MODE,
     MENU_TCXO_C_F,
     MENU_SCOPE_SPEED,
@@ -406,6 +399,9 @@ enum
     CONFIG_PMR171_SAT_LIST,   // the satellites' next passes (sat-2), after the rest
 #endif
 #endif
+    // PMR-171: the CW beacon (full image) and Koch (both images) rows, after the rest so no earlier id moves
+    MENU_CW_BEACON_MODE, MENU_CW_BEACON_DOT, MENU_CW_BEACON_RUN,
+    MENU_CW_KOCH_LESSON, MENU_CW_KOCH_WPM, MENU_CW_KOCH_EFF, MENU_CW_KOCH_RUN,
     MAX_RADIO_CONFIG_ITEM   // Number of radio configuration menu items - This must ALWAYS remain as the LAST item!
 };
 
