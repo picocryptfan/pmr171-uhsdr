@@ -872,6 +872,7 @@ void CatDriver_HandleProtocol(void)
 #ifdef PMR171_BOARD
     Pmr171Fm_Poll();       /* broadcast FM: the chip's start-up, STC and status polls */
     Pmr171Lights_Poll();   /* the fan rule; PG12 set up on the first pass */
+    Pmr171Oproto_PassStart();   /* review-pf2b: the protocol's per-pass caps, once a pass (ServiceMid polls it too) */
 #endif
 
     cat_usb_service();
