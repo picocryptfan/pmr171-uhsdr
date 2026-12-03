@@ -280,10 +280,10 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
 $(JS8_TAB): $(PMR171_FW)/../tools/js8/gen_tables.py
 	mkdir -p $(dir $@)
 	python3 -I $< $(PMR171_FW)/third_party/js8call $@ --words 10800
-    SRC += drivers/pmr171/pmr171_dec_glue.c $(PMR171_FW)/decrx/decrx.c $(PMR171_FW)/fsk/fsk.c $(PMR171_FW)/navtex/navtex.c $(PMR171_FW)/dsc/dsc.c $(PMR171_FW)/hell/hell.c $(PMR171_FW)/sstv/sstv.c $(PMR171_FW)/sstv/sstv_rx.c $(PMR171_FW)/wefax/wefax_rx.c $(PMR171_FW)/fmdisc/fmdisc.c $(PMR171_FW)/packet/afsk.c $(PMR171_FW)/packet/ax25.c   # NavTex, DSC, Feld Hell, APRS receive
+    SRC += drivers/pmr171/pmr171_dec_glue.c $(PMR171_FW)/decrx/decrx.c $(PMR171_FW)/fsk/fsk.c $(PMR171_FW)/navtex/navtex.c $(PMR171_FW)/dsc/dsc.c $(PMR171_FW)/hell/hell.c $(PMR171_FW)/sstv/sstv.c $(PMR171_FW)/sstv/sstv_rx.c $(PMR171_FW)/wefax/wefax_rx.c $(PMR171_FW)/packet/afsk.c $(PMR171_FW)/packet/ax25.c   # NavTex, DSC, Feld Hell, APRS receive
     INC_DIRS += -iquote $(PMR171_FW)/fsk   # our fsk.h ahead of FreeDV's (drivers/freedv/fsk.h, found there first by its own files)
     SRC += drivers/pmr171/pmr171_aprs_glue.c $(PMR171_FW)/packet/beacon.c $(PMR171_FW)/packet/aprs.c   # APRS sending: beacons and link frames on FM
-    INC_DIRS += -I$(PMR171_FW)/decrx -I$(PMR171_FW)/fsk -I$(PMR171_FW)/navtex -I$(PMR171_FW)/dsc -I$(PMR171_FW)/hell -I$(PMR171_FW)/packet -I$(PMR171_FW)/sstv -I$(PMR171_FW)/wefax -I$(PMR171_FW)/fmdisc
+    INC_DIRS += -I$(PMR171_FW)/decrx -I$(PMR171_FW)/fsk -I$(PMR171_FW)/navtex -I$(PMR171_FW)/dsc -I$(PMR171_FW)/hell -I$(PMR171_FW)/packet -I$(PMR171_FW)/sstv -I$(PMR171_FW)/wefax
     INC_DIRS += -I$(PMR171_FW)/menuwalk -I$(PMR171_FW)/oproto -I$(PMR171_FW)/rtsrule -I$(PMR171_FW)/opctl -I$(PMR171_FW)/chanstore -I$(PMR171_FW)/calib -I$(PMR171_FW)/memmap -I$(PMR171_FW)/chanui -I$(PMR171_FW)/scan
   endif
 endif
