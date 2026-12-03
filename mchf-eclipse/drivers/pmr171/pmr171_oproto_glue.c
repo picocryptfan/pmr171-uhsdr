@@ -51,7 +51,7 @@
 #ifdef PMR171_RX_ONLY
 #define OP_CAPS        0x1BAE4Fu  /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8, 15 PACKET, 16 GPS, 17 JS8, 19 crypt, 20 hop (HOP_STATE, TIME_SET) */
 #else
-#define OP_CAPS        0x1FFE6Fu  /* and 5 text to send (TEXT_SEND, the CW keyer), 12 the text queue (TEXT_STATE), 14 FT8 sending, 18 JS8 sending */
+#define OP_CAPS        0x1FFE6Fu  /* and 5 text to send (TEXT_SEND: the CW keyer, RTTY, PSK), 12 the text queue (TEXT_STATE), 14 FT8 sending, 18 JS8 sending */
 #endif
 #define LK_HOLD_MS     5000u      /* a link's held key is let go after this */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */

@@ -4,7 +4,8 @@
  * keying does, so the shaping, break-in, the TX check and every protection stay UHSDR's.
  * The main loop asks for TX and applies the stop rules. The audio interrupt steps the sender once a
  * block only while the radio is in TX, so the send's clock starts with TX up and the first element
- * is whole. TX only: none of this is in the receive-only image. */
+ * is whole. TEXT_SEND targets 2 (RTTY) and 3 (PSK) go through UHSDR's digital buffer with the same
+ * rules (dt_ below). TX only: none of this is in the receive-only image. */
 #include <stdint.h>
 #include "uhsdr_board.h"
 #include "pmr171_cwtext_glue.h"
@@ -20,6 +21,7 @@ uint8_t pmr171_cw_beacon_dot = PMR171_CW_BEACON_DOT_DEFAULT;
 #include "pmr171_oproto_glue.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_ft8_glue.h"
+#include "uhsdr_digi_buffer.h"
 
 #define CT_TARGET   1u      /* TEXT_SEND's CW keyer */
 #define CT_WAIT_MS  1500u   /* no TX this long after asking: the TX check refused it, the queue goes */
@@ -38,6 +40,9 @@ static volatile uint8_t ct_dropped;  /* the interrupt saw TX drop under a send *
 static volatile uint8_t ct_keyed;    /* the send keyed an element since it asked for TX */
 static uint8_t ct_asked;             /* the send asked for TX and hasn't let it go */
 static const char *bc_start(bool next);
+static int dt_send(int port, uint8_t target, uint8_t flags, const uint8_t *text, uint16_t len);
+static void dt_state_msg(uint8_t target, struct oproto_msg *a);
+static int dt_poll(uint32_t now, struct oproto_msg *a);
 
 static uint8_t ct_wpm(void)
 {
@@ -115,8 +120,10 @@ int Pmr171CwText_Tick(void)
 
 int Pmr171CwText_Send(int port, uint8_t target, uint8_t flags, const uint8_t *text, uint16_t len)
 {
-    if (target != CT_TARGET)       /* RTTY and PSK have no queue here; their stop has nothing to stop */
-        return (flags == OPROTO_TS_CLEAR && len == 0) ? 0 : OPE_BAD_VALUE;
+    if (target == 2 || target == 3)
+        return dt_send(port, target, flags, text, len);
+    if (target != CT_TARGET)
+        return OPE_BAD_VALUE;
     ct_init();
     if (bc_on) {                     /* the beacon holds the sender: its row, or its own port's stop */
         if (port != ct_owner || ct_owner < 0 || !(flags & OPROTO_TS_CLEAR)) return OPE_BUSY;
@@ -150,6 +157,10 @@ int Pmr171CwText_Send(int port, uint8_t target, uint8_t flags, const uint8_t *te
 
 void Pmr171CwText_State(uint8_t target, struct oproto_msg *a)
 {
+    if (target == 2 || target == 3) {
+        dt_state_msg(target, a);
+        return;
+    }
     const bool cw = target == CT_TARGET;
     const uint16_t n = cw ? snd.count : 0u;
     memset(a, 0, sizeof *a);
@@ -160,7 +171,19 @@ void Pmr171CwText_State(uint8_t target, struct oproto_msg *a)
     a->u.text_state.room = cw ? (uint16_t)(CWT_QUEUE - n) : 0u;
 }
 
+static int ct_poll(uint32_t now, struct oproto_msg *a);
+
 int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
+{
+    struct oproto_msg b;
+    const int d = dt_poll(now, &b);  /* both run their stop rules every pass; the modes rule out both pushing */
+    const int c = ct_poll(now, a);
+    if (c >= 0) return c;
+    if (d >= 0) *a = b;
+    return d;
+}
+
+static int ct_poll(uint32_t now, struct oproto_msg *a)
 {
     if (!ct_inited) return -1;
     if (ct_dropped) {
@@ -277,6 +300,160 @@ void Pmr171CwBeacon_Stop(void)
 }
 
 int Pmr171CwBeacon_Running(void) { return bc_on; }
+
+/* RTTY and PSK text: UHSDR's digital buffer (uhsdr_digi_buffer.c), which rtty.c and psk.c read in the
+ * audio interrupt while in TX. The audio interrupt is its one reader; the writers (this, the radio's
+ * keyboard and macros) are all in the main loop, and this glue's appends and resets run with IRQs off
+ * (an append is at most 126 characters, a few microseconds), so the reader sees all of a send or none
+ * and never an index half moved. The modulators ask TX off at an EOT (0x04) and idle while the buffer
+ * is empty, so the main loop puts the EOT when the buffer runs dry; text in the moment between that and
+ * TX off is BUSY (the EOT can't be taken back). The stop rules are typed CW's. */
+#define DT_RING     128u     /* DIGIMODES_TX_BUFFER_SIZE: it holds 127 */
+#define DT_ROOM     126u     /* one kept for the EOT */
+#define DT_EOT      0x04u
+#define DT_STALL_MS 3000u    /* in TX with the buffer not moving this long (the macro screen holds it) */
+
+static volatile uint8_t dt_on;        /* a send's text is queued or going out; the EXTI's press clears it */
+static volatile uint8_t dt_state;     /* CT_IDLE, CT_WAIT, CT_RUN */
+static volatile uint8_t dt_asked;     /* it asked for TX and hasn't let it go */
+static uint8_t dt_target, dt_held, dt_eot, dt_had, dt_last;
+static int dt_owner = -1;
+static uint32_t dt_wait_ms, dt_moved_ms, dt_push_ms;
+
+static bool dt_mode_ok(uint8_t target)
+{
+    return ts.dmod_mode == DEMOD_DIGI
+        && ts.digital_mode == (target == 2 ? DigitalMode_RTTY : DigitalMode_BPSK);
+}
+
+static uint16_t dt_queued(void)
+{
+    const uint16_t n = DigiModes_TxBufferHasData();
+    return dt_eot && n ? (uint16_t)(n - 1u) : n;   /* the EOT, last, is no text */
+}
+
+/* the queue emptied, the send ended; TX let go if it asked, pending or up, unless the operator's own
+ * PTT or key stopped it. Also from the EXTI's press. */
+static void dt_cancel(bool drop)
+{
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    if (dt_on) {
+        DigiModes_TxBufferReset();
+        if (dt_asked && drop)
+            RadioManagement_Request_TxOff();
+    }
+    dt_on = 0;
+    dt_state = CT_IDLE;
+    dt_asked = 0;
+    dt_held = 0;
+    dt_eot = 0;
+    __set_PRIMASK(primask);
+}
+
+static int dt_send(int port, uint8_t target, uint8_t flags, const uint8_t *text, uint16_t len)
+{
+    const bool stop = flags == OPROTO_TS_CLEAR && len == 0;   /* any link's, no control needed */
+    if (dt_on && port != dt_owner && !stop) return OPE_BUSY;  /* another link's send */
+    if (flags & OPROTO_TS_CLEAR)
+        dt_cancel(true);
+    if (len == 0) {
+        if ((flags & OPROTO_TS_NOW) && dt_on) dt_held = 0;
+        return 0;
+    }
+    if (!dt_mode_ok(target) || Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK)
+        return OPE_TX_REFUSED;       /* the wrong mode for the target, TX lock, the TX range */
+    if (dt_eot || len > DT_ROOM) return OPE_BUSY;
+    uint8_t buf[DT_ROOM];
+    for (uint16_t i = 0; i < len; i++) {
+        const uint8_t c = text[i];   /* no EOT or other control in the text: it would end TX */
+        buf[i] = (c < 0x20u && c != '\r' && c != '\n') || c >= 0x7Fu ? (uint8_t)' ' : c;
+    }
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    const bool fits = DigiModes_TxBufferHasData() + len <= DT_ROOM;
+    const bool was = dt_on;
+    if (fits) {
+        for (uint16_t i = 0; i < len; i++)
+            (void)DigiModes_TxBufferPutChar(buf[i], KeyBoard);
+        dt_on = 1;
+        dt_target = target;
+    }
+    __set_PRIMASK(primask);
+    if (!fits) return OPE_BUSY;      /* all of it or nothing */
+    dt_owner = port;
+    if (flags & OPROTO_TS_NOW) dt_held = 0;
+    else if (!was) dt_held = 1;      /* type-ahead: it waits for a send now */
+    return 0;
+}
+
+static void dt_state_msg(uint8_t target, struct oproto_msg *a)
+{
+    const bool ok = dt_mode_ok(target);
+    const uint16_t n = ok ? dt_queued() : 0u;
+    memset(a, 0, sizeof *a);
+    a->type = OP_TEXT_STATE;
+    a->u.text_state.target = target;
+    a->u.text_state.queued = dt_on && dt_target == target ? n : 0u;
+    a->u.text_state.room = ok && !dt_eot && n < DT_ROOM ? (uint16_t)(DT_ROOM - n) : 0u;
+}
+
+static int dt_poll(uint32_t now, struct oproto_msg *a)
+{
+    if (dt_on) {
+        const bool tx = ts.txrx_mode == TRX_MODE_TX;
+        const uint8_t n = DigiModes_TxBufferHasData();
+        if (n != dt_last) { dt_last = n; dt_moved_ms = now; }
+        if (dt_state == CT_WAIT && tx) { dt_state = CT_RUN; dt_moved_ms = now; }
+        const bool op = Board_PttDahLinePressed() || Board_DitLinePressed();
+        const bool stop = !dt_mode_ok(dt_target)                         /* the mode changed */
+            || op                                                        /* the radio's own PTT or key */
+            || !Pmr171Oproto_InControl(dt_owner)                         /* session ended, control taken back */
+            || (dt_state == CT_RUN && !tx && !(dt_eot && n == 0))        /* TX dropped: a protection, the TX timer */
+            || (dt_state == CT_WAIT && !tx && (int32_t)(now - dt_wait_ms) >= (int32_t)CT_WAIT_MS)   /* refused */
+            || (dt_state == CT_RUN && tx && (int32_t)(now - dt_moved_ms) >= (int32_t)DT_STALL_MS);
+        if (stop) {
+            dt_cancel(!op);
+        } else if (dt_state == CT_RUN && !tx) {
+            dt_on = 0;               /* the EOT ended it: the modulator let TX go */
+            dt_state = CT_IDLE;
+            dt_asked = 0;
+            dt_eot = 0;
+        } else if (dt_state == CT_RUN && n == 0 && !dt_eot) {
+            const uint32_t primask = __get_PRIMASK();
+            __disable_irq();
+            (void)DigiModes_TxBufferPutChar(DT_EOT, KeyBoard);
+            dt_eot = 1;
+            __set_PRIMASK(primask);
+        } else if (dt_state == CT_IDLE && !dt_held) {
+            if (Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK) {
+                dt_cancel(false);    /* the policy changed while it waited: nothing asked yet */
+            } else {
+                const uint32_t primask = __get_PRIMASK();
+                __disable_irq();
+                if (dt_on) {         /* the EXTI's press takes back both or neither */
+                    dt_state = CT_WAIT;
+                    dt_wait_ms = now;
+                    RadioManagement_Request_TxOn();   /* the TX check again in RadioManagement_SwitchTxRx */
+                    dt_asked = 1;
+                }
+                __set_PRIMASK(primask);
+            }
+        }
+    }
+    if (dt_owner < 0) return -1;
+    if (dt_on) {
+        if ((int32_t)(now - dt_push_ms) < (int32_t)CT_PUSH_MS) return -1;
+        dt_had = 1;
+    } else if (dt_had) {
+        dt_had = 0;                  /* the queue emptied */
+    } else {
+        return -1;
+    }
+    dt_push_ms = now;
+    dt_state_msg(dt_target, a);
+    return dt_owner;
+}
 #endif /* !PMR171_RX_ONLY */
 
 /* The operator's PTT or key: the hook every automatic sender listens to. */
@@ -293,6 +470,11 @@ void Pmr171Ptt_Press(void)
         ct_cancel(false);            /* key up at the next audio block's tick */
         if (asked)
             ts.ptt_req = false;      /* the send's own TX request, not yet taken */
+    }
+    if (dt_on) {                     /* RTTY or PSK text: emptied, so the press doesn't send it */
+        if (dt_state == CT_WAIT && ts.txrx_mode != TRX_MODE_TX)
+            ts.ptt_req = false;
+        dt_cancel(false);
     }
 #endif
 }
