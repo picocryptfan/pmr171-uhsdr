@@ -35,6 +35,10 @@ static uint8_t pend_rx;                         /* Hop set on in TX: started by 
 static volatile int32_t lo_off;                 /* UHSDR's dial-to-LO offset in RX (translate, CW offset, RIT), added to each cell */
 static const char *note;
 
+#define PMR171_HOP_IRQn        CEC_IRQn         /* a spare vector: see PMR171_HOP_IRQHandler */
+#define PMR171_HOP_IRQHandler  CEC_IRQHandler
+void PMR171_HOP_IRQHandler(void);
+
 static void wipe(void *p, size_t n) { volatile uint8_t *v = p; while (n--) *v++ = 0; }
 
 static uint64_t isr_tick_us(void)               /* the crypt glue's tick base, kept apart for the ISR */
@@ -101,6 +105,8 @@ void Pmr171Hop_Changed(void)
     kid = ki.id;
     hoprun_init(&run, c, &hop, rdv);
     lo_off = (int32_t)(RadioManagement_Dial2TuneFrequency(df.tune_new, TRX_MODE_RX) - df.tune_new);
+    HAL_NVIC_SetPriority(PMR171_HOP_IRQn, 15, 0);  /* the lowest, as PendSV: under audio DMA, the UARTs and SysTick */
+    HAL_NVIC_EnableIRQ(PMR171_HOP_IRQn);
     running = 1;
 }
 
@@ -116,7 +122,10 @@ int Pmr171Hop_DialTune(void)
     return 1;
 }
 
-void Pmr171Hop_Tick1ms(void)
+/* The retune runs here, not in SysTick (priority 0): SysTick only pends this interrupt. CEC_IRQn is
+ * HDMI-CEC's vector: no CEC on this board, the startup file's weak Default_Handler is the only other
+ * definition, and nothing else in the image enables it or sets it pending. HAL_GetTick advances in here. */
+void PMR171_HOP_IRQHandler(void)
 {
     if (!running) return;
     if (ts.txrx_mode != TRX_MODE_RX) {          /* no PLL word in TX; the next receive tick retunes */
@@ -151,6 +160,11 @@ void Pmr171Hop_Tick1ms(void)
         }
     }
     if (muted && !o.mute) { ts.audio_dac_muting_flag = false; muted = 0; }
+}
+
+void Pmr171Hop_Tick1ms(void)
+{
+    if (running) NVIC_SetPendingIRQ(PMR171_HOP_IRQn);
 }
 
 int Pmr171Hop_TxRefuse(void)
