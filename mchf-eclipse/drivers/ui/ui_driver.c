@@ -20,6 +20,7 @@
 #ifdef PMR171_BOARD
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uimodes_glue.h"
+#include "pmr171_version.h"
 #endif
 #ifdef PMR171_BOARD
 #include "pmr171_expander_glue.h"
@@ -6253,15 +6254,13 @@ static void Pmr171_StartupLine(const char* label, const char* status, uint16_t c
 static void Pmr171_StartupScreen(void)
 {
     char tx[64];
-    uint32_t clr;
     static const uint8_t peak[] = { 1, 1, 2, 3, 5, 13, 5, 3, 2, 1, 1 };   /* the mark: one carrier, in the waterfall's amber */
 
     UiLcdHy28_DrawFullRect(0, 0, 240, 320, SU_BG);
     Pmr171_StartupStrip("Starting up", SU_AMB, false);
     for (uint16_t i = 0; i < sizeof peak; i++) { UiLcdHy28_DrawFullRect(16 + 2 * i, 48 - peak[i], peak[i], 2, SU_AMB); }
     Pmr171Font_Print(44, 24, "Open firmware", SU_FG, SU_BG, P171_FONT_28B);
-    int n = snprintf(tx, sizeof tx, "version %s", UiMenu_GetSystemInfo(&clr, INFO_FW_VERSION));
-    if (PMR171_FORK_COMMIT[0] && n > 0 && (size_t)n < sizeof tx) { snprintf(tx + n, sizeof tx - n, "   fork %s", PMR171_FORK_COMMIT); }
+    snprintf(tx, sizeof tx, "version %s", Pmr171_FirmwareName());   /* a release's name, or dev and the fork's commit */
     Pmr171Font_Print(16, 58, tx, SU_DIM, SU_BG, P171_FONT_13);
     UiLcdHy28_DrawFullRect(16, 76, 1, 288, SU_FAINT);
     for (int i = 0; i < SU_CHECKS; i++) { Pmr171_StartupSet(i, "\xE2\x80\xA6", SU_DIM); Pmr171_StartupRow(SU_ROW0 + 16 * i, su_label[i], su_status[i], SU_DIM); }
@@ -6274,7 +6273,8 @@ static void Pmr171_StartupScreen(void)
 #endif
     Pmr171_StartupSet(SU_PA, RadioManagement_IsTxDisabled() ? "TX off" : "not checked", SU_DIM);
     Pmr171_StartupSet(SU_PANEL, "ok", SU_DIM);
-    Pmr171Font_Print(16, 226, "based on UHSDR, GPLv3", SU_DIM, SU_BG, P171_FONT_13);
+    snprintf(tx, sizeof tx, "based on UHSDR %s, GPLv3", UHSDR_VERSION+4);
+    Pmr171Font_Print(16, 226, tx, SU_DIM, SU_BG, P171_FONT_13);
     startUpScreen_nextLineY = SU_ROW0 + 16 * SU_CHECKS;
 }
 /* The five checks, once they have run */
