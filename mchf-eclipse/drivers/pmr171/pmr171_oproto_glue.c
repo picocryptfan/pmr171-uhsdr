@@ -27,6 +27,7 @@
 #include "oproto.h"
 #include "keymsg.h"
 #include "pmr171_crypt_glue.h"
+#include "pmr171_sat_glue.h"
 #include "gps.h"                /* after UHSDR's headers: its <stdbool.h> would change their bool */
 #include "rtsrule.h"
 #include "opctl.h"
@@ -642,6 +643,14 @@ static void ft8_push_state(void)
 #endif
 }
 
+/* SAT_STATE (cap bit 25): to the port being served (after HELLO, on taking control) */
+static void sat_push_here(void)
+{
+    static struct oproto_msg a;
+    Pmr171Sat_State(&a);
+    oproto_link_send(&P->link, &a, -1);
+}
+
 /* TUNER_STATE (cap bit 23): to the port being served (after HELLO, on taking control) */
 static void tuner_push_here(void)
 {
@@ -659,6 +668,25 @@ int Pmr171Oproto_PushTuner(void)
     if (!inited || !Pmr171Tuner_State(&a.u.tuner_state.state, &a.u.tuner_state.band, &a.u.tuner_state.swr_x100,
                                       &a.u.tuner_state.readings, &a.u.tuner_state.end))
         return -1;
+    struct op_port *const was = P;
+    int open = 0, sent = 1;
+    for (int i = 0; i < OP_PORTS; i++)
+        if (ports[i].link.hello) {
+            open = 1;
+            P = &ports[i];
+            sent &= menu_send(&a, -1) ? 1 : 0;
+        }
+    P = was;
+    return open ? sent : -1;
+}
+
+/* SAT_STATE (cap bit 25) while tracking and on a change: to every port with a session; -1 when none
+ * has one, else whether each took it */
+int Pmr171Oproto_PushSat(void)
+{
+    static struct oproto_msg a;
+    if (!inited) return -1;
+    Pmr171Sat_State(&a);
     struct op_port *const was = P;
     int open = 0, sent = 1;
     for (int i = 0; i < OP_PORTS; i++)
@@ -747,6 +775,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         ctl_msg(l, seq, m, now);            /* listen-only, the prompt and any key-up gone */
         ft8_push_state();
         tuner_push_here();
+        sat_push_here();
         noise_push_here();
         break;
     }
@@ -759,6 +788,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         if (P->ctl.access == OPA_CONTROL) {
             ft8_push_state();
             tuner_push_here();
+        sat_push_here();
             noise_push_here();
         }
         break;
@@ -972,6 +1002,33 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         if (e) send_error((uint8_t)e, m->type, seq);
         else oproto_link_send(l, &a.msg, seq);
         if (!e && m->type != OP_KEY_LIST) Pmr171Crypt_KeysChanged();   /* the held keys again */
+        break;
+    }
+    case OP_SAT_LIST:                       /* the satellite sets, RAM only; the link takes SET and CLEAR in control only */
+    case OP_SAT_SET:
+    case OP_SAT_CLEAR: {
+        static struct oproto_msg a;
+        uint8_t why = 0;
+        if (m->type == OP_SAT_SET)
+            why = Pmr171Sat_Set(m->u.sat_set.slot, m->u.sat_set.name, m->u.sat_set.name_len, m->u.sat_set.l1, m->u.sat_set.l2);
+        else if (m->type == OP_SAT_CLEAR)
+            Pmr171Sat_Clear(m->u.sat_clear.slot);
+        if (why) {                          /* ERROR 3, the core's reason as detail */
+            struct oproto_msg e = { .type = OP_ERROR };
+            e.u.error.code = OPE_BAD_VALUE; e.u.error.about_type = m->type; e.u.error.about_seq = seq; e.u.error.detail = why;
+            oproto_link_send(l, &e, seq);
+        } else {
+            Pmr171Sat_List(&a);
+            oproto_link_send(l, &a, seq);
+        }
+        break;
+    }
+    case OP_SAT_CTL: {                      /* the link takes a track in control only, a stop from any */
+        static struct oproto_msg a;
+        Pmr171Sat_Ctl(m->u.sat_ctl.action, m->u.sat_ctl.slot, m->u.sat_ctl.down_hz, m->u.sat_ctl.up_hz,
+                      m->u.sat_ctl.pos, m->u.sat_ctl.lat_e7, m->u.sat_ctl.lon_e7, m->u.sat_ctl.alt_dm);
+        Pmr171Sat_State(&a);
+        oproto_link_send(l, &a, seq);
         break;
     }
     case OP_PING: case OP_PONG: case OP_ERROR:
@@ -1218,7 +1275,7 @@ void Pmr171Oproto_Poll(int connected)
     const uint32_t now = HAL_GetTick();
     if (!inited) {
         for (int i = 0; i < OP_PORTS; i++) {
-            oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | OPROTO_CAP_NOISE | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u), &handlers, &ports[i]);
+            oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | OPROTO_CAP_NOISE | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u) | OPROTO_CAP_SAT, &handlers, &ports[i]);
             ports[i].link.release = Pmr171_FirmwareName();   /* HELLO_ACK's release name (1.3) */
             opctl_init(&ports[i].ctl);
             opctl_share(&ports[i].ctl, port_ctl, OP_PORTS);
