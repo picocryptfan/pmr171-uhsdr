@@ -178,7 +178,8 @@ void Pmr171Olivia_Run(void)
  * Olivia's tail are out the EOT push goes at once and TX is let go; once TX is down the receiver comes
  * back. Every stop ends TX and drops the rest with the drop push (queued 0, room OV_ROOM). */
 #define OV_TARGET  4u
-#define OV_ROOM    255u     /* characters a burst takes; at 32/1000 about 3.5 minutes */
+#define OV_ROOM    255u     /* characters a burst takes; at 32/1000 53 blocks of 2.05 s, 1 min 49 s (past the TX timer's
+                               * shortest settings), at 4/125 130 blocks, about 4.4 minutes */
 #define OV_WAIT_MS 1500u    /* no TX this long after asking: the TX check refused it */
 #define OV_PUSH_MS 500u
 #define OV_LEAD    1u       /* nul blocks before the text */
@@ -208,6 +209,7 @@ static void ov_cancel(bool drop)
         ov_drop = 1;
     }
     if (ov_audio == 2u) ov_audio = ov_asked && drop ? 1u : 0u;   /* silence until TX is down; the operator's TX: theirs */
+    else if (ov_audio == 1u && !drop) ov_audio = 0u;
     ov_on = 0;
     ov_state = OV_IDLE;
     ov_asked = 0;
@@ -287,8 +289,7 @@ int Pmr171Olivia_Send(int port, uint8_t flags, const uint8_t *text, uint16_t len
         const uint8_t c = text[i];
         ov_q[ov_qn++] = (char)((c < 0x20u && c != '\r' && c != '\n') || c >= 0x7Fu ? ' ' : c);
     }
-    ov_on = 1;
-    ov_drop = 0;
+    ov_on = 1;                       /* a cut burst's drop push stays pending (Poll) */
     __set_PRIMASK(pm);
     ov_owner = port;
     if (flags & OPROTO_TS_NOW) ov_held = 0;
@@ -339,14 +340,15 @@ int Pmr171Olivia_Poll(uint32_t now, struct oproto_msg *a)
         } else if (ov_state == OV_IDLE && !ov_held) {   /* a Send from receive */
             if (tx || ts.ptt_req || Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK)
                 ov_cancel(false);    /* TX came up or was asked since: dropped, never waits to key */
-            else
-                ov_move(now);
+            else if (!T && !ov_audio)
+                ov_move(now);        /* else the last burst's sender and silence go first, below */
         }
     }
-    if (!ov_on && ov_audio != 2u && T) ov_free(true);
-    if (!ov_on && ov_audio == 1u && !tx) ov_audio = 0;
+    const bool idle = !ov_on || ov_state == OV_IDLE;   /* no burst: text may wait, the last sender goes */
+    if (idle && ov_audio != 2u && T) ov_free(true);
+    if (idle && ov_audio == 1u && !tx) ov_audio = 0;
     if (ov_owner < 0) return -1;
-    if (ov_drop && !ov_on) {         /* queued 0 with all the room and no EOT push before it: dropped */
+    if (ov_drop) {                   /* queued 0 with all the room and no EOT push before it: dropped */
         ov_drop = 0;
         ov_had = 1;
         ov_push_ms = now;
