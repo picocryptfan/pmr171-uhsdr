@@ -35,6 +35,8 @@ static uint8_t ct_had;               /* the last push saw text: one more when th
 static uint8_t ct_inited;
 static uint8_t bc_on;                /* the beacon runs */
 static volatile uint8_t ct_dropped;  /* the interrupt saw TX drop under a send */
+static volatile uint8_t ct_keyed;    /* the send keyed an element since it asked for TX */
+static uint8_t ct_asked;             /* the send asked for TX and hasn't let it go */
 
 static uint8_t ct_wpm(void)
 {
@@ -60,7 +62,17 @@ static void ct_init(void)
     ct_inited = 1;
 }
 
-void Pmr171CwText_Cancel(void)
+/* cw_gen.c's break timer, which ends a CW TX, starts only at a key-down: a send that keyed nothing
+ * (spaces, characters with no code, a stop before its first element) lets the TX it asked for go
+ * here, pending or up, under any TOT. Not when the operator's own PTT or key stopped it. */
+static void ct_release(bool drop)
+{
+    if (ct_asked && !ct_keyed && drop)
+        RadioManagement_Request_TxOff();
+    ct_asked = 0;
+}
+
+static void ct_cancel(bool drop)
 {
     if (!ct_inited) return;
     const uint32_t primask = __get_PRIMASK();
@@ -70,7 +82,10 @@ void Pmr171CwText_Cancel(void)
     ct_held = 0;
     __set_PRIMASK(primask);
     CwGen_AbortSending();
+    ct_release(drop);
 }
+
+void Pmr171CwText_Cancel(void) { ct_cancel(true); }
 
 int Pmr171CwText_Tick(void)
 {
@@ -85,6 +100,7 @@ int Pmr171CwText_Tick(void)
     }
     ct_state = CT_RUN;
     const struct cwt_out o = cwt_step(&snd, HAL_GetTick());
+    if (o.down) ct_keyed = 1;
     if (!o.sending) {
         ct_state = CT_IDLE;          /* done: the break timer takes it back to receive */
         return -1;
@@ -146,13 +162,14 @@ int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
     if (bc_on && !cwt_sending(&snd) && ct_state == CT_IDLE && Pmr171CwBeacon_Start() != NULL)
         bc_on = 0;                   /* the next pass: refused, or the mode left CW */
     if (cwt_sending(&snd)) {
+        const bool op = Board_PttDahLinePressed() || Board_DitLinePressed();  /* the radio's own PTT or key */
         bool stop = ts.dmod_mode != DEMOD_CW                          /* the mode left CW */
-            || Board_PttDahLinePressed() || Board_DitLinePressed()     /* the radio's own PTT or key */
+            || op
             || (ct_owner >= 0 && !Pmr171Oproto_InControl(ct_owner))    /* session ended, control taken back */
             || (ct_state == CT_RUN && ts.txrx_mode != TRX_MODE_TX)
             || (ct_state == CT_WAIT && ts.txrx_mode != TRX_MODE_TX && (int32_t)(now - ct_wait_ms) >= (int32_t)CT_WAIT_MS);
         if (stop) {
-            Pmr171CwText_Cancel();
+            ct_cancel(!op);
             bc_on = 0;
         } else if (ct_state == CT_IDLE && !ct_held) {
             struct cwt_cfg c;
@@ -164,11 +181,15 @@ int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
                 snd.mode = c.mode;
             }
             ct_state = CT_WAIT;
+            ct_keyed = 0;
             __set_PRIMASK(primask);
             ct_wait_ms = now;
             RadioManagement_Request_TxOn();   /* the TX check again in RadioManagement_SwitchTxRx */
+            ct_asked = 1;
         }
     }
+    if (ct_asked && ct_state == CT_IDLE && !cwt_sending(&snd))
+        ct_release(true);            /* the send ended */
     if (ct_owner < 0) return -1;
     if (snd.count || ct_state != CT_IDLE) {
         if ((int32_t)(now - ct_push_ms) < (int32_t)CT_PUSH_MS) return -1;
@@ -194,7 +215,9 @@ const char *Pmr171CwBeacon_Start(void)
     Pmr171Ft8_StationText(call, sizeof call - 2);
     char *sp = strchr(call, ' ');
     if (sp) *sp = 0;                 /* the call alone: "CALL GRID" */
-    if (call[0] == 0) return "NO CALL";
+    bool code = false;               /* a pass that keys nothing would ask TX over and over */
+    for (const char *p = call; *p; p++) code |= cwt_code(*p) != 0;
+    if (!code) return "NO CALL";
     strcat(call, " ");               /* a word gap between passes */
     const uint32_t primask = __get_PRIMASK();
     __disable_irq();
@@ -225,9 +248,10 @@ void Pmr171Ptt_Press(void)
     ptt_presses++;
 #ifndef PMR171_RX_ONLY
     bc_on = 0;                       /* the beacon too, between passes as well */
+    ct_asked = 0;                    /* the operator's TX from here: the send doesn't let it go */
     if (ct_inited && (ct_state != CT_IDLE || cwt_sending(&snd))) {
         const bool asked = ct_state == CT_WAIT && ts.txrx_mode != TRX_MODE_TX;
-        Pmr171CwText_Cancel();       /* key up at the next audio block's tick */
+        ct_cancel(false);            /* key up at the next audio block's tick */
         if (asked)
             ts.ptt_req = false;      /* the send's own TX request, not yet taken */
     }
