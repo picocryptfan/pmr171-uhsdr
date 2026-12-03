@@ -31,6 +31,7 @@ static hoprun_t run;
 static uint8_t rkey[32];
 static uint16_t rdv, kid;
 static volatile uint8_t running, muted, retuned;
+static uint8_t pend_rx;                         /* Hop set on in TX: started by Poll back in receive */
 static uint32_t saved_hz;                       /* the LO's frequency before Hop: put back at Hop off */
 static const char *note;
 
@@ -50,7 +51,7 @@ static void stop(void)
 {
     if (!running) return;
     running = 0;                                /* the ISR checks it first */
-    if (retuned && saved_hz) Pmr171Pll_Tune(saved_hz);
+    if (retuned && saved_hz && ts.txrx_mode == TRX_MODE_RX) Pmr171Pll_Tune(saved_hz);   /* never in transmit */
     if (muted) { ts.audio_dac_muting_flag = false; muted = 0; }
     retuned = 0;
     hop_end(&hop);
@@ -61,6 +62,7 @@ void Pmr171Hop_Changed(void)
 {
     stop();
     note = NULL;
+    pend_rx = 0;
     hs_clock_t *c = Pmr171Crypt_Clock();       /* Hop time and Hop hold into the clock (hs_init's fields; a fix is kept) */
     __disable_irq();
     c->mode = pmr171_hop_time;
@@ -68,6 +70,7 @@ void Pmr171Hop_Changed(void)
     if (hop_rate_ok(pmr171_hop_rate)) c->rate = pmr171_hop_rate;
     __enable_irq();
     if (!pmr171_hop_on) return;
+    if (ts.txrx_mode != TRX_MODE_RX) { pend_rx = 1; return; }   /* no retune in TX: start in receive */
     hop_settings_t s;
     hop_settings_default(&s, df.tune_new);
     s.on = 1; s.set = pmr171_hop_set; s.step_khz = pmr171_hop_step;
@@ -102,6 +105,11 @@ const char *Pmr171Hop_Note(void) { return note; }
 void Pmr171Hop_Tick1ms(void)
 {
     if (!running) return;
+    if (ts.txrx_mode != TRX_MODE_RX) {          /* no PLL word in TX; the next receive tick retunes */
+        run.have = 0;
+        if (muted) { ts.audio_dac_muting_flag = false; muted = 0; }
+        return;
+    }
     const uint64_t now = isr_tick_us();
     hoprun_out_t o;
     hoprun_tick(&run, now, &o);
@@ -160,6 +168,7 @@ void Pmr171Hop_Poll(int fresh)
     static uint8_t first = 1;
     static struct { uint8_t on, rate, time, synced; uint16_t n; uint32_t refused; } was;
     if (first) { first = 0; Pmr171Hop_Changed(); }      /* Hop on from the store: start after the config is read */
+    if (pend_rx && ts.txrx_mode == TRX_MODE_RX) Pmr171Hop_Changed();   /* set on in TX: start now */
     uint8_t t = 0, sy = 0;
     if (running) hs_hop_state(run.clk, Pmr171Crypt_TickUs(), &t, &sy);
     else hs_hop_state(Pmr171Crypt_Clock(), Pmr171Crypt_TickUs(), &t, &sy);
