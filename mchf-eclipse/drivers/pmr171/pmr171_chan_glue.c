@@ -10,6 +10,11 @@
  * An erase (a 128 KB sector, seconds) runs only when no TX is on: at boot, at
  * power-off, or in RX when a save can't wait for it; a save that meets TX
  * waits here and is written once TX ends or at power-off.
+ * parity-fix-2: in RX the old sector's erase starts in the background as soon
+ * as a copy leaves it waiting (Pmr171Chan_Poll), and the main loop carries on.
+ * While it runs, saves wait here, the settings save and a key-up wait (bank 2
+ * is busy, and a read there waits for the erase), and the next copy finds the
+ * sector blank, so no save erases in the main loop.
  */
 #include "uhsdr_board.h"     /* first: UHSDR's own bool, as every other unit sees ts */
 #include "uhsdr_flash.h"
@@ -72,9 +77,16 @@ static int refused(void)
     return -1;
 }
 
+static int8_t bg_erasing = -1;     /* parity-fix-2: which of cs's two sectors erases in the background */
+
 static bool may_erase(void)
 {
-    return ts.txrx_mode != TRX_MODE_TX;
+    return ts.txrx_mode != TRX_MODE_TX && bg_erasing < 0;
+}
+
+int Pmr171Chan_EraseBusy(void)
+{
+    return bg_erasing >= 0;
 }
 
 /* sector 14, read only: every flash word probed before calib_parse reads it, so a
@@ -156,9 +168,9 @@ static int c_store(uint16_t idx, const chan_record_t *r)
 {
     if (!cs_open)
         return refused();
-    if (n_waiting)
+    if (n_waiting || bg_erasing >= 0)
         return wait_save(idx, r);
-    const int e = chanstore_put(&cs, idx, (const uint8_t *)r, may_erase());
+    const int e = chanstore_put(&cs, idx, (const uint8_t *)r, false);   /* a copy's erase: in the background */
     if (e == CHS_BUSY)
         return wait_save(idx, r);
     return e == CHS_OK ? 0 : refused();
@@ -175,7 +187,7 @@ static bool c_load_ext(uint16_t idx, uint8_t ext[CHAN_EXT_SIZE])
 /* Not queued: in TX a copy can't run, so a save that needs one is refused. */
 static int c_store_ext(uint16_t idx, const uint8_t ext[CHAN_EXT_SIZE])
 {
-    if (!cs_open)
+    if (!cs_open || bg_erasing >= 0)
         return refused();
     return chanstore_put_ext(&cs, idx, ext, may_erase()) == CHS_OK ? 0 : refused();
 }
@@ -200,14 +212,31 @@ void Pmr171Chan_Poll(void)
         boot_ok = true;
         Pmr171Fault_BootDone();
     }
-    if (cs_open && n_waiting && may_erase())
-        flush(true);
+    if (bg_erasing >= 0) {
+        if (Pmr171Flash_ChanErasePoll() == 1)
+            return;                      /* still erasing: saves wait */
+        bg_erasing = -1;
+        (void)chanstore_service(&cs, true);   /* erased: reads blank, marked clean; failed: erased here */
+    }
+    if (!cs_open || cs.readonly || ts.txrx_mode == TRX_MODE_TX || ts.powering_down)
+        return;
+    for (int i = 0; i < 2; i++)
+        if (cs.dirty[i] && i != cs.active && Pmr171Flash_ChanEraseStart(cs.sector[i]) == 0) {
+            bg_erasing = (int8_t)i;
+            return;                      /* the waiting saves once it ends */
+        }
+    if (n_waiting)
+        flush(true);                     /* no sector waits for an erase: a copy, if one is due, erases nothing */
 }
 
 void Pmr171Chan_PowerOff(void)
 {
     if (!cs_open)
         return;
+    const uint32_t t0 = HAL_GetTick();
+    while (bg_erasing >= 0 && Pmr171Flash_ChanErasePoll() == 1 && HAL_GetTick() - t0 < 6000u)
+        ;                                /* parity-fix-2: a background erase ends first (seconds at most) */
+    bg_erasing = -1;
     flush(true);
     (void)chanstore_service(&cs, true);
 }

@@ -2915,7 +2915,8 @@ static void UiDriver_AutoSave(void)
     last_ms = ms;
     // the save resets a CAT band sandbox (cat_band_index): none while one is up
     const bool may = ts.txrx_mode == TRX_MODE_RX && !ts.ptt_req && !ts.powering_down
-            && ts.cat_band_index == 255 && ts.configstore_in_use == CONFIGSTORE_IN_USE_FLASH;
+            && ts.cat_band_index == 255 && ts.configstore_in_use == CONFIGSTORE_IN_USE_FLASH
+            && !Pmr171Chan_EraseBusy();   // bank 2 busy: a save would wait for the erase
     if (uitime_save_due(&sv, ms, UiConfiguration_SettingsHash(), may))
     {
         const bool ok = UiConfiguration_SaveEepromValues() == 0;
@@ -7832,7 +7833,9 @@ void UiDriver_TaskHandler_MainTasks()
 
     // START CALLED AS OFTEN AS POSSIBLE
 #if !defined(USE_HIGH_PRIO_PTT) || defined(PMR171_BOARD) // PMR-171: PTT from the main loop only
-	if (ts.tx_stop_req == true  || ts.ptt_req == true)
+	// parity-fix-2: a key-up waits for a channel erase in bank 2 (seconds, about once per 1000 saves),
+	// as it did when the erase held the loop: a bank 2 read in TX would stall the protections
+	if (ts.tx_stop_req == true  || (ts.ptt_req == true && !Pmr171Chan_EraseBusy()))
 	{
 		RadioManagement_HandlePttOnOff();
 	}

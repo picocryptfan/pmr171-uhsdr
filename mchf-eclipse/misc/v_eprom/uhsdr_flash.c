@@ -222,6 +222,7 @@ static HAL_StatusTypeDef pmr171_flash_ready(uint32_t busy, uint32_t where)
         return pmr171_flash_fail(busy, where, FLASH->SR2, 0u);
     }
     pmr171_ecc_clear();
+    FLASH->CR2 &= ~(FLASH_CR_SER | FLASH_CR_SNB);   /* parity-fix-2: a background erase's bits, if one just ended */
     const uint32_t sr = FLASH->SR2 & PMR171_SR_ERRS;
     if (sr != 0)
     {
@@ -710,6 +711,58 @@ int Pmr171Flash_ChanErase(uint32_t sector)
     SCB_InvalidateDCache_by_Addr((uint32_t*)(FLASH_BANK1_BASE + sector * FLASH_SECTOR_SIZE), FLASH_SECTOR_SIZE);
 #endif
     return retval == HAL_OK ? 0 : -1;
+}
+
+/* parity-fix-2: a channel sector's erase (128 KB, seconds) started and left to run, so the main
+ * loop carries on; Pmr171Flash_ChanErasePoll ends it. The same guard as Flash_Erase: sectors 12
+ * and 13 only, never with the banks swapped. Nothing is linked in bank 2 (check-pmr171-layout.sh),
+ * so code and interrupts run on; a read of bank 2 while it erases waits for the erase (RM0433),
+ * so the channel glue queues the channel saves and the settings save waits meanwhile. */
+static int32_t pmr171_chan_erasing = -1;
+
+int Pmr171Flash_ChanEraseStart(uint32_t sector)
+{
+    if ((sector != 12 && sector != 13) || pmr171_chan_erasing >= 0)
+    {
+        return -1;
+    }
+    if ((FLASH->OPTCR & FLASH_OPTCR_SWAP_BANK) != 0 || !pmr171_flash_sector_writable(sector))
+    {
+        (void)pmr171_flash_fail(PMR171_ST_GUARD, sector, 0, 0u);
+        return -1;
+    }
+    pmr171_flash_unlock();
+    if (pmr171_flash_ready(PMR171_ST_ERASE_BUSY, sector) != HAL_OK)
+    {
+        HAL_FLASH_Lock();
+        return -1;
+    }
+    pmr171_chan_erasing = (int32_t)sector;
+    FLASH_Erase_Sector(sector % PMR171_SECTORS_PER_BANK, FLASH_BANK_2, VOLTAGE_RANGE);   /* sets START, no wait */
+    return 0;
+}
+
+/* 1: still erasing; 0: done, no error bit; -1: failed, or none started */
+int Pmr171Flash_ChanErasePoll(void)
+{
+    if (pmr171_chan_erasing < 0)
+    {
+        return -1;
+    }
+    if (PMR171_FLASH_SR2() & PMR171_SR_BUSY)
+    {
+        return 1;
+    }
+    const uint32_t sector = (uint32_t)pmr171_chan_erasing;
+    pmr171_chan_erasing = -1;
+    pmr171_flash_unlock();                      /* a settings write may have locked it meanwhile */
+    FLASH->CR2 &= ~(FLASH_CR_SER | FLASH_CR_SNB);
+    const HAL_StatusTypeDef r = pmr171_flash_done(HAL_OK, 0u, PMR171_ST_ERASE, PMR171_ST_ERASE_BUSY, sector);
+    HAL_FLASH_Lock();
+#if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+    SCB_InvalidateDCache_by_Addr((uint32_t*)(FLASH_BANK1_BASE + sector * FLASH_SECTOR_SIZE), FLASH_SECTOR_SIZE);
+#endif
+    return r == HAL_OK ? 0 : -1;
 }
 
 static HAL_StatusTypeDef pmr171_erase_page(uint8_t page)
