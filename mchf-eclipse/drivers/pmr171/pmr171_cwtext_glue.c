@@ -374,8 +374,15 @@ static int dt_send(int port, uint8_t target, uint8_t flags, const uint8_t *text,
     if (dt_on && port != dt_owner && !stop) return OPE_BUSY;  /* another link's send */
     if (flags & OPROTO_TS_CLEAR)
         dt_cancel(true);
+    /* TX up for another reason (a PTT, CAT, the radio's macro, a postamble) or a PTT's request not yet
+     * taken: a Send from CT_IDLE would go out on that TX, or key when it drops (the TX timer, a
+     * protection), so it is refused; held text stays held until a Send from receive */
+    const bool busy = ts.txrx_mode == TRX_MODE_TX || ts.ptt_req;
     if (len == 0) {
-        if ((flags & OPROTO_TS_NOW) && dt_on) dt_held = 0;
+        if ((flags & OPROTO_TS_NOW) && dt_on) {
+            if (dt_state == CT_IDLE && busy) return OPE_BUSY;
+            dt_held = 0;
+        }
         return 0;
     }
     if (!dt_mode_ok(target) || Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK)
@@ -389,7 +396,8 @@ static int dt_send(int port, uint8_t target, uint8_t flags, const uint8_t *text,
     }
     const uint32_t primask = __get_PRIMASK();
     __disable_irq();
-    const bool fits = (uint32_t)dt_qn + DigiModes_TxBufferHasData() + len <= DT_ROOM;
+    const bool refuse = (flags & OPROTO_TS_NOW) && dt_state == CT_IDLE && busy;   /* the text not added */
+    const bool fits = !refuse && (uint32_t)dt_qn + DigiModes_TxBufferHasData() + len <= DT_ROOM;
     const bool was = dt_on;
     if (fits) {
         if (dt_state == CT_IDLE) {   /* held, or not yet started: the glue keeps it */
@@ -404,7 +412,7 @@ static int dt_send(int port, uint8_t target, uint8_t flags, const uint8_t *text,
         dt_drop = 0;
     }
     __set_PRIMASK(primask);
-    if (!fits) return OPE_BUSY;      /* all of it or nothing */
+    if (!fits) return OPE_BUSY;      /* all of it or nothing; refused, nothing */
     dt_owner = port;
     if (flags & OPROTO_TS_NOW) dt_held = 0;
     else if (!was) dt_held = 1;      /* type-ahead: it waits for a send now */
@@ -452,9 +460,10 @@ static int dt_poll(uint32_t now, struct oproto_msg *a)
                 dt_eotpush = 1;
             }
             __set_PRIMASK(primask);
-        } else if (dt_state == CT_IDLE && !dt_held && !tx) {   /* TX up for another reason: it waits */
-            if (Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK || !dt_reader_ok(dt_target)) {
-                dt_cancel(false);    /* the policy changed, or a macro recording started, while it waited */
+        } else if (dt_state == CT_IDLE && !dt_held) {   /* a Send from receive: the move, its own TX */
+            if (tx || ts.ptt_req     /* TX came up, or was asked, for another reason since: never waits */
+                || Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK || !dt_reader_ok(dt_target)) {
+                dt_cancel(false);    /* dropped with the drop push; the policy or a macro recording too */
             } else {
                 const uint32_t primask = __get_PRIMASK();
                 __disable_irq();
