@@ -38,6 +38,13 @@
 #define RUN_TIME_TABLES
 #endif
 
+// PMR-171: no tables, the code words are computed per call (23.4 KiB less
+// flash, at most 335 syndromes a decode, one decode per FreeDV 1600 frame).
+// Other boards keep the precomputed tables.
+#if defined(PMR171_BOARD) && !defined(RUN_TIME_TABLES)
+#define NO_TABLES
+#endif
+
 #ifndef NO_TABLES
 #ifdef RUN_TIME_TABLES
 int static encoding_table[4096];
