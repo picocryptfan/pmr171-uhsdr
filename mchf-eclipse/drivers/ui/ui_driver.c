@@ -2877,6 +2877,7 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 
 #ifdef PMR171_BOARD
 #include "pmr171_txprotect_glue.h"
+#include "pmr171_swrsweep_glue.h"
 #ifdef PMR171_CAT
 #include "pmr171_oproto_glue.h"
 #include "pmr171_chan_glue.h"
@@ -7773,6 +7774,7 @@ void UiDriver_TaskHandler_MainTasks()
 	        Pmr171Vox_Tick();   // VOX on USB audio: its key request is checked by the PTT handler below
 #endif
 	        RadioManagement_HandlePttOnOff();
+	        Pmr171SwrSweep_Tick(ms);   // the SWR sweep: its key-up, points and scan flag, before the protections
 	        const char *txt = Pmr171TxProtect_Tick(ms); // SWR, PA temperature, battery, TX timer, watchdogs
 	        if (txt != NULL)
 	        {

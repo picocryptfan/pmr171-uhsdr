@@ -26,6 +26,7 @@
 #include "mainview.h"
 #include "uikeys.h"
 #include "uiapps.h"
+#include "pmr171_swrsweep_glue.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -390,7 +391,7 @@ static void draw_links(void)
     links_bottom();
 }
 
-/* ---- VSWR (vSwr): no sweep runs in this image, so no curve ---- */
+/* ---- VSWR (vSwr): the sweep's curve (none in the receive image) ---- */
 static void swr_band(void)
 {
     s.band_lo = 14000000u;
@@ -413,6 +414,18 @@ static const char *band_name(void)
 
 static int swr_mk_x = W;   /* the marker line's first x on screen */
 static int swr_y(int tenths) { return 196 - (tenths - 10) * 132 / 30; }   /* Y(s) for s up to 4 */
+static int swr_yh(uint16_t v) { return 196 - ((int)(v > 400u ? 400u : v) - 100) * 132 / 300; }   /* the same, x100 */
+static const sws_t *swr_run(void)   /* the sweep, once one has run */
+{
+    const sws_t *w = Pmr171SwrSweep_State();
+    return w && w->cfg.points >= SWS_POINTS_MIN && (sws_running(w) || w->stop != SWS_STOP_NONE) ? w : NULL;
+}
+static void swr_x100(char *t, size_t n, uint16_t v)
+{
+    if (v == SWS_UNREAD) snprintf(t, n, "--");
+    else if (v == SWS_SWR_INF) snprintf(t, n, "inf");
+    else snprintf(t, n, "%u.%02u", v / 100u, v % 100u);
+}
 
 static void swr_graph(void)
 {
@@ -430,7 +443,27 @@ static void swr_graph(void)
     }
     const uint32_t mk = s.mk > bw ? bw : s.mk;
     rect(24 + (int)((uint64_t)mk * 290u / (bw ? bw : 1)), 60, 1, 140, col(c->fg));
-    text(160, 134, "No sweep run: the sweep transmits.", col(c->dim), bg, F11, 1);
+    const sws_t *w = swr_run();
+    if (w)
+    {
+        int px = -1, py = 0;
+        for (unsigned i = 0; i < w->cfg.points; i++)
+        {
+            const uint16_t v = w->swr[i];
+            if (v == SWS_UNREAD) { px = -1; continue; }
+            const int x = 24 + (int)(i * 290u / (w->cfg.points - 1u)), y = swr_yh(v);
+            int ly = px < 0 ? y : py;
+            for (int xx = px < 0 ? x : px + 1; xx <= x; xx++)
+            {
+                const int yy = px < 0 ? y : py + (y - py) * (xx - px) / (x - px);
+                rect(xx, yy < ly ? yy : ly, 1, (yy < ly ? ly - yy : yy - ly) + 1, col(c->amb));
+                ly = yy;
+            }
+            px = x; py = y;
+        }
+    }
+    else
+        text(160, 134, "No sweep run: the sweep transmits.", col(c->dim), bg, F11, 1);
     snprintf(t, sizeof t, "%lu.%03lu", (unsigned long)(s.band_lo / 1000000u), (unsigned long)(s.band_lo / 1000u % 1000u));
     text(24, 206, t, col(c->dim), bg, F10, 0);
     snprintf(t, sizeof t, "%lu.%03lu", (unsigned long)(s.band_hi / 1000000u), (unsigned long)(s.band_hi / 1000u % 1000u));
@@ -444,7 +477,11 @@ static void swr_graph(void)
     rect(cx, 16, W - cx, 36, bg);   /* the old marker line's whole box, never under "no sweep run" */
     swr_mk_x = nx;
     text(316, 29, t, col(c->dim), bg, F11, 2);
-    text(316, 42, "SWR --", col(c->fg), bg, F11B, 2);
+    char v[8] = "--";
+    if (w)
+        swr_x100(v, sizeof v, w->swr[(uint32_t)(((uint64_t)mk * (w->cfg.points - 1u) + bw / 2u) / (bw ? bw : 1))]);
+    snprintf(t, sizeof t, "SWR %s", v);
+    text(316, 42, t, col(c->fg), bg, F11B, 2);
 }
 
 static void swr_bottom(void)
@@ -466,13 +503,32 @@ static void draw_swr(void)
     const uint16_t bg = col(c->bg);
     char t[32];
     swr_band();
-    snprintf(t, sizeof t, "no sweep yet, %s", band_name());
+    const sws_t *w = swr_run();
+    if (!w)
+        snprintf(t, sizeof t, "no sweep yet, %s", band_name());
+    else if (sws_running(w))
+        snprintf(t, sizeof t, w->cfg.live ? "live, %s, sweep %lu" : "sweeping, %s", band_name(), (unsigned long)w->sweeps + 1u);
+    else if (w->stop == SWS_STOP_DONE)
+        snprintf(t, sizeof t, "last sweep, %s", band_name());
+    else
+        snprintf(t, sizeof t, "%s, %s", sws_stop_text(w->stop), band_name());
     strip("VSWR", t, NULL);
     rect(0, 16, W, 36, bg);   /* the head under the strip's 16 rows */
     swr_mk_x = W;
-    text(4, 44, "--", col(c->amb), bg, F28B, 0);
+    char v[8] = "--", f[12];
+    if (w && w->best_swr != SWS_UNREAD)
+        swr_x100(v, sizeof v, w->best_swr);
+    text(4, 44, v, col(c->amb), bg, F28B, 0);
     text(72, 29, "best SWR", col(c->dim), bg, F11, 0);
-    text(72, 42, "no sweep run", col(c->fg), bg, F11, 0);
+    if (w && w->best_swr != SWS_UNREAD)
+    {
+        const char *bf = mv_fmt_freq(sws_freq(w, w->best_idx), f);
+        while (*bf == ' ') bf++;
+        snprintf(t, sizeof t, "at %s", bf);
+    }
+    else
+        snprintf(t, sizeof t, w ? "none read" : "no sweep run");
+    text(72, 42, t, col(c->fg), bg, F11, 0);
     swr_graph();
     swr_bottom();
 }
@@ -685,6 +741,14 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         draw();
         break;
     case UA_A_MSG:
+#ifndef PMR171_RX_ONLY
+        if (o.tx && s.view == UA_V_SWR)   /* MENU: one sweep, DOT: live; either stops a running one */
+        {
+            s.msg = Pmr171SwrSweep_Start(s.band_lo, s.band_hi, o.arg == 1);
+            draw_swr();
+            break;
+        }
+#endif
         if (refused)
             s.msg = refused;
         break;
@@ -726,6 +790,8 @@ void Pmr171UiApps_Poll(bool home_free)
     const ua_links_t was = links;
     links_read();
     const bool changed = memcmp(&was, &links, sizeof links) != 0;
+    if (Pmr171SwrSweep_TakeChanged() && up && s.view == UA_V_SWR)
+        draw_swr();
     if (up && s.view == UA_V_LINKS && changed)
         draw_links();
     if (up && s.view == UA_V_LINKED && (uint32_t)df.tune_new != linked_hz)
