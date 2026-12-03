@@ -238,4 +238,11 @@ void    UiLcdHy28_TouchscreenInit(uint8_t mirror);
     #endif
 #endif
 */
+#ifdef PMR171_BOARD
+/* panel-speed: full-width rows drawn in RAM, then sent in one window (ui_lcd_hy28.c) */
+bool UiLcdHy28_BandBegin(uint16_t y, uint16_t h);
+void UiLcdHy28_BandEnd(void);
+uint16_t UiLcdHy28_BandRows(void);
+#endif
+
 #endif
