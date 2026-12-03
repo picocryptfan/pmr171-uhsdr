@@ -114,8 +114,11 @@ int Pmr171CwText_Send(int port, uint8_t target, uint8_t flags, const uint8_t *te
     if (target != CT_TARGET)       /* RTTY and PSK have no queue here; their stop has nothing to stop */
         return (flags == OPROTO_TS_CLEAR && len == 0) ? 0 : OPE_BAD_VALUE;
     ct_init();
-    if (bc_on)                       /* the beacon holds the sender: its row on the radio stops it */
-        return OPE_BUSY;
+    if (bc_on) {                     /* the beacon holds the sender: its row, or its own port's stop */
+        if (port != ct_owner || ct_owner < 0 || !(flags & OPROTO_TS_CLEAR)) return OPE_BUSY;
+        Pmr171CwBeacon_Stop();
+        return 0;
+    }
     if (flags & OPROTO_TS_CLEAR)
         Pmr171CwText_Cancel();       /* the queue first; with no text, the send ends here */
     if (len == 0) {
@@ -240,8 +243,9 @@ const char *Pmr171CwBeacon_Start(void)
     const bool ok = cwt_append(&snd, call);
     __set_PRIMASK(primask);
     if (!ok) return "BUSY";
+    if (!bc_on)                      /* started over the link: that port's, its session rules stop it */
+        ct_owner = Pmr171Oproto_MenuPort();
     bc_on = 1;
-    ct_owner = -1;                   /* no port owns it */
     ct_held = 0;
     return NULL;
 }
