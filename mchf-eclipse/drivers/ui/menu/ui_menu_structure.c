@@ -372,6 +372,12 @@ const MenuDescriptor cwGroup[] UHSDR_MENU_ROM =
     { MENU_CW, MENU_ITEM, MENU_CW_BEACON_DOT, NULL,"Beacon Dot Length", UiMenuDesc("The beacon's dot, 1-120 s") },
     { MENU_CW, MENU_ITEM, MENU_CW_BEACON_RUN, NULL,"Beacon Start/Stop", UiMenuDesc("Keys TX until stopped: PTT, a mode change or any TX protection stops it. Not stored.") },
 #endif
+#ifdef PMR171_BOARD
+    { MENU_CW, MENU_ITEM, MENU_CW_KOCH_LESSON, NULL,"Koch Lesson", UiMenuDesc("Koch lesson n uses the first n + 1 characters of the Koch order") },
+    { MENU_CW, MENU_ITEM, MENU_CW_KOCH_WPM, NULL,"Koch Char Speed", UiMenuDesc("Koch character speed, wpm") },
+    { MENU_CW, MENU_ITEM, MENU_CW_KOCH_EFF, NULL,"Koch Spacing", UiMenuDesc("Overall speed with wider gaps (Farnsworth); OFF for none") },
+    { MENU_CW, MENU_ITEM, MENU_CW_KOCH_RUN, NULL,"Koch Start/Stop", UiMenuDesc("Plays 10 groups of 5 through the sidetone, never on air; each group shows on the text line after it is sent") },
+#endif
 	{ MENU_CW, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 

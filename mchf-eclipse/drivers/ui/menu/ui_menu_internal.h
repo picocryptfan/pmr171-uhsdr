@@ -69,6 +69,10 @@ enum
     MENU_CW_BEACON_MODE,        // PMR-171: the QRSS and DFCW beacon (full image)
     MENU_CW_BEACON_DOT,
     MENU_CW_BEACON_RUN,
+    MENU_CW_KOCH_LESSON,        // PMR-171: the Koch sender (both images)
+    MENU_CW_KOCH_WPM,
+    MENU_CW_KOCH_EFF,
+    MENU_CW_KOCH_RUN,
     MENU_TCXO_MODE,
     MENU_TCXO_C_F,
     MENU_SCOPE_SPEED,

@@ -28,6 +28,9 @@
 #include "softdds.h"
 
 #include "audio_driver.h"
+#ifdef PMR171_BOARD
+#include "pmr171_koch_glue.h"
+#endif
 #include "audio_nr.h"
 #include "../pmr171/pmr171_nb.h"
 #ifdef PMR171_BOARD
@@ -2892,6 +2895,10 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
         softdds_addSingleTone(&ads.beep, adb.a_buffer[1], blockSize, ads.beep_loudness_factor);
 #endif
     }
+
+#ifdef PMR171_BOARD
+    Pmr171Koch_Mix(adb.a_buffer[0], adb.a_buffer[1], blockSize);   // the Koch sender: sidetone only, never TX
+#endif
 
     // Transfer processed audio to DMA buffer
     for(int i=0; i < blockSize; i++)                            // transfer to DMA buffer and do conversion to INT

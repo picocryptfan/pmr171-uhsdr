@@ -49,6 +49,7 @@
 #ifdef PMR171_BOARD
 #include "pmr171_menu_glue.h"
 #include "pmr171_cwtext_glue.h"
+#include "pmr171_koch_glue.h"
 #include "pmr171_lmsnr.h"
 #include "pmr171_notch.h"
 #include "pmr171_afx.h"
@@ -4924,6 +4925,32 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             if (on) { why = Pmr171CwBeacon_Start(); } else { Pmr171CwBeacon_Stop(); why = NULL; }
         }
         txt_ptr = Pmr171CwBeacon_Running() ? "SENDING" : why ? why : "STOPPED";
+        break;
+    }
+#endif
+#ifdef PMR171_BOARD
+    case MENU_CW_KOCH_LESSON:       // 1 by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_koch_lesson, 1, 39, 1, 1);
+        snprintf(options, 32, "%2u (+%c)", pmr171_koch_lesson, Pmr171Koch_NewChar(pmr171_koch_lesson));
+        break;
+    case MENU_CW_KOCH_WPM:          // 20 wpm by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_koch_wpm, 5, 60, PMR171_KOCH_WPM_DEFAULT, 1);
+        snprintf(options, 32, "%2u wpm", pmr171_koch_wpm);
+        break;
+    case MENU_CW_KOCH_EFF:          // none by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_koch_eff, 0, 60, 0, 1);
+        if (pmr171_koch_eff == 0) { txt_ptr = "OFF"; } else { snprintf(options, 32, "%2u wpm", pmr171_koch_eff); }
+        break;
+    case MENU_CW_KOCH_RUN:          // not stored
+    {
+        static const char *why;
+        uint8_t on = (uint8_t)Pmr171Koch_Running();
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &on, 0, 1, 0, 1);
+        if (var_change)
+        {
+            if (on) { why = Pmr171Koch_Start(); } else { Pmr171Koch_Stop(); why = NULL; }
+        }
+        txt_ptr = Pmr171Koch_Running() ? "PLAYING" : why ? why : "STOPPED";
         break;
     }
 #endif

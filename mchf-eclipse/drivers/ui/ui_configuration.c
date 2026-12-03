@@ -16,6 +16,7 @@
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #include "pmr171_chanui_glue.h"
 #include "pmr171_cwtext_glue.h"
+#include "pmr171_koch_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_modekey_glue.h"
 #include "pmr171_nb.h"
@@ -448,6 +449,9 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_TOT_TIMER, &pmr171_tot_timer, PMR171_TOT_DEFAULT, 40, 61},
     { ConfigEntry_UInt8, EEPROM_PMR171_CW_BEACON_MODE, &pmr171_cw_beacon_mode, 0, 0, 2},
     { ConfigEntry_UInt8, EEPROM_PMR171_CW_BEACON_DOT, &pmr171_cw_beacon_dot, PMR171_CW_BEACON_DOT_DEFAULT, 1, 120},
+    { ConfigEntry_UInt8, EEPROM_PMR171_KOCH_LESSON, &pmr171_koch_lesson, 1, 1, 39},
+    { ConfigEntry_UInt8, EEPROM_PMR171_KOCH_WPM, &pmr171_koch_wpm, PMR171_KOCH_WPM_DEFAULT, 5, 60},
+    { ConfigEntry_UInt8, EEPROM_PMR171_KOCH_EFF, &pmr171_koch_eff, 0, 0, 60},
     { ConfigEntry_UInt8, EEPROM_PMR171_TUNER_ON, &pmr171_tuner_on, 0, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_TUNER_AUTO, &pmr171_tuner_auto, PMR171_TUNER_AUTO_OFF, PMR171_TUNER_AUTO_OFF, 80},
     { ConfigEntry_UInt8, EEPROM_PMR171_TUNER_ACCEPT, &pmr171_tuner_accept, 30, 15, 80},

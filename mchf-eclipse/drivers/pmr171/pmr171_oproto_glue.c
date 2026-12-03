@@ -41,6 +41,7 @@
 #include "pmr171_bt_glue.h"
 #include "pmr171_dec_glue.h"
 #include "pmr171_cwtext_glue.h"
+#include "pmr171_koch_glue.h"
 #include <string.h>
 
 #define OP_RING        2048u      /* two whole frames */
@@ -1347,6 +1348,7 @@ void Pmr171Oproto_Poll(int connected)
         usb_pass(now);
     bt_pass(now);
 
+    Pmr171Koch_Poll();                      /* the Koch sender's next group (no TX) */
     const bool line = Board_PttDahLinePressed() != 0;
     if (line && !ptt_line)
         (void)key_in(OPCTL_KEY_PTT, now, false, now);   /* the radio's PTT ends a link's key-up */
