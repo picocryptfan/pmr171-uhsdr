@@ -17,6 +17,8 @@
 #include "pmr171_chanui_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_modekey_glue.h"
+#include "pmr171_nb.h"
+#include "pmr171_lmsnr.h"
 extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layout, config id 561 */
 #include "pmr171_bt_glue.h"
 #endif
@@ -358,6 +360,9 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
 #ifdef USE_FREEDV
     { ConfigEntry_UInt8, EEPROM_PMR171_FDV_SQL, &freedv_conf.squelch_snr_thresh, FDV_SQUELCH_OFF, 0, FDV_SQUELCH_MAX},   /* off, as before */
 #endif
+    { ConfigEntry_UInt8, EEPROM_PMR171_NR_TYPE, &pmr171_nr_type, 0, 0, 1},   /* the spectral NR, as UHSDR and the stock */
+    { ConfigEntry_UInt32_16, EEPROM_PMR171_LMS_GAIN, &leakyLMS.two_mu_int, PMR171_LMS_GAIN_DEFAULT, 1, PMR171_LMS_GAIN_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_NB_TC, &pmr171_nb_tc_ms, PMR171_NB_TC_DEFAULT, 0, PMR171_NB_TC_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_VOL, &pmr171_bt_vol, PMR171_BT_VOL_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_MIC, &pmr171_bt_mic, PMR171_BT_MIC_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_MUSIC_VOL, &pmr171_bt_music_vol, PMR171_BT_MUSIC_DEFAULT, 0, PMR171_BT_LEVEL_MAX},

@@ -4242,7 +4242,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             );
             if(var_change)
             {
-            	leakyLMS.two_mu = leakyLMS.two_mu_int / 1000000;
+            	leakyLMS.two_mu = leakyLMS.two_mu_int / 1000000.0f;  // pmr171: was an integer division, 0 for every setting
             }
             snprintf(options, 32, " %4u",(unsigned int)leakyLMS.two_mu_int);
 
@@ -4256,7 +4256,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             );
             if(var_change)
             {
-            	leakyLMS.gamma = leakyLMS.gamma_int / 1000;
+            	leakyLMS.gamma = leakyLMS.gamma_int / 1000.0f;  // pmr171: as above
             }
             snprintf(options, 32, " %4u",(unsigned int)leakyLMS.gamma_int);
 
@@ -4271,7 +4271,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             );
             if(var_change)
             {
-//            	leakyLMS.gamma = leakyLMS.gamma_int / 1000;
+//            	leakyLMS.gamma = leakyLMS.gamma_int / 1000.0f;  // pmr171: as above
             }
             snprintf(options, 32, " %3u",(unsigned int)leakyLMS.n_taps);
 
@@ -4285,7 +4285,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             );
             if(var_change)
             {
-//            	leakyLMS.gamma = leakyLMS.gamma_int / 1000;
+//            	leakyLMS.gamma = leakyLMS.gamma_int / 1000.0f;  // pmr171: as above
             }
             snprintf(options, 32, " %3u",(unsigned int)leakyLMS.delay);
 
