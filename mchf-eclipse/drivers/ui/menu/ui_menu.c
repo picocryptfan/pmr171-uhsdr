@@ -2933,11 +2933,22 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     case CONFIG_PMR171_DECODER:     // NavTex, DSC HF, DSC VHF, Feld Hell or APRS receive, off by default
     {
-        static const char *const names[DECODER_MAX + 1u] = { "OFF", "NAVTEX", "DSC HF", "DSC VHF", "HELL", "APRS", "SSTV" };
+        static const char *const names[DECODER_MAX + 1u] = { "OFF", "NAVTEX", "DSC HF", "DSC VHF", "HELL", "APRS", "SSTV", "WEFAX" };
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_decoder, 0, DECODER_MAX, DECODER_DEFAULT, 1);
         txt_ptr = names[pmr171_decoder <= DECODER_MAX ? pmr171_decoder : 0];
         break;
     }
+    case CONFIG_PMR171_WEFAX_LPM:   // WeFax lines a minute, 120 by default
+    {
+        static const char *const lpm[PMR171_WEFAX_LPM_MAX + 1u] = { "60", "90", "120", "240" };
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_wefax_lpm, 0, PMR171_WEFAX_LPM_MAX, PMR171_WEFAX_LPM_DEFAULT, 1);
+        txt_ptr = lpm[pmr171_wefax_lpm <= PMR171_WEFAX_LPM_MAX ? pmr171_wefax_lpm : PMR171_WEFAX_LPM_DEFAULT];
+        break;
+    }
+    case CONFIG_PMR171_WEFAX_IOC:   // WeFax IOC, 576 by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_wefax_ioc, 0, PMR171_WEFAX_IOC_MAX, 0, 1);
+        txt_ptr = pmr171_wefax_ioc ? "288" : "576";
+        break;
     case CONFIG_PMR171_GPS:         // the GPS module read, on by default
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_gps_en, PMR171_GPS_EN_DEFAULT, options, &clr);
         break;

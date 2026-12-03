@@ -708,7 +708,9 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_RX_EDGE_HI                    657     // PMR-171 RX passband high edge, SSB, Hz, 1000-5000, default 2700
 #define EEPROM_PMR171_CW_EDGE_LO                    658     // PMR-171 RX passband low edge, CW, Hz, 0-1500, default 500
 #define EEPROM_PMR171_CW_EDGE_HI                    659     // PMR-171 RX passband high edge, CW, Hz, 200-2000, default 1000
-#define EEPROM_FIRST_UNUSED                         660		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_WEFAX_LPM                     660     // PMR-171 WeFax lines a minute, 0 60, 1 90, 2 120 (default), 3 240
+#define EEPROM_PMR171_WEFAX_IOC                     661     // PMR-171 WeFax IOC, 0 576 (default), 1 288
+#define EEPROM_FIRST_UNUSED                         662		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

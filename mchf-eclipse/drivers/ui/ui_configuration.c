@@ -407,6 +407,8 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt16, EEPROM_PMR171_FT8_STATION + 6, &pmr171_ft8_station[6], 0, 0, 0xFFFF},
     { ConfigEntry_UInt16, EEPROM_PMR171_FT8_STATION + 7, &pmr171_ft8_station[7], 0, 0, 0xFFFF},
     { ConfigEntry_UInt8, EEPROM_PMR171_DECODER, &pmr171_decoder, DECODER_DEFAULT, 0, DECODER_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_WEFAX_LPM, &pmr171_wefax_lpm, PMR171_WEFAX_LPM_DEFAULT, 0, PMR171_WEFAX_LPM_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_WEFAX_IOC, &pmr171_wefax_ioc, 0, 0, PMR171_WEFAX_IOC_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_GPS, &pmr171_gps_en, PMR171_GPS_EN_DEFAULT, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_GPS_CLOCK, &pmr171_gps_clock, PMR171_GPS_CLOCK_DEFAULT, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_GPS_GRID, &pmr171_gps_grid, PMR171_GPS_GRID_DEFAULT, 0, 1},
