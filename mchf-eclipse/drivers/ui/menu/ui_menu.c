@@ -1524,7 +1524,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
         break;
     }
-    case MENU_PMR171_LMS_GAIN:      // row 564: read each block
     case MENU_PMR171_EQ_RX_BASS:    // the five-band EQ: bands 0-1 UHSDR's bass and treble rows, 2-4 rows 649-654
     case MENU_PMR171_EQ_RX_TREBLE:
     case MENU_PMR171_EQ_RX_500:
@@ -1564,6 +1563,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
         if (pmr171_tx_comp) snprintf(options, 32, "%3u", (unsigned)pmr171_tx_comp); else snprintf(options, 32, "OFF");
         break;
+    case MENU_PMR171_LMS_GAIN:      // row 564: read each block
     case MENU_PMR171_NB_TC:         // row 565: read each frame
     {
         const bool gain = select == MENU_PMR171_LMS_GAIN;
