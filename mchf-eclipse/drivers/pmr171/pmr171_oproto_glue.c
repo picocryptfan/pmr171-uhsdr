@@ -9,6 +9,7 @@
 #include "pmr171_nb.h"
 #include "pmr171_lmsnr.h"
 #include "pmr171_notch.h"
+#include "pmr171_version.h"
 #include "usb_device.h"
 #include "audio_driver.h"
 #include "audio_filter.h"
@@ -1218,6 +1219,7 @@ void Pmr171Oproto_Poll(int connected)
     if (!inited) {
         for (int i = 0; i < OP_PORTS; i++) {
             oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | OPROTO_CAP_NOISE | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u), &handlers, &ports[i]);
+            ports[i].link.release = Pmr171_FirmwareName();   /* HELLO_ACK's release name (1.3) */
             opctl_init(&ports[i].ctl);
             opctl_share(&ports[i].ctl, port_ctl, OP_PORTS);
             kiss_port_init(&kp[i]);

@@ -16,6 +16,9 @@
 //
 #include <src/uhsdr_version.h>
 #include "uhsdr_board.h"
+#ifdef PMR171_BOARD
+#include "pmr171_version.h"
+#endif
 #include "ui_menu.h"
 #include "ui_menu_internal.h"
 #include "ui_configuration.h"
@@ -664,6 +667,9 @@ const char* UiMenu_GetSystemInfo(uint32_t* m_clr_ptr, int info_item)
     break;
     case INFO_FW_VERSION:
     {
+#ifdef PMR171_BOARD
+        snprintf(out,32, "%s U%s", Pmr171_FirmwareName(), UHSDR_VERSION+4);   /* the release name, UHSDR's version beside it */
+#else
   		#ifdef OFFICIAL_BUILD
   		  #ifdef IS_SMALL_BUILD
       		snprintf(out,32, "S%s", UHSDR_VERSION+4);
@@ -673,6 +679,7 @@ const char* UiMenu_GetSystemInfo(uint32_t* m_clr_ptr, int info_item)
 		#else
 			snprintf(out,32, "%s", UHSDR_VERSION+4);
     	#endif
+#endif
     }
     break;
     case INFO_BUILD:
