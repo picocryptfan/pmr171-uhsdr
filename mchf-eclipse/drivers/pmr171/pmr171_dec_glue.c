@@ -16,6 +16,7 @@
 #include "pmr171_oproto_glue.h"
 #include "pmr171_dec_glue.h"
 #include "pmr171_crypt_glue.h"
+#include "pmr171_hop_glue.h"
 
 #define DEC_DRAIN    1024u      /* samples a pass at most: 21 ms of FM audio, 85 ms at 12 kHz */
 #define DEC_FLUSH_MS 500u       /* a part-filled text or Hell record goes out after this */
@@ -79,6 +80,7 @@ static void push_rec(void)
         m.u.packet.port = r->b[0];
         m.u.packet.flags = r->b[1];
         if (opened != r) {
+            Pmr171Hop_FrameRx(r->b + 2, (uint16_t)(r->len - 2u));   /* a sync burst on the rendezvous channel (receive only) */
             opass = Pmr171Crypt_Open(r->b + 2, (uint16_t)(r->len - 2u), ob, sizeof ob, &obn);
             opened = r;
         }

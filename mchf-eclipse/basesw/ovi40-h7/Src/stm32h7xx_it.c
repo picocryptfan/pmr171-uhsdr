@@ -181,6 +181,7 @@ void PendSV_Handler(void)
 */
 #ifdef PMR171_BOARD
 void Pmr171Keys_EncoderEdge(void);
+void Pmr171Hop_Tick1ms(void);
 #endif
 void SysTick_Handler(void)
 {
@@ -192,6 +193,9 @@ void SysTick_Handler(void)
   /* USER CODE BEGIN SysTick_IRQn 1 */
 #ifdef PMR171_BOARD
   Pmr171Keys_EncoderEdge();   // the main encoder's 1 kHz poll (drivers/pmr171/pmr171_keys_glue.c)
+#ifdef PMR171_CAT
+  Pmr171Hop_Tick1ms();        // receive hopping's dwell edges; returns at once while Hop is off
+#endif
 #endif
 
   /* USER CODE END SysTick_IRQn 1 */

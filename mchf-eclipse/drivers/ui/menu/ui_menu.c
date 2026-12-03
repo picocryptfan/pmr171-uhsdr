@@ -52,6 +52,7 @@
 #include "pmr171_ft8_glue.h"
 #include "pmr171_aprs_glue.h"
 #include "pmr171_crypt_glue.h"
+#include "pmr171_hop_glue.h"
 #include "uiapps.h"
 #include "pmr171_uiapps_glue.h"
 #include "pmr171_fdv.h"
@@ -2898,6 +2899,65 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_crypt_target, 0, 255, CRYPT_TARGET_DEFAULT, 1);
         if (pmr171_crypt_target) snprintf(options, 32, "%3u", pmr171_crypt_target);
         else txt_ptr = "ALL";
+        break;
+    case CONFIG_PMR171_HOP:         // receive hopping; off by default; a refused set shows why and stays off
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_hop_on, 0, options, &clr);
+        if (var_change) Pmr171Hop_Changed();
+        if (!pmr171_hop_on && Pmr171Hop_Note()) txt_ptr = Pmr171Hop_Note();
+        break;
+    case CONFIG_PMR171_HOP_SET:     // range by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_hop_set, 0, 1, 0, 1);
+        if (var_change) Pmr171Hop_Changed();
+        txt_ptr = pmr171_hop_set ? "MEMORIES" : "RANGE";
+        break;
+    case CONFIG_PMR171_HOP_START:   // Hz in steps of the hop step; 0 the dial
+        var_change = UiDriverMenuItemChangeUInt32(var, mode, &pmr171_hop_start, 0, 999999000u, 0, pmr171_hop_step * 1000u);
+        if (var_change) Pmr171Hop_Changed();
+        if (pmr171_hop_start) snprintf(options, 32, "%3lu.%03lu MHz", (unsigned long)(pmr171_hop_start / 1000000u), (unsigned long)(pmr171_hop_start / 1000u % 1000u));
+        else txt_ptr = "DIAL";
+        break;
+    case CONFIG_PMR171_HOP_END:     // Hz; 0 the start + 19 steps
+        var_change = UiDriverMenuItemChangeUInt32(var, mode, &pmr171_hop_end, 0, 999999000u, 0, pmr171_hop_step * 1000u);
+        if (var_change) Pmr171Hop_Changed();
+        if (pmr171_hop_end) snprintf(options, 32, "%3lu.%03lu MHz", (unsigned long)(pmr171_hop_end / 1000000u), (unsigned long)(pmr171_hop_end / 1000u % 1000u));
+        else txt_ptr = "+19 STEPS";
+        break;
+    case CONFIG_PMR171_HOP_STEP:    // kHz, 1-1000, 25
+    case CONFIG_PMR171_HOP_MEM_FIRST:
+    case CONFIG_PMR171_HOP_MEM_LAST:
+    case CONFIG_PMR171_HOP_HOLD:    // s, 5-300, 30
+    {
+        uint16_t *const p = var == CONFIG_PMR171_HOP_STEP ? &pmr171_hop_step : var == CONFIG_PMR171_HOP_MEM_FIRST ? &pmr171_hop_mem_first
+                : var == CONFIG_PMR171_HOP_MEM_LAST ? &pmr171_hop_mem_last : &pmr171_hop_hold;
+        const bool hold = var == CONFIG_PMR171_HOP_HOLD;
+        uint32_t v = *p;
+        var_change = UiDriverMenuItemChangeUInt32(var, mode, &v, hold ? 5 : 1, hold ? 300 : 1000,
+                var == CONFIG_PMR171_HOP_STEP ? 25 : var == CONFIG_PMR171_HOP_MEM_FIRST ? 1 : var == CONFIG_PMR171_HOP_MEM_LAST ? 10 : 30, hold ? 5 : 1);
+        *p = (uint16_t)v;
+        if (var_change) Pmr171Hop_Changed();
+        snprintf(options, 32, var == CONFIG_PMR171_HOP_STEP ? "%4u kHz" : hold ? "%3u s" : "%4u", *p);
+        break;
+    }
+    case CONFIG_PMR171_HOP_RATE:    // 1 2 4 5 8 10 20 25 40 50 a second, 10
+    {
+        static const uint8_t rates[] = { 1, 2, 4, 5, 8, 10, 20, 25, 40, 50 };
+        uint8_t i = 5;
+        for (uint8_t k = 0; k < sizeof rates; k++) if (rates[k] == pmr171_hop_rate) i = k;
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &i, 0, sizeof rates - 1, 5, 1);
+        pmr171_hop_rate = rates[i];
+        if (var_change) Pmr171Hop_Changed();
+        snprintf(options, 32, "%2u/s", pmr171_hop_rate);
+        break;
+    }
+    case CONFIG_PMR171_HOP_PATTERN: // keyed by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_hop_pattern, 0, 1, 0, 1);
+        if (var_change) Pmr171Hop_Changed();
+        txt_ptr = pmr171_hop_pattern ? "STOCK ORDER" : "KEYED";
+        break;
+    case CONFIG_PMR171_HOP_TIME:    // auto by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_hop_time, 0, 2, 0, 1);
+        if (var_change) Pmr171Hop_Changed();
+        txt_ptr = pmr171_hop_time == 2 ? "BURSTS ONLY" : pmr171_hop_time == 1 ? "GPS ONLY" : "AUTO";
         break;
 #endif
     case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default

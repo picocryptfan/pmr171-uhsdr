@@ -12,7 +12,7 @@ uint8_t pmr171_tx_range = TXP_RANGE_FILTERS;
 uint8_t pmr171_region = TXP_REGION_NONE;
 uint8_t pmr171_tx_pa = TXP_PA_NONE;
 
-static txp_mode_t Pmr171TxPolicy_Mode(uint8_t dmod_mode)
+txp_mode_t Pmr171TxPolicy_Mode(uint8_t dmod_mode)
 {
     switch (dmod_mode)
     {

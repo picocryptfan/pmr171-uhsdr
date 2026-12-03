@@ -14,6 +14,7 @@
 #include "pmr171_font.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_crypt_glue.h"   /* the lock and the last receive in the strip */
+#include "pmr171_hop_glue.h"     /* the hop mark */
 #pragma weak Pmr171UiKeys_Message   /* panelsim builds the main view without the key map */
 #pragma weak Pmr171UiKeys_Bar
 #include <stdio.h>
@@ -188,6 +189,10 @@ void Pmr171MainView_Refresh(void)
     char lock[16], crx[40];
     Pmr171Crypt_Words(lock, sizeof lock, crx, sizeof crx);
     strip_text(&x, y, lock, C(amb), sb);   /* Crypt on: the lock with its key id, after the mode */
+    char hmk[12], ham[20];
+    Pmr171Hop_Words(hmk, sizeof hmk, ham, sizeof ham);
+    strip_text(&x, y, hmk, C(fg), sb);     /* Hop on: "HOP 10G", the rate and time source (G, A, B or -) */
+    strip_text(&x, y, ham, C(amb), sb);    /* "no sync", or PTT refused while hopping */
     strip_text(&x, y, ts.filters_p ? mv_fmt_width(FilterInfo[ts.filters_p->id].width, w) : "", C(fg), sb);
     const bool nr = (ts.dsp.active & DSP_NR_ENABLE) != 0, nb = (ts.dsp.active & DSP_NB_ENABLE) != 0;
     static const char* const agc[] = { "AGC-vL", "AGC-L", "AGC-S", "AGC-M", "AGC-F", "AGC off" };

@@ -1,0 +1,191 @@
+/* Receive hopping. The 1 ms SysTick drives the edges: dwells are 20 ms and more
+ * (50 a second at most), so a retune lands under 1 ms after its edge, under 5 % of
+ * the shortest dwell; no timer of its own is needed. Each retune writes only the
+ * SPI4 PLL words (Pmr171Pll_Tune): the set is one hop cell (hop_set_build), so no
+ * relay, band-pass or expander write changes, and the rfpath is not called. */
+#include "uhsdr_board.h"     /* first: UHSDR's own bool and the chip family */
+#include "pmr171_hop_glue.h"
+#include <string.h>
+#include "audio_driver.h"
+#include "radio_management.h"
+#include "pmr171_pll_glue.h"
+#include "pmr171_rfpath_glue.h"
+#include "pmr171_txpolicy_glue.h"
+#include "pmr171_oproto_glue.h"
+#include "hoprun.h"            /* UHSDR headers before the firmware ones, which take <stdbool.h> */
+#include "keyslot.h"
+#include "oproto.h"
+#include "pmr171_crypt_glue.h"     /* after hopsync.h: Pmr171Crypt_Clock */
+
+uint8_t  pmr171_hop_on = 0, pmr171_hop_set = HOP_SET_RANGE, pmr171_hop_rate = HOP_DEF_RATE;
+uint8_t  pmr171_hop_pattern = HOP_PAT_KEYED, pmr171_hop_time = HOP_TIME_AUTO;
+uint32_t pmr171_hop_start = 0, pmr171_hop_end = 0;
+uint16_t pmr171_hop_step = HOP_DEF_STEP_KHZ, pmr171_hop_mem_first = 1, pmr171_hop_mem_last = 10, pmr171_hop_hold = HOP_DEF_HOLD_S;
+volatile pmr171_hop_diag_t pmr171_hop_diag;
+
+int Pmr171RfPath_GetVariant(rfp_variant_t *v);   /* pmr171_rfpath_glue.c */
+
+static hop_set_t set;
+static hop_t hop;
+static hoprun_t run;
+static uint8_t rkey[32];
+static uint16_t rdv, kid;
+static volatile uint8_t running, muted, retuned;
+static uint32_t saved_hz;                       /* the LO's frequency before Hop: put back at Hop off */
+static const char *note;
+
+static void wipe(void *p, size_t n) { volatile uint8_t *v = p; while (n--) *v++ = 0; }
+
+static uint64_t isr_tick_us(void)               /* the crypt glue's tick base, kept apart for the ISR */
+{
+    static uint32_t last;
+    static uint64_t hi;
+    const uint32_t t = HAL_GetTick();
+    if (t < last) hi += 1ull << 32;
+    last = t;
+    return (hi + t) * 1000ull;
+}
+
+static void stop(void)
+{
+    if (!running) return;
+    running = 0;                                /* the ISR checks it first */
+    if (retuned && saved_hz) Pmr171Pll_Tune(saved_hz);
+    if (muted) { ts.audio_dac_muting_flag = false; muted = 0; }
+    retuned = 0;
+    hop_end(&hop);
+    wipe(rkey, sizeof rkey);
+}
+
+void Pmr171Hop_Changed(void)
+{
+    stop();
+    note = NULL;
+    hs_clock_t *c = Pmr171Crypt_Clock();       /* Hop time and Hop hold into the clock (hs_init's fields; a fix is kept) */
+    __disable_irq();
+    c->mode = pmr171_hop_time;
+    c->hold_s = pmr171_hop_hold;
+    if (hop_rate_ok(pmr171_hop_rate)) c->rate = pmr171_hop_rate;
+    __enable_irq();
+    if (!pmr171_hop_on) return;
+    hop_settings_t s;
+    hop_settings_default(&s, df.tune_new);
+    s.on = 1; s.set = pmr171_hop_set; s.step_khz = pmr171_hop_step;
+    if (pmr171_hop_start) s.start_hz = pmr171_hop_start;
+    s.end_hz = pmr171_hop_end ? pmr171_hop_end : s.start_hz + HOP_DEF_STEPS * (uint32_t)s.step_khz * 1000u;
+    s.mem_first = pmr171_hop_mem_first; s.mem_last = pmr171_hop_mem_last;
+    s.rate = pmr171_hop_rate; s.pattern = pmr171_hop_pattern; s.time = pmr171_hop_time; s.hold_s = pmr171_hop_hold;
+    hop_err_t e = hop_settings_validate(&s);
+    if (e == HOP_OK && s.set == HOP_SET_MEMORIES) { note = "MEMORIES: NOT YET"; pmr171_hop_on = 0; return; }
+    rfp_variant_t v;
+    txp_settings_t txs;
+    uint32_t bad = 0;
+    if (e == HOP_OK && !Pmr171RfPath_GetVariant(&v)) e = HOP_ERR_VARIANT;
+    Pmr171TxPolicy_GetSettings(&txs);
+    if (e == HOP_OK) e = hop_set_build(&set, &s, NULL, &v, &txs, Pmr171TxPolicy_Mode(ts.dmod_mode), &bad);
+    uint8_t m[32];
+    struct keyslot_info ki;
+    if (e == HOP_OK && (keyslot_master(Pmr171Crypt_Io(), pmr171_crypt_slot, m) != 0
+            || keyslot_info(Pmr171Crypt_Io(), pmr171_crypt_slot, &ki) != 0 || !ki.present)) e = HOP_ERR_KEY;
+    if (e == HOP_OK) e = hop_begin(&hop, &set, s.pattern, m);
+    if (e == HOP_OK && hs_rendezvous(m, set.n, rkey, &rdv) != 0) { hop_end(&hop); e = HOP_ERR_KEY; }
+    wipe(m, sizeof m);
+    if (e != HOP_OK) { note = hop_err_text(e); pmr171_hop_on = 0; return; }   /* Hop stays off */
+    kid = ki.id;
+    hoprun_init(&run, c, &hop, rdv);
+    saved_hz = Pmr171Pll_LastHz();
+    running = 1;
+}
+
+const char *Pmr171Hop_Note(void) { return note; }
+
+void Pmr171Hop_Tick1ms(void)
+{
+    if (!running) return;
+    const uint64_t now = isr_tick_us();
+    hoprun_out_t o;
+    hoprun_tick(&run, now, &o);
+    if (o.retune) {
+        if (Pmr171Pll_Busy()) {                 /* the main loop is mid-word on SPI4: the next tick */
+            pmr171_hop_diag.deferred++;
+            run.have = 0;
+        } else {
+            ts.audio_dac_muting_flag = true;
+            muted = 1;
+            const uint32_t c0 = DWT->CYCCNT;
+            Pmr171Pll_Tune(o.hz);
+            const uint32_t dc = DWT->CYCCNT - c0;
+            retuned = 1;
+            volatile pmr171_hop_diag_t *d = &pmr171_hop_diag;
+            if (d->retunes == 0 || dc < d->cyc_min) d->cyc_min = dc;
+            if (dc > d->cyc_max) d->cyc_max = dc;
+            d->cyc_sum += dc;
+            d->retunes++;
+            if (!o.parked) {
+                const uint64_t dwell = (uint64_t)hop_dwell_ms(run.clk->rate) * 1000u;
+                const uint64_t late = now + dwell - o.edge_tick;
+                if (late > d->late_max_us && late < dwell) d->late_max_us = (uint32_t)late;
+            }
+        }
+    }
+    if (muted && !o.mute) { ts.audio_dac_muting_flag = false; muted = 0; }
+}
+
+int Pmr171Hop_TxRefuse(void)
+{
+    if (!pmr171_hop_on) return 0;
+    pmr171_hop_diag.ptt_refused++;
+    return 1;
+}
+
+static uint32_t refused_at;                     /* HAL ms of the last refusal: the strip shows the reason 3 s */
+
+void Pmr171Hop_Words(char *mark, size_t nm, char *amber, size_t na)
+{
+    static uint32_t seen;
+    if (nm) mark[0] = 0;
+    if (na) amber[0] = 0;
+    if (pmr171_hop_diag.ptt_refused != seen) { seen = pmr171_hop_diag.ptt_refused; refused_at = HAL_GetTick() | 1u; }
+    if (refused_at && HAL_GetTick() - refused_at < 3000u) { snprintf(amber, na, "%s", PMR171_HOP_TX_REASON); return; }
+    refused_at = 0;
+    if (!running) return;
+    uint8_t t = 0, sy = 0;
+    hs_hop_state(run.clk, Pmr171Crypt_TickUs(), &t, &sy);
+    snprintf(mark, nm, "HOP %u%c", (unsigned)run.clk->rate, "-GAB-"[t < 4 ? t : 0]);
+    if (!sy) snprintf(amber, na, "no sync");
+}
+
+void Pmr171Hop_Poll(int fresh)
+{
+    static uint8_t first = 1;
+    static struct { uint8_t on, rate, time, synced; uint16_t n; uint32_t refused; } was;
+    if (first) { first = 0; Pmr171Hop_Changed(); }      /* Hop on from the store: start after the config is read */
+    uint8_t t = 0, sy = 0;
+    if (running) hs_hop_state(run.clk, Pmr171Crypt_TickUs(), &t, &sy);
+    else hs_hop_state(Pmr171Crypt_Clock(), Pmr171Crypt_TickUs(), &t, &sy);
+    const uint8_t on = running;
+    const uint8_t rate = Pmr171Crypt_Clock()->rate;
+    const uint16_t n = running ? set.n : 0;
+    const uint32_t refused = running ? hop.refused : 0;
+    if (!fresh && on == was.on && rate == was.rate && t == was.time && sy == was.synced && n == was.n && refused == was.refused) return;
+    struct oproto_msg m;
+    memset(&m, 0, sizeof m);
+    m.type = OP_HOP_STATE;
+    m.u.hop_state.on = on;
+    m.u.hop_state.rate = rate;
+    m.u.hop_state.n = n;
+    m.u.hop_state.time = t;
+    m.u.hop_state.synced = sy;
+    m.u.hop_state.slot = on ? run.slot : 0;
+    m.u.hop_state.refused = refused;            /* TX hops refused: none yet (no TX hops) */
+    if (Pmr171Oproto_PushAll(&m) != 0) { was.on = on; was.rate = rate; was.time = t; was.synced = sy; was.n = n; was.refused = refused; }
+}
+
+void Pmr171Hop_FrameRx(const uint8_t *f, uint16_t n)
+{
+    if (!running || run.ch != rdv) return;      /* receive only: bursts heard on the rendezvous channel */
+    const uint64_t now = Pmr171Crypt_TickUs();
+    __disable_irq();
+    (void)hs_burst_rx(run.clk, rkey, kid, f, n, now);
+    __enable_irq();
+}

@@ -10,6 +10,7 @@
 #include "cryptlink.h"
 #include "hopsync.h"
 #include "pmr171_oproto_glue.h"
+#include "pmr171_hop_glue.h"
 
 static int key_put(void *ctx, uint8_t slot, const uint8_t rec[KEYSLOT_REC])
 {
@@ -54,13 +55,17 @@ void Pmr171Crypt_RtcSet(void)
     HAL_RTC_GetDate(&hrtc, &d, RTC_FORMAT_BIN);   /* after the time: frees the shadow registers */
     if (d.Year < 26u) return;                     /* before 2026: never set */
     const uint64_t ms = cryptlink_unix_ms(2000u + d.Year, d.Month, d.Date, t.Hours, t.Minutes, t.Seconds);
+    __disable_irq();   /* the hop tick reads the clock */
     if (ms) (void)hs_rtc_set(&clk, ms, tick_us());
+    __enable_irq();
 #endif
 }
 
 void Pmr171Crypt_TimeSet(uint64_t utc_ms, uint16_t rtt_ms)
 {
+    __disable_irq();   /* the hop tick reads the clock */
     (void)hs_time_set(&clk, utc_ms, rtt_ms, tick_us());
+    __enable_irq();
 }
 
 /* The RNG: HSI48 its clock, then RNGEN; a clock that never starts shows as an RNG fault
@@ -81,7 +86,7 @@ static struct cryptlink *cl_get(void)
     if (!up) {
         static const struct rng_port port = { rng_h7_read32, (void *)RNG_H7_BASE };
         rng_on();
-        hs_init(&clk, HOP_TIME_AUTO, 10u, HOP_DEF_HOLD_S);
+        hs_init(&clk, pmr171_hop_time, hop_rate_ok(pmr171_hop_rate) ? pmr171_hop_rate : HOP_DEF_RATE, pmr171_hop_hold);   /* the Hop time and Hop hold rows */
         cryptlink_init(&C, &port);
         (void)cryptlink_keys_reload(&C, &key_io);
         up = true;
@@ -92,8 +97,12 @@ static struct cryptlink *cl_get(void)
     return &C;
 }
 
+hs_clock_t *Pmr171Crypt_Clock(void) { (void)cl_get(); return &clk; }
+uint64_t Pmr171Crypt_TickUs(void) { return tick_us(); }
+
 void Pmr171Crypt_KeysChanged(void)
 {
+    Pmr171Hop_Changed();                        /* the hop key comes from the Crypt key's slot */
     (void)cryptlink_keys_reload(cl_get(), &key_io);
 }
 
@@ -116,7 +125,7 @@ void Pmr171Crypt_Words(char *lock, size_t nl, char *rx, size_t nr)
 void Pmr171Crypt_Tick(void)
 {
     static struct cryptlink_state was;
-    static uint8_t was_t = 0xFFu, was_sy, links;
+    static uint8_t links;
     struct cryptlink *const c = cl_get();
     const uint64_t now = tick_us();
     uint64_t utc = 0;
@@ -125,8 +134,7 @@ void Pmr171Crypt_Tick(void)
     struct cryptlink_state s;
     memset(&s, 0, sizeof s);
     cryptlink_state(c, &s);
-    uint8_t ht = 0, hsy = 0, l = 0;
-    hs_hop_state(&clk, now, &ht, &hsy);
+    uint8_t l = 0;
     for (int p = 0; p < 2; p++) l |= (uint8_t)((Pmr171Oproto_LinkState(p, NULL) & 3) << (2 * p));
     const bool fresh = (l & (uint8_t)~links) != 0u;   /* a HELLO, or control taken */
     links = l;
@@ -144,14 +152,7 @@ void Pmr171Crypt_Tick(void)
         m.u.crypt_state.replays = s.replays;
         if (Pmr171Oproto_PushAll(&m) != 0) was = s;      /* no room: again next pass */
     }
-    if (fresh || ht != was_t || hsy != was_sy) {
-        memset(&m, 0, sizeof m);
-        m.type = OP_HOP_STATE;                  /* not hopping yet (the hop glue): the time source and sync */
-        m.u.hop_state.rate = 10u;
-        m.u.hop_state.time = ht;
-        m.u.hop_state.synced = hsy;
-        if (Pmr171Oproto_PushAll(&m) != 0) { was_t = ht; was_sy = hsy; }
-    }
+    Pmr171Hop_Poll(fresh);                      /* HOP_STATE: on change, HELLO and taking control (hop glue) */
 }
 
 int Pmr171Crypt_Open(const uint8_t *f, uint16_t n, uint8_t *out, uint16_t max, uint16_t *outn)
