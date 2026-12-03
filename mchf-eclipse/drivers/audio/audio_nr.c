@@ -10,7 +10,7 @@
 
 #include "uhsdr_board_config.h"
 #include "audio_nr.h"
-#include "pmr171_nb.h"
+#include "../pmr171/pmr171_nb.h"   /* every board: UHSDR's NB, moved to drivers/pmr171 with its pulse count */
 #include "arm_const_structs.h"
 #include "profiling.h"
 

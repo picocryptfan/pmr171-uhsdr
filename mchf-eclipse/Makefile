@@ -209,6 +209,9 @@ endif
 
 INC_DIRS = $(foreach d, $(SUBDIRS) $(HAL_SUBDIRS), -I$(ROOTLOC)/$d)
 
+# the noise blanker (UHSDR's LPC one) with its pulse count: every board, as audio_nr.c calls it
+SRC += drivers/pmr171/pmr171_nb.c
+
 # PMR-171 CAT protocol (CONFIGFLAGS += -DPMR171_CAT): replaces the FT-817
 # emulation with the PMR-171 CAT and channel modules, compiled in place from
 # the pmr171-open-source repository (PMR171_FW), never copied.
@@ -249,7 +252,6 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     INC_DIRS += -I$(PMR171_FW)/vox -I$(PMR171_FW)/bandpull
     SRC += drivers/pmr171/pmr171_lmsnr.c   # UHSDR's leaky LMS NR, moved out of audio_driver.c, a choice beside the spectral one
     CONFIGFLAGS += -DUSE_LEAKY_LMS
-    SRC += drivers/pmr171/pmr171_nb.c   # the noise blanker (UHSDR's LPC one) with its pulse count, called from audio_nr.c
     FTL = $(PMR171_FW)/third_party/ft8_lib
     SRC += drivers/pmr171/pmr171_ft8_glue.c $(PMR171_FW)/arena/arena.c $(PMR171_FW)/ft8/fx_engine.c $(PMR171_FW)/ft8/fx_ring.c $(PMR171_FW)/ft8/fx_clock.c
     SRC += drivers/pmr171/pmr171_wspr_glue.c drivers/pmr171/pmr171_wspr_ui.c $(PMR171_FW)/wspr/wspr_enc.c $(PMR171_FW)/wspr/wspr_rx.c   # WSPR receive, id 523's mode 7
