@@ -37,6 +37,7 @@ static volatile uint8_t bc_on;       /* the beacon runs; the interrupt reads it 
 static volatile uint8_t ct_dropped;  /* the interrupt saw TX drop under a send */
 static volatile uint8_t ct_keyed;    /* the send keyed an element since it asked for TX */
 static uint8_t ct_asked;             /* the send asked for TX and hasn't let it go */
+static const char *bc_start(bool next);
 
 static uint8_t ct_wpm(void)
 {
@@ -67,9 +68,12 @@ static void ct_init(void)
  * here, pending or up, under any TOT. Not when the operator's own PTT or key stopped it. */
 static void ct_release(bool drop)
 {
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();                 /* the EXTI's press clears ct_asked before its own TX request */
     if (ct_asked && !ct_keyed && drop)
         RadioManagement_Request_TxOff();
     ct_asked = 0;
+    __set_PRIMASK(primask);
 }
 
 static void ct_cancel(bool drop)
@@ -166,7 +170,7 @@ int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
     if (bc_on && !cwt_sending(&snd) && ct_state == CT_RUN) {
         if (ts.txrx_mode != TRX_MODE_TX)
             bc_on = 0;               /* TX dropped before the interrupt saw it: the stop rule below */
-        else if (Pmr171CwBeacon_Start() != NULL)
+        else if (bc_start(true) != NULL)
             bc_on = 0;               /* the next pass: refused, or the mode left CW; the break timer ends TX */
         else {                       /* the next pass in the same TX, at the settings now */
             struct cwt_cfg c;
@@ -201,10 +205,10 @@ int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
             }
             ct_state = CT_WAIT;
             ct_keyed = 0;
-            __set_PRIMASK(primask);
             ct_wait_ms = now;
             RadioManagement_Request_TxOn();   /* the TX check again in RadioManagement_SwitchTxRx */
             ct_asked = 1;
+            __set_PRIMASK(primask);  /* with the request: the EXTI's press takes back both or neither */
         }
     }
     if (ct_asked && ct_state == CT_IDLE && !cwt_sending(&snd))
@@ -223,7 +227,8 @@ int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
     return ct_owner;
 }
 
-const char *Pmr171CwBeacon_Start(void)
+/* next: the pass after a pass, from Poll; a PTT press since then (bc_on gone) ends it */
+static const char *bc_start(bool next)
 {
     char call[32];
     if (pmr171_cw_beacon_mode == 0) return "MODE OFF";
@@ -238,17 +243,24 @@ const char *Pmr171CwBeacon_Start(void)
     for (const char *p = call; *p; p++) code |= cwt_code(*p) != 0;
     if (!code) return "NO CALL";
     strcat(call, " ");               /* a word gap between passes */
+    const int owner = next ? ct_owner : Pmr171Oproto_MenuPort();   /* over the link: that port's */
     const uint32_t primask = __get_PRIMASK();
-    __disable_irq();
+    __disable_irq();                 /* the queue and bc_on together: the EXTI's press sees both or neither */
+    if (next && !bc_on) {
+        __set_PRIMASK(primask);
+        return "STOPPED";
+    }
     const bool ok = cwt_append(&snd, call);
+    if (ok) {
+        ct_owner = owner;
+        bc_on = 1;
+        ct_held = 0;
+    }
     __set_PRIMASK(primask);
-    if (!ok) return "BUSY";
-    if (!bc_on)                      /* started over the link: that port's, its session rules stop it */
-        ct_owner = Pmr171Oproto_MenuPort();
-    bc_on = 1;
-    ct_held = 0;
-    return NULL;
+    return ok ? NULL : "BUSY";
 }
+
+const char *Pmr171CwBeacon_Start(void) { return bc_start(false); }
 
 void Pmr171CwBeacon_Stop(void)
 {
