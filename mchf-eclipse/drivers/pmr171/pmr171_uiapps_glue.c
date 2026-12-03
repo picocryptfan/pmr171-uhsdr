@@ -206,7 +206,7 @@ static void apps_bottom(void)
 static void draw_apps(void)
 {
     char pg[16];
-    snprintf(pg, sizeof pg, "page %u of 2", (unsigned)(s.app / UA_PER_PAGE + 1));
+    snprintf(pg, sizeof pg, "page %u of %u", (unsigned)(s.app / UA_PER_PAGE + 1), (unsigned)((UA_APPS + UA_PER_PAGE - 1u) / UA_PER_PAGE));
     strip("Apps", pg, NULL);
     for (unsigned i = 0; i < UA_PER_PAGE; i++)
         tile(i);
