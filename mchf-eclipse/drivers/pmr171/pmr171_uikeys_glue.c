@@ -494,20 +494,6 @@ static void draw_list(void)
     list_drawn = st.row;
 }
 
-/* The list closed: the main view redrawn under it. */
-void Pmr171UiKeys_OpenModes(void)
-{
-    init_once();
-    st.modes = pmr171_mode_keys;
-    st.mode_now = (uint8_t)Pmr171ModeKey_Now();
-    uk_modes_open(&st);
-    UiDriver_LcdBlankingStartTimer();
-    list_drawn = -1;
-    draw_list();
-    Pmr171MainView_SetKeyBar(true);
-    bar_shown = true;
-}
-
 /* SET's CW keyer row: a quick panel over the home screen, as right on CW in the Modes list. */
 void Pmr171UiKeys_OpenPanel(unsigned panel)
 {

@@ -157,7 +157,6 @@ const MenuDescriptor confGroup[] =
 #ifdef PMR171_BOARD
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_USB_SDR, NULL, "USB/SDR", UiMenuDesc("What the radio sends the PC over USB audio in receive: USB sends the receive audio (the default), SDR sends I/Q. Independent of the TX audio source. The stock firmware has it on a long press of RF.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RS232, NULL, "RS-232 CAT", UiMenuDesc("CAT on the RS-232 jack, the same commands as over USB, 8N1. STOCK is the stock firmware's 9600 baud, the default. OFF frees the port.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_MODE_KEYS, NULL, "MODE Key List", UiMenuDesc("The modes a MODE press steps through, a bit per mode in hex: LSB 1, USB 2, CW 4, AM 8, FM 10, RTTY 20, PSK31 40, FT8 80, JS8 100. Every mode (1FF) by default; at least one stays on. MODE twice opens the list to tick them.") },
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_RANGE, NULL, "Scan Range", UiMenuDesc("What a scan covers in VFO mode: the band (the default), between two channels, or the channels list.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_FROM, NULL, "Scan From Channel", UiMenuDesc("The first channel of a scan between two channels. 1 by default.") },
