@@ -324,7 +324,8 @@ void AudioNr_HandleNoiseReduction()
         NR_out_buffer_reset();
     }
 
-    if ( NR_in_has_data() && NR_out_has_room())
+    // pmr171: every waiting frame (at most all of them), as 24 kHz NB frames come twice as often
+    for (int n = 0; n < NR_BUFFER_NUM && NR_in_has_data() && NR_out_has_room(); n++)
     {   // audio data is ready to be processed
 
         NR.current_buffer_idx %= NR_BUFFER_NUM;
@@ -367,9 +368,9 @@ static void AudioNr_RunNoiseReduction(float32_t* inputsamples, float32_t* output
 
     //    if((ts.dsp_active & DSP_NR_ENABLE) || (ts.dsp_active & DSP_NOTCH_ENABLE))
 #ifdef USE_LEAKY_LMS
-    if(is_dsp_nr() && !ts.enable_leaky_LMS)   // pmr171: one NR at a time, the chosen one
+    if(is_dsp_nr() && !ts.enable_leaky_LMS && pmr171_nr_in_rate == 12000)   // pmr171: one NR at a time, the chosen one, 12 kHz frames only
 #else
-    if(is_dsp_nr())
+    if(is_dsp_nr() && pmr171_nr_in_rate == 12000)
 #endif
     {
 		profileTimedEventStart(ProfileTP8);

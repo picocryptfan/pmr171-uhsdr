@@ -254,6 +254,7 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     INC_DIRS += -I$(PMR171_FW)/lights
     SRC += drivers/pmr171/pmr171_vox_glue.c $(PMR171_FW)/vox/vox.c $(PMR171_FW)/bandpull/bandpull.c   # VOX on USB audio, the OUT-BAND-EN recall rule
     INC_DIRS += -I$(PMR171_FW)/vox -I$(PMR171_FW)/bandpull
+    SRC += drivers/pmr171/pmr171_notch.c   # the manual notch's biquad with its width a setting
     SRC += drivers/pmr171/pmr171_lmsnr.c   # UHSDR's leaky LMS NR, moved out of audio_driver.c, a choice beside the spectral one
     CONFIGFLAGS += -DUSE_LEAKY_LMS
     FTL = $(PMR171_FW)/third_party/ft8_lib

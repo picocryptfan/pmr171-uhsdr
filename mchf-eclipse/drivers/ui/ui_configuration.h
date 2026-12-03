@@ -685,7 +685,8 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_CRYPT_RX                      621     // PMR-171 Crypt receive: 0 clear and sealed (default), 1 sealed only
 #define EEPROM_PMR171_OWN_ID                        622     // PMR-171 OWN ID: 1-255 (1)
 #define EEPROM_PMR171_TARGET_ID                     623     // PMR-171 Target ID: 0-255, 0 everyone (0)
-#define EEPROM_FIRST_UNUSED                         624		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_NOTCH_BW                      648     // PMR-171 manual notch: -3 dB width, Hz, 10-600, default 80 (frequency: EEPROM_MANUAL_NOTCH)
+#define EEPROM_FIRST_UNUSED                         649		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

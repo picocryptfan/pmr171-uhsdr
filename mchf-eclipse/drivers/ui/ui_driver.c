@@ -4381,7 +4381,7 @@ static void UiDriver_DisplayDSPMode(bool encoder_active)
 		txt_is_value = true;
 		break;
 	case DSP_MPEAK_ENABLE:
-		txt[0] = "PEAK";
+		txt[0] = "TONE";  // pmr171: was PEAK, a band-pass on one audio tone
 		snprintf(val_txt,7,"%5lu", ts.dsp.peak_frequency);
 		txt[1] = val_txt;
 		txt_is_value = true;
@@ -7536,7 +7536,7 @@ void UiDriver_TaskHandler_HighPrioTasks()
 #endif // USE_FREEDV
 
 #ifdef USE_ALTERNATE_NR
-        if ((is_dsp_nb_active() || is_dsp_nr()) && (ads.decimated_freq == 12000))
+        if ((is_dsp_nr() && ads.decimated_freq == 12000) || (is_dsp_nb_active() && ads.decimated_freq <= 24000))  // pmr171: the NB at 24 kHz too
         {
 
             AudioNr_HandleNoiseReduction();

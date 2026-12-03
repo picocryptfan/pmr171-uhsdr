@@ -29,6 +29,8 @@
 
 #include "audio_driver.h"
 #include "audio_nr.h"
+#include "../pmr171/pmr171_nb.h"
+#include "../pmr171/pmr171_notch.h"
 #include "audio_agc.h"
 #include "audio_management.h"
 #include "radio_management.h"
@@ -749,18 +751,8 @@ void AudioDriver_ScaleBiquadCoeffs(float32_t coeffs[5],const float32_t scalingA,
  */
 void AudioDriver_CalcBandstop(float32_t coeffs[5], float32_t f0, float32_t FS)
 {
-     float32_t Q = 10; // larger Q gives narrower notch
-     float32_t w0 = 2 * PI * f0 / FS;
-     float32_t alpha = sinf(w0) / (2 * Q);
-
-     coeffs[B0] = 1;
-     coeffs[B1] = - 2 * cosf(w0);
-     coeffs[B2] = 1;
-     float32_t scaling = 1 + alpha;
-     coeffs[A1] = 2 * cosf(w0); // already negated!
-     coeffs[A2] = alpha - 1; // already negated!
-
-     AudioDriver_ScaleBiquadCoeffs(coeffs,scaling, scaling);
+     // pmr171: the width is a setting (row EEPROM_PMR171_NOTCH_BW), Q = f0 / width
+     Pmr171Notch_Bandstop(coeffs, f0, (float32_t)pmr171_notch_bw_hz, FS);
 }
 
 /**
@@ -2272,6 +2264,7 @@ static void AudioDriver_RxProcessorNoiseReduction(uint16_t blockSizeDecim, float
         // see below
 
         nr_params.NR_decimation_active = nr_params.NR_decimation_enable && (FilterInfo[ts.filters_p->id].width < 2701);
+        pmr171_nb_fs = pmr171_nr_in_rate / (nr_params.NR_decimation_active ? 2u : 1u);  // pmr171: the NB's frame rate
 
         if (nr_params.NR_decimation_active == true)
         {
@@ -2420,8 +2413,10 @@ static void RxProcessor_DemodAudioPostprocessing(float32_t (*a_buffer)[AUDIO_BLO
     }
 #endif
 
-    if (sampleRateDecim == 12000 && (is_dsp_nb_active() || is_dsp_nr())) //start of new nb or new noise reduction
+    // pmr171: the NB at 12 and 24 kHz (every filter but FM's 48 kHz ones), the NRs at 12 kHz only
+    if ((sampleRateDecim == 12000 && is_dsp_nr()) || (sampleRateDecim <= 24000 && is_dsp_nb_active())) //start of new nb or new noise reduction
     {
+        pmr171_nr_in_rate = sampleRateDecim;
         // NR_in and _out buffers are using the same physical space than the freedv_iq_buffer in a
         // shared MultiModeBuffer union.
         // for NR reduction we use a maximum of 256 real samples
