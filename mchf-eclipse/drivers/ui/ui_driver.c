@@ -2883,6 +2883,7 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_swrsweep_glue.h"
 #include "uitime.h"
+#include "pmr171_keys_glue.h"
 #include "pmr171_tuner_glue.h"
 #include "pmr171_sat_glue.h"
 #ifdef PMR171_CAT
@@ -5109,7 +5110,11 @@ static void UiDriver_PowerDownCleanup(bool saveConfiguration)
 	Pmr171Chan_PowerOff();     // a channel save still waiting, and a waiting erase
 #endif
 
+#ifdef PMR171_BOARD
+	HAL_Delay(300);   // parity-fix: the save and erase above are done when they return; 0.3 s for the note (was 3 s)
+#else
 	HAL_Delay(3000);
+#endif
 }
 
 
@@ -6391,6 +6396,7 @@ void UiDriver_StartUpScreenFinish()
 	uint32_t clr, fg_clr;
 
 	uint32_t hold_time;
+	bool fw_changed = false;
 
 	bool osc_present_problem = osc->isPresent() == false;
 
@@ -6448,6 +6454,7 @@ void UiDriver_StartUpScreenFinish()
 	if (UiDriver_FirmwareVersionCheck())
 	{
 		hold_time = 10000; // 10s
+		fw_changed = true;  // PMR-171: a warning on the start-up screen (parity-fix)
 		txp = "Firmware change detected!\nPlease review settings!";
 #ifdef PMR171_BOARD
 		Pmr171_StartupLine("firmware changed", "check settings", SU_AMB);
@@ -6480,12 +6487,40 @@ void UiDriver_StartUpScreenFinish()
 
 #ifdef PMR171_BOARD
 	(void)txp; (void)fg_clr; (void)clr;   /* the strip says it instead */
-	Pmr171_StartupStrip(startUpError ? "Waiting 15 s: problems below" : "Starting up", startUpError ? SU_RED : SU_AMB, true);
+	// parity-fix: 0.4 s when all is well (was 3 s; the firmware-change 10 s was overwritten
+	// by it). A warning stays up 3 s, a problem 6 s (was 15 s), or until a panel key is
+	// pressed after all were seen up; then its release is awaited (capped at 1 s), so the
+	// press doesn't act on the main screen.
+	const bool su_warn = startUpError || fw_changed;
+	hold_time = startUpError ? 6000 : (su_warn ? 3000 : 400);
+	Pmr171_StartupStrip(startUpError ? "Problems below: any key goes on" : (su_warn ? "Any key goes on" : "Starting up"),
+	                    startUpError ? SU_RED : SU_AMB, true);
+	{
+	    const uint32_t t0 = HAL_GetTick();
+	    bool all_up = false, pressed = false;
+	    while (HAL_GetTick() - t0 < hold_time && !pressed)
+	    {
+	        uint32_t raw;
+	        HAL_Delay(10);
+	        if (!su_warn) { continue; }
+	        (void)Pmr171Keys_Scan(&raw);
+	        const bool down = Pmr171Keys_Physical() != 0u;
+	        pressed = all_up && down;
+	        all_up = all_up || !down;
+	    }
+	    for (const uint32_t t1 = HAL_GetTick(); pressed && HAL_GetTick() - t1 < 1000u; )
+	    {
+	        uint32_t raw;
+	        HAL_Delay(10);
+	        (void)Pmr171Keys_Scan(&raw);
+	        pressed = Pmr171Keys_Physical() != 0u;
+	    }
+	}
 #else
 	UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x,startUpScreen_nextLineY + 10,320,txp,fg_clr,clr,0);
-#endif
 
 	HAL_Delay(hold_time);
+#endif
 
 	UiDriver_CreateDesktop();
 }
