@@ -5,6 +5,12 @@
 #include <stdint.h>              /* no stdbool.h: UHSDR has its own bool */
 
 struct oproto_msg;
+/* The operator's PTT or key was pressed (the Bluetooth mic, the PTT and paddle lines, a link's or
+ * CAT's PTT): every automatic sender stops, its key up at the next audio block and its TX request
+ * dropped. Called before the press does its own work, which is then as before. Both images: the
+ * receive-only one has no automatic sender, so there it only counts. */
+void     Pmr171Ptt_Press(void);
+uint32_t Pmr171Ptt_Presses(void);   /* a sender that polls (the ARQ later) watches this count */
 #ifndef PMR171_RX_ONLY
 /* The audio interrupt, once a block from CwGen_Process: -1 not sending, 0 key up, 1 key down. */
 int  Pmr171CwText_Tick(void);

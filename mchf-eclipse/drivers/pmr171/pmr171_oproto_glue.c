@@ -302,9 +302,10 @@ static void radio(struct opctl_radio *r)
 
 static void run(uint8_t tx)
 {
-    if (tx == OPCTL_TX_ON)
+    if (tx == OPCTL_TX_ON) {
+        Pmr171Ptt_Press();                   /* a link's PTT stops any automatic send first */
         RadioManagement_Request_TxOn();      /* the TX check again, in RadioManagement_SwitchTxRx */
-    else if (tx == OPCTL_TX_OFF)
+    } else if (tx == OPCTL_TX_OFF)
         RadioManagement_Request_TxOff();
 }
 

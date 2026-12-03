@@ -5,9 +5,11 @@
  * The main loop asks for TX and applies the stop rules. The audio interrupt steps the sender once a
  * block only while the radio is in TX, so the send's clock starts with TX up and the first element
  * is whole. TX only: none of this is in the receive-only image. */
+#include <stdint.h>
+#include "uhsdr_board.h"
+#include "pmr171_cwtext_glue.h"
 #ifndef PMR171_RX_ONLY
 #include <string.h>
-#include "uhsdr_board.h"
 #include "radio_management.h"
 #include "ui_driver.h"
 #include "cw_gen.h"
@@ -15,7 +17,6 @@
 #include "oproto.h"
 #include "pmr171_oproto_glue.h"
 #include "pmr171_txpolicy_glue.h"
-#include "pmr171_cwtext_glue.h"
 
 #define CT_TARGET   1u      /* TEXT_SEND's CW keyer */
 #define CT_WAIT_MS  1500u   /* no TX this long after asking: the TX check refused it, the queue goes */
@@ -165,4 +166,22 @@ int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
     Pmr171CwText_State(CT_TARGET, a);
     return ct_owner;
 }
+#endif /* !PMR171_RX_ONLY */
+
+/* The operator's PTT or key: the hook every automatic sender listens to. */
+static volatile uint32_t ptt_presses;
+
+void Pmr171Ptt_Press(void)
+{
+    ptt_presses++;
+#ifndef PMR171_RX_ONLY
+    if (ct_inited && (ct_state != CT_IDLE || cwt_sending(&snd))) {
+        const bool asked = ct_state == CT_WAIT && ts.txrx_mode != TRX_MODE_TX;
+        Pmr171CwText_Cancel();       /* key up at the next audio block's tick */
+        if (asked)
+            ts.ptt_req = false;      /* the send's own TX request, not yet taken */
+    }
 #endif
+}
+
+uint32_t Pmr171Ptt_Presses(void) { return ptt_presses; }
