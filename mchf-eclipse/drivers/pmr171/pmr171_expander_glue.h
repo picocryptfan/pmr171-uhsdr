@@ -37,6 +37,8 @@ int Pmr171Si5351_Write(uint8_t reg, const uint8_t *val, size_t len);
 /* The serial EEPROM (7-bit 0x54): len bytes from address 0, read only, in
  * write-then-read chunks (firmware/eepromcal). Returns the bytes read. Boot only. */
 size_t Pmr171I2c_EepromRead(uint8_t *img, size_t len);
+/* The stock's saved model (setting 63) as read at start-up: 0-7, or 0xFF not readable. */
+extern volatile uint8_t pmr171_saved_model;
 int Pmr171Si5351_Ready(void);
 /* The broadcast FM chip on the same bus, random access at 7-bit 0x11 only
  * (firmware/fmchip): a write, and a write then read. 0 when every byte was

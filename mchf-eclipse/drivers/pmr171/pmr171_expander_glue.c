@@ -148,6 +148,8 @@ int Pmr171Codec_BusFree(void)
     return !i2c_hold_held(&pmr171_i2c_hold);
 }
 
+volatile uint8_t pmr171_saved_model = EEPROMCAL_MODEL_NONE;
+
 void Pmr171Expander_Init(void)
 {
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk; /* the cycle counter for the delay */
@@ -155,9 +157,18 @@ void Pmr171Expander_Init(void)
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
     Pmr171I2c_PinsInit();
     pmr171_expanders_failed = expander_start(&pmr171_expanders, &pmr171_i2c);
-    /* the board identity, before any key-up: variant A (row 0, up to three reads) and
-     * the expanders that answered; anything the table lacks stays unknown, receive only */
-    rfp_board_inputs_t in = { RFP_IO, 0, pmr171_expanders_failed };
+    /* the stock's saved model (setting 63), read again at every start-up: the import
+     * runs once and later, and this needs no setting of ours. Bytes 0-127 only,
+     * through the import's read path (read only). Not readable: today's rules. */
+    {
+        uint8_t head[EEPROMCAL_MODEL_READ_LEN];
+        size_t got = Pmr171I2c_EepromRead(head, sizeof head);
+        pmr171_saved_model = eepromcal_saved_model(head, got);
+    }
+    /* the board identity, before any key-up: variant A (row 0, up to three reads), the
+     * expanders that answered and the saved model; anything the table lacks, or a saved
+     * model naming another radio, stays unknown, receive only */
+    rfp_board_inputs_t in = { RFP_IO, 0, pmr171_expanders_failed, pmr171_saved_model };
     for (int i = 0; i < 3 && in.a_status == RFP_IO; i++) { in.a_status = rfp_variant_a_read(&pmr171_expanders, &in.a); }
     (void)rfp_board_identify(&in, &pmr171_board);
 }
