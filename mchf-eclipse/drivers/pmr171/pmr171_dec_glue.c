@@ -89,6 +89,8 @@ static uint8_t w_pic, w_rh, w_rt;           /* pictures begun; ring lines put an
 static uint16_t w_x0;                       /* the oldest line's next part */
 static uint32_t w_lost;                     /* lines a link missed: the ring was full */
 static struct { uint8_t state; uint16_t lines; } w_pushed = { 0xFFu, 0 };
+static uint8_t w_links;                     /* the ports with a session (LinkState bit 0), last pass */
+static bool w_hello;                        /* a session began: WEFAX_STATE to every session, kept while one has no room */
 static struct wefax_ram *W;
 static uint8_t w_cfg, fail_cfg, w_shown = 0xFFu;    /* the lpm and IOC opened with; the failed open's; the state on the text line */
 static volatile uint8_t w_count;                    /* the line count changed: the text line again */
@@ -169,18 +171,27 @@ static void wefax_push(void)
     if (r < 0 || w_x0 >= W->w[i]) { w_rt++; w_x0 = 0; }
 }
 
-/* WEFAX_STATE on a change of state and each 16 lines, kept while the links have no room */
+/* WEFAX_STATE on a change of state and each 16 lines, and to every session after a HELLO (as CRYPT_STATE),
+ * kept while the links have no room */
 static void wefax_state_push(void)
 {
+    uint8_t l = 0;
+    for (int p = 0; p < 2; p++) l |= (uint8_t)((Pmr171Oproto_LinkState(p, NULL) & 1) << p);
+    if (l & (uint8_t)~w_links) w_hello = true;
+    w_links = l;
     const uint8_t s = wefax_state();
-    if (s == w_pushed.state && (uint16_t)(w_lines - w_pushed.lines) < 16u) return;
+    if (!w_hello && s == w_pushed.state && (uint16_t)(w_lines - w_pushed.lines) < 16u) return;
     struct oproto_msg m = { .type = OP_WEFAX_STATE };
     float off = W ? W->rx.offset_hz * 10.0f : 0.0f;
     if (off > 32767.0f) off = 32767.0f;
     if (off < -32767.0f) off = -32767.0f;
     m.u.wefax_state.state = s; m.u.wefax_state.lpm = Pmr171Wefax_Lpm(); m.u.wefax_state.ioc = Pmr171Wefax_Ioc();
     m.u.wefax_state.offset_dhz = (int16_t)off; m.u.wefax_state.lines = w_lines;
-    if (Pmr171Oproto_PushDecode(&m) != 0) { w_pushed.state = s; w_pushed.lines = w_lines; }
+    if (w_hello) {                          /* every session, the decoder's ones too */
+        if (Pmr171Oproto_PushAll(&m) == 0) return;
+        w_hello = false;
+    } else if (Pmr171Oproto_PushDecode(&m) == 0) return;
+    w_pushed.state = s; w_pushed.lines = w_lines;
 }
 
 static bool wefax_open(uint32_t rate)
