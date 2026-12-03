@@ -58,12 +58,24 @@ int Pmr171Tuner_Present(void) { return layout() != NULL; }
 
 #ifndef PMR171_RX_ONLY
 /* ---- the relay driver ------------------------------------------------------ */
+/* Held off unless built with -DPMR171_TUNER_RELAYS, until the SWD check of exp 5 and 6
+ * (docs/hardware-reference.md, Tuner relays): the stock's receive/TX source state pulses
+ * codes 4-7 in group 0 through the same strobe, its coil-code polarity differs from the
+ * planner's guess in groups 0 and 2, and a strobe held low may itself drive the coil, so
+ * the latch-back below could pulse a second coil.  Held off: no exp 5 or 6 write after
+ * start-up, the planner's moves count as done, and no tune starts. */
+#ifdef PMR171_TUNER_RELAYS
+#define TUN_RELAYS_ON 1
+#else
+#define TUN_RELAYS_ON 0
+#endif
+static tun_rly_t rly;   /* the planner (firmware/tuner): one coil at a time, only changed relays */
+#ifdef PMR171_TUNER_RELAYS
 static const struct { uint8_t first; uint8_t shift; uint8_t exp; uint16_t strobe; uint8_t rest_high; } grp[3] = {
     { 0u,  0u, EXP_ROW_STROBE, EXP_STROBE_LOW_NIBBLE,  1u },   /* exp 5 bit 14: high at rest, latched on the rising edge */
     { 4u,  4u, EXP_ROW_LATCH,  1u << 13,               0u },   /* exp 6 bit 13: low at rest, "written with bit 13 high" */
     { 12u, 8u, EXP_ROW_STROBE, EXP_STROBE_HIGH_NIBBLE, 1u },   /* exp 5 bit 10 */
 };
-static tun_rly_t rly;   /* the planner (firmware/tuner): one coil at a time, only changed relays */
 
 static int put_reg(uint8_t n, uint16_t v)
 {
@@ -86,6 +98,8 @@ static int latch(unsigned g, uint8_t code)
     return ok;
 }
 
+#endif
+
 static int rly_busy(void) { return tun_rly_busy(&rly); }
 static void rly_forget(void) { rly.known = 0; }
 
@@ -93,6 +107,12 @@ static void rly_forget(void) { rly.known = 0; }
  * the next relay that has to move.  allowed 0: only the release. */
 static void rly_step(int allowed)
 {
+#ifndef PMR171_TUNER_RELAYS
+    (void)allowed;
+    rly.latched = rly.want;
+    rly.known = (1u << TUN_RLY_N) - 1u;
+    rly.hold = 0;
+#else
     if ((pmr171_expanders.started & (1u << EXP_ROW_STROBE | 1u << EXP_ROW_LATCH)) !=
         (1u << EXP_ROW_STROBE | 1u << EXP_ROW_LATCH) || !Pmr171Codec_BusFree())
         return;
@@ -104,6 +124,7 @@ static void rly_step(int allowed)
     tun_rly_step(&rly, allowed != 0, cur, &a);
     if (a.kind != TUN_RLY_NONE)
         tun_rly_done(&rly, &a, latch(a.group, a.code) != 0);
+#endif
 }
 
 /* ---- the tune ---------------------------------------------------------------- */
@@ -186,6 +207,8 @@ const char *Pmr171Tuner_Key(int is_long)
         return "The SWR sweep is running";
     if (ts.txrx_mode == TRX_MODE_TX)
         return "No tune while sending";
+    if (!TUN_RELAYS_ON)
+        return "Tune held off: relays untested";
     start_req = 1;
     return "Tuning, lowest power: TUNE stops";
 }
@@ -319,7 +342,7 @@ const char *Pmr171Tuner_Tick(uint32_t ms)
         } else if (!ts.tune && pmr171_tuner_on && rd_new) {   /* a normal TX: the auto trigger */
             rd_new = 0;
             if (tun_auto_want(&tn, hz, tun_swr_x100(rd_fwd, rd_rev)))
-                auto_pend = 1;
+                auto_pend = TUN_RELAYS_ON;
         }
         rd_new = 0;
     }
