@@ -28,6 +28,7 @@
 #include "pmr171_crypt_clear.h"
 #define SSTV_RING_FENCE() __DSB()
 #include "sstv_ring.h"
+#include "sstv_send.h"
 #endif
 #include <stdio.h>
 #include <string.h>
@@ -371,6 +372,9 @@ struct sstv_send { struct sstv_tx tx; struct sstv_ring g; };
 static struct sstv_send *volatile T;
 static volatile uint8_t t_state, t_keyed, t_done;  /* OPROTO_SSTV_*; samples sent this key-up; the picture's end */
 static uint8_t t_mode;
+static int t_port = -1;                    /* the link port that armed it */
+static volatile uint8_t t_gone;            /* its session ended (the oproto glue) */
+static uint32_t t_arm_ms;                  /* HAL_GetTick at the arm */
 static struct { uint8_t state; uint16_t want, row, late; } t_pushed = { 0xFFu, 0, 0, 0 };
 
 static bool usb_dig(void) { return ts.dmod_mode == DEMOD_USB && ts.tx_audio_source == TX_AUDIO_DIG; }
@@ -385,7 +389,6 @@ static void sstv_send_close(void)
 
 int Pmr171Sstv_Send(int port, uint8_t action, uint8_t mode)
 {
-    (void)port;
     if (!action) { if (t_live(t_state)) t_state = OPROTO_SSTV_STOPPED; return 0; }
     if (Pmr171Crypt_ClearRefuse(PMR171_CRYPT_NO_SSTV)) return OPE_TX_REFUSED;   /* Crypt on: SSTV isn't sealed */
     if (open_mode != DECRX_SSTV || !S || !usb_dig() || RadioManagement_IsTxDisabled()) return OPE_TX_REFUSED;
@@ -400,6 +403,9 @@ int Pmr171Sstv_Send(int port, uint8_t action, uint8_t mode)
     if (!sstv_tx_init(&T->tx, mode, (float)AUDIO_SAMPLE_RATE, 1.0f, 1.0, sstv_ring_src, &T->g)) return OPE_BAD_VALUE;
     t_mode = mode;
     t_done = 0;
+    t_port = port;
+    t_gone = 0;
+    t_arm_ms = HAL_GetTick();
     __DSB();
     t_state = OPROTO_SSTV_ARMED;
     return 0;
@@ -440,15 +446,16 @@ uint32_t Pmr171Sstv_TxFill(float *out, uint32_t n)
     return got;
 }
 
-/* each pass: the state from what the interrupt did, a stop on a mode, source or Crypt change, SSTV_TX on a change */
+/* the session that armed a send ended (HELLO again on its port, BYE, DTR falling, the link lost): the send stops */
+void Pmr171Sstv_SessionEnd(int port) { if (port == t_port) t_gone = 1; }
+
+/* each pass: the state from what the interrupt did, a stop on a mode, source, Crypt change, its session's end or
+ * the arm's time limit, SSTV_TX on a change */
 static void sstv_send_tick(void)
 {
     const bool on = ts.txrx_mode == TRX_MODE_TX;
-    uint8_t s = t_state;
-    if (t_live(s) && (!usb_dig() || !T || Pmr171Crypt_ClearRefuse(PMR171_CRYPT_NO_SSTV))) s = OPROTO_SSTV_STOPPED;
-    if (s == OPROTO_SSTV_ARMED && t_keyed) s = OPROTO_SSTV_SENDING;
-    if (s == OPROTO_SSTV_SENDING && t_done) s = OPROTO_SSTV_DONE;
-    if (s == OPROTO_SSTV_SENDING && !on) s = OPROTO_SSTV_STOPPED;   /* unkeyed mid-picture */
+    const bool stop = t_gone || !usb_dig() || !T || Pmr171Crypt_ClearRefuse(PMR171_CRYPT_NO_SSTV);
+    const uint8_t s = sstv_send_step(t_state, t_keyed, t_done, on, stop, HAL_GetTick() - t_arm_ms);   /* firmware/sstv/sstv_send.h */
     t_state = s;
     if (!on) t_keyed = 0;
     struct oproto_msg m;
@@ -463,6 +470,7 @@ static void sstv_send_tick(void)
     }
 }
 #else
+void Pmr171Sstv_SessionEnd(int port) { (void)port; }
 static void sstv_send_close(void) { }
 static void sstv_send_tick(void) { }
 #endif

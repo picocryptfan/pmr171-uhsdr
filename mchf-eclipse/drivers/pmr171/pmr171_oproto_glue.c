@@ -758,6 +758,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     case OP_HELLO: {
         P->settings_on = false;                /* a new session asks again */
         P->ft8_on = false;
+        Pmr171Sstv_SessionEnd((int)(P - ports));   /* the last session's armed picture goes */
         if (P->ctl.access == OPA_CONTROL)
             link_keys_off();                /* its own held key only */
         Pmr171Menu_PushReset();
@@ -781,6 +782,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         break;
     }
     case OP_BYE:
+        Pmr171Sstv_SessionEnd((int)(P - ports));
         streams_off();
         ctl_msg(l, seq, m, now);
         break;
@@ -1159,6 +1161,7 @@ static void port_closed(struct op_port *p, uint32_t count)
         link_keys_off();                    /* a held key goes at once */
     p->settings_on = false;
     p->ft8_on = false;
+    Pmr171Sstv_SessionEnd((int)(p - ports));   /* an armed picture goes with its session */
     kiss_port_close(&kp[p - ports]);       /* no KISS out until it sends KISS again */
     Pmr171Aprs_KissClosed((int)(p - ports));   /* its queued KISS frame dropped, its KISS send ended */
     p->held_on = false;                     /* the old session's frame */
