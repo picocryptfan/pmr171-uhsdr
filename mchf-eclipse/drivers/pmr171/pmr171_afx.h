@@ -33,4 +33,26 @@ void Pmr171Afx_TxEq(float32_t *buf, unsigned n);
 void Pmr171Afx_SetComp(void);
 void Pmr171Afx_TxComp(float32_t *buf, unsigned n);
 int16_t Pmr171Afx_UhsdrCompLevel(int16_t level);
+
+/* The receive passband edges, Hz, 50 Hz steps, rows 656-659: SSB low and
+ * high, CW low and high.  Used only while the filter path is "Custom"
+ * (PMR171_PATH_CUSTOM): an FIR from afx_bp_design at 12 kHz in place of the
+ * pre-filter.  A width under PMR171_EDGE_MIN_WIDTH is clamped there: the
+ * high edge raised, or the low edge lowered at the top; the rows keep what
+ * was set. */
+#define PMR171_EDGE_STEP          50u
+#define PMR171_EDGE_MIN_WIDTH    200
+#define PMR171_EDGES               4u
+extern uint16_t pmr171_rx_edge[PMR171_EDGES];
+extern const uint16_t pmr171_edge_min[PMR171_EDGES], pmr171_edge_max[PMR171_EDGES], pmr171_edge_def[PMR171_EDGES];
+#define PMR171_RX_EDGE_LO_DEF    300u   /* 0-1000 */
+#define PMR171_RX_EDGE_HI_DEF   2700u   /* 1000-5000 */
+#define PMR171_CW_EDGE_LO_DEF    500u   /* 0-1500 */
+#define PMR171_CW_EDGE_HI_DEF   1000u   /* 200-2000 */
+/* From the main loop, on a change of a row or the path: the taps go into
+ * the idle set, then one byte store makes it live; nothing unless the path
+ * is "Custom".  cw: the CW rows, else the SSB rows. */
+void Pmr171Afx_SetEdges(bool cw);
+/* In the audio interrupt at 12 kHz, in place, n at most 32. */
+void Pmr171Afx_RxEdges(float32_t *buf, unsigned ch, unsigned n);
 #endif

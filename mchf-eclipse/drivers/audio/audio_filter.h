@@ -136,7 +136,12 @@ typedef struct FilterPathDescriptor_s
 } FilterPathDescriptor;
 
 
+#ifdef PMR171_BOARD
+#define AUDIO_FILTER_PATH_NUM 88
+#define PMR171_PATH_CUSTOM    87    // "Custom": the receive passband edges, rows 656-659 (pmr171_afx.c), SSB and CW
+#else
 #define AUDIO_FILTER_PATH_NUM 87
+#endif
 
 extern const FilterPathDescriptor FilterPathInfo[AUDIO_FILTER_PATH_NUM];
 

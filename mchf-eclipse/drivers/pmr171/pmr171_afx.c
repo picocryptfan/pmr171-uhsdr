@@ -8,6 +8,7 @@
 #include "audio_driver.h"
 #include "pmr171_afx.h"
 #include "audiofx.h"
+#include "audio_filter.h"
 #include <string.h>
 
 int16_t pmr171_eq_rx[PMR171_EQ_PEAKS];
@@ -112,4 +113,46 @@ int16_t Pmr171Afx_UhsdrCompLevel(int16_t level)
         for (unsigned i = 0; i < PMR171_EQ_PEAKS; i++)
             if (pmr171_eq_tx[i] > 0) return 0;
     return level;
+}
+
+/* the receive passband edges: two sets of taps and FIR state, the interrupt
+ * runs the live one, the main loop designs into the other and flips */
+uint16_t pmr171_rx_edge[PMR171_EDGES] = { PMR171_RX_EDGE_LO_DEF, PMR171_RX_EDGE_HI_DEF, PMR171_CW_EDGE_LO_DEF, PMR171_CW_EDGE_HI_DEF };
+const uint16_t pmr171_edge_min[PMR171_EDGES] = { 0, 1000, 0, 200 };
+const uint16_t pmr171_edge_max[PMR171_EDGES] = { 1000, 5000, 1500, 2000 };
+const uint16_t pmr171_edge_def[PMR171_EDGES] = { PMR171_RX_EDGE_LO_DEF, PMR171_RX_EDGE_HI_DEF, PMR171_CW_EDGE_LO_DEF, PMR171_CW_EDGE_HI_DEF };
+
+#define EDGE_FS        ((float)IQ_SAMPLE_RATE / (float)RX_DECIMATION_RATE_12KHZ)
+#define EDGE_BLOCK_MAX 32u
+static struct {
+    float32_t h[2][AFX_BP_TAPS_MAX];
+    float32_t st[2][NUM_AUDIO_CHANNELS][AFX_BP_TAPS_MAX + EDGE_BLOCK_MAX - 1u];
+    arm_fir_instance_f32 fir[2][NUM_AUDIO_CHANNELS];   /* numTaps 0 until the first design: pass-through */
+    volatile uint8_t live;
+} bp;
+
+void Pmr171Afx_SetEdges(bool cw)
+{
+    if (ts.filter_path != PMR171_PATH_CUSTOM)
+        return;
+    const unsigned b = cw ? 2u : 0u;
+    int lo = pmr171_rx_edge[b], hi = pmr171_rx_edge[b + 1u];
+    const int top = pmr171_edge_max[b + 1u];
+    if (hi - lo < PMR171_EDGE_MIN_WIDTH) {              /* clamped, never refused */
+        hi = lo + PMR171_EDGE_MIN_WIDTH;
+        if (hi > top) { hi = top; lo = hi - PMR171_EDGE_MIN_WIDTH; }
+    }
+    const uint8_t k = bp.live ^ 1u;
+    const unsigned nt = afx_bp_design(&lo, &hi, EDGE_FS, bp.h[k]);
+    for (unsigned ch = 0; ch < NUM_AUDIO_CHANNELS; ch++)
+        arm_fir_init_f32(&bp.fir[k][ch], (uint16_t)nt, bp.h[k], bp.st[k][ch], EDGE_BLOCK_MAX);   /* zeroes the state */
+    __DMB();
+    bp.live = k;
+}
+
+void Pmr171Afx_RxEdges(float32_t *buf, unsigned ch, unsigned n)
+{
+    arm_fir_instance_f32 *f = &bp.fir[bp.live][ch];
+    if (f->numTaps != 0u && n <= EDGE_BLOCK_MAX)
+        arm_fir_f32(f, buf, buf, n);
 }

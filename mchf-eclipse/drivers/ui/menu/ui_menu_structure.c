@@ -128,6 +128,10 @@ const MenuDescriptor baseGroup[] =
     { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_500, NULL, "TX EQ 500Hz", UiMenuDesc("TX EQ band 3, a peak at 500 Hz, dB, -20 to 20: body.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_1K, NULL, "TX EQ 1kHz", UiMenuDesc("TX EQ band 4, a peak at 1 kHz, dB, -20 to 20.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_2K, NULL, "TX EQ 2kHz", UiMenuDesc("TX EQ band 5, a peak at 2 kHz, dB, -20 to 20: presence.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_RX_EDGE_LO, NULL, "RX Edge Low", UiMenuDesc("The low edge of the receive passband in SSB on the Custom filter path, Hz, 0-1000 in 50 Hz steps (300). The filter key reaches Custom after the other paths.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_RX_EDGE_HI, NULL, "RX Edge High", UiMenuDesc("The high edge of the receive passband in SSB on the Custom filter path, Hz, 1000-5000 (2700). A passband under 200 Hz is widened to 200.") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_CW_EDGE_LO, NULL, "CW Edge Low", UiMenuDesc("The low edge of the receive passband in CW on the Custom filter path, Hz, 0-1500 (500).") },
+    { MENU_BASE, MENU_ITEM, MENU_PMR171_CW_EDGE_HI, NULL, "CW Edge High", UiMenuDesc("The high edge of the receive passband in CW on the Custom filter path, Hz, 200-2000 (1000). A passband under 200 Hz is widened to 200.") },
 #endif
     { MENU_BASE, MENU_ITEM, MENU_TCXO_MODE, NULL, "TCXO Off/On/Stop", UiMenuDesc("The software TCXO can be turned ON (set frequency is adjusted so that generated frequency matches the wanted frequency); OFF (no correction or measurement done); or STOP (no correction but measurement).") },
     { MENU_BASE, MENU_ITEM, MENU_TCXO_C_F, &lo.sensor_present, "TCXO Temp. (C/F)", UiMenuDesc("Show the measure TCXO temperature in Celsius or Fahrenheit.") },
