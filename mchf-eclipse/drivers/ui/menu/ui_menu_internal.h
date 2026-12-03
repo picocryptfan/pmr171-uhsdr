@@ -132,6 +132,7 @@ enum
     MENU_PMR171_EQ_TX_500,
     MENU_PMR171_EQ_TX_1K,
     MENU_PMR171_EQ_TX_2K,
+    MENU_PMR171_TX_COMP,        // row 655, our TX compressor: beside TX Audio Compress
     CONFIG_PMR171_TX_RANGE,     // replaces CONFIG_TX_OUT_ENABLE on the PMR-171
     CONFIG_PMR171_SCAN_SLEVEL,  // the S-meter level that stops a scan in SSB, CW and AM
     CONFIG_PMR171_REGION,

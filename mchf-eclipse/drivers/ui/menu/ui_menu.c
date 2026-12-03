@@ -1554,6 +1554,15 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         snprintf(options, 32, "%+3ddB", v);
         break;
     }
+    case MENU_PMR171_TX_COMP:       // row 655: our compressor's level; TxProcessor_Set loads it and holds UHSDR's at 0
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tx_comp, 0, PMR171_TX_COMP_MAX, 0, 1);
+        if (var_change)
+        {
+            AudioDriver_SetProcessingChain(ts.dmod_mode, false);   // TxProcessor_Set: our level
+            AudioManagement_CalcTxCompLevel();                     // UHSDR's held at 0, or back to its own
+        }
+        if (pmr171_tx_comp) snprintf(options, 32, "%3u", (unsigned)pmr171_tx_comp); else snprintf(options, 32, "OFF");
+        break;
     case MENU_PMR171_NB_TC:         // row 565: read each frame
     {
         const bool gain = select == MENU_PMR171_LMS_GAIN;

@@ -703,7 +703,8 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_EQ_TX_500                     652     // PMR-171 TX EQ band 2, 500 Hz, dB -20..20, default 0 (bands 0-1: EEPROM_TX_BASS_GAIN, EEPROM_TX_TREBLE_GAIN)
 #define EEPROM_PMR171_EQ_TX_1K                      653     // PMR-171 TX EQ band 3, 1000 Hz, as above
 #define EEPROM_PMR171_EQ_TX_2K                      654     // PMR-171 TX EQ band 4, 2000 Hz, as above
-#define EEPROM_FIRST_UNUSED                         655		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_TX_COMP                       655     // PMR-171 TX compressor level: 0 off (default), 1-10 the presets; UHSDR's EEPROM_TX_AUDIO_COMPRESS held at 0 while on
+#define EEPROM_FIRST_UNUSED                         656		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

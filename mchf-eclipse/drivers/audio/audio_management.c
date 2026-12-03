@@ -8,6 +8,9 @@
 #include "softdds.h"
 #include "fm_subaudible_tone_table.h"
 #include "radio_management.h"
+#ifdef PMR171_BOARD
+#include "../pmr171/pmr171_afx.h"
+#endif
 
 /**
  * Calculate the ALC Decay for the Tx Voice Compressor
@@ -267,12 +270,21 @@ static const AlcParams alc_params[] =
  */
 void AudioManagement_CalcTxCompLevel()
 {
+#ifdef PMR171_BOARD
+    int16_t tx_comp_level = Pmr171Afx_UhsdrCompLevel(ts.tx_comp_level);   // 0, the gentlest, while our compressor is on
+
+    if (TX_AUDIO_COMPRESSION_MIN < tx_comp_level && tx_comp_level < TX_AUDIO_COMPRESSION_SV)
+    {
+        ts.alc_tx_postfilt_gain_var = alc_params[tx_comp_level].tx_postfilt_gain;
+        ts.alc_decay_var = alc_params[tx_comp_level].alc_decay;
+#else
     int16_t tx_comp_level = ts.tx_comp_level;
 
     if (TX_AUDIO_COMPRESSION_MIN < tx_comp_level && tx_comp_level < TX_AUDIO_COMPRESSION_SV)
     {
         ts.alc_tx_postfilt_gain_var = alc_params[ts.tx_comp_level].tx_postfilt_gain;      // restore "pristine" EEPROM values
         ts.alc_decay_var = alc_params[ts.tx_comp_level].alc_decay;
+#endif
 
     }
     else if (tx_comp_level == TX_AUDIO_COMPRESSION_SV)                    // get the speech compressor setting

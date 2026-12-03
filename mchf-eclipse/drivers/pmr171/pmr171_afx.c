@@ -12,6 +12,7 @@
 
 int16_t pmr171_eq_rx[PMR171_EQ_PEAKS];
 int16_t pmr171_eq_tx[PMR171_EQ_PEAKS];
+uint8_t pmr171_tx_comp;
 
 struct eq_bank {
     struct afx_eq eq;
@@ -65,3 +66,39 @@ static inline void eq_run(struct eq_bank *b, float32_t *buf, unsigned ch, unsign
 
 void Pmr171Afx_RxEq(float32_t *buf, unsigned ch, unsigned n) { eq_run(&rx_bank, buf, ch, n); }
 void Pmr171Afx_TxEq(float32_t *buf, unsigned n) { eq_run(&tx_bank, buf, 0, n); }
+
+/* the compressor: two copies, the idle one gets the live one's running gain
+ * and the new level, then one byte store makes it live */
+static struct afx_comp comp[2];
+static volatile uint8_t comp_live;
+static uint8_t comp_init, comp_level;
+
+void Pmr171Afx_SetComp(void)
+{
+    uint8_t lv = pmr171_tx_comp > PMR171_TX_COMP_MAX ? PMR171_TX_COMP_MAX : pmr171_tx_comp;
+    if (!comp_init) {
+        afx_comp_init(&comp[0], (float)AUDIO_SAMPLE_RATE, 32768.0f);
+        comp[1] = comp[0];
+        comp_init = 1;
+        comp_level = 0;
+    }
+    if (lv == comp_level) return;
+    const uint8_t k = comp_live ^ 1u;
+    comp[k] = comp[comp_live];
+    afx_comp_set_level(&comp[k], lv);
+    comp_level = lv;
+    __DMB();
+    comp_live = k;
+}
+
+void Pmr171Afx_TxComp(float32_t *buf, unsigned n)
+{
+    if (!comp_init) return;
+    struct afx_comp *c = &comp[comp_live];
+    if (c->on) afx_comp_process(c, buf, n);
+}
+
+int16_t Pmr171Afx_UhsdrCompLevel(int16_t level)
+{
+    return pmr171_tx_comp ? 0 : level;
+}

@@ -377,6 +377,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_Int16, EEPROM_PMR171_EQ_TX_500, &pmr171_eq_tx[0], 0, PMR171_EQ_MIN, PMR171_EQ_MAX},
     { ConfigEntry_Int16, EEPROM_PMR171_EQ_TX_1K, &pmr171_eq_tx[1], 0, PMR171_EQ_MIN, PMR171_EQ_MAX},
     { ConfigEntry_Int16, EEPROM_PMR171_EQ_TX_2K, &pmr171_eq_tx[2], 0, PMR171_EQ_MIN, PMR171_EQ_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_TX_COMP, &pmr171_tx_comp, 0, 0, PMR171_TX_COMP_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_VOL, &pmr171_bt_vol, PMR171_BT_VOL_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_MIC, &pmr171_bt_mic, PMR171_BT_MIC_DEFAULT, 0, PMR171_BT_LEVEL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_BT_MUSIC_VOL, &pmr171_bt_music_vol, PMR171_BT_MUSIC_DEFAULT, 0, PMR171_BT_LEVEL_MAX},

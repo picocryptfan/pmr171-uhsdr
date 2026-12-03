@@ -87,6 +87,7 @@ void TxProcessor_Set(uint8_t dmod_mode)
     (void)coeffs;
     (void)IIR_TX_biquad;
     Pmr171Afx_SetTx();
+    Pmr171Afx_SetComp();   // our compressor's level (UHSDR's hold: AudioManagement_CalcTxCompLevel)
 #else
     // coefficient calculation for TX bass & treble adjustment
     // the TX treble filter is in IIR_TX_biquad and works at 48000ksps
@@ -188,7 +189,11 @@ static void TxProcessor_VoiceCompressor(audio_block_t a_block, int16_t blockSize
 {
     static uint32_t alc_delay_inbuf = 0, alc_delay_outbuf;
 
+#ifdef PMR171_BOARD
+    if (Pmr171Afx_UhsdrCompLevel(ts.tx_comp_level) > -1)   // held at 0 while our compressor is on
+#else
     if (ts.tx_comp_level > -1)
+#endif
     {
         if(!ts.tune)        // do post-filter gain calculations if we are NOT in TUNE mode
         {
@@ -461,6 +466,12 @@ static void TxProcessor_PrepareVoice(audio_block_t a_buffer, AudioSample_t* src,
     if (!ts.tune)
     {
         TxProcessor_FilterAudio(runFilter, ts.tx_audio_source != TX_AUDIO_DIG, a_buffer, a_buffer, blockSize);
+#ifdef PMR171_BOARD
+        if (ts.tx_audio_source != TX_AUDIO_DIG)
+        {
+            Pmr171Afx_TxComp(a_buffer, blockSize);   // our compressor, between the EQ and UHSDR's ALC; not on data
+        }
+#endif
     }
 
     TxProcessor_VoiceCompressor(a_buffer, blockSize, gain);  // Do the TX ALC and speech compression/processing
