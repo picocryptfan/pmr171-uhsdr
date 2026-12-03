@@ -67,6 +67,7 @@ static volatile bool     op_open;          /* one of our frames is open: every p
 static struct rtsrule     rts;              /* fed by the USB interrupt; HELLO and close with it masked */
 static CdcVcp_CtrlLines_t rts_view;
 static bool inited, was_connected;
+static bool pass_due = true;               /* review-pf2b: pass_begin once a main-loop pass (Pmr171Oproto_PassStart) */
 static volatile uint32_t op_lines;          /* DTR changes, counted where the line state arrives */
 static volatile uint32_t op_rx_ms;          /* when the last packet of ours arrived */
 static bool     op_dtr;                     /* the last request's DTR (interrupt) */
@@ -1346,6 +1347,11 @@ static void usb_pass(uint32_t now)
     }
 }
 
+/* review-pf2b: the main loop's pass begins (CatDriver_HandleProtocol). Pmr171Cat_ServiceMid calls
+ * Pmr171Oproto_Poll twice more a pass, so the per-pass caps (MW_PASS_FRAMES, the menu's steps,
+ * MW_PASS_STEPS_TX in TX) reset here, once a pass, not at each call. */
+void Pmr171Oproto_PassStart(void) { pass_due = true; }
+
 void Pmr171Oproto_Poll(int connected)
 {
     noise_poll();
@@ -1361,7 +1367,10 @@ void Pmr171Oproto_Poll(int connected)
         rtsrule_init(&rts);
         inited = true;
     }
-    pass_begin();
+    if (pass_due) {
+        pass_due = false;
+        pass_begin();
+    }
     if (!connected) {
         if (was_connected) {
             const uint32_t primask = __get_PRIMASK();

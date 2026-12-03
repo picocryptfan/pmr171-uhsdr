@@ -23,6 +23,7 @@ void Pmr171Oproto_UsbLines(uint16_t wValue);
 CdcVcp_CtrlLines_t *Pmr171Oproto_RtsLines(void);
 /* Main loop, from CatDriver_HandleProtocol: connected is the USB device state. */
 void Pmr171Oproto_Poll(int connected);
+void Pmr171Oproto_PassStart(void);   /* review-pf2b: a main-loop pass begins; the poll's per-pass caps reset at its next call */
 /* The link holds a key request (counted as CAT PTT, as the watchdogs expect). */
 int  Pmr171Oproto_PttActive(void);
 int  Pmr171Oproto_InControl(int port);   /* the port's session holds control (FT8 sends stop when it doesn't) */
