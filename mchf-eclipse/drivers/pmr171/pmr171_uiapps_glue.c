@@ -675,11 +675,11 @@ static void draw_keys(void)
                 text(314, y + 28, id, sel ? bg : amb, b, F28B, 2);
             }
         }
-        rect(0, 176, W, 52, panel);
+        rect(0, 176, W, 48, panel);   /* ends at 224: the key line takes rows 224-240 */
         snprintf(t, sizeof t, "Press: set slot %u from a passphrase.", n);
-        text(6, 195, t, fg, panel, F11, 0);
-        text(6, 211, "0: clear it. The id shows the key, never", dim, panel, F10, 0);
-        text(6, 225, "the passphrase. Compare ids across radios.", dim, panel, F10, 0);
+        text(6, 191, t, fg, panel, F11, 0);
+        text(6, 207, "0: clear it. The id shows the key, never", dim, panel, F10, 0);
+        text(6, 221, "the passphrase. Compare ids across radios.", dim, panel, F10, 0);
         return;
     }
     snprintf(t, sizeof t, "Key %u", n);
@@ -688,10 +688,10 @@ static void draw_keys(void)
     {
         keys_fields();
         text(6, 148, "Never shown in full, never stored.", dim, bg, F10, 0);
-        rect(0, 176, W, 52, panel);
-        text(6, 195, "2-9: letters, 0: space, 1: . - /", fg, panel, F11, 0);
-        text(6, 211, "Five random words make a strong one.", dim, panel, F10, 0);
-        text(6, 225, "MENU: make the key.", dim, panel, F10, 0);
+        rect(0, 176, W, 48, panel);   /* ends at 224: the key line takes rows 224-240 */
+        text(6, 191, "2-9: letters, 0: space, 1: . - /", fg, panel, F11, 0);
+        text(6, 207, "Five random words make a strong one.", dim, panel, F10, 0);
+        text(6, 221, "MENU: make the key.", dim, panel, F10, 0);
     }
     else if (kscr.page == KS_MAKING)
     {
