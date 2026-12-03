@@ -19,6 +19,9 @@
 #include "softdds.h"
 #include "rtty.h"
 #include "ui_driver.h" // only necessary because of UiDriver_TextMsgPutChar
+#ifdef PMR171_BOARD
+#include "pmr171_kbdrx_glue.h"   /* the decoder text to the link (TEXT, stream 4) */
+#endif
 #include "radio_management.h" // only necessary because of RadioManagement_Request_TxOff
 #include "uhsdr_digi_buffer.h"
 
@@ -702,6 +705,9 @@ void Rtty_Demodulator_ProcessSample(float32_t sample)
                     charResult = RTTYLetters[rttyDecoderData.byteResult];
                     break;
 				}
+#ifdef PMR171_BOARD
+				Pmr171KbdRx_Char(KBDRX_RTTY, charResult);
+#endif
 				UiDriver_TextMsgPutChar(charResult);
 				break;
 			}
