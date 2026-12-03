@@ -48,6 +48,7 @@
 #include "tx_processor.h"
 #ifdef PMR171_BOARD
 #include "pmr171_menu_glue.h"
+#include "pmr171_cwtext_glue.h"
 #include "pmr171_lmsnr.h"
 #include "pmr171_notch.h"
 #include "pmr171_afx.h"
@@ -4904,6 +4905,28 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
          cw_decoder_config.use_3_goertzels = temp_var_bool;
     	 break;
 
+#if defined(PMR171_BOARD) && !defined(PMR171_RX_ONLY)
+    case MENU_CW_BEACON_MODE:       // off by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_cw_beacon_mode, 0, 2, 0, 1);
+        txt_ptr = pmr171_cw_beacon_mode == 2 ? "DFCW" : pmr171_cw_beacon_mode == 1 ? "QRSS" : "OFF";
+        break;
+    case MENU_CW_BEACON_DOT:        // 3 s by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_cw_beacon_dot, 1, 120, PMR171_CW_BEACON_DOT_DEFAULT, 1);
+        snprintf(options, 32, "%3u s", pmr171_cw_beacon_dot);
+        break;
+    case MENU_CW_BEACON_RUN:        // not stored: stopped at boot
+    {
+        static const char *why;
+        uint8_t on = (uint8_t)Pmr171CwBeacon_Running();
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &on, 0, 1, 0, 1);
+        if (var_change)
+        {
+            if (on) { why = Pmr171CwBeacon_Start(); } else { Pmr171CwBeacon_Stop(); why = NULL; }
+        }
+        txt_ptr = Pmr171CwBeacon_Running() ? "SENDING" : why ? why : "STOPPED";
+        break;
+    }
+#endif
      case MENU_CW_DECODER_SHOW_CW_LED:
          temp_var_bool = cw_decoder_config.show_CW_LED;
          var_change = UiDriverMenuItemChangeEnableOnOffBool(var, mode, &temp_var_bool, 0, options, &clr);

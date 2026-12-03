@@ -51,6 +51,7 @@
  * break timer are done. */
 static int text_k = -1;
 static bool text_path;
+static bool text_tone;   /* DFCW's dash tone is on the DDS */
 #define CW_TEXT_DOWN (text_k > 0)
 #define CW_TEXT_HOLD (text_k >= 0)   /* the send holds TX through its gaps */
 #else
@@ -656,6 +657,12 @@ bool CwGen_Process( float32_t *i_buffer, float32_t *q_buffer, uint32_t blockSize
 	bool text = false;
 #if defined(PMR171_BOARD) && !defined(PMR171_RX_ONLY)
 	text_k = Pmr171CwText_Tick();   // once per audio block
+	if ((text_k == 2) != text_tone)  // DFCW: the dash a few Hz up, phase continuous; back after
+	{
+		text_tone = text_k == 2;
+		float32_t f[2] = { ts.cw_sidetone_freq + (text_tone ? PMR171_DFCW_SHIFT_HZ : 0.0f), 0.0f };
+		softdds_configRunIQ(f, ts.samp_rate, 1);
+	}
 	if (text_k >= 0)
 	{
 		text_path = true;

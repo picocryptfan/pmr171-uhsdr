@@ -8,6 +8,8 @@
 #include <stdint.h>
 #include "uhsdr_board.h"
 #include "pmr171_cwtext_glue.h"
+uint8_t pmr171_cw_beacon_mode;                                 /* stored; both images keep the row */
+uint8_t pmr171_cw_beacon_dot = PMR171_CW_BEACON_DOT_DEFAULT;
 #ifndef PMR171_RX_ONLY
 #include <string.h>
 #include "radio_management.h"
@@ -17,6 +19,7 @@
 #include "oproto.h"
 #include "pmr171_oproto_glue.h"
 #include "pmr171_txpolicy_glue.h"
+#include "pmr171_ft8_glue.h"
 
 #define CT_TARGET   1u      /* TEXT_SEND's CW keyer */
 #define CT_WAIT_MS  1500u   /* no TX this long after asking: the TX check refused it, the queue goes */
@@ -30,6 +33,8 @@ static int ct_owner = -1;            /* the port whose text it is */
 static uint32_t ct_wait_ms, ct_push_ms;
 static uint8_t ct_had;               /* the last push saw text: one more when the queue empties */
 static uint8_t ct_inited;
+static uint8_t bc_on;                /* the beacon runs */
+static volatile uint8_t ct_dropped;  /* the interrupt saw TX drop under a send */
 
 static uint8_t ct_wpm(void)
 {
@@ -40,9 +45,10 @@ static uint8_t ct_wpm(void)
 static void ct_cfg(struct cwt_cfg *c)
 {
     memset(c, 0, sizeof *c);
-    c->mode = CWT_CW;
+    c->mode = bc_on ? (pmr171_cw_beacon_mode == 2 ? CWT_DFCW : CWT_QRSS) : CWT_CW;
     c->wpm = ct_wpm();
-    c->dot_s = CWT_DOT_S_MIN;
+    const uint8_t d = pmr171_cw_beacon_dot;
+    c->dot_s = bc_on ? (d < CWT_DOT_S_MIN ? CWT_DOT_S_MIN : d > CWT_DOT_S_MAX ? CWT_DOT_S_MAX : d) : CWT_DOT_S_MIN;
 }
 
 static void ct_init(void)
@@ -73,6 +79,7 @@ int Pmr171CwText_Tick(void)
         if (ct_state == CT_RUN) {    /* TX dropped under it: a protection, PTT off, a take-back */
             cwt_cancel(&snd);
             ct_state = CT_IDLE;
+            ct_dropped = 1;
         }
         return -1;
     }
@@ -82,7 +89,7 @@ int Pmr171CwText_Tick(void)
         ct_state = CT_IDLE;          /* done: the break timer takes it back to receive */
         return -1;
     }
-    return o.down ? 1 : 0;
+    return o.down ? (o.tone ? 2 : 1) : 0;
 }
 
 int Pmr171CwText_Send(int port, uint8_t target, uint8_t flags, const uint8_t *text, uint16_t len)
@@ -90,6 +97,8 @@ int Pmr171CwText_Send(int port, uint8_t target, uint8_t flags, const uint8_t *te
     if (target != CT_TARGET)       /* RTTY and PSK have no queue here; their stop has nothing to stop */
         return (flags == OPROTO_TS_CLEAR && len == 0) ? 0 : OPE_BAD_VALUE;
     ct_init();
+    if (bc_on)                       /* the beacon holds the sender: its row on the radio stops it */
+        return OPE_BUSY;
     if (flags & OPROTO_TS_CLEAR)
         Pmr171CwText_Cancel();       /* the queue first; with no text, the send ends here */
     if (len == 0) {
@@ -130,6 +139,12 @@ void Pmr171CwText_State(uint8_t target, struct oproto_msg *a)
 int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
 {
     if (!ct_inited) return -1;
+    if (ct_dropped) {
+        ct_dropped = 0;
+        bc_on = 0;                   /* a protection or a take-back ends the beacon too */
+    }
+    if (bc_on && !cwt_sending(&snd) && ct_state == CT_IDLE && Pmr171CwBeacon_Start() != NULL)
+        bc_on = 0;                   /* the next pass: refused, or the mode left CW */
     if (cwt_sending(&snd)) {
         bool stop = ts.dmod_mode != DEMOD_CW                          /* the mode left CW */
             || Board_PttDahLinePressed() || Board_DitLinePressed()     /* the radio's own PTT or key */
@@ -138,6 +153,7 @@ int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
             || (ct_state == CT_WAIT && ts.txrx_mode != TRX_MODE_TX && (int32_t)(now - ct_wait_ms) >= (int32_t)CT_WAIT_MS);
         if (stop) {
             Pmr171CwText_Cancel();
+            bc_on = 0;
         } else if (ct_state == CT_IDLE && !ct_held) {
             struct cwt_cfg c;
             ct_cfg(&c);
@@ -166,6 +182,39 @@ int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
     Pmr171CwText_State(CT_TARGET, a);
     return ct_owner;
 }
+
+const char *Pmr171CwBeacon_Start(void)
+{
+    char call[32];
+    if (pmr171_cw_beacon_mode == 0) return "MODE OFF";
+    if (ts.dmod_mode != DEMOD_CW) return "NOT CW";
+    if (Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK) return "TX REFUSED";
+    ct_init();
+    if (!bc_on && (cwt_sending(&snd) || ct_state != CT_IDLE)) return "BUSY";   /* typed CW is sending */
+    Pmr171Ft8_StationText(call, sizeof call - 2);
+    char *sp = strchr(call, ' ');
+    if (sp) *sp = 0;                 /* the call alone: "CALL GRID" */
+    if (call[0] == 0) return "NO CALL";
+    strcat(call, " ");               /* a word gap between passes */
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    const bool ok = cwt_append(&snd, call);
+    __set_PRIMASK(primask);
+    if (!ok) return "BUSY";
+    bc_on = 1;
+    ct_owner = -1;                   /* no port owns it */
+    ct_held = 0;
+    return NULL;
+}
+
+void Pmr171CwBeacon_Stop(void)
+{
+    if (!bc_on) return;
+    bc_on = 0;
+    Pmr171CwText_Cancel();
+}
+
+int Pmr171CwBeacon_Running(void) { return bc_on; }
 #endif /* !PMR171_RX_ONLY */
 
 /* The operator's PTT or key: the hook every automatic sender listens to. */
@@ -175,6 +224,7 @@ void Pmr171Ptt_Press(void)
 {
     ptt_presses++;
 #ifndef PMR171_RX_ONLY
+    bc_on = 0;                       /* the beacon too, between passes as well */
     if (ct_inited && (ct_state != CT_IDLE || cwt_sending(&snd))) {
         const bool asked = ct_state == CT_WAIT && ts.txrx_mode != TRX_MODE_TX;
         Pmr171CwText_Cancel();       /* key up at the next audio block's tick */

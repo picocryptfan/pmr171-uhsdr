@@ -11,8 +11,14 @@ struct oproto_msg;
  * receive-only one has no automatic sender, so there it only counts. */
 void     Pmr171Ptt_Press(void);
 uint32_t Pmr171Ptt_Presses(void);   /* a sender that polls (the ARQ later) watches this count */
+/* EEPROM_PMR171_CW_BEACON_MODE: 0 off (default), 1 QRSS, 2 DFCW; EEPROM_PMR171_CW_BEACON_DOT: the dot,
+ * 1-120 s, 3 by default. Whether it runs is not stored: a stored "on" would key up at boot. */
+extern uint8_t pmr171_cw_beacon_mode, pmr171_cw_beacon_dot;
+#define PMR171_CW_BEACON_DOT_DEFAULT 3u
+#define PMR171_DFCW_SHIFT_HZ         5.0f  /* DFCW's dash tone, this far up on the CW tone */
 #ifndef PMR171_RX_ONLY
-/* The audio interrupt, once a block from CwGen_Process: -1 not sending, 0 key up, 1 key down. */
+/* The audio interrupt, once a block from CwGen_Process: -1 not sending, 0 key up, 1 key down,
+ * 2 key down on DFCW's dash tone. */
 int  Pmr171CwText_Tick(void);
 /* TEXT_SEND: 0, or the OPE_ code to answer with (the link has let it through: control, or a stop). */
 int  Pmr171CwText_Send(int port, uint8_t target, uint8_t flags, const uint8_t *text, uint16_t len);
@@ -22,5 +28,11 @@ void Pmr171CwText_State(uint8_t target, struct oproto_msg *a);
 int  Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a);
 /* Key up within one keyer tick, the queue emptied. */
 void Pmr171CwText_Cancel(void);
+/* The QRSS or DFCW beacon: the station call, over and over, through the same sender with no owning
+ * port. Start: NULL, or why it can't (shown on the menu row). It stops on the operator's PTT, a mode
+ * change, TX dropping under it (any protection) and the TX policy, checked before each pass. */
+const char *Pmr171CwBeacon_Start(void);
+void Pmr171CwBeacon_Stop(void);
+int  Pmr171CwBeacon_Running(void);
 #endif
 #endif

@@ -367,6 +367,11 @@ const MenuDescriptor cwGroup[] UHSDR_MENU_ROM =
     { MENU_CW, MENU_ITEM, MENU_CW_DECODER_SPIKECANCEL, NULL,"Spike cancel", UiMenuDesc("Enable/disable spike canceler or short cancel for CW decoder") },
     { MENU_CW, MENU_ITEM, MENU_CW_DECODER_USE_3_GOERTZEL, NULL,"AGC for decoder", UiMenuDesc("Enable/disable AGC for CW decoder") },
     { MENU_CW, MENU_ITEM, MENU_CW_DECODER_SHOW_CW_LED, NULL,"show CW LED", UiMenuDesc("Enable/disable LED for CW decoder") },
+#if defined(PMR171_BOARD) && !defined(PMR171_RX_ONLY)
+    { MENU_CW, MENU_ITEM, MENU_CW_BEACON_MODE, NULL,"Beacon Mode", UiMenuDesc("QRSS or DFCW beacon: the station call, over and over, in CW mode") },
+    { MENU_CW, MENU_ITEM, MENU_CW_BEACON_DOT, NULL,"Beacon Dot Length", UiMenuDesc("The beacon's dot, 1-120 s") },
+    { MENU_CW, MENU_ITEM, MENU_CW_BEACON_RUN, NULL,"Beacon Start/Stop", UiMenuDesc("Keys TX until stopped: PTT, a mode change or any TX protection stops it. Not stored.") },
+#endif
 	{ MENU_CW, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
