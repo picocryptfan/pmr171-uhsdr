@@ -20,9 +20,10 @@ extern uint8_t pmr171_cw_beacon_mode, pmr171_cw_beacon_dot;
 /* The audio interrupt, once a block from CwGen_Process: -1 not sending, 0 key up, 1 key down,
  * 2 key down on DFCW's dash tone. */
 int  Pmr171CwText_Tick(void);
-/* TEXT_SEND: 0, or the OPE_ code to answer with (the link has let it through: control, or a stop). */
+/* TEXT_SEND: 0, or the OPE_ code to answer with (the link has let it through: control, or a stop).
+ * Targets 2 and 3 in another mode: OPE_TX_REFUSED. */
 int  Pmr171CwText_Send(int port, uint8_t target, uint8_t flags, const uint8_t *text, uint16_t len);
-/* TEXT_STATE for a target (1 to 3; 2 and 3 have no queue here: room 0). */
+/* TEXT_STATE for a target (1 to 3; 2 RTTY and 3 PSK: speed 0, room 0 out of that mode). */
 void Pmr171CwText_State(uint8_t target, struct oproto_msg *a);
 /* The main loop: the TX request and the stop rules. >= 0: push *a (TEXT_STATE) to that port. */
 int  Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a);
