@@ -14,6 +14,7 @@
 #include "radio_management.h"
 #include "pmr171_oproto_glue.h"
 #include "pmr171_txpolicy_glue.h"
+#include "pmr171_keys_glue.h"
 #endif
 #include "arena.h"
 #include "olivia.h"
@@ -252,6 +253,7 @@ static void ov_move(uint32_t now)
     const bool ok = x && ol_tx_prepare(x, k, t, b, (float)t_centre, ov_q, OV_LEAD) == 0
         && rsmp_init(&S, OL_RATE, AUDIO_SAMPLE_RATE, 3800.0f, 1200.0f) == 0;
     if (x) T = x;
+    else if (Ar->owner == ARENA_OLIVIA) (void)arena_release(Ar, ARENA_OLIVIA);   /* claimed, the take failed */
     if (ok) { x->ahead = 1; (void)ol_tx_encode(x); (void)ol_tx_encode(x); }   /* blocks 0 and 1 before the key-up */
     if (!ok) { ov_cancel(false); return; }     /* dropped with the drop push; the receiver back */
     const uint32_t pm = __get_PRIMASK();
@@ -332,6 +334,7 @@ int Pmr171Olivia_Poll(uint32_t now, struct oproto_msg *a)
         const bool stop = !ov_mode_ok()                                  /* the mode, pair, centre or source changed */
             || op || ts.tune                                             /* the radio's own PTT, key or TUNE */
             || (T && T->starved)                                         /* a block not encoded in time */
+            || ((ov_state != OV_IDLE || !ov_held) && Pmr171Keys_Physical() != 0u)   /* a panel key, as FT8's send */
             || !Pmr171Oproto_InControl(ov_owner)                         /* session ended, control taken back */
             || (ov_state == OV_RUN && !tx && !ov_eot)                    /* TX dropped: a protection, the TX timer */
             || (ov_state == OV_WAIT && !tx && (int32_t)(now - ov_wait_ms) >= (int32_t)OV_WAIT_MS);   /* refused */
