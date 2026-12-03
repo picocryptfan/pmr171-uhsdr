@@ -22,6 +22,7 @@ uint8_t pmr171_cw_beacon_dot = PMR171_CW_BEACON_DOT_DEFAULT;
 #include "pmr171_oproto_glue.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_ft8_glue.h"
+#include "pmr171_olivia_glue.h"
 
 #define CT_TARGET   1u      /* TEXT_SEND's CW keyer */
 #define CT_WAIT_MS  1500u   /* no TX this long after asking: the TX check refused it, the queue goes */
@@ -120,6 +121,8 @@ int Pmr171CwText_Tick(void)
 
 int Pmr171CwText_Send(int port, uint8_t target, uint8_t flags, const uint8_t *text, uint16_t len)
 {
+    if (target == 4)
+        return Pmr171Olivia_Send(port, flags, text, len);   /* Olivia, Contestia: pmr171_olivia_glue.c */
     if (target == 2 || target == 3)
         return dt_send(port, target, flags, text, len);
     if (target != CT_TARGET)
@@ -161,6 +164,10 @@ void Pmr171CwText_State(uint8_t target, struct oproto_msg *a)
         dt_state_msg(target, a);
         return;
     }
+    if (target == 4) {
+        Pmr171Olivia_TextState(a);
+        return;
+    }
     const bool cw = target == CT_TARGET;
     const uint16_t n = cw ? snd.count : 0u;
     memset(a, 0, sizeof *a);
@@ -177,10 +184,13 @@ int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
 {
     struct oproto_msg b;
     const int d = dt_poll(now, &b);  /* both run their stop rules every pass; the modes rule out both pushing */
+    struct oproto_msg o;
+    const int v = Pmr171Olivia_Poll(now, &o);   /* Olivia's send, its own rules */
     const int c = ct_poll(now, a);
     if (c >= 0) return c;
-    if (d >= 0) *a = b;
-    return d;
+    if (d >= 0) { *a = b; return d; }
+    if (v >= 0) *a = o;
+    return v;
 }
 
 static int ct_poll(uint32_t now, struct oproto_msg *a)
@@ -527,6 +537,7 @@ void Pmr171Ptt_Press(void)
             ts.ptt_req = false;
         dt_cancel(false);
     }
+    Pmr171Olivia_PttPress();         /* Olivia's send too */
 #endif
 }
 
