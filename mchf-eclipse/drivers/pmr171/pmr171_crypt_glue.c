@@ -36,14 +36,15 @@ static struct cryptlink C;
 static bool up;
 static hs_clock_t clk;                          /* the one time base: TIME_SET, the RTC (and the hop glue later) */
 
-static uint64_t tick_us(void)                   /* HAL_GetTick in us, past its 49-day wrap */
+extern volatile uint64_t pmr171_ms64;          /* SysTick's ms count (stm32h7xx_it.c): never wraps */
+
+static uint64_t tick_us(void)                   /* the one tick of the crypt and hop glue, in us; safe in the hop ISR */
 {
-    static uint32_t last;
-    static uint64_t hi;
-    const uint32_t t = HAL_GetTick();
-    if (t < last) hi += 1ull << 32;
-    last = t;
-    return (hi + t) * 1000ull;
+    const uint32_t pm = __get_PRIMASK();
+    __disable_irq();                            /* SysTick can't land between the two halves */
+    const uint64_t ms = pmr171_ms64;
+    __set_PRIMASK(pm);
+    return ms * 1000ull;
 }
 
 void Pmr171Crypt_RtcSet(void)

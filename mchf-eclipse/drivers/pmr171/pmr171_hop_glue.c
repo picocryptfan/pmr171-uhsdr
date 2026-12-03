@@ -41,16 +41,6 @@ void PMR171_HOP_IRQHandler(void);
 
 static void wipe(void *p, size_t n) { volatile uint8_t *v = p; while (n--) *v++ = 0; }
 
-static uint64_t isr_tick_us(void)               /* the crypt glue's tick base, kept apart for the ISR */
-{
-    static uint32_t last;
-    static uint64_t hi;
-    const uint32_t t = HAL_GetTick();
-    if (t < last) hi += 1ull << 32;
-    last = t;
-    return (hi + t) * 1000ull;
-}
-
 static void stop(void)
 {
     if (!running) return;
@@ -133,7 +123,7 @@ void PMR171_HOP_IRQHandler(void)
         if (muted) { ts.audio_dac_muting_flag = false; muted = 0; }
         return;
     }
-    const uint64_t now = isr_tick_us();
+    const uint64_t now = Pmr171Crypt_TickUs();   /* the clock's own tick, so the anchors agree */
     hoprun_out_t o;
     hoprun_tick(&run, now, &o);
     if (o.retune) {

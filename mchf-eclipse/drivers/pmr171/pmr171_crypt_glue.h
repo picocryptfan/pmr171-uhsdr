@@ -19,7 +19,7 @@ void Pmr171Crypt_KeysChanged(void);
 #ifdef PMR171_HOPSYNC_H
 hs_clock_t *Pmr171Crypt_Clock(void);           /* the one time base (hop glue) */
 #endif
-uint64_t Pmr171Crypt_TickUs(void);
+uint64_t Pmr171Crypt_TickUs(void);       /* SysTick's 64-bit ms in us, read with IRQs off: the main loop and the hop ISR */
 /* A frame to send, sealed when Crypt is on (out may be f): its length, or 0 and *err the open
  * protocol error (OPE_TX_REFUSED: no key, an RNG fault; OPE_BAD_VALUE: too long): nothing keys. */
 uint16_t Pmr171Crypt_Seal(const uint8_t *f, uint16_t n, uint8_t *out, uint16_t max, uint8_t *err);
