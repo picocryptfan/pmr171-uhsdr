@@ -3,6 +3,12 @@
 #include "uhsdr_hmc1023.h"
 #include "radio_management.h"
 #include "soft_tcxo.h"
+
+#ifdef PMR171_BOARD   /* PMR-171: read only from the main loop (the menu), so these tables live in flash sectors 8-9 (layout check 5) */
+#define UHSDR_MENU_ROM __attribute__((section(".bank2_ro.menu")))
+#else
+#define UHSDR_MENU_ROM
+#endif
 /*
  * How to create a new menu entry in an existing menu:
  * - Copy an existing entry of MENU_KIND and paste at the desired position
@@ -48,7 +54,7 @@ enum MENU_GROUP_ITEM
 };
 
 
-const MenuDescriptor topGroup[] =
+const MenuDescriptor topGroup[] UHSDR_MENU_ROM =
 {
     { MENU_TOP, MENU_GROUP, MENU_BASE, NULL, "Standard Menu", UiMenuDesc("Operational parameters") },
     { MENU_TOP, MENU_GROUP, MENU_CONF, NULL, "Configuration Menu", UiMenuDesc("Configuration settings typically not so often to be changed") },
@@ -68,7 +74,7 @@ const MenuDescriptor topGroup[] =
     { MENU_TOP, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
-const MenuDescriptor baseGroup[] =
+const MenuDescriptor baseGroup[] UHSDR_MENU_ROM =
 {
 //    { MENU_BASE, MENU_ITEM, MENU_SSB_NARROW_FILT,"029","CW Filt in SSB Mode", UiMenuDesc(":soon:") },
     { MENU_BASE, MENU_ITEM, MENU_SSB_AUTO_MODE_SELECT, NULL, "LSB/USB Auto Select", UiMenuDesc("If enabled, the appropriate sideband mode for SSB and FreeDV is chosen as default for each band by its frequency.")},
@@ -145,7 +151,7 @@ const MenuDescriptor baseGroup[] =
     { MENU_BASE, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
-const MenuDescriptor confGroup[] =
+const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
 {
 
     // Unused in firmware: { MENU_CONF, MENU_ITEM, CONFIG_FREQ_LIMIT_RELAX,"231","Freq. Limit Disable", UiMenuDesc(":soon:") },
@@ -301,7 +307,7 @@ const MenuDescriptor confGroup[] =
     { MENU_CONF, MENU_STOP, 0, NULL , NULL, UiMenuDesc("") }
 };
 
-const MenuDescriptor displayGroup[] =
+const MenuDescriptor displayGroup[] UHSDR_MENU_ROM =
 {
     { MENU_DISPLAY, MENU_ITEM, CONFIG_LCD_AUTO_OFF_MODE, NULL, "LCD Auto Blank", UiMenuDesc("After x seconds LCD turns dark and LCD data sections stop. So power consumption is decreased and RX hum is decreased, too. LCD operation starts when using any button or the touchscreen.") },
     { MENU_DISPLAY, MENU_ITEM, CONFIG_FREQ_STEP_MARKER_LINE, NULL, "Step Size Marker", UiMenuDesc("If enabled, you'll see a line under the digit which is currently representing the selected tuning step size") },
@@ -339,7 +345,7 @@ const MenuDescriptor displayGroup[] =
 	{ MENU_DISPLAY, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
-const MenuDescriptor cwGroup[] =
+const MenuDescriptor cwGroup[] UHSDR_MENU_ROM =
 {
 //    { MENU_CW, MENU_ITEM, MENU_CW_WIDE_FILT,"028","Wide Filt in CW Mode", UiMenuDesc(":soon:") },
     { MENU_CW, MENU_ITEM, MENU_KEYER_MODE, NULL, "CW Keyer Mode", UiMenuDesc("Select how the mcHF interprets the connected keyer signals. Supported modes: Iambic A and B Keyer (IAM A/B), Straight Key (STR_K), and Ultimatic Keyer (ULTIM)") },
@@ -364,7 +370,7 @@ const MenuDescriptor cwGroup[] =
 	{ MENU_CW, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
-const MenuDescriptor filterGroup[] =
+const MenuDescriptor filterGroup[] UHSDR_MENU_ROM =
 {
     { MENU_FILTER, MENU_ITEM, MENU_FP_SSB_01, NULL, "SSB Filter 1", UiMenuDesc("Filter bandwidth #1 when toggling with filter select button in LSB or USB.") },
     { MENU_FILTER, MENU_ITEM, MENU_FP_SSB_02, NULL, "SSB Filter 2", UiMenuDesc("Filter bandwidth #2 when toggling with filter select button in LSB or USB.") },
@@ -394,7 +400,7 @@ const MenuDescriptor filterGroup[] =
     { MENU_FILTER, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
-const MenuDescriptor powGroup[] =
+const MenuDescriptor powGroup[] UHSDR_MENU_ROM =
 {
     { MENU_POW, MENU_ITEM, CONFIG_TUNE_POWER_LEVEL, NULL, "Tune Power Level", UiMenuDesc("Select the power level for TUNE operation. May be set using the selected power level or have a fixed power level.") },
     { MENU_POW, MENU_ITEM, CONFIG_TUNE_TONE_MODE, NULL, "Tune Tone (SSB)", UiMenuDesc("Select if single tone or two tone is generated during TUNE operation. Not persistent.") },
@@ -456,7 +462,7 @@ const MenuDescriptor powGroup[] =
     { MENU_POW, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
-const MenuDescriptor men2touchGroup[] =
+const MenuDescriptor men2touchGroup[] UHSDR_MENU_ROM =
 {
     { MENU_MEN2TOUCH, MENU_ITEM, MENU_DYNAMICTUNE, NULL, "Dynamic Tune", UiMenuDesc("Toggles dynamic tune mode") },
     { MENU_MEN2TOUCH, MENU_ITEM, MENU_MIC_LINE_MODE, NULL, "Mic/Line Select", UiMenuDesc("Select the required signal input for transmit (except in CW). Also changeable via long press on M3") },
@@ -467,7 +473,7 @@ const MenuDescriptor men2touchGroup[] =
     { MENU_MEN2TOUCH, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
-const MenuDescriptor infoGroup[] =
+const MenuDescriptor infoGroup[] UHSDR_MENU_ROM =
 {
     { MENU_SYSINFO, MENU_INFO, INFO_DISPLAY, NULL,"Display", UiMenuDesc("Displays working mode (SPI/parallel") },
     { MENU_SYSINFO, MENU_INFO, INFO_DISPLAY_CTRL, NULL,"Disp. Controller", UiMenuDesc("identified LCD controller chip") },
@@ -495,7 +501,7 @@ const MenuDescriptor infoGroup[] =
 };
 
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
-const MenuDescriptor bluetoothGroup[] =
+const MenuDescriptor bluetoothGroup[] UHSDR_MENU_ROM =
 {
     { MENU_BLUETOOTH, MENU_INFO, INFO_PMR171_BT_FAMILY, NULL, "Module Family", UiMenuDesc("The family the Bluetooth module answered as at start-up: A (AT+QV), B (AT+BAUD), Moved (set to 115200, ready at the next start), None, or Probing while it is asked. Read only.") },
     { MENU_BLUETOOTH, MENU_ITEM, CONFIG_PMR171_BT_VOL, NULL, "BT Volume", UiMenuDesc("The module's volume, 0-15, 5 by default.") },
@@ -504,7 +510,7 @@ const MenuDescriptor bluetoothGroup[] =
     { MENU_BLUETOOTH, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
-const MenuDescriptor pmr171SetGroup[] =
+const MenuDescriptor pmr171SetGroup[] UHSDR_MENU_ROM =
 {
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_KEY_LED, NULL, "KEY-LED", UiMenuDesc("The key backlight on or off, on by default. It goes off while the screen sleeps.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_LED_LEVEL, NULL, "LED_BRIGHTNESS", UiMenuDesc("The green LED's brightness, 0-5, 5 the brightest (the default).") },
@@ -561,7 +567,7 @@ const MenuDescriptor pmr171SetGroup[] =
 };
 #endif
 
-const MenuDescriptor debugGroup[] =
+const MenuDescriptor debugGroup[] UHSDR_MENU_ROM =
 {
     { MENU_DEBUG, MENU_ITEM, MENU_DEBUG_ENABLE_INFO, NULL,"Enable Debug Info Display", UiMenuDesc("Enable debug outputs on LCD for testing purposes (touch screen coordinates, load) and audio interrupt duration indication via green led") },
     { MENU_DEBUG, MENU_ITEM, MENU_DEBUG_CW_OFFSET_SHIFT_KEEP_SIGNAL, NULL,"CW Shift Keeps Signal", UiMenuDesc("Enable automatic sidetone correction for CW OFFSET MODE = SHIFT. If you tuned in SSB to a CW signal around the sidetone frequency, you'll keep that signal when going to CW. Even if you switch from USB to CW-LSB etc.") },
@@ -619,7 +625,7 @@ const MenuDescriptor debugGroup[] =
 	{ MENU_DEBUG, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
-const MenuDescriptor hall_of_fameGroup[] =
+const MenuDescriptor hall_of_fameGroup[] UHSDR_MENU_ROM =
 {
     { MENU_HALL_OF_FAME, MENU_TEXT, 0, NULL,"M0NKA  (Chris) mcHF founder", UiMenuDesc("") },
     { MENU_HALL_OF_FAME, MENU_TEXT, 0, NULL,"KA7OEI (Clint) 1st great FW", UiMenuDesc("") },
