@@ -270,7 +270,7 @@ static const AlcParams alc_params[] =
  */
 void AudioManagement_CalcTxCompLevel()
 {
-#ifdef PMR171_BOARD
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_afx.c is in the CAT list
     int16_t tx_comp_level = Pmr171Afx_UhsdrCompLevel(ts.tx_comp_level);   // 0, the gentlest, while our compressor is on
 
     if (TX_AUDIO_COMPRESSION_MIN < tx_comp_level && tx_comp_level < TX_AUDIO_COMPRESSION_SV)

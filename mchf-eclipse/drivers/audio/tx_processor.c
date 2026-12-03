@@ -82,7 +82,7 @@ void TxProcessor_Set(uint8_t dmod_mode)
     ads.tx_filter_adjusting++;        // disable TX filtering during adjustment
     float32_t coeffs[5];
 
-#ifdef PMR171_BOARD
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_afx.c is in the CAT list
     // TX bass and treble are bands 0 and 1 of the five-band EQ (pmr171_afx.c), in place of IIR_TX_biquad
     (void)coeffs;
     (void)IIR_TX_biquad;
@@ -189,7 +189,7 @@ static void TxProcessor_VoiceCompressor(audio_block_t a_block, int16_t blockSize
 {
     static uint32_t alc_delay_inbuf = 0, alc_delay_outbuf;
 
-#ifdef PMR171_BOARD
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_afx.c is in the CAT list
     if (Pmr171Afx_UhsdrCompLevel(ts.tx_comp_level) > -1)   // held at 0 while our compressor is on
 #else
     if (ts.tx_comp_level > -1)
@@ -442,7 +442,7 @@ static void TxProcessor_FilterAudio(bool do_bandpass, bool do_bass_treble, float
     if (do_bass_treble && ads.tx_filter_adjusting == false)
     {
         // biquad filter for bass & treble --> NOT enabled when using USB Audio (eg. for Digimodes)
-#ifdef PMR171_BOARD
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_afx.c is in the CAT list
         Pmr171Afx_TxEq(outBlock, blockSize);   // the five-band TX EQ
 #else
         arm_biquad_cascade_df1_f32 (&IIR_TX_biquad, outBlock,outBlock, blockSize);
@@ -466,7 +466,7 @@ static void TxProcessor_PrepareVoice(audio_block_t a_buffer, AudioSample_t* src,
     if (!ts.tune)
     {
         TxProcessor_FilterAudio(runFilter, ts.tx_audio_source != TX_AUDIO_DIG, a_buffer, a_buffer, blockSize);
-#ifdef PMR171_BOARD
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_afx.c is in the CAT list
         if (ts.tx_audio_source != TX_AUDIO_DIG)
         {
             Pmr171Afx_TxComp(a_buffer, blockSize);   // our compressor, between the EQ and UHSDR's ALC; not on data

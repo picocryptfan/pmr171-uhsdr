@@ -7793,7 +7793,7 @@ void UiDriver_TaskHandler_MainTasks()
 	                UiDriver_ShowTxProtect(tt);   // a tune's end, in plain words, where the notes show
 	            }
 	        }
-#ifdef PMR171_BOARD
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_sat_glue.c is in the CAT list
 	        {
 	            const char *st = Pmr171Sat_Tick(ms);   // satellite tracking: Doppler on receive and the split TX, every 250 ms
 	            if (st != NULL)
