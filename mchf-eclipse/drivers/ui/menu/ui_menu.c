@@ -45,6 +45,9 @@
 #include "tx_processor.h"
 #ifdef PMR171_BOARD
 #include "pmr171_menu_glue.h"
+#include "pmr171_lmsnr.h"
+#include "pmr171_notch.h"
+#include "pmr171_nb.h"
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
 #include "pmr171_bt_glue.h"
 #include "pmr171_lights_glue.h"
@@ -1470,6 +1473,63 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             clr = Red;
         }
         break;
+#ifdef PMR171_BOARD
+    case MENU_PMR171_NR_TYPE:       // row 563: read each block, so no chain rebuild
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_nr_type, 0, 1, 0, 1);
+        snprintf(options, 32, "%s", pmr171_nr_type ? "     LMS" : "SPECTRAL");
+        break;
+    case MENU_PMR171_NOTCH_FREQ:    // EEPROM_MANUAL_NOTCH: the encoder's bounds and step
+    case MENU_PMR171_NOTCH_BW:      // row 648, beside it
+    {
+        const bool bw = select == MENU_PMR171_NOTCH_BW;
+        uint32_t v = bw ? pmr171_notch_bw_hz : (uint32_t)ts.dsp.notch_frequency;
+        var_change = bw ? UiDriverMenuItemChangeUInt32(var, mode, &v, PMR171_NOTCH_BW_MIN, PMR171_NOTCH_BW_MAX, PMR171_NOTCH_BW_DEFAULT, 10)
+                        : UiDriverMenuItemChangeUInt32(var, mode, &v, MIN_PEAK_NOTCH_FREQ, PMR171_NOTCH_FREQ_MAX, 800, 5);
+        if (var_change)
+        {
+            if (bw) pmr171_notch_bw_hz = (uint16_t)v; else ts.dsp.notch_frequency = v;
+            AudioDriver_SetProcessingChain(ts.dmod_mode, false);   // the notch's coefficients again
+        }
+        snprintf(options, 32, "%5luHz", (unsigned long)v);
+        break;
+    }
+    case MENU_PMR171_DSP_MODE:      // the DSP key's states: its permitted modes, none in FM, as UiAction_ChangeToNextDspMode
+    {
+        static const char *const names[DSP_SWITCH_MAX] = { "OFF", "NR", "NOTCH", "NR+NOTCH", "MAN NOTCH", "TONE" };
+        uint8_t m = ts.dsp.mode;
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &m, DSP_SWITCH_OFF, DSP_SWITCH_MAX - 1, DSP_SWITCH_OFF, 1);
+        if (var_change && ts.dmod_mode != DEMOD_FM)
+        {
+            UiDriver_UpdateDSPmode(m);      // ts.dsp.active, so NOISE_STATE follows
+        }
+        snprintf(options, 32, "%9s", names[ts.dsp.mode < DSP_SWITCH_MAX ? ts.dsp.mode : DSP_SWITCH_OFF]);
+        break;
+    }
+    case MENU_PMR171_DSP_NB:        // the NB key's toggle, UiAction_ToggleNoiseblanker
+    {
+        uint8_t on = (ts.dsp.active & DSP_NB_ENABLE) ? 1 : 0;
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &on, 0, options, &clr);
+        if (var_change)
+        {
+            ts.dsp.active = on ? (ts.dsp.active | DSP_NB_ENABLE) : (ts.dsp.active & ~DSP_NB_ENABLE);   // the main view reads it
+        }
+        break;
+    }
+    case MENU_PMR171_LMS_GAIN:      // row 564: read each block
+    case MENU_PMR171_NB_TC:         // row 565: read each frame
+    {
+        const bool gain = select == MENU_PMR171_LMS_GAIN;
+        uint32_t v = gain ? leakyLMS.two_mu_int : pmr171_nb_tc_ms;
+        var_change = gain ? UiDriverMenuItemChangeUInt32(var, mode, &v, 1, PMR171_LMS_GAIN_MAX, PMR171_LMS_GAIN_DEFAULT, 1)
+                          : UiDriverMenuItemChangeUInt32(var, mode, &v, 0, PMR171_NB_TC_MAX, PMR171_NB_TC_DEFAULT, 10);
+        if (var_change)
+        {
+            if (gain) leakyLMS.two_mu_int = v; else pmr171_nb_tc_ms = (uint16_t)v;
+        }
+        snprintf(options, 32, gain ? "%5lu" : "%4lums", (unsigned long)v);
+        break;
+    }
+#endif
     case MENU_NOISE_BLANKER_SETTING:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.dsp.nb_setting,
                                               0,

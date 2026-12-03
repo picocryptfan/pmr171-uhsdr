@@ -26,6 +26,7 @@
 #include "pmr171_fdv.h"
 _Static_assert((int)UK_FDV_SUB == (int)PMR171_FDV_SUB && (int)UK_FDV_SQL == (int)PMR171_FDV_SQL && (int)UK_FDV_LVL == (int)PMR171_FDV_LVL, "FreeDV's panel rows");
 #include "rxpanel.h"
+#include "pmr171_nb.h"
 #include "pmr171_chanui_glue.h"
 #include "keys.h"
 #include <stdio.h>
@@ -333,6 +334,11 @@ static void panel_row(const mv_colours_t* c, const uk_panel_t* p, int i, int y)
         Pmr171Menu_ModeText(p->row[i].ctl, t, sizeof t - 2);   /* UHSDR's own words (SV, the tone in Hz) */
     else
         uk_row_text(&p->row[i], st.val[st.panel][i], t, sizeof t - 2);
+    if (st.panel == UK_P_DSP && p->row[i].src == UK_SRC_RX && p->row[i].ctl == RXP_NB)
+    {   /* the NB's live pulse count beside its threshold */
+        const size_t l = strlen(t);
+        snprintf(t + l, sizeof t - 2 - l, "  %lu pulses", (unsigned long)pmr171_nb_pulses);
+    }
     if (p->row[i].src == UK_SRC_NONE)
         strcat(t, " *");
     pop_row(c, i, 24, y, 272, 14, p->row[i].label, t);
@@ -495,6 +501,23 @@ static void draw_list(void)
     list_drawn = st.row;
 }
 
+/* The DSP panel's NB pulse count: its row redrawn at most once a second while the count moves. */
+static void nb_count_poll(void)
+{
+    static uint32_t shown, at;
+    const uk_panel_t* p = uk_panel(st.panel);
+    if (st.panel != UK_P_DSP || p == NULL || list_drawn < 0 || ts.menu_mode || HAL_GetTick() - at < 1000u)
+        return;
+    const uint32_t n = pmr171_nb_pulses;
+    if (n == shown)
+        return;
+    for (int i = 0; i < p->nrows; i++)
+        if (p->row[i].src == UK_SRC_RX && p->row[i].ctl == RXP_NB)
+            draw_panel(i);
+    shown = n;
+    at = HAL_GetTick();
+}
+
 /* SET's CW keyer row: a quick panel over the home screen, as right on CW in the Modes list. */
 void Pmr171UiKeys_OpenPanel(unsigned panel)
 {
@@ -635,6 +658,7 @@ void Pmr171UiKeys_Poll(void)
         pressed = true;
     }
     st.bar_always = pmr171_key_labels;
+    nb_count_poll();
     Pmr171UiApps_Poll(!ts.menu_mode && st.panel == UK_P_NONE && !st.entry_on && Pmr171MainView_Active());
     Pmr171UiModes_Poll(!ts.menu_mode && st.panel == UK_P_NONE && !st.entry_on && Pmr171MainView_Active() && !Pmr171UiApps_Up());
     if (Pmr171UiModes_Up())

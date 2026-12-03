@@ -14,6 +14,9 @@ bool UiMenu_IsEnabled(const MenuDescriptor *entry);   /* ui_menu_internal.c; UHS
 #include "menuwalk.h"
 #include "oproto.h"
 #include "uikeys.h"
+#include "audio_driver.h"
+#include "pmr171_lmsnr.h"
+#include "pmr171_notch.h"
 #include <string.h>
 
 #define UHSDR_MENU_POW   6u     /* "PA Configuration", ui_menu_structure.c's enum MENU_GROUP_ITEM */
@@ -76,6 +79,8 @@ int Pmr171Menu_Quiet(void) { return quiet; }
 static const uint16_t mode_items[UK_MENU_ITEMS] = {
     [UK_MENU_COMP] = MENU_TX_COMPRESSION_LEVEL, [UK_MENU_MIC] = MENU_MIC_GAIN, [UK_MENU_FMDEV] = MENU_FM_DEV_MODE,
     [UK_MENU_TONE_TX] = MENU_FM_GEN_SUBAUDIBLE_TONE, [UK_MENU_TONE_RX] = MENU_FM_DET_SUBAUDIBLE_TONE,
+    [UK_MENU_NR_TYPE] = MENU_PMR171_NR_TYPE, [UK_MENU_NB_ON] = MENU_PMR171_DSP_NB, [UK_MENU_NOTCH_F] = MENU_PMR171_NOTCH_FREQ,
+    [UK_MENU_NOTCH_W] = MENU_PMR171_NOTCH_BW, [UK_MENU_DSP_MODE] = MENU_PMR171_DSP_MODE,
 };
 
 int32_t Pmr171Menu_ModeGet(unsigned ctl)
@@ -87,6 +92,14 @@ int32_t Pmr171Menu_ModeGet(unsigned ctl)
     case UK_MENU_TONE_TX: return (int32_t)ts.fm_subaudible_tone_gen_select;
     case UK_MENU_TONE_RX: return (int32_t)ts.fm_subaudible_tone_det_select;
     case UK_MENU_DIGI_SB: return ts.digi_lsb ? 1 : 0;
+    case UK_MENU_NR_TYPE: return pmr171_nr_type;
+    case UK_MENU_NB_ON:   return (ts.dsp.active & DSP_NB_ENABLE) ? 1 : 0;
+    case UK_MENU_NOTCH_F: return (int32_t)ts.dsp.notch_frequency;
+    case UK_MENU_NOTCH_W: return pmr171_notch_bw_hz;
+    case UK_MENU_DSP_MODE: return ts.dsp.mode;
+    case UK_MENU_ANOTCH:  return ts.dsp.mode == DSP_SWITCH_NOTCH || ts.dsp.mode == DSP_SWITCH_NR_AND_NOTCH;
+    case UK_MENU_MNOTCH:  return ts.dsp.mode == DSP_SWITCH_NOTCH_MANUAL;
+    case UK_MENU_PEAK:    return ts.dsp.mode == DSP_SWITCH_PEAK_FILTER;
     default:              return 0;
     }
 }
@@ -103,6 +116,17 @@ static const char *mode_item(unsigned ctl, int dir, char *options)
     return txt != NULL ? txt : options;
 }
 
+static bool dsp_state(unsigned ctl) { return ctl == UK_MENU_ANOTCH || ctl == UK_MENU_MNOTCH || ctl == UK_MENU_PEAK; }
+
+/* The DSP key's state that turns one of them on or off: auto notch keeps NR as it is. */
+static int32_t dsp_mode_for(unsigned ctl, bool on)
+{
+    const bool nr = ts.dsp.mode == DSP_SWITCH_NR || ts.dsp.mode == DSP_SWITCH_NR_AND_NOTCH;
+    if (ctl == UK_MENU_ANOTCH)
+        return on ? (nr ? DSP_SWITCH_NR_AND_NOTCH : DSP_SWITCH_NOTCH) : (nr ? DSP_SWITCH_NR : DSP_SWITCH_OFF);
+    return on ? (ctl == UK_MENU_MNOTCH ? DSP_SWITCH_NOTCH_MANUAL : DSP_SWITCH_PEAK_FILTER) : DSP_SWITCH_OFF;
+}
+
 void Pmr171Menu_ModeSet(unsigned ctl, int32_t v)
 {
     char options[48];
@@ -115,11 +139,18 @@ void Pmr171Menu_ModeSet(unsigned ctl, int32_t v)
             UiDriver_SetDemodMode(DEMOD_DIGI);
         return;
     }
+    if (dsp_state(ctl))
+    {   /* the DSP Mode item stepped to that state; nothing when it is already on or off */
+        if (Pmr171Menu_ModeGet(ctl) != (v != 0))
+            Pmr171Menu_ModeSet(UK_MENU_DSP_MODE, dsp_mode_for(ctl, v != 0));
+        return;
+    }
+    const int dir0 = v > Pmr171Menu_ModeGet(ctl) ? 1 : -1;
     for (unsigned n = 0; n < 128u; n++) {   /* capped above the widest item (mic gain, 2-99); an item that won't move stops at once */
         const int32_t cur = Pmr171Menu_ModeGet(ctl);
-        if (cur == v)
-            break;
-        mode_item(ctl, v > cur ? 1 : -1, options);
+        if (cur == v || (v > cur ? 1 : -1) != dir0)
+            break;   /* there, or past it: DSP Mode skips a state the radio can't run now */
+        mode_item(ctl, dir0, options);
         if (Pmr171Menu_ModeGet(ctl) == cur)
             break;
     }
@@ -136,6 +167,12 @@ void Pmr171Menu_ModeText(unsigned ctl, char *buf, unsigned n)
     if (ctl == UK_MENU_DIGI_SB)
     {
         strncpy(buf, ts.digi_lsb ? "LSB" : "USB", n - 1);
+        buf[n - 1] = 0;
+        return;
+    }
+    if (dsp_state(ctl))
+    {
+        strncpy(buf, Pmr171Menu_ModeGet(ctl) ? "on" : "off", n - 1);
         buf[n - 1] = 0;
         return;
     }

@@ -7,6 +7,7 @@
 
 #define PMR171_NOTCH_BW_MIN      10u   /* Hz, -3 dB width */
 #define PMR171_NOTCH_BW_MAX     600u
+#define PMR171_NOTCH_FREQ_MAX  5000u   /* the menu's notch frequency bound: the encoder's narrow-filter bound */
 #define PMR171_NOTCH_BW_DEFAULT  80u   /* UHSDR's fixed Q of 10 at its 800 Hz start */
 
 extern uint16_t pmr171_notch_bw_hz;
