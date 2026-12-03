@@ -39,6 +39,7 @@
 #include "pmr171_keys_glue.h"
 #include "keys.h"
 #include "pmr171_bt_glue.h"
+#include "pmr171_dec_glue.h"
 #include <string.h>
 
 #define OP_RING        2048u      /* two whole frames */
@@ -978,6 +979,28 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
 #endif
         break;
     }
+    case OP_SSTV_SEND: {                    /* the link lets it through only in control, but a stop */
+        P->ft8_on = true;                   /* SSTV_TX reaches it */
+#ifdef PMR171_RX_ONLY
+        send_error(OPE_RX_ONLY, m->type, seq);   /* no send code in this image */
+#else
+        const int e = Pmr171Sstv_Send((int)(P - ports), m->u.sstv_send.action, m->u.sstv_send.mode);
+        if (e) { send_error((uint8_t)e, m->type, seq); break; }
+        struct oproto_msg a;
+        Pmr171Sstv_TxMsg(&a);
+        reply_send(&a, seq);
+#endif
+        break;
+    }
+    case OP_SSTV_PUT: {                     /* a row's part to send: no answer, SSTV_TX's want moves */
+#ifdef PMR171_RX_ONLY
+        send_error(OPE_RX_ONLY, m->type, seq);
+#else
+        const int e = Pmr171Sstv_Put(m->u.sstv_row.mode, m->u.sstv_row.row, m->u.sstv_row.x0, m->u.sstv_row.px, m->u.sstv_row.n);
+        if (e) send_error((uint8_t)e, m->type, seq);
+#endif
+        break;
+    }
     case OP_PACKET: {                       /* flags bit 0: send this frame on FM, through the TX check */
         if (!(m->u.packet.flags & OPROTO_PACKET_OWN)) { send_error(OPE_BAD_VALUE, m->type, seq); break; }
 #ifdef PMR171_RX_ONLY
@@ -1275,7 +1298,7 @@ void Pmr171Oproto_Poll(int connected)
     const uint32_t now = HAL_GetTick();
     if (!inited) {
         for (int i = 0; i < OP_PORTS; i++) {
-            oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | OPROTO_CAP_NOISE | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u) | OPROTO_CAP_SAT, &handlers, &ports[i]);
+            oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | OPROTO_CAP_NOISE | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u) | OPROTO_CAP_SAT | OPROTO_CAP_SSTV, &handlers, &ports[i]);
             ports[i].link.release = Pmr171_FirmwareName();   /* HELLO_ACK's release name (1.3) */
             opctl_init(&ports[i].ctl);
             opctl_share(&ports[i].ctl, port_ctl, OP_PORTS);

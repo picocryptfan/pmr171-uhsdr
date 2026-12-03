@@ -2063,6 +2063,10 @@ void UiSpectrum_Redraw()
     if (Pmr171UiKeys_Covers()) { return; }   // the band list is over the spectrum
     pmr171_data_only = Pmr171UiModes_Up();   // the text or FT8 screen: the data work runs (the small spectrum, the S-meter), no draws
 #endif
+#ifdef PMR171_BOARD
+    extern uint8_t Pmr171Dec_Covers(void);   // pmr171_dec_glue.h
+    if (Pmr171Dec_Covers()) { return; }   // SSTV: its picture holds the spectrum window (pmr171_dec_glue.c)
+#endif
     // Only in RX mode and NOT while powering down or in menu mode or if displaying memory information
     if (
             (ts.txrx_mode == TRX_MODE_RX)

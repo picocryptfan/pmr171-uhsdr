@@ -21,6 +21,7 @@ int  Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const
 int  Pmr171Ft8_TxMsg(struct oproto_msg *m);                         /* FT8_TX now; false on a receive-only image */
 void Pmr171Ft8_StateMsg(struct oproto_msg *m);                      /* FT8_STATE now */
 void Pmr171Ft8_Tick(void);
+struct arena *Pmr171Ft8_Arena(void);                               /* the mode arena once it is up, else NULL (SSTV claims it too) */
 struct fx_decode;
 const struct fx_decode *Pmr171Ft8_Decodes(int *n, uint32_t *gen);  /* the last slot's decodes (NULL, 0 none); gen counts the lists */
 #ifdef PMR171_RX_ONLY

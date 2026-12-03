@@ -29,6 +29,7 @@
 #endif
 #include "pmr171_js8_glue.h"
 #include "pmr171_crypt_clear.h"
+#include "pmr171_dec_glue.h"
 #include "pmr171_wspr_glue.h"   /* after UHSDR's headers: its <stdbool.h> would change their bool */
 
 #define FT8_SLICE   1u          /* candidates a pass after the search: host 1.4 ms at most (test_ft8 test_sliced);
@@ -223,20 +224,21 @@ int Pmr171Ft8_TxMsg(struct oproto_msg *m)
 void Pmr171Ft8_TxAudio(AudioSample_t *a, uint16_t n)
 {
     const uint8_t js = Pmr171Js8_TxAudio();         /* a JS8 send (pmr171_js8_glue.c): 1 silence, 2 its samples */
-    if (!tx_audio && !js) return;
+    const uint8_t sv = Pmr171Sstv_TxAudio();        /* an SSTV send (pmr171_dec_glue.c), the same; the arena keeps one */
+    if (!tx_audio && !js && !sv) return;
     struct fx_tx *const t = tx_buf;
     uint16_t i = 0;
-    if (ts.txrx_mode == TRX_MODE_TX && (js ? js == 2u : tx_audio == 2u && t && !tx_done)) {
+    if (ts.txrx_mode == TRX_MODE_TX && (sv ? sv == 2u : js ? js == 2u : tx_audio == 2u && t && !tx_done)) {
         float f[32];
         while (i < n) {
             const uint32_t k = n - i < 32u ? n - i : 32u;
-            const uint32_t got = js ? Pmr171Js8_TxFill(f, k) : fx_tx_fill(t, f, k);
+            const uint32_t got = sv ? Pmr171Sstv_TxFill(f, k) : js ? Pmr171Js8_TxFill(f, k) : fx_tx_fill(t, f, k);
             for (uint32_t j = 0; j < got; j++) {
                 const float v = f[j] * FT8_TX_LEVEL;
                 a[i + j].l = a[i + j].r = (__typeof__(a->l))v;
             }
             i += (uint16_t)got;
-            if (got < k) { if (!js) tx_done = 1; break; }
+            if (got < k) { if (!js && !sv) tx_done = 1; break; }
         }
     }
     for (; i < n; i++) a[i].l = a[i].r = 0;
@@ -518,3 +520,5 @@ const struct fx_decode *Pmr171Ft8_Decodes(int *n, uint32_t *gen)
         return NULL;
     return fx_list(E, n);
 }
+
+struct arena *Pmr171Ft8_Arena(void) { return a_ok ? &A : NULL; }
