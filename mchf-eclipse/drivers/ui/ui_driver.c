@@ -2882,6 +2882,7 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 #ifdef PMR171_BOARD
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_swrsweep_glue.h"
+#include "uitime.h"
 #include "pmr171_tuner_glue.h"
 #include "pmr171_sat_glue.h"
 #ifdef PMR171_CAT
@@ -2893,14 +2894,21 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 #endif
 // PMR-171: the TX protection's status text (VSWR-HIGH, HIGH_TEMP, LOW_VOLTAGE,
 // HIGH_VOLTAGE, TOT-TIMER, NO TX: ...), shown as UHSDR shows its TX errors.
+// parity-fix: held 1 s from the main loop's SysTick block (ui_note), not a blocking wait,
+// so keys, the knob and a PTT release go on while it shows. The spectrum waits for it.
+static uitime_note_t ui_note;
+#define UI_NOTE_HOLD_MS 1000u
 static void UiDriver_ShowTxProtect(const char *txt)
 {
     UiDriver_DisplayMessageStart();
     const uint16_t scope_middle_y = sd.Slayout->full.h/2+sd.Slayout->full.y;
     UiLcdHy28_PrintTextCentered(sd.Slayout->full.x, scope_middle_y-6, sd.Slayout->full.w,txt,Red,Black,0);
-    HAL_Delay(1000);
-    UiDriver_DisplayMessageStop();
+    uitime_note_show(&ui_note, HAL_GetTick(), UI_NOTE_HOLD_MS);
 }
+// parity-fix: audio half-transfers seen to stop (ts.sysclock still for 100 ms) and the
+// audio path restarted through the codec's restart and its retry; read by the symbol row
+uint32_t pmr171_audio_stall_restarts;
+static uitime_stall_t audio_stall;
 #endif
 
 static void UiDriver_ShowTxErrorMessages()
@@ -7746,8 +7754,14 @@ static void UiDriver_HandleUSB_Keyboard()
 void UiDriver_TaskHandler_MainTasks()
 {
 
+#ifdef PMR171_BOARD
+	// parity-fix: keys, the knob, the codec retry and the state machine on SysTick in 10 ms
+	// steps, so a stopped audio DMA can't stop them. ts.sysclock stays the audio clock
+	// (the TX protection's watchdog and the stall check below read it).
+	uint32_t now = HAL_GetTick() / 10u;
+#else
 	uint32_t now = ts.sysclock;
-	//        HAL_GetTick()/10;
+#endif
 	RadioManagement_TxRxSwitching_Disable();
 	CatDriver_HandleProtocol();
 	RadioManagement_TxRxSwitching_Enable();
@@ -7817,6 +7831,16 @@ void UiDriver_TaskHandler_MainTasks()
 	            }
 	        }
 #endif
+	        if (uitime_note_due(&ui_note, ms))
+	        {
+	            UiDriver_DisplayMessageStop();   // the note's 1 s is up: the spectrum or menu back
+	        }
+	        if (!ts.powering_down
+	            && uitime_stall(&audio_stall, ms, ts.sysclock, UITIME_STALL_MS, UITIME_STALL_RETRY_MS))
+	        {
+	            pmr171_audio_stall_restarts++;
+	            Codec_RestartI2S();   // tried again from the 10 ms block if the bus is busy
+	        }
 	    }
 	}
 #endif
@@ -7858,6 +7882,9 @@ void UiDriver_TaskHandler_MainTasks()
         UiDriver_HandleUSB_Keyboard();
 	}
 
+#ifdef PMR171_BOARD
+	if (!ui_note.up)   // parity-fix: a note holds the spectrum window for its 1 s
+#endif
 	UiSpectrum_Redraw();
 
 	// Expect the code below to be executed around every 40 - 80ms.
