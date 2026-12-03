@@ -446,9 +446,11 @@ static int dt_poll(uint32_t now, struct oproto_msg *a)
         } else if (dt_state == CT_RUN && n == 0 && !dt_eot) {
             const uint32_t primask = __get_PRIMASK();
             __disable_irq();
-            (void)DigiModes_TxBufferPutChar(DT_EOT, KeyBoard);
-            dt_eot = 1;
-            dt_eotpush = 1;
+            if (dt_on) {             /* the EXTI's press may have ended the send since the check */
+                (void)DigiModes_TxBufferPutChar(DT_EOT, KeyBoard);
+                dt_eot = 1;
+                dt_eotpush = 1;
+            }
             __set_PRIMASK(primask);
         } else if (dt_state == CT_IDLE && !dt_held && !tx) {   /* TX up for another reason: it waits */
             if (Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK || !dt_reader_ok(dt_target)) {
