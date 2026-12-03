@@ -11,6 +11,8 @@
 #include "radio_management.h"
 #include "cat_driver.h"
 #include "ui_driver.h"
+#include "ui_lcd_hy28.h"
+#include "ui_spectrum.h"
 #include "decrx.h"
 #include "oproto.h"
 #include "pmr171_oproto_glue.h"
@@ -26,8 +28,6 @@
 #define SSTV_RING_FENCE() __DSB()
 #include "sstv_ring.h"
 #endif
-#include "ui_lcd_hy28.h"
-#include "ui_spectrum.h"
 #include <stdio.h>
 #include <string.h>
 
