@@ -43,6 +43,11 @@
 #include "cw_decoder.h"
 #include "freedv_uhsdr.h"
 #include "freq_shift.h"
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+#include "../pmr171/pmr171_hop_glue.h"     /* PMR171_HOP_MUTE: the hop's own mute */
+#else
+#define PMR171_HOP_MUTE 0
+#endif
 #include "audio_nr.h"
 #ifdef USE_CONVOLUTION
 #include "audio_convolution.h"
@@ -2959,7 +2964,7 @@ void AudioDriver_I2SCallback(AudioSample_t *audio, IqSample_t *iq, AudioSample_t
         {
             TxProcessor_PrepareRun(); // last actions before we go live
         }
-        if((to_tx) || (ts.audio_processor_input_mute_counter > 0) || ts.audio_dac_muting_flag || ts.audio_dac_muting_buffer_count > 0)	 	// the first time back to TX, or TX audio muting timer still active - clear the buffers to reduce the "crash"
+        if((to_tx) || (ts.audio_processor_input_mute_counter > 0) || ts.audio_dac_muting_flag || PMR171_HOP_MUTE || ts.audio_dac_muting_buffer_count > 0)	 	// the first time back to TX, or TX audio muting timer still active - clear the buffers to reduce the "crash"
         {
             muted = true;
             AudioDriver_AudioFillSilence(audio, blockSize);

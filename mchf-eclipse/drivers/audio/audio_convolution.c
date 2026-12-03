@@ -14,6 +14,11 @@
 #include "audio_driver.h"
 #include "arm_const_structs.h"
 #include "filters.h"
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)
+#include "../pmr171/pmr171_hop_glue.h"     /* PMR171_HOP_MUTE: the hop's own mute */
+#else
+#define PMR171_HOP_MUTE 0
+#endif
 
 // we cannot use a shared buffer structure with FreeDV,
 // because we need to filter with convolution and simultaneously
@@ -931,7 +936,7 @@ void AudioDriver_RxProcessorConvolution(AudioSample_t * const src, AudioSample_t
 
 
     bool do_mute_output =
-            ts.audio_dac_muting_flag
+            ts.audio_dac_muting_flag || PMR171_HOP_MUTE
             || ts.audio_dac_muting_buffer_count > 0
             || (ads.af_disabled)
             || ((dmod_mode == DEMOD_FM) && ads.fm_squelched);

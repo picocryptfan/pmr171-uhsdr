@@ -30,7 +30,8 @@ static hop_t hop;
 static hoprun_t run;
 static uint8_t rkey[32];
 static uint16_t rdv, kid;
-static volatile uint8_t running, muted, retuned;
+static volatile uint8_t running, retuned;
+volatile uint8_t pmr171_hop_mute;              /* the hop's own mute: UHSDR's ts.audio_dac_muting_flag is never touched */
 static uint8_t pend_rx;                         /* Hop set on in TX: started by Poll back in receive */
 static volatile int32_t lo_off;                 /* UHSDR's dial-to-LO offset in RX (translate, CW offset, RIT), added to each cell */
 static const char *note;
@@ -50,7 +51,7 @@ static void stop(void)
         RadioManagement_SetHWFiltersForTune(t);
         Pmr171Pll_Tune(t);
     }
-    if (muted) { ts.audio_dac_muting_flag = false; muted = 0; }
+    pmr171_hop_mute = 0;
     retuned = 0;
     hop_end(&hop);
     wipe(rkey, sizeof rkey);
@@ -120,7 +121,7 @@ void PMR171_HOP_IRQHandler(void)
     if (!running) return;
     if (ts.txrx_mode != TRX_MODE_RX) {          /* no PLL word in TX; the next receive tick retunes */
         run.have = 0;
-        if (muted) { ts.audio_dac_muting_flag = false; muted = 0; }
+        pmr171_hop_mute = 0;
         return;
     }
     const uint64_t now = Pmr171Crypt_TickUs();   /* the clock's own tick, so the anchors agree */
@@ -131,8 +132,7 @@ void PMR171_HOP_IRQHandler(void)
             pmr171_hop_diag.deferred++;
             run.have = 0;
         } else {
-            ts.audio_dac_muting_flag = true;
-            muted = 1;
+            pmr171_hop_mute = 1;
             const uint32_t c0 = DWT->CYCCNT;
             Pmr171Pll_Tune((uint32_t)((int32_t)o.hz + lo_off));   /* heard on the cell, as UHSDR tunes the dial */
             const uint32_t dc = DWT->CYCCNT - c0;
@@ -149,7 +149,7 @@ void PMR171_HOP_IRQHandler(void)
             }
         }
     }
-    if (muted && !o.mute) { ts.audio_dac_muting_flag = false; muted = 0; }
+    if (!o.mute) pmr171_hop_mute = 0;
 }
 
 void Pmr171Hop_Tick1ms(void)
