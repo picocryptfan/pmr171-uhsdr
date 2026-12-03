@@ -260,6 +260,8 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     INC_DIRS += -I$(PMR171_FW)/audiofx
     SRC += drivers/pmr171/pmr171_sat_glue.c $(PMR171_FW)/sat/sat.c $(PMR171_FW)/sat/sat_look.c   # satellite tracking: it calls the GPS, crypt and oproto glue
     SRC += drivers/pmr171/pmr171_lmsnr.c   # UHSDR's leaky LMS NR, moved out of audio_driver.c, a choice beside the spectral one
+    SRC += drivers/pmr171/pmr171_cwtext_glue.c $(PMR171_FW)/cwtext/cwtext.c   # typed CW on the keyer, TEXT_SEND target 1 (cw-glue); empty in the receive-only image
+    INC_DIRS += -I$(PMR171_FW)/cwtext
     CONFIGFLAGS += -DUSE_LEAKY_LMS
     FTL = $(PMR171_FW)/third_party/ft8_lib
     SRC += drivers/pmr171/pmr171_ft8_glue.c $(PMR171_FW)/arena/arena.c $(PMR171_FW)/ft8/fx_engine.c $(PMR171_FW)/ft8/fx_ring.c $(PMR171_FW)/ft8/fx_clock.c

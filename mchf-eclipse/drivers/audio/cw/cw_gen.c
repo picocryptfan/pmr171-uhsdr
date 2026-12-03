@@ -44,6 +44,19 @@
 #include "cat_driver.h"
 #include "ui_driver.h"
 #include "uhsdr_digi_buffer.h"
+#if defined(PMR171_BOARD) && !defined(PMR171_RX_ONLY)
+#include "pmr171_cwtext_glue.h"
+/* Typed CW from the app (pmr171_cwtext_glue.c): its key on the straight-key path, as CAT keys it.
+ * text_k: -1 not sending, 0 key up, 1 key down; text_path: the straight path until the key and the
+ * break timer are done. */
+static int text_k = -1;
+static bool text_path;
+#define CW_TEXT_DOWN (text_k > 0)
+#define CW_TEXT_HOLD (text_k >= 0)   /* the send holds TX through its gaps */
+#else
+#define CW_TEXT_DOWN false
+#define CW_TEXT_HOLD false
+#endif
 
 // States
 #define CW_IDLE             0
@@ -640,8 +653,21 @@ static void CwGen_CheckDigiBufferState(void)
 bool CwGen_Process( float32_t *i_buffer, float32_t *q_buffer, uint32_t blockSize )
 {
 	bool retval;
+	bool text = false;
+#if defined(PMR171_BOARD) && !defined(PMR171_RX_ONLY)
+	text_k = Pmr171CwText_Tick();   // once per audio block
+	if (text_k >= 0)
+	{
+		text_path = true;
+	}
+	else if (text_path && ((ps.key_timer == 0 && ps.break_timer == 0) || ts.txrx_mode != TRX_MODE_TX))
+	{
+		text_path = false;
+	}
+	text = text_path;
+#endif
 
-	if(( ts.cw_keyer_mode == CW_KEYER_MODE_STRAIGHT ) || CatDriver_CatPttActive())
+	if(( ts.cw_keyer_mode == CW_KEYER_MODE_STRAIGHT ) || CatDriver_CatPttActive() || text)
 	{
 		// we make sure the remaining code will see the "right" keyer mode
 		// since we are running in an interrupt, none will change that outside
@@ -663,7 +689,7 @@ static bool CwGen_ProcessStraightKey( float32_t *i_buffer, float32_t *q_buffer, 
 	uint32_t retval;
 
 	// simulate paddle interrupt if we do virtual keying via CAT / RS232
-	if (( CatDriver_CatPttActive( ) && CatDriver_CWKeyPressed( )) || Board_PttDahLinePressed( ))
+	if (( CatDriver_CatPttActive( ) && CatDriver_CWKeyPressed( )) || Board_PttDahLinePressed( ) || CW_TEXT_DOWN)
 	{
        if( ps.key_timer == 0 )
        {
@@ -678,7 +704,11 @@ static bool CwGen_ProcessStraightKey( float32_t *i_buffer, float32_t *q_buffer, 
 	{
 		if(ps.break_timer > 0)
 		{
-			if (--ps.break_timer == 0)
+			if (CW_TEXT_HOLD)
+			{
+			    CwGen_SetBreakTime();   // typed CW holds TX through its gaps; the break runs after its end
+			}
+			else if (--ps.break_timer == 0)
 			{
 			    RadioManagement_Request_TxOff();
 			}
@@ -734,6 +764,8 @@ static bool CwGen_ProcessStraightKey( float32_t *i_buffer, float32_t *q_buffer, 
 						( Board_PttDahLinePressed() == false )
 						&&
 						( CatDriver_CatPttActive() == false || CatDriver_CWKeyPressed() == false )
+						&&
+						( CW_TEXT_DOWN == false )
 				)
 		)
 		{
