@@ -919,6 +919,16 @@ const FilterPathDescriptor FilterPathInfo[AUDIO_FILTER_PATH_NUM] =
         &FirRxInterpolate_4_10k, &IIR_aa_10k
     }
 */
+#ifdef PMR171_BOARD
+    // PMR-171 "Custom", the last path, so the filter cycle reaches it after the others: the receive passband
+    // edges of rows 656-659 as an FIR in place of the pre-filter (pmr171_afx.c); the IQ, decimation and
+    // interpolation filters are the 4.8k SSB path's, at 12 kHz
+    {
+        AUDIO_4P8KHZ, "Custom", (1 << FILTER_MODE_SSB) | (1 << FILTER_MODE_CW), 1, IQ_RX_NUM_TAPS, i_rx_4k5_coeffs, q_rx_4k5_coeffs, &FirRxDecimate,
+        RX_DECIMATION_RATE_12KHZ, NULL,
+        &FirRxInterpolate_4_5k, &IIR_aa_5k, 0
+    },
+#endif
 }; // end FilterPath
 
 /*
@@ -986,7 +996,11 @@ bool AudioFilter_IsApplicableFilterPath(const uint16_t query, const uint16_t fil
             /*if ((FilterInfo[FilterPathInfo[filter_path].id].always_on_modes & filter_mode_mask) != 0) {
               // okay, applicable, leave loop
               retval = true;
-            } else*/ if (AudioFilter_IsInPathMemory(filter_mode,filter_path))
+            } else*/ if (AudioFilter_IsInPathMemory(filter_mode,filter_path)
+#ifdef PMR171_BOARD
+                    || filter_path == PMR171_PATH_CUSTOM   // always offered in SSB and CW, after the paths in memory
+#endif
+                    )
             {
                 retval = true;
 //      } else if (!ts.filter_select[FilterPathInfo[filter_path].id]) {

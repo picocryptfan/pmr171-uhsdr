@@ -1555,6 +1555,22 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         snprintf(options, 32, "%+3ddB", v);
         break;
     }
+    case MENU_PMR171_RX_EDGE_LO:    // rows 656-659: the "Custom" path's passband edges, designed on a change
+    case MENU_PMR171_RX_EDGE_HI:
+    case MENU_PMR171_CW_EDGE_LO:
+    case MENU_PMR171_CW_EDGE_HI:
+    {
+        const unsigned e = (unsigned)(select - MENU_PMR171_RX_EDGE_LO);
+        uint32_t v = pmr171_rx_edge[e];
+        var_change = UiDriverMenuItemChangeUInt32(var, mode, &v, pmr171_edge_min[e], pmr171_edge_max[e], pmr171_edge_def[e], PMR171_EDGE_STEP);
+        if (var_change)
+        {
+            pmr171_rx_edge[e] = (uint16_t)v;
+            Pmr171Afx_SetEdges(AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode) == FILTER_MODE_CW);
+        }
+        snprintf(options, 32, "%4uHz", (unsigned)pmr171_rx_edge[e]);
+        break;
+    }
     case MENU_PMR171_TX_COMP:       // row 655: our compressor's level; TxProcessor_Set loads it and holds UHSDR's at 0
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tx_comp, 0, PMR171_TX_COMP_MAX, 0, 1);
         if (var_change)

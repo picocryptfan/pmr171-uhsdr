@@ -1091,6 +1091,10 @@ void AudioDriver_SetProcessingChain(uint8_t dmod_mode, bool reset_dsp_nr)
         IIR_AntiAlias[chan].pState = iir_aa_state[chan];					// point to state array for IIR filter
     }
 
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_afx.c is in the CAT list
+    Pmr171Afx_SetEdges(AudioFilter_GetFilterModeFromDemodMode(dmod_mode) == FILTER_MODE_CW);   // the "Custom" path's FIR, rows 656-659
+#endif
+
     // TODO: We only have to do this, if the audio signal filter configuration changes
     // RX+ TX Bass, Treble, Peak, Notch
     AudioDriver_SetRxTxAudioProcessingAudioFilters(dmod_mode);
@@ -2415,6 +2419,19 @@ static void RxProcessor_DemodAudioPostprocessing(float32_t (*a_buffer)[AUDIO_BLO
     }
 
     // Apply audio  bandpass filter
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_afx.c is in the CAT list
+    if (ts.filter_path == PMR171_PATH_CUSTOM)   // the passband edges' FIR in place of the pre-filter; any other path as before
+    {
+        Pmr171Afx_RxEdges(a_buffer[0], 0, blockSizeDecim);
+#ifdef USE_TWO_CHANNEL_AUDIO
+        if(use_stereo)
+        {
+            Pmr171Afx_RxEdges(a_buffer[1], 1, blockSizeDecim);
+        }
+#endif
+    }
+    else
+#endif
     if (IIR_PreFilter[0].numStages > 0)   // yes, we want an audio IIR filter
     {
         arm_iir_lattice_f32(&IIR_PreFilter[0], a_buffer[0], a_buffer[0], blockSizeDecim);
