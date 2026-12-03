@@ -8,6 +8,7 @@
 #define PMR171_TUNE_GLUE_H
 #include <stdint.h>
 #include "rfp_tune.h"
+#include "rfp_board.h"
 #include "pmr171_rfpath_glue.h"
 
 static inline rfp_tune_limits_t Pmr171Tune_Limits(void)

@@ -13,7 +13,6 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include "rfp_board.h"
 
 #define PMR171_RFPATH_MODEL_UNSET 0xFFu
 /* The model table: the receive filter model each board ships as (enum cat_model). The
@@ -37,7 +36,8 @@ extern uint8_t pmr171_rfpath_model; /* 0-7, or PMR171_RFPATH_MODEL_UNSET */
 /* The board found at start-up (firmware/rfpath/rfp_board.h), set by Pmr171Expander_Init
  * before any key-up; unknown until then and on any board the table lacks, and the TX
  * policy refuses every key-up while it is. Defined in radio_management.c. */
-extern rfp_board_t pmr171_board;
+struct rfp_board;   /* rfp_board_t, firmware/rfpath/rfp_board.h: include it to read the board */
+extern struct rfp_board pmr171_board;
 extern int (*pmr171_rfpath_switch)(uint32_t hz);
 /* Whether pmr171_rfpath_switch(hz) would move a relay or path bit (the TX relay rule);
  * NULL before Pmr171RfPath_Init. */

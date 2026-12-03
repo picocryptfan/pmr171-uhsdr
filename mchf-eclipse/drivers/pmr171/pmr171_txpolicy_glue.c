@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * PMR-171 open firmware: TX policy glue (see pmr171_txpolicy_glue.h).
  */
+#include "rfp_board.h"
 #include "uhsdr_board.h"
 #include "radio_management.h"
 #include "pmr171_rfpath_glue.h"

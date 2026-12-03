@@ -14,6 +14,7 @@
 
 // Common
 #include <assert.h>
+#include "rfp_board.h"
 #include "radio_management.h"
 #ifdef PMR171_RX_ONLY
 #include "pmr171_txpolicy_glue.h"

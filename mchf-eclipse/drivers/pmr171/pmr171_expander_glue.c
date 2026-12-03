@@ -17,6 +17,9 @@
 #include "eepromcal.h"
 #include "codec_bus.h"
 #include "pmr171_expander_glue.h"
+#include "rfpath.h"
+#include "rfp_board.h"
+#include "pmr171_rfpath_glue.h"
 #include "pmr171_power_glue.h"
 
 #define PMR171_I2C_HALF_US 5u /* half a bit period: at most 100 kHz, as the stock's 4 us */

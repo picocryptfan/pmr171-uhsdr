@@ -13,6 +13,7 @@
  ************************************************************************************/
 
 // Common
+#include "rfp_board.h"
 #include "uhsdr_board.h"
 #ifdef PMR171_BOARD
 #include "pmr171_mainview_glue.h"

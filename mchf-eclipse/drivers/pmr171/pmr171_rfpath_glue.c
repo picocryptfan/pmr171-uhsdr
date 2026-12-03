@@ -2,6 +2,7 @@
  * PMR-171 open firmware: receive filter switching glue (see pmr171_rfpath_glue.h).
  * Every write goes through expander_set, under the TX-side mask.
  */
+#include "rfp_board.h"
 #include "uhsdr_board.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
