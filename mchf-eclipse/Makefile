@@ -258,6 +258,7 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_notch.c   # the manual notch's biquad with its width a setting
     SRC += drivers/pmr171/pmr171_afx.c $(PMR171_FW)/audiofx/afx_eq.c $(PMR171_FW)/audiofx/afx_comp.c   # the five-band EQ, receive and TX, and the TX compressor (audio-eq-2)
     INC_DIRS += -I$(PMR171_FW)/audiofx
+    SRC += drivers/pmr171/pmr171_sat_glue.c $(PMR171_FW)/sat/sat.c $(PMR171_FW)/sat/sat_look.c   # satellite tracking: it calls the GPS, crypt and oproto glue
     SRC += drivers/pmr171/pmr171_lmsnr.c   # UHSDR's leaky LMS NR, moved out of audio_driver.c, a choice beside the spectral one
     CONFIGFLAGS += -DUSE_LEAKY_LMS
     FTL = $(PMR171_FW)/third_party/ft8_lib
@@ -331,9 +332,6 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 	drivers/pmr171/pmr171_swrsweep_glue.c \
 	$(PMR171_FW)/tuner/tuner.c \
 	drivers/pmr171/pmr171_tuner_glue.c \
-	$(PMR171_FW)/sat/sat.c \
-	$(PMR171_FW)/sat/sat_look.c \
-	drivers/pmr171/pmr171_sat_glue.c \
 	$(PMR171_FW)/codec/wm8731.c \
 	$(PMR171_FW)/codec/codec_bus.c \
 	$(PMR171_FW)/codec/spkvol.c

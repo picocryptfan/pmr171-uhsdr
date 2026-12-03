@@ -971,7 +971,7 @@ static void AudioDriver_SetRxTxAudioProcessingAudioFilters(uint8_t dmod_mode)
     //
     // the bass filter is in biquad 1 and works at the decimated sample rate FSdec
     //
-#ifdef PMR171_BOARD
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_afx.c is in the CAT list
     // bass and treble are bands 0 and 1 of the five-band EQ at 48 kHz (pmr171_afx.c), in place of these stages
     AudioDriver_SetBiquadCoeffsAllInstances(IIR_biquad_1, 10, biquad_passthrough);
     AudioDriver_SetBiquadCoeffsAllInstances(IIR_biquad_2, 0, biquad_passthrough);
@@ -2792,7 +2792,7 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
                 AudioAgc_RunAgcWdsp(blockSize, adb.a_buffer, false); // FM is not using stereo
             }
 
-#ifdef PMR171_BOARD
+#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_afx.c is in the CAT list
             // the five-band EQ (bass, treble, 500 Hz, 1 kHz, 2 kHz) in place of the treble shelf
             Pmr171Afx_RxEq(adb.a_buffer[1], 0, blockSize);
 #ifdef USE_TWO_CHANNEL_AUDIO
