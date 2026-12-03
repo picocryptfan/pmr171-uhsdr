@@ -1,0 +1,168 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * PMR-171: typed CW from the open protocol (TEXT_SEND target 1) sent by UHSDR's keyer. The queue is
+ * firmware/cwtext's sender; its key events drive the straight-key path in CwGen_Process the way CAT
+ * keying does, so the shaping, break-in, the TX check and every protection stay UHSDR's.
+ * The main loop asks for TX and applies the stop rules. The audio interrupt steps the sender once a
+ * block only while the radio is in TX, so the send's clock starts with TX up and the first element
+ * is whole. TX only: none of this is in the receive-only image. */
+#ifndef PMR171_RX_ONLY
+#include <string.h>
+#include "uhsdr_board.h"
+#include "radio_management.h"
+#include "ui_driver.h"
+#include "cw_gen.h"
+#include "cwtext.h"
+#include "oproto.h"
+#include "pmr171_oproto_glue.h"
+#include "pmr171_txpolicy_glue.h"
+#include "pmr171_cwtext_glue.h"
+
+#define CT_TARGET   1u      /* TEXT_SEND's CW keyer */
+#define CT_WAIT_MS  1500u   /* no TX this long after asking: the TX check refused it, the queue goes */
+#define CT_PUSH_MS  500u    /* TEXT_STATE at most twice a second while the queue holds text */
+
+enum { CT_IDLE, CT_WAIT, CT_RUN };
+static struct cwt_sender snd;        /* the interrupt steps it; the main loop changes it with IRQs off */
+static volatile uint8_t ct_state;
+static uint8_t ct_held;              /* text queued without "send now" waits for one */
+static int ct_owner = -1;            /* the port whose text it is */
+static uint32_t ct_wait_ms, ct_push_ms;
+static uint8_t ct_had;               /* the last push saw text: one more when the queue empties */
+static uint8_t ct_inited;
+
+static uint8_t ct_wpm(void)
+{
+    const uint8_t w = ts.cw_keyer_speed;   /* the radio's keyer setting */
+    return w < CWT_WPM_MIN ? CWT_WPM_MIN : w > CWT_WPM_MAX ? CWT_WPM_MAX : w;
+}
+
+static void ct_cfg(struct cwt_cfg *c)
+{
+    memset(c, 0, sizeof *c);
+    c->mode = CWT_CW;
+    c->wpm = ct_wpm();
+    c->dot_s = CWT_DOT_S_MIN;
+}
+
+static void ct_init(void)
+{
+    if (ct_inited) return;
+    struct cwt_cfg c;
+    ct_cfg(&c);
+    (void)cwt_init(&snd, &c);
+    ct_inited = 1;
+}
+
+void Pmr171CwText_Cancel(void)
+{
+    if (!ct_inited) return;
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    cwt_cancel(&snd);
+    ct_state = CT_IDLE;            /* the next block's tick sees no key: the falling edge starts */
+    ct_held = 0;
+    __set_PRIMASK(primask);
+    CwGen_AbortSending();
+}
+
+int Pmr171CwText_Tick(void)
+{
+    if (ct_state == CT_IDLE) return -1;
+    if (ts.txrx_mode != TRX_MODE_TX) {
+        if (ct_state == CT_RUN) {    /* TX dropped under it: a protection, PTT off, a take-back */
+            cwt_cancel(&snd);
+            ct_state = CT_IDLE;
+        }
+        return -1;
+    }
+    ct_state = CT_RUN;
+    const struct cwt_out o = cwt_step(&snd, HAL_GetTick());
+    if (!o.sending) {
+        ct_state = CT_IDLE;          /* done: the break timer takes it back to receive */
+        return -1;
+    }
+    return o.down ? 1 : 0;
+}
+
+int Pmr171CwText_Send(int port, uint8_t target, uint8_t flags, const uint8_t *text, uint16_t len)
+{
+    if (target != CT_TARGET)       /* RTTY and PSK have no queue here; their stop has nothing to stop */
+        return (flags == OPROTO_TS_CLEAR && len == 0) ? 0 : OPE_BAD_VALUE;
+    ct_init();
+    if (flags & OPROTO_TS_CLEAR)
+        Pmr171CwText_Cancel();       /* the queue first; with no text, the send ends here */
+    if (len == 0) {
+        if (flags & OPROTO_TS_NOW) ct_held = 0;
+        return 0;
+    }
+    if (ts.dmod_mode != DEMOD_CW || Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) != TXP_OK)
+        return OPE_TX_REFUSED;       /* as a hand key would be: TX lock, TX range, the mode */
+    if (len > CWT_QUEUE) return OPE_BUSY;
+    char buf[CWT_QUEUE + 1];
+    for (uint16_t i = 0; i < len; i++)
+        buf[i] = text[i] ? (char)text[i] : ' ';
+    buf[len] = 0;
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    const bool was = cwt_sending(&snd);
+    const bool ok = cwt_append(&snd, buf);
+    __set_PRIMASK(primask);
+    if (!ok) return OPE_BUSY;        /* all of it or nothing */
+    ct_owner = port;
+    if (flags & OPROTO_TS_NOW) ct_held = 0;
+    else if (!was) ct_held = 1;      /* type-ahead: it waits for a send now */
+    return 0;
+}
+
+void Pmr171CwText_State(uint8_t target, struct oproto_msg *a)
+{
+    const bool cw = target == CT_TARGET;
+    const uint16_t n = cw ? snd.count : 0u;
+    memset(a, 0, sizeof *a);
+    a->type = OP_TEXT_STATE;
+    a->u.text_state.target = target;
+    a->u.text_state.wpm = cw ? ct_wpm() : 0u;
+    a->u.text_state.queued = n;
+    a->u.text_state.room = cw ? (uint16_t)(CWT_QUEUE - n) : 0u;
+}
+
+int Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a)
+{
+    if (!ct_inited) return -1;
+    if (cwt_sending(&snd)) {
+        bool stop = ts.dmod_mode != DEMOD_CW                          /* the mode left CW */
+            || Board_PttDahLinePressed() || Board_DitLinePressed()     /* the radio's own PTT or key */
+            || (ct_owner >= 0 && !Pmr171Oproto_InControl(ct_owner))    /* session ended, control taken back */
+            || (ct_state == CT_RUN && ts.txrx_mode != TRX_MODE_TX)
+            || (ct_state == CT_WAIT && ts.txrx_mode != TRX_MODE_TX && (int32_t)(now - ct_wait_ms) >= (int32_t)CT_WAIT_MS);
+        if (stop) {
+            Pmr171CwText_Cancel();
+        } else if (ct_state == CT_IDLE && !ct_held) {
+            struct cwt_cfg c;
+            ct_cfg(&c);
+            const uint32_t primask = __get_PRIMASK();
+            __disable_irq();
+            if (snd.phase == 0) {    /* idle: this send's speed is the keyer setting now */
+                (void)cwt_times(&c, &snd.tm);
+                snd.mode = c.mode;
+            }
+            ct_state = CT_WAIT;
+            __set_PRIMASK(primask);
+            ct_wait_ms = now;
+            RadioManagement_Request_TxOn();   /* the TX check again in RadioManagement_SwitchTxRx */
+        }
+    }
+    if (ct_owner < 0) return -1;
+    if (snd.count || ct_state != CT_IDLE) {
+        if ((int32_t)(now - ct_push_ms) < (int32_t)CT_PUSH_MS) return -1;
+        ct_had = 1;
+    } else if (ct_had) {
+        ct_had = 0;                  /* the queue emptied */
+    } else {
+        return -1;
+    }
+    ct_push_ms = now;
+    Pmr171CwText_State(CT_TARGET, a);
+    return ct_owner;
+}
+#endif

@@ -40,6 +40,7 @@
 #include "keys.h"
 #include "pmr171_bt_glue.h"
 #include "pmr171_dec_glue.h"
+#include "pmr171_cwtext_glue.h"
 #include <string.h>
 
 #define OP_RING        2048u      /* two whole frames */
@@ -48,7 +49,7 @@
 #ifdef PMR171_RX_ONLY
 #define OP_CAPS        0x1BAE4Fu  /* state, meters, PTT, spectrum; bit 6 memories, 9 channels, 10 settings, 11 keys, 13 FT8, 15 PACKET, 16 GPS, 17 JS8, 19 crypt, 20 hop (HOP_STATE, TIME_SET) */
 #else
-#define OP_CAPS        0x1FEE4Fu  /* and 14 FT8 sending, 18 JS8 sending */
+#define OP_CAPS        0x1FFE6Fu  /* and 5 text to send (TEXT_SEND, the CW keyer), 12 the text queue (TEXT_STATE), 14 FT8 sending, 18 JS8 sending */
 #endif
 #define LK_HOLD_MS     5000u      /* a link's held key is let go after this */
 #define OP_KEY_ALLOW   BUTTON_STEPP_PRESSED   /* RIGHT */
@@ -1056,9 +1057,25 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         oproto_link_send(l, &a, seq);
         break;
     }
+#ifndef PMR171_RX_ONLY
+    case OP_TEXT_SEND: {                    /* the link lets it through only in control, but the plain clear */
+        const int e = Pmr171CwText_Send((int)(P - ports), m->u.text.source, m->u.text.flags, m->u.text.text, m->u.text.len);
+        if (e) { send_error((uint8_t)e, m->type, seq); break; }
+        struct oproto_msg a;
+        Pmr171CwText_State(m->u.text.source, &a);
+        reply_send(&a, seq);
+        break;
+    }
+    case OP_TEXT_STATE_GET: {
+        struct oproto_msg a;
+        Pmr171CwText_State(m->u.text_state.target, &a);
+        reply_send(&a, seq);
+        break;
+    }
+#endif
     case OP_PING: case OP_PONG: case OP_ERROR:
         break;
-    default:                                /* log, text, audio: not listed in the caps */
+    default:                                /* log, audio; text in the receive-only image: not listed in the caps */
         send_error(OPE_UNKNOWN_TYPE, m->type, seq);
         break;
     }
@@ -1351,6 +1368,14 @@ void Pmr171Oproto_Poll(int connected)
         lk_code = KEYS_NONE;                /* a press's end, or a hold's 5 s */
     if (!held)
         link_keys_off();                    /* control ended: let go now */
+#ifndef PMR171_RX_ONLY
+    {
+        static struct oproto_msg ts_msg;    /* TEXT_STATE: the CW queue's stop rules, and its push */
+        const int p = Pmr171CwText_Poll(now, &ts_msg);
+        if (p >= 0 && p < OP_PORTS && ports[p].link.hello)
+            oproto_link_send(&ports[p].link, &ts_msg, -1);
+    }
+#endif
     if (ports[0].settings_on || ports[1].settings_on)
         Pmr171Menu_PushPoll(push_send);
 }
