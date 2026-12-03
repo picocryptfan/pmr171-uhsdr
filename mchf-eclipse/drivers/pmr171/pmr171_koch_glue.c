@@ -17,7 +17,7 @@ uint8_t pmr171_koch_lesson = 1, pmr171_koch_wpm = PMR171_KOCH_WPM_DEFAULT, pmr17
 #define K_GROUPS 10u
 #define K_RAMP   0.25f              /* the tone's gain step a block: edges of about 3 ms */
 
-static struct cwt_sender ks;        /* the interrupt steps it while k_on */
+static struct cwt_sender k_snd;        /* the interrupt steps it while k_on */
 static volatile uint8_t k_on;
 static char k_text[K_GROUPS * (K_GROUP + 1) + 1];
 static uint16_t k_len, k_pos;       /* the lesson, and the next group's start */
@@ -35,7 +35,7 @@ const char *Pmr171Koch_Start(void)
     c.wpm = pmr171_koch_wpm;
     c.eff_wpm = pmr171_koch_eff;
     c.dot_s = CWT_DOT_S_MIN;
-    if (!cwt_init(&ks, &c)) return "BAD SPEED";
+    if (!cwt_init(&k_snd, &c)) return "BAD SPEED";
     k_len = (uint16_t)cwt_koch_lesson(pmr171_koch_lesson, HAL_GetTick() | 1u, K_GROUP, K_GROUPS, k_text, sizeof k_text);
     if (k_len == 0) return "BAD LESSON";
     k_pos = 0;
@@ -52,7 +52,7 @@ char Pmr171Koch_NewChar(uint8_t lesson) { return lesson >= 1 && lesson < CWT_KOC
 
 void Pmr171Koch_Poll(void)
 {
-    if (!k_on || cwt_sending(&ks)) return;
+    if (!k_on || cwt_sending(&k_snd)) return;
     if (k_queued) {                 /* the group just sent, then a space */
         for (const char *p = k_group; *p; p++) UiDriver_TextMsgPutChar(*p);
         k_queued = 0;
@@ -65,14 +65,14 @@ void Pmr171Koch_Poll(void)
     k_group[n] = 0;
     const uint32_t primask = __get_PRIMASK();
     __disable_irq();
-    (void)cwt_append(&ks, k_group);
+    (void)cwt_append(&k_snd, k_group);
     __set_PRIMASK(primask);
     k_queued = 1;
 }
 
 void Pmr171Koch_Mix(float *left, float *right, uint32_t n)
 {
-    const bool down = k_on && cwt_step(&ks, HAL_GetTick()).down;
+    const bool down = k_on && cwt_step(&k_snd, HAL_GetTick()).down;
     k_gain += down ? K_RAMP : -K_RAMP;
     if (k_gain > 1.0f) k_gain = 1.0f;
     if (k_gain <= 0.0f) { k_gain = 0.0f; return; }
