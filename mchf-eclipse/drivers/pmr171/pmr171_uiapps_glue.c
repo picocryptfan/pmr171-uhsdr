@@ -413,6 +413,7 @@ static const char *band_name(void)
 }
 
 static int swr_mk_x = W;   /* the marker line's first x on screen */
+static int swr_at_end = 72;   /* the end of the head's left "at" line, which shares the SWR line's rows */
 static int swr_y(int tenths) { return 196 - (tenths - 10) * 132 / 30; }   /* Y(s) for s up to 4 */
 static int swr_yh(uint16_t v) { return 196 - ((int)(v > 400u ? 400u : v) - 100) * 132 / 300; }   /* the same, x100 */
 static const sws_t *swr_run(void)   /* the sweep, once one has run */
@@ -439,7 +440,7 @@ static void swr_graph(void)
     for (int i = 0; i < 5; i++)
     {
         rect(24, swr_y(lv[i]), 290, 1, col(c->faint));
-        text(20, swr_y(lv[i]) + 3, ln[i], col(c->dim), bg, F10, 2);
+        text(23, swr_y(lv[i]) + 3, ln[i], col(c->dim), bg, F10, 2);   /* "1.5" is 23 px in F10: right edge at 23, next to the grid */
     }
     const uint32_t mk = s.mk > bw ? bw : s.mk;
     rect(24 + (int)((uint64_t)mk * 290u / (bw ? bw : 1)), 60, 1, 140, col(c->fg));
@@ -473,8 +474,14 @@ static void swr_graph(void)
     while (*mf == ' ') mf++;
     snprintf(t, sizeof t, "marker %s", mf);
     const int mx = 316 - Pmr171Font_Width(t, F11), wx = 316 - Pmr171Font_Width("SWR --", F11B);
-    const int nx = mx < wx ? mx : wx, cx = nx < swr_mk_x ? (nx < 173 ? 173 : nx) : swr_mk_x;   /* "no sweep run" ends at 172 */
-    rect(cx, 16, W - cx, 36, bg);   /* the old marker line's whole box, never under "no sweep run" */
+    const int nx = mx < wx ? mx : wx, bx = 72 + Pmr171Font_Width("best SWR", F11);
+    int cx = nx < swr_mk_x ? nx : swr_mk_x;   /* the old and the new right-hand text's first x */
+    if (cx < bx) cx = bx;
+    /* cleared by row: the marker line's glyphs end above row 29, where the "at" line's cell starts, so
+     * at 3-digit MHz ("marker 432.290.000" from x 165, "at 432.175.000" to x 189) the two share columns */
+    rect(cx, 16, W - cx, 13, bg);   /* rows 16-28: the marker line */
+    const int c2 = cx > swr_at_end ? cx : swr_at_end;
+    rect(c2, 29, W - c2, 23, bg);   /* rows 29-51: the SWR line, right of the "at" line */
     swr_mk_x = nx;
     text(316, 29, t, col(c->dim), bg, F11, 2);
     char v[8] = "--";
@@ -529,6 +536,7 @@ static void draw_swr(void)
     else
         snprintf(t, sizeof t, w ? "none read" : "no sweep run");
     text(72, 42, t, col(c->fg), bg, F11, 0);
+    swr_at_end = 72 + Pmr171Font_Width(t, F11);
     swr_graph();
     swr_bottom();
 }
