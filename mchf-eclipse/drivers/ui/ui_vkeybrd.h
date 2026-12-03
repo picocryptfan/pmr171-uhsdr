@@ -64,6 +64,17 @@ enum Vkey_Group_ {Vkey_Group_OneAllowed=0, Vkey_Group_MultipleAllowed};
 
 
 //void UiVk_RedrawDSPVirtualKeys(void);
+#ifdef PMR171_BOARD
+// PMR-171: ui_vkeybrd.c is left out (no touch panel, so no keypad is ever shown). The
+// touch actions in the layouts point at a function that does nothing, never at NULL.
+static inline bool UiVk_Process_VirtualKeypad(bool LongPress) { (void)LongPress; return false; }
+static inline void UiVk_Redraw(void) { }
+static inline void UiVk_NoKeypad(void) { }
+#define UiVk_DSPVirtualKeys UiVk_NoKeypad
+#define UiVk_BndSelVirtualKeys UiVk_NoKeypad
+#define UiVk_BndFreqSetVirtualKeys UiVk_NoKeypad
+#define UiVk_ModSelVirtualKeys UiVk_NoKeypad
+#else
 bool UiVk_Process_VirtualKeypad(bool LongPress);
 void UiVk_Redraw(void);
 
@@ -77,4 +88,5 @@ void UiVk_BndFreqSetVirtualKeys(void);
 
 //void UiVk_RedrawModSelVirtualKeys(void);
 void UiVk_ModSelVirtualKeys(void);
+#endif // PMR171_BOARD
 #endif /* UI_UI_VKEYBRD_H_ */

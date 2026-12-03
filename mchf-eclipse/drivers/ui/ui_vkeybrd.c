@@ -19,6 +19,11 @@
 #include <stdio.h>
 #include "radio_management.h"
 
+// PMR-171: no touch panel is fitted (UiLcdHy28_TouchscreenInit sets it absent and the
+// coordinate reads are compiled out), so no touch action ever opens a keypad: the file is
+// left out of that build, and ui_vkeybrd.h gives the stubs.
+#ifndef PMR171_BOARD
+
 #define Col_BtnForeCol RGB(0x90,0x90,0x90)
 #define Col_BtnForePressed RGB(0x70,0x70,0x70)
 #define Col_BtnLightLeftTop RGB(0xd0,0xd0,0xd0)
@@ -953,3 +958,4 @@ void UiVk_ModSelVirtualKeys()
 	}
 }
 //Modulation selection VKeypad END====================================================
+#endif // PMR171_BOARD
