@@ -189,6 +189,24 @@ static void push_rec(void)
     if (Pmr171Oproto_PushDecode(&m) != 0) decrx_pop(&D);
 }
 
+/* one part of the oldest row a pass (SSTV_ROW, 160 pixels at most): kept while the links have no room,
+ * the whole row dropped when no session wants it */
+static void sstv_push(void)
+{
+    if (!S || s_rh == s_rt) return;
+    const uint8_t i = s_rt % SSTV_LINK_ROWS;
+    const uint16_t left = (uint16_t)(S->w[i] - s_x0);
+    const uint16_t n = left < OPROTO_SSTV_PART ? left : (uint16_t)OPROTO_SSTV_PART;
+    struct oproto_msg m = { .type = OP_SSTV_ROW };
+    m.u.sstv_row.pic = S->pic[i]; m.u.sstv_row.mode = S->mode[i]; m.u.sstv_row.row = S->row[i];
+    m.u.sstv_row.x0 = s_x0; m.u.sstv_row.n = n;
+    m.u.sstv_row.px = (const uint8_t *)&S->px[i][s_x0];   /* RGB565 little-endian, as the M7 keeps it */
+    const int r = Pmr171Oproto_PushDecode(&m);
+    if (r == 0) return;
+    s_x0 = (uint16_t)(s_x0 + n);
+    if (r < 0 || s_x0 >= S->w[i]) { s_rt++; s_x0 = 0; }
+}
+
 void Pmr171Dec_Tick(void)
 {
     const uint8_t want = pmr171_decoder <= DECODER_MAX ? pmr171_decoder : 0u;
@@ -213,4 +231,5 @@ void Pmr171Dec_Tick(void)
     }
     if ((int32_t)(now - flush_at) >= 0) { decrx_flush(&D); flush_at = now + DEC_FLUSH_MS; }
     push_rec();
+    if (open_mode == DECRX_SSTV) sstv_push();
 }
