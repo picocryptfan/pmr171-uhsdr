@@ -21,6 +21,7 @@
 #include "ui_configuration.h"
 #include "config_storage.h"
 #ifdef PMR171_BOARD
+#include "pmr171_cwtext_glue.h"
 #include "pmr171_eepromcal_glue.h"
 #include "pmr171_fault.h"
 #define PMR171_HB_STAGE(s) Pmr171Hb_Stage(s)
@@ -78,6 +79,12 @@ void HAL_GPIO_EXTI_Callback (uint16_t GPIO_Pin)
             break;
         case PADDLE_DAH:
             // Call handler
+#ifdef PMR171_BOARD
+            if (Board_PttDahLinePressed())
+            {
+                Pmr171Ptt_Press();  // the PTT or dah line stops any automatic send first
+            }
+#endif
             if (Board_PttDahLinePressed() && RadioManagement_IsTxDisabledBy(TX_DISABLE_RXMODE) == false)
             {  // was PTT line low? Is it not a RX only mode
                 RadioManagement_Request_TxOn();     // yes - ONLY then do we activate PTT!  (e.g. prevent hardware bug from keying PTT!)
@@ -88,6 +95,12 @@ void HAL_GPIO_EXTI_Callback (uint16_t GPIO_Pin)
             }
             break;
         case PADDLE_DIT:
+#ifdef PMR171_BOARD
+            if (Board_DitLinePressed())
+            {
+                Pmr171Ptt_Press();  // the dit paddle stops any automatic send first
+            }
+#endif
             if((ts.dmod_mode == DEMOD_CW || is_demod_rtty() || is_demod_psk() || ts.cw_text_entry) && Board_DitLinePressed())
             {
                 if (ts.cw_keyer_mode != CW_KEYER_MODE_STRAIGHT)

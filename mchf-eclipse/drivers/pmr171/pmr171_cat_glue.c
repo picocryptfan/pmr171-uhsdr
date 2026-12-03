@@ -6,6 +6,7 @@
  */
 #include "uhsdr_board.h"
 #include "pmr171_cat_glue.h"
+#include "pmr171_cwtext_glue.h"
 #include "pmr171_fm_glue.h"
 #ifdef PMR171_BOARD
 #include "pmr171_lights_glue.h"
@@ -239,6 +240,8 @@ static void glue_set_mode(uint8_t a_mode, uint8_t b_mode)
 static void glue_set_ptt(bool tx)
 {
     if (tx) {
+        if (!cat_ptt_active)
+            Pmr171Ptt_Press();                /* CAT's PTT stops any automatic send first */
         if (RadioManagement_IsTxDisabled() == false) {
             RadioManagement_Request_TxOn();
             cat_ptt_active = true;

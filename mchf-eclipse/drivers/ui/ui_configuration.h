@@ -710,7 +710,12 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_PMR171_CW_EDGE_HI                    659     // PMR-171 RX passband high edge, CW, Hz, 200-2000, default 1000
 #define EEPROM_PMR171_WEFAX_LPM                     660     // PMR-171 WeFax lines a minute, 0 60, 1 90, 2 120 (default), 3 240
 #define EEPROM_PMR171_WEFAX_IOC                     661     // PMR-171 WeFax IOC, 0 576 (default), 1 288
-#define EEPROM_FIRST_UNUSED                         662		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_CW_BEACON_MODE                662     // PMR-171 CW beacon: 0 off (default), 1 QRSS, 2 DFCW; whether it runs is not stored
+#define EEPROM_PMR171_CW_BEACON_DOT                 663     // PMR-171 CW beacon dot length, 1-120 s, default 3
+#define EEPROM_PMR171_KOCH_LESSON                   664     // PMR-171 Koch sender lesson, 1-39, default 1
+#define EEPROM_PMR171_KOCH_WPM                      665     // PMR-171 Koch character speed, 5-60 wpm, default 20
+#define EEPROM_PMR171_KOCH_EFF                      666     // PMR-171 Koch spacing as an overall speed, 0 none (default) - 60 wpm
+#define EEPROM_FIRST_UNUSED                         667		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

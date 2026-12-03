@@ -41,6 +41,7 @@
 #include "pmr171_bt_glue.h"
 #include "pmr171_dec_glue.h"
 #include "pmr171_cwtext_glue.h"
+#include "pmr171_koch_glue.h"
 #include <string.h>
 
 #define OP_RING        2048u      /* two whole frames */
@@ -167,6 +168,8 @@ CdcVcp_CtrlLines_t *Pmr171Oproto_RtsLines(void)
 }
 
 int Pmr171Oproto_PttActive(void)    { return ports[0].ctl.ptt || ports[1].ctl.ptt; }
+static int menu_port = -1;               /* the port changing a menu row right now */
+int Pmr171Oproto_MenuPort(void) { return menu_port; }
 int Pmr171Oproto_InControl(int port) { return inited && port >= 0 && port < OP_PORTS && ports[port].link.hello && ports[port].ctl.access == OPA_CONTROL; }
 int Pmr171Oproto_PortClaimed(void)  { return rts.hello; }
 
@@ -302,9 +305,10 @@ static void radio(struct opctl_radio *r)
 
 static void run(uint8_t tx)
 {
-    if (tx == OPCTL_TX_ON)
+    if (tx == OPCTL_TX_ON) {
+        Pmr171Ptt_Press();                   /* a link's PTT stops any automatic send first */
         RadioManagement_Request_TxOn();      /* the TX check again, in RadioManagement_SwitchTxRx */
-    else if (tx == OPCTL_TX_OFF)
+    } else if (tx == OPCTL_TX_OFF)
         RadioManagement_Request_TxOff();
 }
 
@@ -899,13 +903,17 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         break;
     }
     case OP_SET_STEP: {                     /* the link lets these through only in control */
+        menu_port = (int)(P - ports);
         const int e = Pmr171Menu_Step(m->u.set_step.item, m->u.set_step.steps, tx_busy(), seq, reply_send);
+        menu_port = -1;
         if (e == MW_PENDING) { set_port = P; set_seq = seq; set_type = m->type; }   /* the pass's cap: on next pass */
         else if (e) send_error((uint8_t)e, m->type, seq);
         break;
     }
     case OP_SET_VALUE: {
+        menu_port = (int)(P - ports);
         const int e = Pmr171Menu_Set(m->u.set_value.item, m->u.set_value.value, tx_busy(), seq, reply_send);
+        menu_port = -1;
         if (e == MW_PENDING) { set_port = P; set_seq = seq; set_type = m->type; }   /* its steps go on next pass */
         else if (e) send_error((uint8_t)e, m->type, seq);
         break;
@@ -1244,7 +1252,9 @@ static void pass_begin(void)
             send_error(OPE_LISTEN_ONLY, set_type, set_seq);
         }
         if (set_port == P) {
+            menu_port = i;
             const int e = Pmr171Menu_SetMore(tx_busy(), reply_send);
+            menu_port = -1;
             if (e == MW_PENDING)
                 continue;
             set_port = NULL;
@@ -1346,6 +1356,7 @@ void Pmr171Oproto_Poll(int connected)
         usb_pass(now);
     bt_pass(now);
 
+    Pmr171Koch_Poll();                      /* the Koch sender's next group (no TX) */
     const bool line = Board_PttDahLinePressed() != 0;
     if (line && !ptt_line)
         (void)key_in(OPCTL_KEY_PTT, now, false, now);   /* the radio's PTT ends a link's key-up */

@@ -48,6 +48,8 @@
 #include "tx_processor.h"
 #ifdef PMR171_BOARD
 #include "pmr171_menu_glue.h"
+#include "pmr171_cwtext_glue.h"
+#include "pmr171_koch_glue.h"
 #include "pmr171_lmsnr.h"
 #include "pmr171_notch.h"
 #include "pmr171_afx.h"
@@ -4904,6 +4906,61 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
          cw_decoder_config.use_3_goertzels = temp_var_bool;
     	 break;
 
+#if defined(PMR171_BOARD) && !defined(PMR171_RX_ONLY)
+    case MENU_CW_BEACON_MODE:       // off by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_cw_beacon_mode, 0, 2, 0, 1);
+        txt_ptr = pmr171_cw_beacon_mode == 2 ? "DFCW" : pmr171_cw_beacon_mode == 1 ? "QRSS" : "OFF";
+        break;
+    case MENU_CW_BEACON_DOT:        // 3 s by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_cw_beacon_dot, 1, 120, PMR171_CW_BEACON_DOT_DEFAULT, 1);
+        snprintf(options, 32, "%3u s", pmr171_cw_beacon_dot);
+        break;
+    case MENU_CW_BEACON_RUN:        // not stored: stopped at boot
+    {
+        static const char *why;
+        uint8_t on = (uint8_t)Pmr171CwBeacon_Running();
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &on, 0, 1, 0, 1);
+        if (var_change)
+        {
+            if (on) { why = Pmr171CwBeacon_Start(); } else { Pmr171CwBeacon_Stop(); why = NULL; }
+        }
+        txt_ptr = Pmr171CwBeacon_Running() ? "SENDING" : why ? why : "STOPPED";
+        break;
+    }
+#endif
+#ifdef PMR171_BOARD
+    case MENU_CW_KOCH_LESSON:       // 1 by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_koch_lesson, 1, 39, 1, 1);
+        snprintf(options, 32, "%2u (+%c)", pmr171_koch_lesson, Pmr171Koch_NewChar(pmr171_koch_lesson));
+        break;
+    case MENU_CW_KOCH_WPM:          // 20 wpm by default
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_koch_wpm, 5, 60, PMR171_KOCH_WPM_DEFAULT, 1);
+        snprintf(options, 32, "%2u wpm", pmr171_koch_wpm);
+        break;
+    case MENU_CW_KOCH_EFF:          // none by default
+    {
+        const uint8_t was = pmr171_koch_eff;
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_koch_eff, 0, 60, 0, 1);
+        if (pmr171_koch_eff > 0 && pmr171_koch_eff < 5)   // 1-4 aren't a speed: OFF and 5 meet
+        {
+            pmr171_koch_eff = was == 0 ? 5 : 0;
+        }
+        if (!PMR171_KOCH_EFF_ON(pmr171_koch_eff, pmr171_koch_wpm)) { txt_ptr = "OFF"; }   // adds nothing at Char Speed or above else { snprintf(options, 32, "%2u wpm", pmr171_koch_eff); }
+    }
+        break;
+    case MENU_CW_KOCH_RUN:          // not stored
+    {
+        static const char *why;
+        uint8_t on = (uint8_t)Pmr171Koch_Running();
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &on, 0, 1, 0, 1);
+        if (var_change)
+        {
+            if (on) { why = Pmr171Koch_Start(); } else { Pmr171Koch_Stop(); why = NULL; }
+        }
+        txt_ptr = Pmr171Koch_Running() ? "PLAYING" : why ? why : "STOPPED";
+        break;
+    }
+#endif
      case MENU_CW_DECODER_SHOW_CW_LED:
          temp_var_bool = cw_decoder_config.show_CW_LED;
          var_change = UiDriverMenuItemChangeEnableOnOffBool(var, mode, &temp_var_bool, 0, options, &clr);

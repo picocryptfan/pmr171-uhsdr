@@ -13,6 +13,7 @@
 #include "pmr171_fm_glue.h"
 #include "btmod.h"
 #include "pmr171_oproto_glue.h"
+#include "pmr171_cwtext_glue.h"
 
 #ifndef USART_CR1_RXNEIE
 #define USART_CR1_RXNEIE USART_CR1_RXNEIE_RXFNEIE
@@ -166,6 +167,8 @@ static int tx_check(void *u)
 static void ptt(void *u, int on)
 {
     (void)u;
+    if (on && !keyed)
+        Pmr171Ptt_Press();                        /* the mic's PTT stops any automatic send first */
     keyed = (uint8_t)(on != 0);
     if (on)
         RadioManagement_Request_TxOn();           /* checked again in SwitchTxRx */
