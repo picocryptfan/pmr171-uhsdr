@@ -3,6 +3,8 @@
 #ifndef PMR171_KOCH_GLUE_H
 #define PMR171_KOCH_GLUE_H
 #include <stdint.h>
+/* Koch Spacing adds a gap only from 5 wpm (the sender's least) up to Char Speed less 1: else OFF */
+#define PMR171_KOCH_EFF_ON(e, w) ((e) >= 5u && (e) < (w))
 /* EEPROM_PMR171_KOCH_LESSON 1-39 (1), EEPROM_PMR171_KOCH_WPM character speed 5-60 (20),
  * EEPROM_PMR171_KOCH_EFF Farnsworth spacing as an overall speed, 0 none (the default) */
 extern uint8_t pmr171_koch_lesson, pmr171_koch_wpm, pmr171_koch_eff;

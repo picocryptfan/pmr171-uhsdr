@@ -4938,8 +4938,15 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         snprintf(options, 32, "%2u wpm", pmr171_koch_wpm);
         break;
     case MENU_CW_KOCH_EFF:          // none by default
+    {
+        const uint8_t was = pmr171_koch_eff;
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_koch_eff, 0, 60, 0, 1);
-        if (pmr171_koch_eff == 0) { txt_ptr = "OFF"; } else { snprintf(options, 32, "%2u wpm", pmr171_koch_eff); }
+        if (pmr171_koch_eff > 0 && pmr171_koch_eff < 5)   // 1-4 aren't a speed: OFF and 5 meet
+        {
+            pmr171_koch_eff = was == 0 ? 5 : 0;
+        }
+        if (!PMR171_KOCH_EFF_ON(pmr171_koch_eff, pmr171_koch_wpm)) { txt_ptr = "OFF"; }   // adds nothing at Char Speed or above else { snprintf(options, 32, "%2u wpm", pmr171_koch_eff); }
+    }
         break;
     case MENU_CW_KOCH_RUN:          // not stored
     {

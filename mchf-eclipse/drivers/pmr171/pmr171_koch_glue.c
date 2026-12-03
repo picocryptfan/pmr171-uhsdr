@@ -33,7 +33,7 @@ const char *Pmr171Koch_Start(void)
     memset(&c, 0, sizeof c);
     c.mode = CWT_CW;
     c.wpm = pmr171_koch_wpm;
-    c.eff_wpm = pmr171_koch_eff;
+    c.eff_wpm = PMR171_KOCH_EFF_ON(pmr171_koch_eff, pmr171_koch_wpm) ? pmr171_koch_eff : 0u;
     c.dot_s = CWT_DOT_S_MIN;
     if (!cwt_init(&k_snd, &c)) return "BAD SPEED";
     k_len = (uint16_t)cwt_koch_lesson(pmr171_koch_lesson, HAL_GetTick() | 1u, K_GROUP, K_GROUPS, k_text, sizeof k_text);
