@@ -2898,6 +2898,31 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 // parity-fix: held 1 s from the main loop's SysTick block (ui_note), not a blocking wait,
 // so keys, the knob and a PTT release go on while it shows. The spectrum waits for it.
 static uitime_note_t ui_note;
+
+// parity-fix-2: the settings saved once they have stood 10 s unchanged, in RX only, so a pulled
+// battery or a crash keeps them. Looked at every 500 ms; a save writes only the values that
+// differ from the store (Flash_UpdateVariable). Word: [0] saves done, [1] saves failed.
+volatile uint32_t pmr171_autosave[2] __attribute__((used));
+static void UiDriver_AutoSave(void)
+{
+    static uitime_save_t sv;
+    static uint32_t last_ms;
+    const uint32_t ms = HAL_GetTick();
+    if (ms - last_ms < 500u)
+    {
+        return;
+    }
+    last_ms = ms;
+    // the save resets a CAT band sandbox (cat_band_index): none while one is up
+    const bool may = ts.txrx_mode == TRX_MODE_RX && !ts.ptt_req && !ts.powering_down
+            && ts.cat_band_index == 255 && ts.configstore_in_use == CONFIGSTORE_IN_USE_FLASH;
+    if (uitime_save_due(&sv, ms, UiConfiguration_SettingsHash(), may))
+    {
+        const bool ok = UiConfiguration_SaveEepromValues() == 0;
+        uitime_save_done(&sv, HAL_GetTick(), ok);
+        pmr171_autosave[ok ? 0 : 1]++;
+    }
+}
 #define UI_NOTE_HOLD_MS 1000u
 static void UiDriver_ShowTxProtect(const char *txt)
 {
@@ -7878,6 +7903,9 @@ void UiDriver_TaskHandler_MainTasks()
 	        }
 	    }
 	}
+#endif
+#ifdef PMR171_BOARD
+	UiDriver_AutoSave();   // parity-fix-2: the settings saved 10 s after the last change
 #endif
 	// END CALLED AS OFTEN AS POSSIBLE
 
