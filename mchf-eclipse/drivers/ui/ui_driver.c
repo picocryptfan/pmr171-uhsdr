@@ -2884,6 +2884,7 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 #include "pmr171_swrsweep_glue.h"
 #include "uitime.h"
 void Pmr171Cat_ServiceMid(void);   // pmr171_cat_glue.c (parity-fix-2)
+#include "uhsdr_flash.h"   // Pmr171Flash_FreeSlots (pf2-fix)
 #include "pmr171_keys_glue.h"
 #include "pmr171_tuner_glue.h"
 #include "pmr171_sat_glue.h"
@@ -2902,8 +2903,11 @@ static uitime_note_t ui_note;
 
 // parity-fix-2: the settings saved once they have stood 10 s unchanged, in RX only, so a pulled
 // battery or a crash keeps them. Looked at every 500 ms; a save writes only the values that
-// differ from the store (Flash_UpdateVariable). Word: [0] saves done, [1] saves failed.
-volatile uint32_t pmr171_autosave[2] __attribute__((used));
+// differ from the store (Flash_UpdateVariable). Word: [0] saves done, [1] saves failed,
+// [2] saves skipped (pf2-fix): fewer free slots in the store's page than values (MAX_VAR_ADDR), so
+// the save might start a page transfer (about 2 s of erase in use); left for the power-off save or
+// a menu save, and tried again after 60 s. A battery pulled meanwhile loses what changed since the last save.
+volatile uint32_t pmr171_autosave[3] __attribute__((used));
 static void UiDriver_AutoSave(void)
 {
     static uitime_save_t sv;
@@ -2919,6 +2923,12 @@ static void UiDriver_AutoSave(void)
             && ts.cat_band_index == 255 && ts.configstore_in_use == CONFIGSTORE_IN_USE_FLASH;
     if (uitime_save_due(&sv, ms, UiConfiguration_SettingsHash(), may))
     {
+        if (Pmr171Flash_FreeSlots() < MAX_VAR_ADDR)
+        {
+            uitime_save_done(&sv, ms, false);   // not saved: retried after 60 s, as a failure is
+            pmr171_autosave[2]++;
+            return;
+        }
         const bool ok = UiConfiguration_SaveEepromValues() == 0;
         uitime_save_done(&sv, HAL_GetTick(), ok);
         pmr171_autosave[ok ? 0 : 1]++;
