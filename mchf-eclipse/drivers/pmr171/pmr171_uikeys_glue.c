@@ -643,7 +643,7 @@ void Pmr171UiKeys_Poll(void)
                 menu_key(k, l, a);
             continue;
         }
-        if (Pmr171UiModes_Up() && !Pmr171UiApps_Up() && !Pmr171UiModes_Key(k, l, a))
+        if (Pmr171UiModes_Up() && !Pmr171UiApps_Up() && !uk_covered(&st) && !Pmr171UiModes_Key(k, l, a))
             continue;   /* the text or FT8 screen's own key (pmr171_uimodes_glue.c); else its main-screen job */
         if (Pmr171UiApps_Up())
         {
@@ -655,6 +655,8 @@ void Pmr171UiKeys_Poll(void)
             continue;   /* a link's accept, refusal or take-back: the link code checks the press */
 #endif
         apply(k, kind, a);
+        if (uk_covered(&st))
+            Pmr171UiModes_Cover();   /* the list or panel the key opened shows over a mode's screen, and takes its keys */
         pressed = true;
     }
     st.bar_always = pmr171_key_labels;
