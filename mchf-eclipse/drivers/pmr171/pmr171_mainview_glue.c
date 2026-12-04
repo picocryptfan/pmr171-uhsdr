@@ -132,14 +132,19 @@ static uint16_t text_top(uint16_t y0, uint16_t h, uint8_t base, uint8_t f)
     return (uint16_t)(top < (int)y0 ? y0 : top);
 }
 
-static void strip_text(uint16_t* x, uint16_t y, const char* s, uint16_t c, uint16_t bg)
+#define STRIP_MAX  10u       /* VFO, mode, lock, hop, hop note, width, AGC, NR/NB, PA, last receive */
+#define STRIP_NONE 0xFFFFu    /* an item not drawn: empty, or past strip_end */
+typedef struct { const char* s[STRIP_MAX]; uint16_t c[STRIP_MAX], x[STRIP_MAX], w[STRIP_MAX]; unsigned n; uint16_t at; } strip_items_t;
+static strip_items_t strip_last;   /* the items as last drawn: only their places and widths are read */
+
+/* an item's place, as it will be drawn: dropped when empty or when it would pass strip_end */
+static void strip_add(strip_items_t* it, const char* s, uint16_t c)
 {
-    if (s[0] == 0 || *x + Pmr171Font_Width(s, MV_F_TOPS) > strip_end) { return; }
-    Pmr171Font_Print(*x, y, s, c, bg, MV_F_TOPS);
-    *x += Pmr171Font_Width(s, MV_F_TOPS);
-    const uint16_t gap = *x + 7 > strip_end ? (uint16_t)(strip_end > *x ? strip_end - *x : 0) : 7;
-    if (gap) { UiLcdHy28_DrawFullRect(*x, y, Pmr171Font_Height(MV_F_TOPS), gap, bg); }   /* the gap only, never under text */
-    *x += 7;
+    if (it->n >= STRIP_MAX) { return; }
+    const unsigned i = it->n++;
+    it->s[i] = s; it->c[i] = c; it->x[i] = STRIP_NONE;
+    it->w[i] = s[0] ? (uint16_t)Pmr171Font_Width(s, MV_F_TOPS) : 0;
+    if (s[0] && it->at + it->w[i] <= strip_end) { it->x[i] = it->at; it->at += it->w[i] + 7; }
 }
 
 static const char* mode_name(void)
@@ -184,29 +189,46 @@ void Pmr171MainView_Refresh(void)
     }
     else { UiLcdHy28_DrawFullRect(rx, y, fh, m->pad, sb); }
     strip_end = rx - 7;
-    strip_text(&x, y, vfo_b ? "VFO B" : "VFO A", C(fg), sb);
-    strip_text(&x, y, mode_name(), C(amb), sb);
+    /* the items placed first, drawn after: when one moves or gets narrower than last time, the text line is
+     * cleared once before they're drawn, as a print over part of another's glyphs leaves a mix of both
+     * (textexit: USB over CW's 500). Items in their old places draw over in place, with no flash. */
+    strip_items_t it = { .n = 0, .at = x };
+    strip_add(&it, vfo_b ? "VFO B" : "VFO A", C(fg));
+    strip_add(&it, mode_name(), C(amb));
     char lock[28], crx[40];   /* lock: or the reason a sender was refused with Crypt on */
     Pmr171Crypt_Words(lock, sizeof lock, crx, sizeof crx);
-    for (size_t n = strlen(lock); n && x + Pmr171Font_Width(lock, MV_F_TOPS) > strip_end; ) { lock[--n] = 0; }   /* too wide: cut, never dropped */
-    strip_text(&x, y, lock, C(amb), sb);   /* Crypt on: the lock with its key id, after the mode */
+    for (size_t n = strlen(lock); n && it.at + Pmr171Font_Width(lock, MV_F_TOPS) > strip_end; ) { lock[--n] = 0; }   /* too wide: cut, never dropped */
+    strip_add(&it, lock, C(amb));   /* Crypt on: the lock with its key id, after the mode */
     char hmk[12], ham[20];
     Pmr171Hop_Words(hmk, sizeof hmk, ham, sizeof ham);
-    strip_text(&x, y, hmk, C(fg), sb);     /* Hop on: "HOP 10G", the rate and time source (G, A, B or -) */
-    strip_text(&x, y, ham, C(amb), sb);    /* "no sync", or PTT refused while hopping */
-    strip_text(&x, y, ts.filters_p ? mv_fmt_width(FilterInfo[ts.filters_p->id].width, w) : "", C(fg), sb);
+    strip_add(&it, hmk, C(fg));     /* Hop on: "HOP 10G", the rate and time source (G, A, B or -) */
+    strip_add(&it, ham, C(amb));    /* "no sync", or PTT refused while hopping */
+    strip_add(&it, ts.filters_p ? mv_fmt_width(FilterInfo[ts.filters_p->id].width, w) : "", C(fg));
     const bool nr = (ts.dsp.active & DSP_NR_ENABLE) != 0, nb = (ts.dsp.active & DSP_NB_ENABLE) != 0;
     static const char* const agc[] = { "AGC-vL", "AGC-L", "AGC-S", "AGC-M", "AGC-F", "AGC off" };
-    strip_text(&x, y, agc_wdsp_conf.mode < 6 ? agc[agc_wdsp_conf.mode] : "", C(dim), sb);
-    strip_text(&x, y, nr && nb ? "NR+NB" : nr ? "NR" : nb ? "NB" : "", C(dim), sb);
+    strip_add(&it, agc_wdsp_conf.mode < 6 ? agc[agc_wdsp_conf.mode] : "", C(dim));
+    strip_add(&it, nr && nb ? "NR+NB" : nr ? "NR" : nb ? "NB" : "", C(dim));
     pmr171_diag.rx_set = ts.dmod_mode | (uint32_t)ts.dsp.active << 8 | (uint32_t)agc_wdsp_conf.mode << 16
             | (uint32_t)ts.dsp.nb_setting << 24;
     pmr171_diag.rx_store = (pmr171_diag.rx_store & 0xFFFF0000u)
             | (ts.filters_p ? (FilterInfo[ts.filters_p->id].width & 0xFFFFu) : 0);
     char pw[24];
-    strip_text(&x, y, mv_fmt_pa(ts.power_level == PA_LEVEL_FULL, ts.power, pw), C(dim), sb);   /* FULL as the H range, as the CAT's high power */
-    strip_text(&x, y, lock[0] ? crx : "", C(dim), sb);    /* the last receive, last: it drops first when the strip is full */
-    if (x < rx) { UiLcdHy28_DrawFullRect(x, y, fh, rx - x, sb); }   /* what an item that got shorter left */
+    strip_add(&it, mv_fmt_pa(ts.power_level == PA_LEVEL_FULL, ts.power, pw), C(dim));   /* FULL as the H range, as the CAT's high power */
+    strip_add(&it, lock[0] ? crx : "", C(dim));    /* the last receive, last: it drops first when the strip is full */
+    bool moved = it.n != strip_last.n;
+    for (unsigned i = 0; !moved && i < it.n; i++) { moved = it.x[i] != strip_last.x[i] || (it.x[i] != STRIP_NONE && it.w[i] < strip_last.w[i]); }
+    if (moved && x < rx) { UiLcdHy28_DrawFullRect(x, y, fh, rx - x, sb); }
+    for (unsigned i = 0; i < it.n; i++)
+    {
+        if (it.x[i] == STRIP_NONE) { continue; }
+        Pmr171Font_Print(it.x[i], y, it.s[i], it.c[i], sb, MV_F_TOPS);
+        const uint16_t xe = it.x[i] + it.w[i];
+        const uint16_t gap = xe + 7 > strip_end ? (uint16_t)(strip_end > xe ? strip_end - xe : 0) : 7;
+        if (gap) { UiLcdHy28_DrawFullRect(xe, y, fh, gap, sb); }   /* the gap only, never under text */
+    }
+    if (it.at < rx) { UiLcdHy28_DrawFullRect(it.at, y, fh, rx - it.at, sb); }   /* what an item that got shorter left */
+    strip_last = it;
+    x = it.at;
     Pmr171MainView_StepMark();
     /* the VFO line: the other VFO (TX in split) and the step, baseline 10 of the band */
     vfo_left();

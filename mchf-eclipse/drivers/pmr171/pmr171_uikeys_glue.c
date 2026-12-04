@@ -452,7 +452,7 @@ static void panel_set(unsigned i)
  * list scrolls a row at a time. Opened: the whole list; a row move: the two rows that
  * changed, each cleared, upper first, and the row under them, since a row's text cell (16 px) runs
  * 2 px into the next row (14 px); a scroll or a jump: every row, over a cleared area. */
-#define LIST_RH  14   /* the font's 16 px cell runs 2 px into the next row's blank top: no ink covered */
+#define LIST_RH  14   /* a print's 15-row box shares its last row with the next row's blank top row */
 #define LIST_VIS ((224 - 56 - 22) / LIST_RH)
 static int list_top;   /* the first row shown */
 
@@ -481,8 +481,9 @@ static void draw_list(void)
         const int lo = list_drawn < st.row ? list_drawn : st.row, hi = list_drawn ^ st.row ^ lo;
         if (top == top0 && hi - lo == 1)
         {
-            /* each of the two cleared first: its text changes weight, so is not drawn over in place */
-            const int fh = Pmr171Font_Height(P171_FONT_14);
+            /* each of the two cleared first: its text changes weight, so is not drawn over in place.
+             * The fill is the print's 15-row box (rh + 1): one row more reaches the next row's ink */
+            const int fh = rh + 1;
             UiLcdHy28_DrawFullRect(x + 2, yb + 18 + lo * rh, fh, w - 4, col(lo == st.row ? c->ambd : c->panel));
             list_row(c, lo, x, yb, w, rh);
             UiLcdHy28_DrawFullRect(x + 2, yb + 18 + hi * rh, fh, w - 4, col(hi == st.row ? c->ambd : c->panel));
