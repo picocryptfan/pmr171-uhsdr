@@ -6180,7 +6180,7 @@ static bool startUpError = false;
 #define SU_AMB    0xFDA7u   /* #ffb43c */
 #define SU_RED    0xFBCDu   /* #ff7b6b */
 #define SU_ROW0   84u       /* the first check's top; a row every 16 px */
-#define SU_END    212u      /* the link's two lines below */
+#define SU_END    224u      /* the link's line below */
 #define SU_CHARS  43u       /* (304 - 16) px of P171 Mono 11 at 6.6 px a character */
 #ifndef PMR171_FORK_COMMIT
 #define PMR171_FORK_COMMIT ""   /* the Makefile sets it from git */
@@ -6288,13 +6288,7 @@ static void Pmr171_StartupScreen(void)
 #endif
     Pmr171_StartupSet(SU_PA, RadioManagement_IsTxDisabled() ? "TX off" : "not checked", SU_DIM);
     Pmr171_StartupSet(SU_PANEL, "ok", SU_DIM);
-    {   /* the link on two lines, split after its last '/', so a repository name 16 characters longer still fits */
-        const char* cut = strrchr(PMR171_PROJECT_URL, '/');
-        const uint16_t lh = Pmr171Font_Height(P171_FONT_13);
-        snprintf(tx, sizeof tx, "%.*s", (int)(cut + 1 - PMR171_PROJECT_URL), PMR171_PROJECT_URL);
-        Pmr171Font_Print(16, 240 - 2 * lh, tx, SU_DIM, SU_BG, P171_FONT_13);
-        Pmr171Font_Print(16, 240 - lh, cut + 1, SU_DIM, SU_BG, P171_FONT_13);
-    }
+    Pmr171Font_Print(16, 226, PMR171_PROJECT_URL, SU_DIM, SU_BG, P171_FONT_13);   /* one line: 31 characters fit */
     startUpScreen_nextLineY = SU_ROW0 + 16 * SU_CHECKS;
 }
 /* The five checks, once they have run */

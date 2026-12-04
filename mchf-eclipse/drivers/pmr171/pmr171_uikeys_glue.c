@@ -537,8 +537,7 @@ static void uncover(void)
 {
     list_drawn = -1;
     Pmr171MainView_Popup(false);
-    Pmr171MainView_DrawFrame();
-    Pmr171MainView_SMeterScale();
+    Pmr171MainView_DrawFrame();   /* the scale with it, once, as a normal start draws it */
     Pmr171MainView_Refresh();
     UiDriver_FrequencyUpdateLOandDisplay(true);
     UiSpectrum_Init();
