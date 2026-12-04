@@ -14,6 +14,7 @@
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_uiapps_glue.h"
+#include "pmr171_fwupdate_glue.h"   /* before the portable headers: their <stdbool.h> would change its bool */
 #include "pmr171_modekey_glue.h"
 #include "pmr171_font.h"
 #include "pmr171_txpolicy_glue.h"
@@ -29,7 +30,6 @@
 #include "uimodes.h"   /* um_wrap: the help's word wrap */
 #include "keyscreen.h"
 #include "fwupdate.h"
-#include "pmr171_fwupdate_glue.h"
 #include "pmr171_crypt_glue.h"
 #include "pmr171_swrsweep_glue.h"
 #include <stdio.h>

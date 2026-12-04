@@ -3,6 +3,7 @@
  * reads 0x99 at SRAM2_BASE first thing after the reset and jumps to the ROM (bootloader_main.c).
  * Nothing here writes flash. */
 #include "uhsdr_board.h"
+#include "pmr171_fwupdate_glue.h"   /* before the portable headers: their <stdbool.h> would change its bool */
 #include "adc.h"
 #include "ui_driver.h"
 #include "radio_management.h"
@@ -16,7 +17,6 @@
 #include "uikeys.h"
 #include "fwupdate.h"
 #include "meters.h"
-#include "pmr171_fwupdate_glue.h"
 #include "pmr171_uiapps_glue.h"
 #if defined(PMR171_CAT)
 #include "pmr171_oproto_glue.h"
