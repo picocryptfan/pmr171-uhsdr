@@ -560,8 +560,8 @@ static void apply(unsigned key, uint8_t kind, int arg)
     const uk_out_t o = kind == 2u ? uk_double(&st, key, arg) : uk_press(&st, key, kind == 1u, arg);
     UiDriver_LcdBlankingStartTimer();
     if (uk_covered(&st) && Pmr171UiModes_Up())
-        Pmr171UiModes_Cover();   /* a mode's screen closes before the list or panel draws, not after: nothing of the list under its clear */
-    if (o.closed == 1 || o.closed == 3)
+        Pmr171UiModes_Cover();   /* a mode's screen closes (and uncovers) before the list or panel draws, not after: nothing of the list under its clear */
+    else if (o.closed == 1 || o.closed == 3)
         uncover();
     else if (o.closed == 2)
         UiDriver_FrequencyUpdateLOandDisplay(true);
