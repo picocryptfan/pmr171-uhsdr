@@ -61,7 +61,7 @@ uint8_t Pmr171Update_Request(uint8_t *why)
     return a;
 }
 
-bool Pmr171Update_Key(unsigned key, bool is_long, int arg)
+int Pmr171Update_Key(unsigned key, int is_long, int arg)
 {
     if (!fu.up)
         return false;
