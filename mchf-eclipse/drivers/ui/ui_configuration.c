@@ -1058,6 +1058,40 @@ uint16_t UiConfiguration_WriteConfigEntries()
     return retval;
 }
 
+#ifdef PMR171_BOARD
+#include "uitime.h"
+// parity-fix-2: a hash of the RAM a save writes (the table's values, the VFOs' band memories, the
+// frequency, band and mode, the transverter offsets, the filter memories), so the main loop can
+// tell a change without a save. About 600 short reads.
+uint32_t UiConfiguration_SettingsHash(void)
+{
+    uint32_t h = 2166136261u;
+    for (int idx = 0; ConfigEntryInfo[idx].typeId != ConfigEntry_Stop ; idx++)
+    {
+        uint32_t n;
+        switch (ConfigEntryInfo[idx].typeId & ConfigEntry_TypeMask)
+        {
+        case ConfigEntry_UInt8:     n = 1; break;
+        case ConfigEntry_UInt16:
+        case ConfigEntry_Int16:
+        case ConfigEntry_UInt8x2:   n = 2; break;
+        default:                    n = 4; break;   // UInt32_16, Int32_16, Int32
+        }
+        h = uitime_hash(h, (const void*)ConfigEntryInfo[idx].val_ptr, n);
+    }
+    const uint32_t mode = ts.dmod_mode;
+    const uintptr_t band = (uintptr_t)ts.band;
+    h = uitime_hash(h, &df.tune_new, sizeof(df.tune_new));
+    h = uitime_hash(h, &mode, sizeof(mode));
+    h = uitime_hash(h, &band, sizeof(band));
+    h = uitime_hash(h, (const void*)vfo, sizeof(vfo));
+    h = uitime_hash(h, (const void*)&ts.xverter_offset, sizeof(ts.xverter_offset));
+    h = uitime_hash(h, (const void*)&ts.xverter_offset_tx, sizeof(ts.xverter_offset_tx));
+    h = uitime_hash(h, (const void*)ts.filter_path_mem, sizeof(ts.filter_path_mem));
+    return h;
+}
+#endif
+
 /**
  *
  * @param load_default shall we load defaults instead of the value from storage? true -> do it

@@ -174,6 +174,9 @@ extern volatile uint32_t pmr171_hal_sr2;       /* the HAL's: SR2 as its bank 2 p
                         | FLASH_SR_DBECCERR)
 #define PMR171_WAIT_MAX 0x10000000u            /* polls: seconds, past a sector erase's longest */
 
+static bool pmr171_tab_stale = true;   /* pf2-fix: set by every program and erase, see pmr171_tab_get */
+static uint8_t pmr171_tab_page = 0xFF;  /* the page the table holds; 0xFF none (pf2-fix-2: set so by every erase) */
+
 static bool pmr171_flash_idle(void)
 {
     for (uint32_t n = 0; n < PMR171_WAIT_MAX; n++)
@@ -222,6 +225,7 @@ static HAL_StatusTypeDef pmr171_flash_ready(uint32_t busy, uint32_t where)
         return pmr171_flash_fail(busy, where, FLASH->SR2, 0u);
     }
     pmr171_ecc_clear();
+    FLASH->CR2 &= ~(FLASH_CR_SER | FLASH_CR_SNB);   /* parity-fix-2: an erase's bits, if one ended without clearing them */
     const uint32_t sr = FLASH->SR2 & PMR171_SR_ERRS;
     if (sr != 0)
     {
@@ -396,6 +400,9 @@ static bool pmr171_fw_read_n(uint32_t addr, uint32_t nfw, uint32_t* out, uint32_
     {
         return false;
     }
+    (void)pmr171_flash_idle();                 /* review-pf2: bank 2 idle first, with interrupts on: under FAULTMASK a bank 2
+                                                  read would hold every interrupt till an op ends (pf2-fix: erases are inline
+                                                  again, so none should be running here; one SR2 read) */
     __disable_fault_irq();
     pmr171_ecc_clear();
     SCB->CFSR = SCB->CFSR & SCB_CFSR_BUSFAULTSR_Msk;
@@ -566,6 +573,7 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
     static uint32_t buf[PMR171_FW_WORDS] __attribute__((aligned(32)));
     HAL_StatusTypeDef retval = HAL_ERROR;
     const uint32_t where = (toAddress - (FLASH_BANK1_BASE + PAGE0_ID * FLASH_SECTOR_SIZE)) / PMR171_FW_BYTES;
+    pmr171_tab_stale = true;   /* pf2-fix: the look-up table rescans what was added */
 
     // with the banks swapped the window would sit on bank 2's sectors: refuse, as Flash_Erase does
     if ((FLASH->OPTCR & FLASH_OPTCR_SWAP_BANK) != 0
@@ -697,6 +705,10 @@ int Pmr171Flash_Readable(uint32_t addr, uint32_t len)
     return 1;
 }
 
+/* pf2-fix: inline, as before parity-fix-2 (the background erase gained little and was undone).
+ * No code is linked in bank 2, but sectors 8-9 hold const tables (fonts, menus, ConfigEntryInfo,
+ * the JS8 word list) that the main loop reads nearly every pass, and a bank 2 read waits for the
+ * erase (RM0433), so the loop would wait for most of it anyway. Interrupts run on throughout. */
 int Pmr171Flash_ChanErase(uint32_t sector)
 {
     if (sector != 12 && sector != 13)
@@ -712,8 +724,11 @@ int Pmr171Flash_ChanErase(uint32_t sector)
     return retval == HAL_OK ? 0 : -1;
 }
 
+
 static HAL_StatusTypeDef pmr171_erase_page(uint8_t page)
 {
+    pmr171_tab_stale = true;
+    pmr171_tab_page = 0xFF;    /* pf2-fix-2: an erased page refilled past where the table stopped kept old values */
     HAL_StatusTypeDef retval = Flash_Erase(page == PAGE0 ? PAGE0_ID : PAGE1_ID);
 #if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
     /* the D-cache may still hold the page as it was before the erase */
@@ -830,6 +845,77 @@ static bool pmr171_find(uint8_t page, uint16_t virtAddress, uint16_t* value)
         slot = first;
     }
     return false;
+}
+
+/* pf2-fix: one pass a save, not one scan a look-up. The latest good value of each virtual
+ * address in the valid page, in RAM, built by one forward scan (the last good copy wins, a torn
+ * or unreadable slot is skipped: what pmr171_find gives). A program or erase marks it stale;
+ * the next look-up then finds the next free slot (a binary search) and scans only the slots
+ * added since, or the whole page if it changed or shrank. Reads only; nothing is written. */
+#define PMR171_TAB_N (NB_OF_VAR + 1u)
+static uint16_t pmr171_tab_val[PMR171_TAB_N];
+static uint8_t  pmr171_tab_has[(PMR171_TAB_N + 7u) / 8u];
+static uint32_t pmr171_tab_next;
+volatile uint32_t pmr171_tab_reads __attribute__((used));   /* slots read into the table since boot (SWD, host test) */
+
+static void pmr171_tab_scan(uint8_t page, uint32_t from, uint32_t to)
+{
+    uint32_t w[PMR171_SCAN_FW * 2];
+    for (uint32_t slot = from; slot < to; )
+    {
+        const uint32_t n = to - slot < PMR171_SCAN_FW ? to - slot : PMR171_SCAN_FW;
+        const bool ok = pmr171_fw_read_n(pmr171_slot_addr(page, slot), n, w, 2);
+        for (uint32_t i = 0; i < n; i++)
+        {
+            uint32_t* q = &w[i * 2];
+            if (!ok && !pmr171_fw_read(pmr171_slot_addr(page, slot + i), q, 2))
+            {
+                continue;
+            }
+            const uint32_t id = (q[0] >> 16) - VAR_ADDR_START;
+            if (q[1] == ~q[0] && (q[0] >> 16) >= VAR_ADDR_START && id < PMR171_TAB_N)
+            {
+                pmr171_tab_val[id] = (uint16_t)q[0];
+                pmr171_tab_has[id / 8u] |= (uint8_t)(1u << (id % 8u));
+            }
+        }
+        pmr171_tab_reads += n;
+        slot += n;
+    }
+}
+
+static bool pmr171_tab_get(uint8_t page, uint16_t virtAddress, uint16_t* value)
+{
+    const uint32_t id = (uint32_t)virtAddress - VAR_ADDR_START;
+    if (virtAddress < VAR_ADDR_START || id >= PMR171_TAB_N)
+    {
+        return pmr171_find(page, virtAddress, value);
+    }
+    if (pmr171_tab_stale || page != pmr171_tab_page)
+    {
+        const uint32_t next = pmr171_next_free_slot(page);
+        if (page != pmr171_tab_page || next < pmr171_tab_next)
+        {
+            memset(pmr171_tab_has, 0, sizeof pmr171_tab_has);
+            pmr171_tab_page = page;
+            pmr171_tab_next = PMR171_SLOT_FIRST;
+        }
+        pmr171_tab_scan(page, pmr171_tab_next, next);
+        pmr171_tab_next = next;
+        pmr171_tab_stale = false;
+    }
+    if ((pmr171_tab_has[id / 8u] & (1u << (id % 8u))) == 0)
+    {
+        return false;
+    }
+    *value = pmr171_tab_val[id];
+    return true;
+}
+
+uint32_t Pmr171Flash_FreeSlots(void)
+{
+    const uint16_t page = pmr171_valid_page();
+    return page == NO_VALID_PAGE ? 0u : PMR171_SLOTS - pmr171_next_free_slot((uint8_t)page);
 }
 
 static uint16_t pmr171_write_to_page(uint8_t page, uint16_t virtAddress, uint16_t value)
@@ -976,6 +1062,7 @@ static uint16_t pmr171_mark_page_valid(uint8_t page)
 
 static HAL_StatusTypeDef Flash_Format(void)
 {
+    pmr171_tab_page = 0xFF;   /* pf2-fix: the table is rebuilt from the formatted page */
     HAL_StatusTypeDef retval = Flash_Check_And_EraseIfNeeded(PAGE0);
     if (retval == HAL_OK)
     {
@@ -990,6 +1077,7 @@ static HAL_StatusTypeDef Flash_Format(void)
 
 uint16_t Flash_InitA(void)
 {
+    pmr171_tab_page = 0xFF;   /* pf2-fix: rebuilt at the first look-up */
     pmr171_page_state_t s0 = pmr171_page_state(PAGE0);
     pmr171_page_state_t s1 = pmr171_page_state(PAGE1);
     uint8_t best = s0 >= s1 ? PAGE0 : PAGE1;
@@ -1055,7 +1143,7 @@ uint16_t Flash_ReadVariable(uint16_t addr, uint16_t* value)
     uint16_t retval = NO_VALID_PAGE;
     if (page != NO_VALID_PAGE)
     {
-        retval = pmr171_find(page, Flash_GetVirtAddrForId(addr), value) ? 0 : 1;
+        retval = pmr171_tab_get((uint8_t)page, Flash_GetVirtAddrForId(addr), value) ? 0 : 1;   /* pf2-fix: was pmr171_find */
     }
     return retval;
 }

@@ -2883,6 +2883,8 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_swrsweep_glue.h"
 #include "uitime.h"
+void Pmr171Cat_ServiceMid(void);   // pmr171_cat_glue.c (parity-fix-2)
+#include "uhsdr_flash.h"   // Pmr171Flash_FreeSlots (pf2-fix)
 #include "pmr171_keys_glue.h"
 #include "pmr171_tuner_glue.h"
 #include "pmr171_sat_glue.h"
@@ -2898,6 +2900,40 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 // parity-fix: held 1 s from the main loop's SysTick block (ui_note), not a blocking wait,
 // so keys, the knob and a PTT release go on while it shows. The spectrum waits for it.
 static uitime_note_t ui_note;
+
+// parity-fix-2: the settings saved once they have stood 10 s unchanged, in RX only, so a pulled
+// battery or a crash keeps them. Looked at every 500 ms; a save writes only the values that
+// differ from the store (Flash_UpdateVariable). Word: [0] saves done, [1] saves failed,
+// [2] saves skipped (pf2-fix): fewer free slots in the store's page than values (MAX_VAR_ADDR), so
+// the save might start a page transfer (about 2 s of erase in use); left for the power-off save or
+// a menu save, and tried again after 60 s. A battery pulled meanwhile loses what changed since the last save.
+volatile uint32_t pmr171_autosave[3] __attribute__((used));
+static void UiDriver_AutoSave(void)
+{
+    static uitime_save_t sv;
+    static uint32_t last_ms;
+    const uint32_t ms = HAL_GetTick();
+    if (ms - last_ms < 500u)
+    {
+        return;
+    }
+    last_ms = ms;
+    // the save resets a CAT band sandbox (cat_band_index): none while one is up
+    const bool may = ts.txrx_mode == TRX_MODE_RX && !ts.ptt_req && !ts.powering_down
+            && ts.cat_band_index == 255 && ts.configstore_in_use == CONFIGSTORE_IN_USE_FLASH;
+    if (uitime_save_due(&sv, ms, UiConfiguration_SettingsHash(), may))
+    {
+        if (Pmr171Flash_FreeSlots() < MAX_VAR_ADDR)
+        {
+            uitime_save_done(&sv, ms, false);   // not saved: retried after 60 s, as a failure is
+            pmr171_autosave[2]++;
+            return;
+        }
+        const bool ok = UiConfiguration_SaveEepromValues() == 0;
+        uitime_save_done(&sv, HAL_GetTick(), ok);
+        pmr171_autosave[ok ? 0 : 1]++;
+    }
+}
 #define UI_NOTE_HOLD_MS 1000u
 static void UiDriver_ShowTxProtect(const char *txt)
 {
@@ -3549,8 +3585,16 @@ static bool UiDriver_CheckFrequencyEncoder()
 
 	if (pot_diff != 0)
 	{
+#ifdef PMR171_BOARD
+		// parity-fix-2: ms from SysTick, not the audio interrupt's count (1500/s here, 4000/s assumed)
+		static uint32_t enc_last_ms;
+		const uint32_t enc_ms = HAL_GetTick();
+		delta_t = (int)((enc_ms - enc_last_ms) > 100000u ? 100000u : (enc_ms - enc_last_ms));
+		enc_last_ms = enc_ms;
+#else
 		delta_t = ts.audio_int_counter;  // get ticker difference since last enc. change
 		ts.audio_int_counter = 0;		 //reset tick counter
+#endif
 
 		UiDriver_LcdBlankingStartTimer();	// calculate/process LCD blanking timing
 
@@ -3561,12 +3605,20 @@ static bool UiDriver_CheckFrequencyEncoder()
 			&& ts.frequency_lock == false)
 	{
 		// allow tuning only if in rx mode, no freq lock,
+#ifdef PMR171_BOARD
+		if (delta_t > (int)UITIME_ENC_RESET_MS)
+		{
+			enc_speed_avg = 0;    // a pause: a new turn
+		}
+		enc_speed = uitime_enc_speed((uint32_t)delta_t, pot_diff);   // 80, 160, 300 = 8, 16, 30 detents/s
+#else
 		if (delta_t > 300)
 		{
 			enc_speed_avg = 0;    //when leaving speedy turning set avg_speed to 0
 		}
 
 		enc_speed = div(4000,delta_t).quot*pot_diff;  // app. 4000 tics per second -> calc. enc. speed.
+#endif
 
 		if (enc_speed > 500)
 		{
@@ -7880,6 +7932,9 @@ void UiDriver_TaskHandler_MainTasks()
 	    }
 	}
 #endif
+#ifdef PMR171_BOARD
+	UiDriver_AutoSave();   // parity-fix-2: the settings saved 10 s after the last change
+#endif
 	// END CALLED AS OFTEN AS POSSIBLE
 
 #ifdef USE_USBHOST
@@ -7917,11 +7972,21 @@ void UiDriver_TaskHandler_MainTasks()
 		}
         UiDriver_HandleUSB_Keyboard();
 	}
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+	RadioManagement_TxRxSwitching_Disable();
+	Pmr171Cat_ServiceMid();   // parity-fix-2: CAT bytes answered after a retune's relay waits
+	RadioManagement_TxRxSwitching_Enable();
+#endif
 
 #ifdef PMR171_BOARD
 	if (!ui_note.up)   // parity-fix: a note holds the spectrum window for its 1 s
 #endif
 	UiSpectrum_Redraw();
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+	RadioManagement_TxRxSwitching_Disable();
+	Pmr171Cat_ServiceMid();   // parity-fix-2: and after the panel draws
+	RadioManagement_TxRxSwitching_Enable();
+#endif
 
 	// Expect the code below to be executed around every 40 - 80ms.
 	// The exact time between two calls is unknown and varies with different

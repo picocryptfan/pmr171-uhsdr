@@ -193,6 +193,10 @@ static void flush(bool erase_ok)
     }
 }
 
+/* pf2-fix, for SWD: the sector (12 or 13) whose erase failed CHANSTORE_ERASE_TRIES (3) times in a
+ * row and is no longer tried until the next boot; 0 none. Saves that need it are refused. */
+volatile uint32_t pmr171_chan_erase_stuck __attribute__((used));
+
 void Pmr171Chan_Poll(void)
 {
     static bool boot_ok;
@@ -202,6 +206,8 @@ void Pmr171Chan_Poll(void)
     }
     if (cs_open && n_waiting && may_erase())
         flush(true);
+    if (cs_open)
+        pmr171_chan_erase_stuck = chanstore_erase_stuck(&cs);
 }
 
 void Pmr171Chan_PowerOff(void)

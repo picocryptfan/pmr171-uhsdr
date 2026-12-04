@@ -47,6 +47,9 @@ const ConfigEntryDescriptor* UiConfiguration_GetEntry(uint16_t id);
 
 void        UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_eeprom_defaults);
 uint16_t    UiConfiguration_SaveEepromValues(void);
+#ifdef PMR171_BOARD
+uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save would write, hashed
+#endif
 
 // Configuration Value Definitions Follow
 //

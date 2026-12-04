@@ -30,6 +30,7 @@ uint8_t Pmr171Cat_Ft817Send(uint8_t *buf, uint16_t len);
 
 /* The USB CDC receive interrupt (usbd_cdc_if.c): one OUT packet. */
 void Pmr171Cat_UsbReceive(const uint8_t *buf, uint32_t len);
+void Pmr171Cat_ServiceMid(void);   /* parity-fix-2: USB CAT bytes answered mid-pass (main loop only) */
 /* The current display spectrum, `points` (1-512) bytes picked from UHSDR's
  * 512, low frequency first, the full span centred; any rate, never waits.
  * Returns points, or 0 before the first FFT.  CAT 0x39's and the open
