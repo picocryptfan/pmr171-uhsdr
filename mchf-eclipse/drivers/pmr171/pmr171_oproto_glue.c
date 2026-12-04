@@ -6,6 +6,7 @@
 #include "pmr171_aprs_glue.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_oproto_glue.h"
+#include "pmr171_fwupdate_glue.h"
 #include "pmr171_nb.h"
 #include "pmr171_lmsnr.h"
 #include "pmr171_notch.h"
@@ -1027,6 +1028,13 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
 #endif
         if (e) { send_error((uint8_t)e, m->type, seq); break; }
         reply_send(m, seq);                 /* the frame as it goes; PACKET again when it is sent */
+        break;
+    }
+    case OP_FW_UPDATE: {                    /* the restart into the USB updater: answered at once, the confirm on the radio */
+        if (!Pmr171Oproto_InControl((int)(P - ports))) { send_error(OPE_LISTEN_ONLY, m->type, seq); break; }
+        struct oproto_msg a = { .type = OP_FW_UPDATE_STATE };
+        a.u.fw_update.answer = Pmr171Update_Request(&a.u.fw_update.why);
+        reply_send(&a, seq);
         break;
     }
     case OP_TIME_SET:                       /* the app's UTC into the time base; no answer */

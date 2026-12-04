@@ -25,4 +25,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg);
  * the main screen is up with no list, panel or typing over it). */
 void Pmr171UiApps_Poll(bool home_free);
 
+void Pmr171UiApps_ShowBox(const char *const *lines, unsigned n);   /* the firmware update's confirm */
+void Pmr171UiApps_Restore(void);   /* the confirm gone: the screen under it again */
+
 #endif

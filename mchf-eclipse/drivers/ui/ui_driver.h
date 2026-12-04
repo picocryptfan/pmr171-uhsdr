@@ -194,6 +194,7 @@ void UiDriver_DebugInfo_DisplayEnable(bool enable);
 
 void UiDriver_ChangeTuningStep(uchar is_up);
 void UiDriver_UpdateDisplayAfterParamChange(void);
+void UiDriver_SaveForRestart(void);   /* the power-off save, for the firmware update's restart */
 void UiDriver_UpdateDemodSpecificDisplayAfterParamChange(void);
 void UiDriver_SetDemodMode(uint8_t new_mode);
 
