@@ -451,9 +451,9 @@ static void panel_set(unsigned i)
 /* The band list or the Modes list, as the mockup's drawPop for a list. At most
  * LIST_VIS rows show, from y 56 (below the frequency) to the key bar at 224: a longer
  * list scrolls a row at a time. Opened: the whole list; a row move: the two rows that
- * changed, each cleared, upper first, and the row under them, since a row's text cell (16 px) runs
- * 2 px into the next row (14 px); a scroll or a jump: every row, over a cleared area. */
-#define LIST_RH  14   /* the font's 16 px cell runs 2 px into the next row's blank top: no ink covered */
+ * changed, each cleared, upper first; a scroll or a jump: every row, over a cleared area. A row
+ * is the font's 16 px cell, so no fill or print reaches into the next row. */
+#define LIST_RH  16   /* the font's 16 px cell: each row's fill and print stay inside it */
 #define LIST_VIS ((224 - 56 - 22) / LIST_RH)
 static int list_top;   /* the first row shown */
 
@@ -483,13 +483,11 @@ static void draw_list(void)
         if (top == top0 && hi - lo == 1)
         {
             /* each of the two cleared first: its text changes weight, so is not drawn over in place */
-            const int fh = Pmr171Font_Height(P171_FONT_14);
+            const int fh = rh;
             UiLcdHy28_DrawFullRect(x + 2, yb + 18 + lo * rh, fh, w - 4, col(lo == st.row ? c->ambd : c->panel));
             list_row(c, lo, x, yb, w, rh);
             UiLcdHy28_DrawFullRect(x + 2, yb + 18 + hi * rh, fh, w - 4, col(hi == st.row ? c->ambd : c->panel));
             list_row(c, hi, x, yb, w, rh);
-            if (hi + 1 < top + v)
-                list_row(c, hi + 1, x, yb, w, rh);
             list_drawn = st.row;
             return;
         }
@@ -538,8 +536,7 @@ static void uncover(void)
 {
     list_drawn = -1;
     Pmr171MainView_Popup(false);
-    Pmr171MainView_DrawFrame();
-    Pmr171MainView_SMeterScale();
+    Pmr171MainView_DrawFrame();   /* the scale with it, once, as a normal start draws it */
     Pmr171MainView_Refresh();
     UiDriver_FrequencyUpdateLOandDisplay(true);
     UiSpectrum_Init();
@@ -560,7 +557,9 @@ static void apply(unsigned key, uint8_t kind, int arg)
     st.mode_now = (uint8_t)Pmr171ModeKey_Now();
     const uk_out_t o = kind == 2u ? uk_double(&st, key, arg) : uk_press(&st, key, kind == 1u, arg);
     UiDriver_LcdBlankingStartTimer();
-    if (o.closed == 1 || o.closed == 3)
+    if (uk_covered(&st) && Pmr171UiModes_Up())
+        Pmr171UiModes_Cover();   /* a mode's screen closes (and uncovers) before the list or panel draws, not after: nothing of the list under its clear */
+    else if (o.closed == 1 || o.closed == 3)
         uncover();
     else if (o.closed == 2)
         UiDriver_FrequencyUpdateLOandDisplay(true);
@@ -646,7 +645,7 @@ void Pmr171UiKeys_Poll(void)
                 menu_key(k, l, a);
             continue;
         }
-        if (Pmr171UiModes_Up() && !Pmr171UiApps_Up() && !Pmr171UiModes_Key(k, l, a))
+        if (Pmr171UiModes_Up() && !Pmr171UiApps_Up() && !uk_covered(&st) && !Pmr171UiModes_Key(k, l, a))
             continue;   /* the text or FT8 screen's own key (pmr171_uimodes_glue.c); else its main-screen job */
         if (Pmr171UiApps_Up())
         {
@@ -658,6 +657,8 @@ void Pmr171UiKeys_Poll(void)
             continue;   /* a link's accept, refusal or take-back: the link code checks the press */
 #endif
         apply(k, kind, a);
+        if (uk_covered(&st))
+            Pmr171UiModes_Cover();   /* the list or panel the key opened shows over a mode's screen, and takes its keys */
         pressed = true;
     }
     st.bar_always = pmr171_key_labels;

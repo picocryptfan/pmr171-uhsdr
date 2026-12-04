@@ -3,5 +3,7 @@
 #define PMR171_RELEASE_H
 #ifdef PMR171_BOARD
 #define PMR171_RELEASE_NAME "dev"
+#define PMR171_FIRMWARE_TITLE "OpenPMR"   /* the boot screen's title: the firmware's name */
+#define PMR171_PROJECT_URL "github.com/picocryptfan/openpmr"   /* the boot screen's link */
 #endif
 #endif

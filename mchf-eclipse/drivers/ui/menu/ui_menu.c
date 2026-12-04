@@ -673,7 +673,7 @@ const char* UiMenu_GetSystemInfo(uint32_t* m_clr_ptr, int info_item)
     case INFO_FW_VERSION:
     {
 #ifdef PMR171_BOARD
-        snprintf(out,32, "%s U%s", Pmr171_FirmwareName(), UHSDR_VERSION+4);   /* the release name, UHSDR's version beside it */
+        snprintf(out,32, "%s", Pmr171_FirmwareName());   /* our release name only; UHSDR's version is the Based on row */
 #else
   		#ifdef OFFICIAL_BUILD
   		  #ifdef IS_SMALL_BUILD
@@ -743,9 +743,20 @@ const char* UiMenu_GetSystemInfo(uint32_t* m_clr_ptr, int info_item)
     break;
     case INFO_LICENCE:
     {
+#ifdef PMR171_BOARD
+        snprintf(out,32, "GPLv3, no warranty");   /* the text: COPYING in the source archive (the row's help) */
+#else
         snprintf(out,32, "%s", UHSDR_LICENCE);
+#endif
     }
     break;
+#ifdef PMR171_BOARD
+    case INFO_PMR171_BASED:
+    {
+        snprintf(out,32, "UHSDR %s", UHSDR_VERSION+4);
+    }
+    break;
+#endif
 
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
     case INFO_PMR171_BT_FAMILY:     // btmod's family byte (enum bt_family), not stored

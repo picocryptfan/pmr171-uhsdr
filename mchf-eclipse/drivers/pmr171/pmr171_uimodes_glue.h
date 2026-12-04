@@ -11,5 +11,6 @@ void Pmr171UiModes_Char(char c);              /* a decoder's character: any cont
 _Bool Pmr171UiModes_Up(void);                 /* the text or FT8 screen covers the main view */
 _Bool Pmr171UiModes_TakesTurn(void);          /* the knob picks a decode, never tunes */
 _Bool Pmr171UiModes_Key(unsigned key, _Bool is_long, int arg);   /* true: the key does its main-screen job too */
+void Pmr171UiModes_Cover(void);              /* a list or panel opened over the screen: it closes until they do */
 void Pmr171UiModes_Poll(_Bool home_free);     /* the main loop, from Pmr171UiKeys_Poll */
 #endif

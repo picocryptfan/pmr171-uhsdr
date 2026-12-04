@@ -507,6 +507,10 @@ static void close_screen(void)
     UiLcdHy28_DrawFullRect(0, 0, 240, W, Black);
     Pmr171UiKeys_Uncover();
 }
+void Pmr171UiModes_Cover(void)
+{
+    if (up) close_screen();
+}
 static void init_once(void)
 {
     if (ready)
@@ -540,6 +544,7 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
     s.max_scroll = (uint8_t)um_text_max_scroll(&txt, TEXT_ROWS);
     if (s.home == UM_H_FDV) s.max_scroll = fdv.n > FDV_ROWS ? (uint8_t)(fdv.n - FDV_ROWS) : 0u;
     s.lines = Pmr171Js8Ui_On() ? (uint8_t)Pmr171Js8Ui_Lines() : Pmr171WsprUi_On() ? (uint8_t)Pmr171WsprUi_Lines() : ft_n;   /* WSPR: sel is the top row shown */
+    s.knob_tunes = (uint8_t)(s.home == UM_H_FT8 && Pmr171WsprUi_On());
     const uint8_t sort_was = s.sort, odd_was = s.odd;
     const um_out_t o = um_press(&s, key, is_long, arg);
     if (s.odd != odd_was && Pmr171Js8Ui_On()) { s.odd = odd_was; s.msg = "JS8 has no even or odd slots"; }   /* A/B: FT8's */

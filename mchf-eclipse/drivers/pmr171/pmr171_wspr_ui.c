@@ -32,7 +32,7 @@ static uint8_t n_h;
 static uint32_t gen_l = 0xFFFFFFFFu;
 static uint16_t shown_bar = 0xFFFFu, line_n;
 static char shown_strip[40], shown_line[48];
-static const um_pair_t bar[] = { { "\xE2\x96\xB2\xE2\x96\xBC", "scroll" }, { "MENU", "hold: apps" } };   /* ▲▼; receive only */
+static const um_pair_t bar[] = { { "knob", "tune" }, { "\xE2\x96\xB2\xE2\x96\xBC", "scroll" }, { "MENU", "hold: apps" } };   /* ▲▼; receive only */
 
 static const mv_colours_t *C(void) { const mv_layout_t *m = Pmr171MainView_Layout(); return m ? m->col : NULL; }
 static uint16_t col(uint32_t rgb) { return mv_rgb565(rgb); }
