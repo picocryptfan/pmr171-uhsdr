@@ -232,7 +232,7 @@ void Pmr171MainView_SMeterScale(void)
     const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y;
     UiLcdHy28_DrawFullRect(m->smeter.x, y, m->smeter.h, m->smeter.w, Black);
     Pmr171Font_Print(m->smeter.x, text_top(y, m->smeter.h, 21, MV_F_SCALE), "S", C(dim), Black, MV_F_SCALE);   /* baseline 48, the frequency's */
-    const uint16_t ly = text_top(y, m->smeter.h, 11, MV_F_SCALE);   /* the labels' baseline 38 */
+    const uint16_t ly = text_top(y, m->smeter.h, 11, MV_F_SCALE);   /* the font's ascent 13 is over 11, so the cell sits at the band's top: baseline y + 13 (row 40), the digits end on y + 12 */
     int last_end = -1;
     for (size_t i = 0; i < sizeof scale / sizeof scale[0]; i++)
     {
@@ -245,7 +245,7 @@ void Pmr171MainView_SMeterScale(void)
             Pmr171Font_Print(lx, ly, scale[i].s, col(scale[i].dbm > -73 ? MV_RED : MV_DIM), Black, MV_F_SCALE);
             last_end = lx + tw;
         }
-        UiLcdHy28_DrawFullRect(xx > 319 ? 319 : xx, y + 12, 2, 1, C(faint));
+        UiLcdHy28_DrawFullRect(xx > 319 ? 319 : xx, y + 13, 1, 1, C(faint));   /* the tick: y + 13 (row 40), between the digits and the bar at y + 14 */
     }
     s_last[0] = 0;
     Pmr171MainView_SMeter(0);
