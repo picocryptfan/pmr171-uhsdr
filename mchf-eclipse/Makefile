@@ -227,7 +227,6 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
 	$(PMR171_FW)/spidma/spidma.c \
 	$(PMR171_FW)/rxpanel/rxpanel.c \
 	$(PMR171_FW)/rxpanel/cwpanel.c \
-	$(PMR171_FW)/rxpanel/specfloor.c \
 	$(PMR171_FW)/channel/channel_manager.c
   INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/cat -I$(PMR171_FW)/rxpanel -I$(PMR171_FW)/spidma -I$(PMR171_FW)/channel -I$(PMR171_FW)/power
   ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))

@@ -1504,8 +1504,7 @@ static float32_t  UiSpectrum_ScaleFFTValue(const float32_t value, float32_t* min
 }
 
 #ifdef PMR171_BOARD
-#include "specfloor.h"
-#define PMR171_SCOPE_FLOOR 5.0f   /* rows above the scope's bottom the AGC puts the columns' lower quartile */
+#define PMR171_SCOPE_FLOOR 5.0f   /* rows above the scope's bottom the AGC puts the lowest bin */
 #endif
 static void UiSpectrum_ScaleFFT(float32_t dest[], float32_t source[], float32_t* min_p )
 {
@@ -1577,6 +1576,28 @@ static void UiSpectrum_ScaleFFT2SpectrumWidth(float32_t samples[], uint16_t from
     while(idx_new < to_len);
 }
 
+#ifdef PMR171_BOARD
+/* Each screen column its own bins: the strongest of the bins it covers, never a
+ * blend or a repeated pixel. Times the bins per column, so the scale stays the one
+ * db_scale was set for (the summing downscale above). In place: column c reads
+ * bins from c * from_len / to_len >= c on, so never one already written. */
+static void UiSpectrum_Pmr171MaxBins(float32_t samples[], uint16_t from_len, uint16_t to_len)
+{
+    const float32_t gain = (float32_t)from_len / (float32_t)to_len;
+    for (uint32_t c = 0; c < to_len; c++)
+    {
+        const uint32_t a = c * from_len / to_len;
+        uint32_t b = ((c + 1u) * from_len + to_len - 1u) / to_len;
+        if (b > from_len) { b = from_len; }
+        float32_t m = samples[a];
+        for (uint32_t k = a + 1u; k < b; k++)
+        {
+            if (samples[k] > m) { m = samples[k]; }
+        }
+        samples[c] = m * gain;
+    }
+}
+#endif
 
 // Spectrum Display code rewritten by C. Turner, KA7OEI, September 2014, May 2015
 // Waterfall Display code written by C. Turner, KA7OEI, May 2015 entirely from "scratch"
@@ -1715,17 +1736,15 @@ static void UiSpectrum_RedrawSpectrum()
     		// we could let it run as soon as last FFT_Samples read has been done here
     		UiSpectrum_ScaleFFT(sd.FFT_Samples,sd.FFT_AVGData,&min1);
 
-#ifdef PMR171_BOARD
-    		/* each column the strongest of its bins; the floor from those columns' lower quartile,
-    		 * not the lowest raw bin (the stop-band bins at the edges would lift the band to white) */
-    		min1 = specfloor_maxbins(sd.FFT_Samples, sd.spec_len, slayout.scope.w);
-#else
     		if (sd.spec_len != slayout.scope.w)
     		{
     			// in place downscaling (!)
+#ifdef PMR171_BOARD
+    			UiSpectrum_Pmr171MaxBins(sd.FFT_Samples,sd.spec_len, slayout.scope.w);
+#else
     			UiSpectrum_ScaleFFT2SpectrumWidth(sd.FFT_Samples,sd.spec_len, slayout.scope.w);
-    		}
 #endif
+    		}
 
     		// Adjust the sliding window so that the lowest signal is always black
     #ifdef PMR171_BOARD
