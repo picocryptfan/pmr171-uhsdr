@@ -65,7 +65,7 @@ const MenuDescriptor topGroup[] UHSDR_MENU_ROM =
     { MENU_TOP, MENU_GROUP, MENU_MEN2TOUCH, NULL, "Touchscreen via Menu", UiMenuDesc("All functions which are available by touchscreen here are available as menu selectables") },
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
     { MENU_TOP, MENU_GROUP, MENU_BLUETOOTH, NULL, "Bluetooth", UiMenuDesc("The Bluetooth module: its volumes, mic level and the family it answered as") },
-    { MENU_TOP, MENU_GROUP, MENU_PMR171_SET, NULL, "PMR-171 Lights and Fan", UiMenuDesc("The stock SET menu's KEY-LED, LED_BRIGHTNESS, BACKLIGHT, FAN-EN-TEMP and FAN-AUTO") },
+    { MENU_TOP, MENU_GROUP, MENU_PMR171_SET, NULL, "PMR-171 Settings", UiMenuDesc("The radio's own settings: lights, fan, FT8 and the other digital modes, GPS, tuner, APRS, encryption and hopping") },
 #endif
     { MENU_TOP, MENU_GROUP, MENU_SYSINFO, NULL, "System Info", UiMenuDesc("Lists various system info values") },
     { MENU_TOP, MENU_GROUP, MENU_DEBUG, NULL, "Debug/Exper. Settings", UiMenuDesc("As the name says, contains debug or expert settings usually not relevant for operating the mcHF") },
@@ -498,6 +498,9 @@ const MenuDescriptor infoGroup[] UHSDR_MENU_ROM =
     { MENU_SYSINFO, MENU_INFO, INFO_FLASH, NULL,"Flash Size (kB)", UiMenuDesc("flash size of MCU") },
     { MENU_SYSINFO, MENU_INFO, INFO_RAM, NULL,"RAM Size (kB)", UiMenuDesc("RAM size of MCU") },
     { MENU_SYSINFO, MENU_INFO, INFO_FW_VERSION, NULL,"Firmware", UiMenuDesc("firmware version") },
+#ifdef PMR171_BOARD
+    { MENU_SYSINFO, MENU_INFO, INFO_PMR171_BASED, NULL,"Based on", UiMenuDesc("The open firmware this one is built on, and its version") },
+#endif
     { MENU_SYSINFO, MENU_INFO, INFO_BUILD, NULL,"Build", UiMenuDesc("firmware: timestamp of building") },
     { MENU_SYSINFO, MENU_INFO, INFO_BL_VERSION, NULL,"Bootloader", UiMenuDesc("bootloader version") },
     { MENU_SYSINFO, MENU_INFO, INFO_RFBOARD, NULL,"RF Board", UiMenuDesc("Displays the detected RF Board hardware identification.") },
@@ -505,7 +508,11 @@ const MenuDescriptor infoGroup[] UHSDR_MENU_ROM =
     { MENU_SYSINFO, MENU_INFO, INFO_CODEC_TWINPEAKS, NULL,"Audio Codec Twinpeaks Corr.", UiMenuDesc("In some cases the audio codec needs to be restarted to produce correct IQ. The IQ auto correction detects this. If this fixes the problem, Done is displayed, Failed otherwise") },
     { MENU_SYSINFO, MENU_INFO, INFO_VBAT, NULL,"Backup RAM Battery", UiMenuDesc("Battery Support for Backup RAM present?") },
     { MENU_SYSINFO, MENU_INFO, INFO_RTC, NULL,"Real Time Clock", UiMenuDesc("Battery Supported Real Time Clock present?") },
+#ifdef PMR171_BOARD
+    { MENU_SYSINFO, MENU_INFO, INFO_LICENCE, NULL,"Licence", UiMenuDesc("GPLv3, no warranty; the licence text is COPYING in the source archive") },
+#else
     { MENU_SYSINFO, MENU_INFO, INFO_LICENCE, NULL,"FW license", UiMenuDesc("Display license of firmware") },
+#endif
     { MENU_SYSINFO, MENU_INFO, INFO_HWLICENCE, NULL,"HW license", UiMenuDesc("Display license of hardware") },
 
     { MENU_SYSINFO, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }

@@ -66,6 +66,9 @@ enum MENU_INFO_ITEM
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
     INFO_PMR171_BT_FAMILY,      // last, so the info numbers before it stay
 #endif
+#ifdef PMR171_BOARD
+    INFO_PMR171_BASED,          // the credit: UHSDR and its version
+#endif
 };
 
 const char* UiMenu_GetSystemInfo(uint32_t* m_clr_ptr, int info_item);
