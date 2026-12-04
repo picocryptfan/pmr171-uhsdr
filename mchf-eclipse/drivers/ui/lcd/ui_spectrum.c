@@ -242,6 +242,7 @@ static const scope_scaling_info_t scope_scaling_factors[SCOPE_SCALE_NUM+1] =
 
 #ifdef PMR171_BOARD
 #include "pmr171_mainview_glue.h"
+#include "mainview.h"   // mv_wf_colour_rows
 #include "pmr171_power_glue.h"
 #include "pmr171_font.h"
 #define SCOPE_BG (Pmr171MainView_Scope()->bg)   // the main view's panel colour
@@ -1262,8 +1263,9 @@ static void UiSpectrum_DrawWaterfall()
 
     // Contrast:  100 = 1.00 multiply factor:  125 = multiply by 1.25 - "sd.wfall_contrast" already converted to 100=1.00
 #ifdef PMR171_BOARD
-    // the mockup's PAL mapping: a column's colour is its trace height in the scope, bottom 0, top the last colour
-    arm_scale_f32(sd.FFT_Samples, (float32_t)(NUMBER_WATERFALL_COLOURS - 1) / (float32_t)(sd.scope_size > 2 ? sd.scope_size - 2 : 1), sd.FFT_Samples, sd.spec_len);
+    // the mockup's PAL mapping: a column's colour is its trace height in the scope, bottom 0, top the last colour;
+    // the waterfall-only view (no scope) measures it against the default view's scope, not 1 row (all white)
+    arm_scale_f32(sd.FFT_Samples, (float32_t)(NUMBER_WATERFALL_COLOURS - 1) / (float32_t)mv_wf_colour_rows(sd.scope_size, slayout.wfall.h), sd.FFT_Samples, sd.spec_len);
 #else
     arm_scale_f32(sd.FFT_Samples, sd.wfall_contrast, sd.FFT_Samples, sd.spec_len);
 #endif
