@@ -673,6 +673,10 @@ static uint8_t  USBD_CDC_DataIn (USBD_HandleTypeDef *pdev, uint8_t epnum)
   if(pdev->pClassData != NULL)
   {
 
+    /* the transfer is done: clear TxState first, or the next chunk's
+     * USBD_CDC_TransmitPacket sees it busy, the chunk is dropped and the port's
+     * sending stops for good (any reply over one 64-byte packet) */
+    hcdc->TxState = 0;
     hcdc->TxState = ((USBD_CDC_ItfTypeDef *)&USBD_Interface_fops_FS)->DataIn(pdev);
 
     return USBD_OK;
