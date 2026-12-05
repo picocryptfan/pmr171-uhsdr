@@ -74,7 +74,7 @@ void Pmr171Lights_Poll(void)
     int16_t t;
     /* off until the first reading (about 0.3 s) in receive; full in TX before it, on a
      * failed sensor, or when none comes within LIGHTS_FAN_WAIT_MS (fan-quiet) */
-    const int have = Pmr171Meters_PaTempC(&t);
+    const int have = Pmr171Meters_FanTempC(&t);
     int16_t temp = lights_fan_temp(have, have ? t : 0, Pmr171Meters_PaTempFailed(),
                                    ts.txrx_mode == TRX_MODE_TX, now - fan_t0);
     fan_level = lights_fan_step(&fan, temp, pmr171_fan_temp, pmr171_fan_auto != 0);

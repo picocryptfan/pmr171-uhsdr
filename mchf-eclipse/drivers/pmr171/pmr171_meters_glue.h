@@ -20,6 +20,8 @@ int Pmr171Meters_UpdatePowerAndVSWR(void);
 /* The PA temperature in degC; false: unknown (no reading yet, or out of range).
  * The fan rule takes this. */
 int Pmr171Meters_PaTempC(int16_t *deg_c);
+/* the fan rule's PA temperature: the early reading until the first average */
+int Pmr171Meters_FanTempC(int16_t *deg_c);
 /* true when the PA temperature was converted and failed (not just not yet) */
 int Pmr171Meters_PaTempFailed(void);
 
