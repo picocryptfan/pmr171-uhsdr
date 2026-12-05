@@ -11,7 +11,8 @@ _estack = ORIGIN(dtcm) + LENGTH(dtcm);
 SECTIONS
 {
     .isr_vector : { KEEP(*(.isr_vector)) } > itcm
-    .text : { *(.text*) *(.rodata*) . = ALIGN(4); } > itcm
+    .text : { *(.text*) . = ALIGN(4); } > itcm
+    .rodata : { *(.rodata*) . = ALIGN(4); } > itcm   /* apart from .text: the layout check disassembles code only */
     .ARM.exidx : { *(.ARM.exidx*) } > itcm
     _sidata = LOADADDR(.data);
     .data : { . = ALIGN(4); _sdata = .; *(.data*) . = ALIGN(4); _edata = .; } > dtcm AT> itcm
