@@ -511,6 +511,13 @@ void Pmr171UiModes_Cover(void)
 {
     if (up) close_screen();
 }
+/* UHSDR's decoder text line, FreeDV SNR and BER and the snap box sit at its own layout's places,
+ * which lie over our main view, a mode's screen and every list or panel; our screens show the
+ * text and status themselves. They draw only with none of those up (screen-fixes) */
+bool Pmr171UiModes_LegacyFree(void)
+{
+    return !up && !ts.menu_mode && !Pmr171MainView_Active() && !Pmr171UiKeys_Covers();
+}
 static void init_once(void)
 {
     if (ready)
