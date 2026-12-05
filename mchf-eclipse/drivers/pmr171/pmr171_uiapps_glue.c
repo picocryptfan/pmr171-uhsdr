@@ -902,7 +902,7 @@ static void home(void)
  * is up Pmr171UiApps_Up() is true, so nothing behind it draws (the spectrum, the main view's parts
  * and the mode screens hold, as under the Apps grid) and only its seconds line changes. ▶ says yes,
  * any other key no, 30 s no (pmr171_fwupdate_glue.c); the screen under it comes back whole. */
-static bool fu_up, fu_from_set;
+static bool fu_up, fu_from_set, fu_serial;
 static uint32_t fu_ms;
 static unsigned fu_secs;
 static char fu_who[48];
@@ -944,7 +944,7 @@ static void fu_page_draw(void)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->bg), fg = col(c->fg);
-    const char *const *l = fu_from_set ? fu_apps_lines : fu_link_lines;
+    const char *const *l = fu_serial ? fu_serial_lines : fu_from_set ? fu_apps_lines : fu_link_lines;
     rect(0, 0, W, FU_LEFT_Y, bg);
     fu_centre(30, fu_title, fg, bg, F17B);
     fu_centre(64, fu_who, fg, bg, F11);
@@ -983,6 +983,12 @@ void Pmr171UiApps_UpdateAsk(void)
         banded(0, 240, fu_page_draw);
 }
 
+void Pmr171UiApps_UpdateAskSerial(void)
+{
+    fu_serial = true;
+    Pmr171UiApps_UpdateAsk();
+}
+
 void Pmr171UiApps_UpdateGo(void)
 {
     if (C() != NULL)
@@ -993,6 +999,7 @@ void Pmr171UiApps_UpdateGo(void)
 void Pmr171UiApps_Restore(void)
 {
     fu_up = false;
+    fu_serial = false;
     if (up)
     {
         draw();
