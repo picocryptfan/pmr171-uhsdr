@@ -242,7 +242,7 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     SRC += $(PMR171_FW)/cryptdata/cryptdata.c $(PMR171_FW)/cryptlink/cryptlink.c $(PMR171_FW)/rng/rng.c $(PMR171_FW)/hop/hop.c $(PMR171_FW)/hop/hopsync.c $(PMR171_FW)/hop/hoprun.c   # sealed data on the packet paths (crypt-glue)
     INC_DIRS += -I$(PMR171_FW)/cryptdata -I$(PMR171_FW)/cryptlink -I$(PMR171_FW)/rng -I$(PMR171_FW)/hop
     SRC += drivers/pmr171/pmr171_oproto_glue.c $(PMR171_FW)/oproto/oproto.c $(PMR171_FW)/rtsrule/rtsrule.c $(PMR171_FW)/opctl/opctl.c $(PMR171_FW)/packet/kiss.c $(PMR171_FW)/packet/kissport.c   # the open protocol on USB; KISS beside it
-    SRC += drivers/pmr171/pmr171_chan_glue.c $(PMR171_FW)/chanstore/chanstore.c $(PMR171_FW)/chanstore/chanimport.c $(PMR171_FW)/calib/calib.c $(PMR171_FW)/memmap/memmap.c   # channels in sectors 12-13, MEM
+    SRC += drivers/pmr171/pmr171_chan_glue.c $(PMR171_FW)/chanstore/chanstore.c $(PMR171_FW)/chanstore/chanimport.c $(PMR171_FW)/calib/calib.c $(PMR171_FW)/memmap/memmap.c drivers/pmr171/pmr171_chansets_glue.c $(PMR171_FW)/chansets/chansets.c   # channels in sectors 12-13, MEM, the channel sets
     SRC += drivers/pmr171/pmr171_chanui_glue.c $(PMR171_FW)/chanui/chanui.c $(PMR171_FW)/scan/scan.c   # channel mode, memory and band scan
     SRC += drivers/pmr171/pmr171_fm_glue.c $(PMR171_FW)/fmchip/fmchip.c   # broadcast FM, the RDA5807-class chip on the expander bus
     INC_DIRS += -I$(PMR171_FW)/fmchip
@@ -286,7 +286,7 @@ $(JS8_TAB): $(PMR171_FW)/../tools/js8/gen_tables.py
     INC_DIRS += -iquote $(PMR171_FW)/fsk   # our fsk.h ahead of FreeDV's (drivers/freedv/fsk.h, found there first by its own files)
     SRC += drivers/pmr171/pmr171_aprs_glue.c $(PMR171_FW)/packet/beacon.c $(PMR171_FW)/packet/aprs.c   # APRS sending: beacons and link frames on FM
     INC_DIRS += -I$(PMR171_FW)/decrx -I$(PMR171_FW)/fsk -I$(PMR171_FW)/navtex -I$(PMR171_FW)/dsc -I$(PMR171_FW)/hell -I$(PMR171_FW)/packet -I$(PMR171_FW)/sstv -I$(PMR171_FW)/wefax
-    INC_DIRS += -I$(PMR171_FW)/menuwalk -I$(PMR171_FW)/oproto -I$(PMR171_FW)/rtsrule -I$(PMR171_FW)/opctl -I$(PMR171_FW)/chanstore -I$(PMR171_FW)/calib -I$(PMR171_FW)/memmap -I$(PMR171_FW)/chanui -I$(PMR171_FW)/scan
+    INC_DIRS += -I$(PMR171_FW)/menuwalk -I$(PMR171_FW)/oproto -I$(PMR171_FW)/rtsrule -I$(PMR171_FW)/opctl -I$(PMR171_FW)/chanstore -I$(PMR171_FW)/calib -I$(PMR171_FW)/memmap -I$(PMR171_FW)/chanui -I$(PMR171_FW)/chansets -I$(PMR171_FW)/scan
   endif
 endif
 

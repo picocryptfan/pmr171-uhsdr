@@ -51,7 +51,7 @@ static const uint16_t tx_ids[] = {
 /* Actions the link never runs: config backup and restore, the serial EEPROM's resets, resets
  * and runs that need the operator at the radio.  Listed as kind 5, refused (ERROR 3). */
 static const uint16_t action_ids[] = {
-    MENU_BACKUP_CONFIG, MENU_RESTORE_CONFIG, MENU_RESTART_CODEC, CONFIG_PMR171_CHAN_IMPORT,
+    MENU_BACKUP_CONFIG, MENU_RESTORE_CONFIG, MENU_RESTART_CODEC, CONFIG_PMR171_CHAN_IMPORT, CONFIG_PMR171_CHAN_SETS,
     CONFIG_RESET_SER_EEPROM, CONFIG_RESET_SER_EEPROM_SIGNATURE, MENU_DEBUG_OSC_SI5351_PLLRESET,
     MENU_DEBUG_TWINPEAKS_CORR_RUN, CONFIG_RTC_RESET, CONFIG_RTC_START, MENU_DEBUG_CLONEOUT, MENU_DEBUG_CLONEIN,
 };

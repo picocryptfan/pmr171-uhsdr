@@ -3186,6 +3186,20 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
     }
         break;
+#ifdef PMR171_BOARD
+    case CONFIG_PMR171_CHAN_SETS: // the channel sets into their blocks, replacing them: DEFLT asks for it
+    {
+        uint8_t go = 0;
+        UiDriverMenuItemChangeUInt8(var, mode, &go, 0, 0, 10, 1);
+        txt_ptr = "press DEFLT";
+        if (go == 10)
+        {
+            UiMenu_DisplayValue("    Working", Red, pos);
+            txt_ptr = Pmr171Chan_LoadSets() ? "Done" : "Failed";
+        }
+    }
+        break;
+#endif
     case CONFIG_PMR171_FM_ON:     // broadcast FM: the lines live in pmr171_fm_glue.c
     case CONFIG_PMR171_FM_FREQ:
     case CONFIG_PMR171_FM_SEEK:

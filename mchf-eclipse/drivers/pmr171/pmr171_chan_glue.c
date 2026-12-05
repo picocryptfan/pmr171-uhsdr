@@ -33,6 +33,7 @@ _Static_assert(CHAN_EXT_SIZE == CHANSTORE_EXT_SIZE, "channel_manager's ext is th
 static struct chanstore cs;
 static bool cs_open;
 static bool cs_closed;            /* three faults in a row at boot: not opened */
+static bool first_start;          /* no store of ours at this boot: the channel sets go in */
 static const char *note;           /* for the screen, once */
 static uint16_t import_skipped;    /* records out of range at the last import */
 static struct { uint16_t idx; chan_record_t rec; } waiting[CHAN_WAIT];
@@ -112,8 +113,10 @@ void Pmr171Chan_Init(void)
         return;
     if (chanstore_readonly(&cs))
         note = "CH STORE READ ONLY";             /* another layout: kept, saves refused */
-    if (chanstore_import_ok(&cs))                /* only when neither sector holds our magic */
+    if (chanstore_import_ok(&cs)) {              /* only when neither sector holds our magic */
+        first_start = true;
         (void)import_stock();
+    }
     (void)chanstore_service(&cs, may_erase());   /* boot: an erase left from the last session */
 }
 
@@ -216,6 +219,11 @@ void Pmr171Chan_PowerOff(void)
         return;
     flush(true);
     (void)chanstore_service(&cs, true);
+}
+
+int Pmr171Chan_FirstStart(void)
+{
+    return first_start ? 1 : 0;
 }
 
 uint16_t Pmr171Chan_ImportSkipped(void)
