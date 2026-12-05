@@ -991,7 +991,17 @@ void Pmr171UiApps_UpdateGo(void)
 void Pmr171UiApps_Restore(void)
 {
     fu_up = false;
-    if (up) { draw(); return; }
+    if (up)
+    {
+        draw();
+        if (s.view != UA_V_NONE && s.view != UA_V_LINKED)
+        {   /* the key line as Pmr171UiApps_Key leaves it after a page draw */
+            bottom_on = true;
+            bottom_ms = UK_BAR_MS;
+            bottom_keys();
+        }
+        return;
+    }
     Pmr171MainView_Hide(false);
     UiLcdHy28_DrawFullRect(0, 0, 240, W, Black);
     Pmr171UiKeys_Uncover();
