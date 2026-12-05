@@ -399,6 +399,7 @@ enum
     CONFIG_PMR171_HOP, CONFIG_PMR171_HOP_SET, CONFIG_PMR171_HOP_START, CONFIG_PMR171_HOP_END, CONFIG_PMR171_HOP_STEP, CONFIG_PMR171_HOP_MEM_FIRST,   // the hop rows (hop-glue)
     CONFIG_PMR171_HOP_MEM_LAST, CONFIG_PMR171_HOP_RATE, CONFIG_PMR171_HOP_PATTERN, CONFIG_PMR171_HOP_TIME, CONFIG_PMR171_HOP_HOLD,
     CONFIG_PMR171_SAT_LIST,   // the satellites' next passes (sat-2), after the rest
+    CONFIG_PMR171_CHAN_SETS,  // the channel sets (chansets-1), after the rest
 #endif
 #endif
     // PMR-171: the CW beacon (full image) and Koch (both images) rows, after the rest so no earlier id moves

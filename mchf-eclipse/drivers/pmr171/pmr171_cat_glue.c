@@ -713,6 +713,7 @@ void Pmr171Cat_Init(void)
 #ifdef PMR171_BOARD
     Pmr171Chan_Init();
     chan_init(Pmr171Chan_Backend());
+    Pmr171Chan_FirstSets();   /* first start: the channel sets, after the stock import */
 #else
     chan_init(&chan_be);
 #endif

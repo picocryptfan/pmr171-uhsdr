@@ -21,5 +21,12 @@ const char *Pmr171Chan_Note(void);
 
 /* Records the last import skipped: frequency or mode out of range. */
 uint16_t Pmr171Chan_ImportSkipped(void);
+/* 1 when this boot found no store of ours (the first start, with or without an import). */
+int Pmr171Chan_FirstStart(void);
+/* pmr171_chansets_glue.c: after chan_init, on the first start, the region's channel sets
+ * into the free slots of their blocks. */
+void Pmr171Chan_FirstSets(void);
+/* The menu's "Load Channel Sets", asked first: the region's sets replace their blocks. 1 done, 0 not. */
+int Pmr171Chan_LoadSets(void);
 
 #endif

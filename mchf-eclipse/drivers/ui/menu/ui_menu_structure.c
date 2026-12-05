@@ -208,6 +208,9 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
 #endif
 #ifdef PMR171_CAT
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_IMPORT, NULL, "Import Channels", UiMenuDesc("Copies the stock firmware's channels in again, replacing every channel stored now. Press DEFLT to do it. Sector 14 is only read. Not during TX.") },
+#ifdef PMR171_BOARD
+    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_SETS, NULL, "Load Channel Sets", UiMenuDesc("Writes CB, marine VHF, 2 m and 70 cm, MURS and FRS/GMRS channels for the region setting into channels 801-840, 851-930 and 941-1000, replacing what those channels hold. Press DEFLT to do it. Not during TX.") },
+#endif
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_ON, NULL, "FM Radio", UiMenuDesc("Broadcast FM, 87.5-108 MHz, on the speaker. OFF at every start-up. While it is on, PTT, CAT and every other TX request is refused.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_FREQ, NULL, "FM Frequency", UiMenuDesc("100 kHz steps, wrapping at the band ends. 93.8 MHz by default; kept across restarts.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_SEEK, NULL, "FM Seek", UiMenuDesc("Turn right to seek up, left to seek down, to the next station; past a band end it wraps.") },
