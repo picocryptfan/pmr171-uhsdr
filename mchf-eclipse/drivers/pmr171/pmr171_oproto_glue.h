@@ -26,6 +26,8 @@ void Pmr171Oproto_Poll(int connected);
 void Pmr171Oproto_PassStart(void);   /* review-pf2b: a main-loop pass begins; the poll's per-pass caps reset at its next call */
 /* The link holds a key request (counted as CAT PTT, as the watchdogs expect). */
 int  Pmr171Oproto_PttActive(void);
+/* The serial update's UPDATE_STATE pushed on port (0 USB, 1 Bluetooth): the confirm closed or refused. */
+void Pmr171Oproto_UpdateState(int port, uint8_t state, uint8_t reason);
 int  Pmr171Oproto_InControl(int port);   /* the port's session holds control (FT8 sends stop when it doesn't) */
 int  Pmr171Oproto_MenuPort(void);        /* the port whose SET_VALUE or SET_STEP is running a menu row now, else -1 */
 /* A HELLO came since DTR rose: the port is ours, so DTR is no CW key and RTS no PTT. */
