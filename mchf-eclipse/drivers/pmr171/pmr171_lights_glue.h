@@ -18,4 +18,6 @@ extern uint8_t pmr171_fan_auto;   /* EEPROM_PMR171_FAN_AUTO */
 void Pmr171Lights_Tick(void);
 /* Main loop: sets up PG12 on the first call, the key light on each call, the fan rule once a second. */
 void Pmr171Lights_Poll(void);
+/* PG12 (the fan) as an output, low: from main() right after the GPIO set-up */
+void Pmr171Lights_Early(void);
 #endif

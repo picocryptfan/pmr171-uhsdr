@@ -48,6 +48,9 @@
   */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#ifdef PMR171_BOARD
+#include "pmr171_lights_glue.h"
+#endif
 #if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD)
 #include "pmr171_fault.h"
 #include "pmr171_power_glue.h"
@@ -152,6 +155,9 @@ int main(void)
   Pmr171Hb_Stage(PMR171_HB_STAGE_PERIPH);
 #endif
   MX_GPIO_Init();
+#if defined(PMR171_BOARD)
+  Pmr171Lights_Early(); // the fan's PG12 low from here, not floating until the main loop
+#endif
   MX_DMA_Init();
   MX_ADC1_Init();
   MX_ADC2_Init();
