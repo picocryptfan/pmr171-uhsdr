@@ -68,6 +68,7 @@ SECTIONS
 	   read or a store write reachable from an interrupt handler, or under 64 KB free in bank 1. */
 	.bank2_ro :
 	{
+		KEEP(*(.bank2_ro.fwprog))   /* the serial update's writer: always carried, its caller or not (fwprog) */
 		*(.bank2_ro*)
 	} > rom2
 	

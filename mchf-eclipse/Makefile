@@ -241,6 +241,8 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     INC_DIRS += -I$(PMR171_FW)/keyslot -I$(PMR171_FW)/crypt -I$(PMR171_FW)/third_party/monocypher/src -I$(PMR171_FW)/third_party/monocypher/src/optional
     SRC += $(PMR171_FW)/cryptdata/cryptdata.c $(PMR171_FW)/cryptlink/cryptlink.c $(PMR171_FW)/rng/rng.c $(PMR171_FW)/hop/hop.c $(PMR171_FW)/hop/hopsync.c $(PMR171_FW)/hop/hoprun.c   # sealed data on the packet paths (crypt-glue)
     INC_DIRS += -I$(PMR171_FW)/cryptdata -I$(PMR171_FW)/cryptlink -I$(PMR171_FW)/rng -I$(PMR171_FW)/hop
+    SRC += drivers/pmr171/pmr171_fwprog.c drivers/pmr171/fwprog/fwprog_blob.S   # the serial update's writer, carried in sectors 8-9, and its handoff (fwprog)
+    INC_DIRS += -I$(PMR171_FW)/fwwriter
     SRC += drivers/pmr171/pmr171_oproto_glue.c $(PMR171_FW)/oproto/oproto.c $(PMR171_FW)/rtsrule/rtsrule.c $(PMR171_FW)/opctl/opctl.c $(PMR171_FW)/packet/kiss.c $(PMR171_FW)/packet/kissport.c   # the open protocol on USB; KISS beside it
     SRC += drivers/pmr171/pmr171_chan_glue.c $(PMR171_FW)/chanstore/chanstore.c $(PMR171_FW)/chanstore/chanimport.c $(PMR171_FW)/calib/calib.c $(PMR171_FW)/memmap/memmap.c drivers/pmr171/pmr171_chansets_glue.c $(PMR171_FW)/chansets/chansets.c   # channels in sectors 12-13, MEM, the channel sets
     SRC += drivers/pmr171/pmr171_chanui_glue.c $(PMR171_FW)/chanui/chanui.c $(PMR171_FW)/scan/scan.c   # channel mode, memory and band scan
@@ -249,8 +251,8 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_mainview_glue.c $(PMR171_FW)/mainview/mainview.c   # the main view: layout table, strip, S-meter, key labels
     SRC += drivers/pmr171/pmr171_font.c drivers/pmr171/pmr171_font_tables.c   # the main view's antialiased text (tools/fonts/)
     INC_DIRS += -I$(PMR171_FW)/mainview
-    SRC += drivers/pmr171/pmr171_uikeys_glue.c drivers/pmr171/pmr171_modekey_glue.c $(PMR171_FW)/uikeys/uikeys.c drivers/pmr171/pmr171_uiapps_glue.c $(PMR171_FW)/uiapps/uiapps.c drivers/pmr171/pmr171_fwupdate_glue.c $(PMR171_FW)/fwupdate/fwupdate.c $(PMR171_FW)/keyscreen/keyscreen.c drivers/pmr171/pmr171_uimodes_glue.c $(PMR171_FW)/uimodes/uimodes.c   # the apps screens, our key map on the main screen, the hand mic keys
-    INC_DIRS += -I$(PMR171_FW)/uikeys -I$(PMR171_FW)/uiapps -I$(PMR171_FW)/fwupdate -I$(PMR171_FW)/uimodes -I$(PMR171_FW)/keyscreen
+    SRC += drivers/pmr171/pmr171_uikeys_glue.c drivers/pmr171/pmr171_modekey_glue.c $(PMR171_FW)/uikeys/uikeys.c drivers/pmr171/pmr171_uiapps_glue.c $(PMR171_FW)/uiapps/uiapps.c drivers/pmr171/pmr171_fwupdate_glue.c $(PMR171_FW)/fwupdate/fwupdate.c $(PMR171_FW)/fwupdate/serupd.c $(PMR171_FW)/fwwriter/fwwriter.c $(PMR171_FW)/keyscreen/keyscreen.c drivers/pmr171/pmr171_uimodes_glue.c $(PMR171_FW)/uimodes/uimodes.c   # the apps screens, our key map on the main screen, the hand mic keys
+    INC_DIRS += -I$(PMR171_FW)/uikeys -I$(PMR171_FW)/uiapps -I$(PMR171_FW)/fwupdate -I$(PMR171_FW)/fwwriter -I$(PMR171_FW)/uimodes -I$(PMR171_FW)/keyscreen
     SRC += drivers/pmr171/pmr171_lights_glue.c $(PMR171_FW)/lights/lights.c   # the SET menu's green LED and fan patterns, the fan rule
     INC_DIRS += -I$(PMR171_FW)/lights
     SRC += drivers/pmr171/pmr171_vox_glue.c $(PMR171_FW)/vox/vox.c $(PMR171_FW)/bandpull/bandpull.c   # VOX on USB audio, the OUT-BAND-EN recall rule
@@ -346,6 +348,24 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 	-I$(PMR171_FW)/usbid -I$(PMR171_FW)/meters -I$(PMR171_FW)/codec -I$(PMR171_FW)/txprotect -I$(PMR171_FW)/swrsweep -I$(PMR171_FW)/uitime -I$(PMR171_FW)/tuner -I$(PMR171_FW)/sat
 $(FIRMWARE).elf : LDFLAGS = ${LDFLAGS_H7} -T$(LINKERLOC)/arm-gcc-link_h7_pmr171.ld
 endif
+
+# The serial update's writer (drivers/pmr171/fwprog, docs/serial-update.md §1): its own link for
+# ITCM and DTCM, no libc, polled; fwprog_blob.S carries fwprog.bin in sectors 8-9.
+# tools/check-pmr171-layout.sh checks fwprog.elf (copied beside the image by tools/build-uhsdr.sh).
+FWPROG_DIR := drivers/pmr171/fwprog
+FWPROG_FW ?= ../../firmware
+FWPROG_SRC := $(FWPROG_DIR)/fwprog_main.c $(FWPROG_DIR)/fwprog_usb.c $(FWPROG_DIR)/fwprog_lcd.c \
+	$(FWPROG_FW)/fwwriter/fwwriter.c $(FWPROG_FW)/fwwriter/fwprog.c $(FWPROG_FW)/oproto/oproto.c
+FWPROG_CFLAGS := $(MACHFLAGS_H7) -std=gnu11 -Os -g -Wall -Wextra -ffreestanding -ffunction-sections -fdata-sections \
+	-fno-tree-loop-distribute-patterns -fno-common -I$(FWPROG_DIR) -I$(FWPROG_FW)/fwwriter -I$(FWPROG_FW)/oproto \
+	-Ibasesw/ovi40-h7/Drivers/CMSIS/Device/ST/STM32H7xx/Include -Ibasesw/ovi40-h7/Drivers/CMSIS/Include
+$(FWPROG_DIR)/fwprog.elf: $(FWPROG_SRC) $(wildcard $(FWPROG_DIR)/*.h) $(FWPROG_DIR)/fwprog.ld $(FWPROG_FW)/fwwriter/fwwriter.h \
+	$(FWPROG_FW)/fwwriter/fwprog.h $(FWPROG_FW)/fwwriter/fw_handoff.h $(FWPROG_FW)/oproto/oproto.h
+	$(CC) $(FWPROG_CFLAGS) -nostdlib -Wl,--gc-sections -Wl,-T,$(FWPROG_DIR)/fwprog.ld -Wl,-Map,$(FWPROG_DIR)/fwprog.map $(FWPROG_SRC) -lgcc -o $@
+$(FWPROG_DIR)/fwprog.bin: $(FWPROG_DIR)/fwprog.elf
+	$(PREFIX)arm-none-eabi-objcopy -O binary $< $@
+$(FWPROG_DIR)/fwprog_blob.o: $(FWPROG_DIR)/fwprog.bin
+FWPROG_END := 1   # an assignment ends the rule above: the tab-indented lines below are not its recipe
 
 # PMR-171 receive-only image (CONFIGFLAGS += -DPMR171_RX_ONLY): the full image with every
 # TX request refused (drivers/pmr171/pmr171_txpolicy_glue.h). The build fails unless the

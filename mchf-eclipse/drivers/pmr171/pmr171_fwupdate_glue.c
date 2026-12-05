@@ -16,6 +16,9 @@
 #include "ui_driver.h"
 #include "uikeys.h"
 #include "fwupdate.h"
+#include "serupd.h"
+#include "oproto.h"
+#include "pmr171_rfpath_glue.h"
 #include "meters.h"
 #include "pmr171_uiapps_glue.h"
 #if defined(PMR171_CAT)
@@ -23,6 +26,31 @@
 #endif
 
 static fu_t fu;
+static uint8_t su_up;        /* the confirm up is the serial update's */
+static int su_port;
+static fw_begin_t su_img;
+
+static uint32_t battery_mv(void) { return (uint32_t)pwmt.voltage * 10u; }
+
+/* UPDATE_STATE pushed to the link that asked: the confirm closed, or refused on Yes */
+static void su_tell(uint8_t state, uint8_t why)
+{
+#if defined(PMR171_CAT)
+    Pmr171Oproto_UpdateState(su_port, state, why);
+#else
+    (void)state; (void)why;
+#endif
+}
+
+/* The confirm's Yes: the writer's block from the BEGIN, then the writer (pmr171_fwprog.c). Port 0 is USB,
+ * 1 Bluetooth. Returns only when this image carries no writer: refused, no reason to give. */
+uint8_t Pmr171Update_SerialGo(const void *b, uint8_t port)
+{
+    static fw_handoff_t h;   /* 2 KB and more: not on the stack */
+    su_handoff_fill(&h, b, port == 1 ? FW_LINK_BT : FW_LINK_USB, pmr171_rfpath_model, 0, battery_mv());
+    Pmr171Update_Handoff(&h);
+    return FW_R_NONE;
+}
 
 static void env(fu_env_t *e)
 {
@@ -64,6 +92,23 @@ uint8_t Pmr171Update_Request(uint8_t *why)
     return a;
 }
 
+uint8_t Pmr171Update_SerialBegin(const void *img, int port, uint8_t *why)
+{
+    const fw_begin_t *b = img;
+    fu_env_t e;
+    env(&e);
+    uint8_t w = su_begin_why(&e, b, pmr171_rfpath_model, 0, battery_mv());
+    if (w == FW_R_NONE && fu_request(&fu, &e, HAL_GetTick(), &w) == FU_OK)
+    {
+        su_up = 1; su_port = port; su_img = *b;
+        Pmr171UiApps_UpdateAskSerial();
+        *why = FW_R_NONE;
+        return OPROTO_UPD_CONFIRM;
+    }
+    *why = w;   /* FU_BUSY: another question is up, refused with no reason */
+    return OPROTO_UPD_REFUSED;
+}
+
 int Pmr171Update_Key(unsigned key, int is_long, int arg)
 {
     if (!fu.up)
@@ -71,7 +116,18 @@ int Pmr171Update_Key(unsigned key, int is_long, int arg)
     fu_env_t e;
     env(&e);
     uint8_t why;
+    why = FW_R_NONE;
     const uint8_t k = fu_key(&fu, key == UK_LR && !is_long && arg > 0, &e, &why);
+    const uint8_t serial = su_up;
+    su_up = 0;
+    if (serial)
+    {
+        if (k == FU_K_GO)   /* the floor again, then the writer: no return when it goes */
+            why = battery_mv() < SU_FLOOR_MV ? FW_R_FLOOR : Pmr171Update_SerialGo(&su_img, (uint8_t)su_port);
+        Pmr171UiApps_Restore();
+        su_tell(k == FU_K_CANCEL ? OPROTO_UPD_IDLE : OPROTO_UPD_REFUSED, k == FU_K_CANCEL ? FW_R_NONE : why);
+        return true;
+    }
     if (k == FU_K_GO)
     {
         Pmr171UiApps_UpdateGo();   /* the last screen: what happens now, a second to read it */
@@ -87,5 +143,8 @@ void Pmr171Update_Poll(void)
     if (fu.up)
         UiDriver_LcdBlankingStartTimer();   /* the screen stays lit while the question is up */
     if (fu_poll(&fu, HAL_GetTick()))
+    {
         Pmr171UiApps_Restore();
+        if (su_up) { su_up = 0; su_tell(OPROTO_UPD_IDLE, FW_R_NONE); }
+    }
 }

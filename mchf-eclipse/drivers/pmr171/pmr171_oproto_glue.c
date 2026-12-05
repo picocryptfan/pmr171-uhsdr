@@ -29,6 +29,7 @@
 #include "keymsg.h"
 #include "pmr171_crypt_glue.h"
 #include "pmr171_sat_glue.h"
+#include "serupd.h"
 #include "gps.h"                /* after UHSDR's headers: its <stdbool.h> would change their bool */
 #include "rtsrule.h"
 #include "opctl.h"
@@ -171,6 +172,31 @@ CdcVcp_CtrlLines_t *Pmr171Oproto_RtsLines(void)
 }
 
 int Pmr171Oproto_PttActive(void)    { return ports[0].ctl.ptt || ports[1].ctl.ptt; }
+
+/* The serial update in the running app (docs/serial-update.md §4): UPDATE_GET's hash, a pass at a time */
+static su_hash_t upd_hash;
+static int upd_hash_port;
+static uint8_t upd_hash_seq;
+
+static const uint8_t *upd_flash_at(void *c, uint32_t off, uint32_t len) { (void)c; (void)len; return (const uint8_t *)(FW_APP_BASE + off); }
+
+static void upd_state_to(int port, int seq, uint8_t state, uint8_t reason, uint32_t size, const uint8_t *sha)
+{
+    if (port < 0 || port >= OP_PORTS) return;
+    struct oproto_msg a = { .type = OP_UPDATE_STATE };
+    a.u.upd_state.state = state; a.u.upd_state.reason = reason; a.u.upd_state.size = size;
+    if (sha) memcpy(a.u.upd_state.sha256, sha, 32);
+    oproto_link_send(&ports[port].link, &a, seq);
+}
+
+void Pmr171Oproto_UpdateState(int port, uint8_t state, uint8_t reason) { upd_state_to(port, -1, state, reason, 0, NULL); }
+
+static void upd_hash_poll(void)
+{
+    uint8_t out[32];
+    if (upd_hash.busy && su_hash_step(&upd_hash, upd_flash_at, NULL, SU_HASH_STEP, out) == 1)
+        upd_state_to(upd_hash_port, upd_hash_seq, OPROTO_UPD_IDLE, 0, upd_hash.size, out);
+}
 static int menu_port = -1;               /* the port changing a menu row right now */
 int Pmr171Oproto_MenuPort(void) { return menu_port; }
 int Pmr171Oproto_InControl(int port) { return inited && port >= 0 && port < OP_PORTS && ports[port].link.hello && ports[port].ctl.access == OPA_CONTROL; }
@@ -1030,6 +1056,32 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         reply_send(m, seq);                 /* the frame as it goes; PACKET again when it is sent */
         break;
     }
+    case OP_FLASH_READ: {                   /* the backup: sectors 1-9 only (the link checked the span too) */
+        if (!Pmr171Oproto_InControl((int)(P - ports))) { send_error(OPE_LISTEN_ONLY, m->type, seq); break; }
+        if (!fw_guard_range(FW_APP_BASE + m->u.flash_read.offset, m->u.flash_read.len)) { send_error(OPE_BAD_VALUE, m->type, seq); break; }
+        struct oproto_msg a = { .type = OP_FLASH_DATA };
+        a.u.flash_data.offset = m->u.flash_read.offset; a.u.flash_data.len = m->u.flash_read.len;
+        a.u.flash_data.data = (const uint8_t *)(FW_APP_BASE + m->u.flash_read.offset);
+        reply_send(&a, seq);
+        break;
+    }
+    case OP_UPDATE_GET:                     /* idle; the hash, when a size is given, over main loop passes */
+        if (!m->u.upd_get.has_size) { upd_state_to((int)(P - ports), seq, OPROTO_UPD_IDLE, 0, 0, NULL); break; }
+        if (su_hash_start(&upd_hash, m->u.upd_get.size) != 0) { send_error(OPE_BAD_VALUE, m->type, seq); break; }
+        upd_hash_port = (int)(P - ports); upd_hash_seq = seq;   /* a later GET takes over a hash under way */
+        upd_hash_poll();
+        break;
+    case OP_UPDATE_BEGIN: {                 /* the checks, then the confirm on the radio; its Yes hands off to the writer */
+        if (!Pmr171Oproto_InControl((int)(P - ports))) { send_error(OPE_LISTEN_ONLY, m->type, seq); break; }
+        fw_begin_t b;
+        b.size = m->u.upd_begin.size; memcpy(b.sha256, m->u.upd_begin.sha256, 32);
+        b.model = m->u.upd_begin.model; b.variant = m->u.upd_begin.variant; b.chunk = m->u.upd_begin.chunk;
+        memcpy(b.first, m->u.upd_begin.first, 32);
+        uint8_t why = 0;
+        const uint8_t st = Pmr171Update_SerialBegin(&b, (int)(P - ports), &why);
+        upd_state_to((int)(P - ports), seq, st, why, 0, NULL);
+        break;
+    }
     case OP_FW_UPDATE: {                    /* the restart into the USB updater: answered at once, the confirm on the radio */
         if (!Pmr171Oproto_InControl((int)(P - ports))) { send_error(OPE_LISTEN_ONLY, m->type, seq); break; }
         struct oproto_msg a = { .type = OP_FW_UPDATE_STATE };
@@ -1363,6 +1415,7 @@ void Pmr171Oproto_PassStart(void) { pass_due = true; }
 void Pmr171Oproto_Poll(int connected)
 {
     noise_poll();
+    upd_hash_poll();
     const uint32_t now = HAL_GetTick();
     if (!inited) {
         for (int i = 0; i < OP_PORTS; i++) {
