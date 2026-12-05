@@ -76,6 +76,7 @@
 #include "uhsdr_flash.h"
 #if defined(PMR171_BOARD)
 #include "pmr171_flash_guard.h"
+void Pmr171Fault_WdgKick(void);   /* pmr171_fault.c: the IWDG refresh, thread mode only */
 #endif
 
 /* Private typedef -----------------------------------------------------------*/
@@ -287,7 +288,9 @@ flashEraseOp.Banks = FLASH_BANK_1;
 #endif
 
 #if defined(PMR171_BOARD)
+Pmr171Fault_WdgKick();            /* a sector erase takes seconds: a full time-out each side */
 const HAL_StatusTypeDef hal = HAL_FLASHEx_Erase(&flashEraseOp, &sectorError);
+Pmr171Fault_WdgKick();
 return pmr171_flash_done(hal, hal != HAL_OK ? pFlash.ErrorCode : 0u, PMR171_ST_ERASE, PMR171_ST_ERASE_BUSY, sector);
 #else
 return HAL_FLASHEx_Erase(&flashEraseOp, &sectorError);
@@ -602,6 +605,7 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
      * evidence is kept as step 9 before it is issued, so a failure of the second issue can't
      * lose it; a pass turns that entry into a note. */
     pmr171_hal_sr2 = 0;
+    Pmr171Fault_WdgKick();
     const HAL_StatusTypeDef hal = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
     const bool hal_eop = (pmr171_hal_sr2 & FLASH_SR_EOP) != 0;
     retval = pmr171_flash_done(hal, hal != HAL_OK ? pFlash.ErrorCode : 0u,
@@ -631,6 +635,7 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
         {
             return HAL_ERROR;
         }
+        Pmr171Fault_WdgKick();
         const HAL_StatusTypeDef hal2 = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
         retval = pmr171_flash_done(hal2, hal2 != HAL_OK ? pFlash.ErrorCode : 0u,
                                    PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, where);

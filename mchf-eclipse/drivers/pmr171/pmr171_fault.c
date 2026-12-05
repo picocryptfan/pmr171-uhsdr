@@ -99,9 +99,24 @@ void Pmr171Fault_WdgBoot(void)
     }
 }
 
+/* The stall watchdog (watchdog-1): from the boot's first step, about 32 s, refreshed only by
+ * WdgKick. A main loop held up (an interrupt storm, a hang) restarts the radio by itself. */
+void Pmr171Fault_WdgStart(void)
+{
+#ifndef PMR171_RX_ONLY
+    IWDG1->KR = 0xCCCCu;                  /* LSI on and the count running, at the reset's 0.5 s */
+    wdg_set(WDG_LONG);                    /* then about 32 s, and a refresh */
+#endif
+}
+
+/* Thread mode only: an interrupt (a storm) never feeds it, only the boot stages, the main
+ * loop's pass and the flash steps it calls. */
 void Pmr171Fault_WdgKick(void)
 {
-    WDG_KICK();
+    if (__get_IPSR() == 0u)
+    {
+        WDG_KICK();
+    }
 }
 
 void Pmr171Fault_Reset(void)
@@ -158,6 +173,7 @@ __attribute__((used)) void Pmr171Fault_Record(const uint32_t *frame)
 void Pmr171Hb_Start(void)
 {
     Pmr171Fault_WdgBoot();
+    Pmr171Fault_WdgStart();
     const bool keep = guarded_read(&HB_WORDS[0]) == HB_MAGIC && guarded_read(&HB_WORDS[4]) == HB_FAULT;
     HB_WORDS[1] = PMR171_HB_STAGE_HAL;
     HB_WORDS[2] = 0;
