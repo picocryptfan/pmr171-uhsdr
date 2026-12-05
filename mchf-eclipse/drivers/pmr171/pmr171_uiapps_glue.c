@@ -376,13 +376,15 @@ static void set_help_draw(void)
     char line[48];
     um_span_t r[4];
     rect(0, SET_HELP, W, 224 - SET_HELP, bg);
-    /* lines 16 px apart, wrapped at a space to fit 308 px, a word wider than that cut hard:
+    /* lines 16 px apart, the first cell at SET_HELP, so a 4th line (cell y 208-223) ends above the key
+     * line at 224 in a whole-page draw too (update-confirm: it ran to 225, cut by the key line);
+     * wrapped at a space to fit 308 px, a word wider than that cut hard:
      * um_wrap moves on at least one character a row (its own loop hung here before, 3 Dec 2026) */
     const unsigned rows = um_wrap(h, 308, help_w, NULL, r, 4);
     for (unsigned n = 0; n < rows && n < 4; n++)
     {
         snprintf(line, sizeof line, "%.*s", (int)r[n].n, h + r[n].at);
-        text(6, SET_HELP + 15 + (int)n * 16, line, s.msg ? col(c->amb) : col(c->fg), bg, F11, 0);
+        text(6, SET_HELP + 13 + (int)n * 16, line, s.msg ? col(c->amb) : col(c->fg), bg, F11, 0);
     }
 }
 
