@@ -57,7 +57,10 @@ uint8_t Pmr171Update_Request(uint8_t *why)
     env(&e);
     const uint8_t a = fu_request(&fu, &e, HAL_GetTick(), why);
     if (a == FU_OK)
+    {
+        UiDriver_LcdBlankingStartTimer();   /* a dark screen lights, so the question is seen before any key answers it */
         Pmr171UiApps_UpdateAsk();
+    }
     return a;
 }
 
@@ -81,6 +84,8 @@ int Pmr171Update_Key(unsigned key, int is_long, int arg)
 
 void Pmr171Update_Poll(void)
 {
+    if (fu.up)
+        UiDriver_LcdBlankingStartTimer();   /* the screen stays lit while the question is up */
     if (fu_poll(&fu, HAL_GetTick()))
         Pmr171UiApps_Restore();
 }
