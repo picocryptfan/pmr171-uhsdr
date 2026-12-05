@@ -365,6 +365,7 @@ $(FWPROG_DIR)/fwprog.elf: $(FWPROG_SRC) $(wildcard $(FWPROG_DIR)/*.h) $(FWPROG_D
 $(FWPROG_DIR)/fwprog.bin: $(FWPROG_DIR)/fwprog.elf
 	$(PREFIX)arm-none-eabi-objcopy -O binary $< $@
 $(FWPROG_DIR)/fwprog_blob.o: $(FWPROG_DIR)/fwprog.bin
+FWPROG_END := 1   # an assignment ends the rule above: the tab-indented lines below are not its recipe
 
 # PMR-171 receive-only image (CONFIGFLAGS += -DPMR171_RX_ONLY): the full image with every
 # TX request refused (drivers/pmr171/pmr171_txpolicy_glue.h). The build fails unless the
