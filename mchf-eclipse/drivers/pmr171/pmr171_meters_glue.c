@@ -91,3 +91,8 @@ int Pmr171Meters_PaTempC(int16_t *deg_c)
 {
     return meters_pa_temp_c(Pmr171Meters_State(), deg_c);
 }
+
+int Pmr171Meters_PaTempFailed(void)
+{
+    return meters_temp_failed(Pmr171Meters_State());
+}

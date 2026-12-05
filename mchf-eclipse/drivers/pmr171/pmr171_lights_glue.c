@@ -12,10 +12,23 @@ uint8_t pmr171_fan_temp  = LIGHTS_FAN_TEMP_DEFAULT;
 uint8_t pmr171_fan_auto  = LIGHTS_FAN_AUTO_DEFAULT;
 
 static struct lights_fan fan;
-static volatile uint8_t fan_level = LIGHTS_FAN_FULL;  /* the interrupt's copy; full until a reading */
+static volatile uint8_t fan_level = LIGHTS_FAN_OFF;   /* the interrupt's copy; set on the first pass */
 static volatile uint8_t ready;                        /* PG12 set up: the tick may drive it */
 static uint32_t fan_ms;
+static uint32_t fan_t0;                               /* the first pass: the wait for a reading */
 static struct lights_key key;
+
+void Pmr171Lights_Early(void)
+{
+    GPIO_InitTypeDef g = { 0 };
+    g.Pin = PMR171_FULL_FAN_PIN;
+    g.Mode = GPIO_MODE_OUTPUT_PP;
+    g.Pull = GPIO_NOPULL;
+    g.Speed = GPIO_SPEED_FREQ_LOW;
+    __HAL_RCC_GPIOG_CLK_ENABLE();
+    GPIO_ResetBits(PMR171_FULL_FAN_PORT, PMR171_FULL_FAN_PIN);
+    HAL_GPIO_Init(PMR171_FULL_FAN_PORT, &g);
+}
 
 void Pmr171Lights_Tick(void)
 {
@@ -39,14 +52,9 @@ void Pmr171Lights_Poll(void)
 {
     uint32_t now = HAL_GetTick();
     if (!ready) {
-        GPIO_InitTypeDef g = { 0 };
-        g.Pin = PMR171_FULL_FAN_PIN;
-        g.Mode = GPIO_MODE_OUTPUT_PP;
-        g.Pull = GPIO_NOPULL;
-        g.Speed = GPIO_SPEED_FREQ_LOW;
-        GPIO_ResetBits(PMR171_FULL_FAN_PORT, PMR171_FULL_FAN_PIN);
-        HAL_GPIO_Init(PMR171_FULL_FAN_PORT, &g);
+        Pmr171Lights_Early();
         lights_fan_init(&fan);
+        fan_t0 = now;
         lights_key_init(&key);
         fan_ms = now - 1000u;
         ready = 1;
@@ -64,6 +72,10 @@ void Pmr171Lights_Poll(void)
         return;
     fan_ms = now;
     int16_t t;
-    int16_t temp = Pmr171Meters_PaTempC(&t) ? t : LIGHTS_TEMP_UNKNOWN;
+    /* off until the first reading (about 0.3 s) in receive; full in TX before it, on a
+     * failed sensor, or when none comes within LIGHTS_FAN_WAIT_MS (fan-quiet) */
+    const int have = Pmr171Meters_PaTempC(&t);
+    int16_t temp = lights_fan_temp(have, have ? t : 0, Pmr171Meters_PaTempFailed(),
+                                   ts.txrx_mode == TRX_MODE_TX, now - fan_t0);
     fan_level = lights_fan_step(&fan, temp, pmr171_fan_temp, pmr171_fan_auto != 0);
 }
