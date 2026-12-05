@@ -115,6 +115,7 @@ uint32_t CDC_Tx_PtrOut = 0;
 uint32_t CDC_Tx_Length  = 0;
 
 uint8_t  CDC_Tx_State = 0;
+static uint16_t CDC_Tx_LastLen = 0;   /* the last IN packet's length: a full one at the end needs a ZLP */
 
 typedef struct
 {
@@ -414,6 +415,7 @@ static void CDC_InitiateTransmit(USBD_HandleTypeDef *pdev)
     }
 
     CDC_Tx_State = 1;
+    CDC_Tx_LastLen = USB_Tx_length;
 
     USBD_CDC_SetTxBuffer(pdev,
             &UserTxBufferFS[USB_Tx_ptr],
@@ -466,7 +468,15 @@ static int8_t  CDC_DataIn (USBD_HandleTypeDef *pdev)
 {
     if (CDC_Tx_State == 1)
     {
-        if (CDC_Tx_Length == 0)
+        if (CDC_Tx_Length == 0 && CDC_Tx_LastLen == CDC_DATA_FS_IN_PACKET_SIZE)
+        {
+            /* a reply that ended on a full packet: a zero-length packet ends the
+             * host's read, which otherwise waits for more */
+            CDC_Tx_LastLen = 0;
+            USBD_CDC_SetTxBuffer(pdev, UserTxBufferFS, 0);
+            USBD_CDC_TransmitPacket(pdev);
+        }
+        else if (CDC_Tx_Length == 0)
         {
             CDC_Tx_State = 0;
         }
