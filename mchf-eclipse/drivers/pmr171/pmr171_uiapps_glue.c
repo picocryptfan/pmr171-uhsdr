@@ -896,7 +896,108 @@ static void home(void)
     Pmr171UiKeys_Uncover();
 }
 
-bool Pmr171UiApps_Up(void) { return up; }
+/* update-confirm: the firmware update's question, a page of its own over whatever is up. While it
+ * is up Pmr171UiApps_Up() is true, so nothing behind it draws (the spectrum, the main view's parts
+ * and the mode screens hold, as under the Apps grid) and only its seconds line changes. ▶ says yes,
+ * any other key no, 30 s no (pmr171_fwupdate_glue.c); the screen under it comes back whole. */
+static bool fu_up, fu_from_set;
+static uint32_t fu_ms;
+static unsigned fu_secs;
+static char fu_who[48];
+#define FU_M 12          /* the margins */
+#define FU_LEFT_Y 208    /* the seconds line's band, to the bottom */
+
+static void fu_fits(const char *t, uint8_t f, int room) { if (Pmr171Font_Width(t, f) > room) { pmr171_text_lost++; } }
+static void fu_centre(int base, const char *t, uint16_t fg, uint16_t bg, uint8_t f)
+{
+    fu_fits(t, f, W - 2 * FU_M);
+    text(W / 2, base, t, fg, bg, f, 1);
+}
+
+static unsigned fu_left_now(void)
+{
+    const uint32_t gone = HAL_GetTick() - fu_ms;
+    return gone >= FU_TIMEOUT_MS ? 0u : (unsigned)((FU_TIMEOUT_MS - gone + 999u) / 1000u);
+}
+
+static void fu_left_draw(void)
+{
+    const mv_colours_t *c = C();
+    char t[48];
+    rect(0, FU_LEFT_Y, W, 240 - FU_LEFT_Y, col(c->bg));
+    snprintf(t, sizeof t, FU_LEFT_FMT, fu_secs);
+    fu_centre(228, t, col(c->dim), col(c->bg), F11);
+}
+
+static void fu_key_box(int y, const char *t, bool arrow, uint16_t fg, uint16_t bg)   /* a big key: 34 rows */
+{
+    rect(FU_M, y, W - 2 * FU_M, 34, bg);
+    if (arrow)   /* ▶, 17 rows high: the 14 px fonts' glyph is too small for a key */
+        for (int i = 0; i < 17; i++) { rect(FU_M + 12, y + 9 + i, 1 + (i < 9 ? i : 16 - i), 1, fg); }
+    fu_fits(t, F17B, W - 2 * FU_M - 36);
+    text(FU_M + 32, y + 24, t, fg, bg, F17B, 0);
+}
+
+static void fu_page_draw(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg);
+    const char *const *l = fu_from_set ? fu_apps_lines : fu_link_lines;
+    rect(0, 0, W, FU_LEFT_Y, bg);
+    fu_centre(30, fu_title, fg, bg, F17B);
+    fu_centre(64, fu_who, fg, bg, F11);
+    for (unsigned i = 0; i < FU_LINES; i++) { fu_centre(84 + 20 * (int)i, l[i], fg, bg, F11); }
+    fu_key_box(128, fu_yes, true, fg, col(c->strip));
+    fu_key_box(168, fu_no, false, fg, col(c->strip));
+    fu_left_draw();
+}
+
+static void fu_go_draw(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg);
+    rect(0, 0, W, 240, bg);
+    fu_centre(40, fu_go_title, fg, bg, F17B);
+    for (unsigned i = 0; i < FU_GO_LINES; i++) { fu_centre(84 + 24 * (int)i, fu_go_lines[i], fg, bg, F11); }
+}
+
+void Pmr171UiApps_UpdateAsk(void)
+{
+    init_once();
+    const char *h = NULL;
+#if defined(PMR171_CAT)
+    links_read();
+    h = holder_name();
+#endif
+    if (fu_from_set)
+        snprintf(fu_who, sizeof fu_who, "%s", fu_apps_who);
+    else
+        snprintf(fu_who, sizeof fu_who, FU_WHO_FMT, h ? h : "computer");
+    fu_up = true;
+    fu_ms = HAL_GetTick();
+    fu_secs = fu_left_now();
+    Pmr171MainView_Hide(true);
+    if (C() != NULL)
+        banded(0, 240, fu_page_draw);
+}
+
+void Pmr171UiApps_UpdateGo(void)
+{
+    if (C() != NULL)
+        banded(0, 240, fu_go_draw);
+}
+
+/* The question gone: the screen under it again, as home() leaves the home screen. */
+void Pmr171UiApps_Restore(void)
+{
+    fu_up = false;
+    if (up) { draw(); return; }
+    Pmr171MainView_Hide(false);
+    UiLcdHy28_DrawFullRect(0, 0, 240, W, Black);
+    Pmr171UiKeys_Uncover();
+}
+
+bool Pmr171UiApps_Up(void) { return up || fu_up; }
 
 void Pmr171UiApps_Open(void)
 {
@@ -947,7 +1048,11 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     case UA_A_PASS:   home(); return true;
     case UA_A_FWUPDATE: {  /* SET's firmware update row: the confirm, or why not on the bottom line */
         uint8_t why = 0;
-        if (Pmr171Update_Request(&why) == FU_REFUSED) { s.msg = fu_why_text(why); draw(); }
+        fu_from_set = true;   /* the page says who asked */
+        const uint8_t a = Pmr171Update_Request(&why);
+        fu_from_set = false;
+        if (a == FU_REFUSED) { s.msg = fu_why_text(why); draw(); }
+        if (a == FU_OK) { return false; }   /* the page is up: no key line over it */
         break;
     }
     case UA_A_CW_PANEL:    /* SET's CW keyer row: the CW keyer panel over the home screen */
@@ -989,33 +1094,18 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     return false;
 }
 
-/* The firmware update's confirm, a box over whatever is up (pmr171_fwupdate_glue.c). */
-void Pmr171UiApps_ShowBox(const char *const *lines, unsigned n)
-{
-    const mv_colours_t *c = C();
-    const uint16_t bg = c ? col(c->strip) : Black, fg = c ? col(c->fg) : White;
-    if (!up)
-        Pmr171MainView_Hide(true);
-    rect(8, 28, W - 16, (int)n * 18 + 12, bg);
-    for (unsigned i = 0; i < n; i++)
-        text(16, 48 + (int)i * 18, lines[i], fg, bg, F11, 0);
-}
-
-/* The confirm gone: the screen under it again, as home() leaves the home screen. */
-void Pmr171UiApps_Restore(void)
-{
-    if (up) { draw(); return; }
-    Pmr171MainView_Hide(false);
-    UiLcdHy28_DrawFullRect(0, 0, 240, W, Black);
-    Pmr171UiKeys_Uncover();
-}
-
 void Pmr171UiApps_Poll(bool home_free)
 {
     init_once();
     Pmr171Update_Poll();   /* the confirm's 30 s */
     const uint32_t now = HAL_GetTick(), dt = now - last_ms;
     last_ms = now;
+    if (fu_up)   /* the update question: only its seconds line draws */
+    {
+        const unsigned left = fu_left_now();
+        if (left != fu_secs) { fu_secs = left; banded(FU_LEFT_Y, 240 - FU_LEFT_Y, fu_left_draw); }
+        return;
+    }
     if (bottom_on)
     {
         bottom_ms = dt >= bottom_ms ? 0 : bottom_ms - dt;
