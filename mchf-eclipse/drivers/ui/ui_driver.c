@@ -606,6 +606,9 @@ void UiDriver_TextMsgClear()
 	ui_txt_msg_buffer[fillcnt]='\0';
 
 	// FIXME there is more affective way to clear space on the screen.
+#ifdef PMR171_BOARD
+    if (Pmr171UiModes_LegacyFree())   /* never over our screens, lists or panels (screen-fixes) */
+#endif
     UiLcdHy28_PrintText(ts.Layout->TextMsgLine.x,ts.Layout->TextMsgLine.y, ui_txt_msg_buffer,Yellow,Black,ts.Layout->TextMsg_font);
     ui_txt_msg_idx = 0;
     ui_txt_msg_update = true;
@@ -613,6 +616,9 @@ void UiDriver_TextMsgClear()
 
 void UiDriver_TextMsgDisplay()
 {
+#ifdef PMR171_BOARD
+    if (!Pmr171UiModes_LegacyFree()) { return; }   /* our screens show the text (Pmr171UiModes_Char) */
+#endif
     if (ui_txt_msg_update == true)
     {
         ui_txt_msg_update = false;
@@ -6415,11 +6421,16 @@ static void UiDriver_FirmwareVersionUpdateConfig()
  * @brief show initial splash screen, we run AFTER the configuration storage has been initialized!
  * @param hold_time how long the screen to be shown before proceeding (in ms)
  */
+#ifdef PMR171_BOARD
+#define PMR171_BOOT_SCREEN_MS 2000u   /* the start-up screen stays at least this long from when it is drawn */
+static uint32_t startup_screen_ms;    /* when it was drawn: start-up's own time counts toward the hold */
+#endif
 void UiDriver_StartUpScreenInit()
 {
 	char   tx[100];
 	uint32_t clr;
 #ifdef PMR171_BOARD
+	startup_screen_ms = HAL_GetTick();
 	Pmr171_StartupScreen();
 	UiLcdHy28_BacklightEnable(true);
 	return;
@@ -6555,7 +6566,10 @@ void UiDriver_StartUpScreenFinish()
 	// pressed after all were seen up; then its release is awaited (capped at 1 s), so the
 	// press doesn't act on the main screen.
 	const bool su_warn = startUpError || fw_changed;
-	hold_time = startUpError ? 6000 : (su_warn ? 3000 : 400);
+	{   /* screen-fixes: all well, PMR171_BOOT_SCREEN_MS from when it was drawn (was 0.4 s from here, too fast to read) */
+	    const uint32_t shown = HAL_GetTick() - startup_screen_ms;
+	    hold_time = startUpError ? 6000 : (su_warn ? 3000 : (shown < PMR171_BOOT_SCREEN_MS ? PMR171_BOOT_SCREEN_MS - shown : 0));
+	}
 	Pmr171_StartupStrip(startUpError ? "Problems below: any key goes on" : (su_warn ? "Any key goes on" : "Starting up"),
 	                    startUpError ? SU_RED : SU_AMB, true);
 	{
@@ -8018,7 +8032,7 @@ void UiDriver_TaskHandler_MainTasks()
 				if (ts.dmod_mode == DEMOD_DIGI && ts.digital_mode == DigitalMode_FreeDV)
 				{
 #ifdef PMR171_BOARD
-			        if (!Pmr171UiModes_Up())   /* the FreeDV screen shows SNR and BER itself */
+			        if (Pmr171UiModes_LegacyFree())   /* the FreeDV screen shows SNR and BER itself; never over a list */
 #endif
 			        FreeDv_DisplayUpdate();
 				}

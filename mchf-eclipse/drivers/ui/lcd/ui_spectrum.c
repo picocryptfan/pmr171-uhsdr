@@ -242,6 +242,7 @@ static const scope_scaling_info_t scope_scaling_factors[SCOPE_SCALE_NUM+1] =
 
 #ifdef PMR171_BOARD
 #include "pmr171_mainview_glue.h"
+#include "pmr171_uimodes_glue.h"
 #include "mainview.h"   // mv_wf_colour_rows
 #include "pmr171_power_glue.h"
 #include "pmr171_font.h"
@@ -2140,6 +2141,9 @@ void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint1
 //void ui_spectrum_init_cw_snap_display (bool visible)
 void UiSpectrum_InitCwSnapDisplay (bool visible)
 {
+#ifdef PMR171_BOARD
+	if (!Pmr171UiModes_LegacyFree()) { return; }   /* its box lies over our main view and screens (screen-fixes) */
+#endif
 	int color = Green;
 	if(!visible)
 	{
@@ -2208,7 +2212,11 @@ void UiSpectrum_CwSnapDisplay (float32_t delta)
 
 	int delta_p = (int)(0.5 + (delta / divider));
 
+#ifdef PMR171_BOARD
+	if(delta_p != old_delta_p && Pmr171UiModes_LegacyFree())   /* the marker: as the box (screen-fixes) */
+#else
 	if(delta_p != old_delta_p)
+#endif
 	{
 	    UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + old_delta_p + 1,
 	    		ts.Layout->SNAP_CARRIER.y,

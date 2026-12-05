@@ -12,6 +12,12 @@
  **  Licence:       GNU GPLv3                                                      **
  ************************************************************************************/
 #include "ui_driver.h"
+#ifdef PMR171_BOARD
+#include "pmr171_uimodes_glue.h"
+#define FDV_LEGACY_FREE() Pmr171UiModes_LegacyFree()   /* never over our screens (screen-fixes) */
+#else
+#define FDV_LEGACY_FREE() true
+#endif
 #include "freedv_uhsdr.h"
 #include "ui_lcd_layouts.h"
 #include "profiling.h"
@@ -142,8 +148,11 @@ void FreeDv_DisplayClear()
 {
 //    UiLcdHy28_PrintText(ts.Layout->FREEDV_SNR.x, ts.Layout->FREEDV_SNR.y,"            ",Yellow,Black,ts.Layout->FREEDV_FONT);
 //   UiLcdHy28_PrintText(ts.Layout->FREEDV_BER.x, ts.Layout->FREEDV_BER.y,"            ",Yellow,Black,ts.Layout->FREEDV_FONT);
+    if (FDV_LEGACY_FREE())
+    {
     UiLcdHy28_PrintText(ts.Layout->FREEDV_SNR.x, ts.Layout->FREEDV_SNR.y,"         ",Yellow,Black,ts.Layout->FREEDV_FONT);		//SNR=00
     UiLcdHy28_PrintText(ts.Layout->FREEDV_BER.x, ts.Layout->FREEDV_BER.y,"         ",Yellow,Black,ts.Layout->FREEDV_FONT);		//BER=0.000	(max 9 chars)
+    }
     UiDriver_TextMsgClear();
 }
 
@@ -151,8 +160,11 @@ void FreeDv_DisplayPrepare()
 {
 	UiDriver_TextMsgClear();
 	freedv_display_x_offset = UiLcdHy28_TextWidth("SNR=", ts.Layout->FREEDV_FONT);
+    if (FDV_LEGACY_FREE())
+    {
     UiLcdHy28_PrintText(ts.Layout->FREEDV_SNR.x, ts.Layout->FREEDV_SNR.y,"SNR=",Yellow,Black, ts.Layout->FREEDV_FONT);
     UiLcdHy28_PrintText(ts.Layout->FREEDV_BER.x, ts.Layout->FREEDV_BER.y,"BER=",Yellow,Black, ts.Layout->FREEDV_FONT);
+    }
 }
 
 void FreeDv_DisplayUpdate()
