@@ -4,3 +4,6 @@ mchf-eclipse/.settings/org.eclipse.cdt.managedbuilder.core.prefs
 build/
 # rewritten by every build (menu table generator)
 *.Td
+mchf-eclipse/drivers/pmr171/fwprog/fwprog.elf
+mchf-eclipse/drivers/pmr171/fwprog/fwprog.bin
+mchf-eclipse/drivers/pmr171/fwprog/fwprog.map
