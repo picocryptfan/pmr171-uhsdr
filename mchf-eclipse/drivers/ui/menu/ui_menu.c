@@ -989,14 +989,17 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
         break;
     case MENU_FM_DET_SUBAUDIBLE_TONE:   // Selection of subaudible tone for FM reception
-        UiDriverMenuItemChangeUInt32(var, mode, &ts.fm_subaudible_tone_det_select,
+        var_change = UiDriverMenuItemChangeUInt32(var, mode, &ts.fm_subaudible_tone_det_select,
                                      0,
                                      NUM_SUBAUDIBLE_TONES,
                                      FM_SUBAUDIBLE_TONE_OFF,
                                      1
                                     );
 
-        AudioManagement_CalcSubaudibleDetFreq(fm_subaudible_tone_table[ts.fm_subaudible_tone_det_select]);
+        if(var_change)  // a render-only read changes nothing (the app's push poll reads every row)
+        {
+            AudioManagement_CalcSubaudibleDetFreq(fm_subaudible_tone_table[ts.fm_subaudible_tone_det_select]);
+        }
         if(ts.fm_subaudible_tone_det_select)        // tone select not zero (tone activated
         {
                   // calculate frequency word
@@ -1018,15 +1021,18 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
         break;
     case MENU_FM_TONE_BURST_MODE:
-        UiDriverMenuItemChangeUInt8(var, mode, &ts.fm_tone_burst_mode,
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.fm_tone_burst_mode,
                                     0,
                                     FM_TONE_BURST_MAX,
                                     FM_TONE_BURST_OFF,
                                     1
                                    );
 
-        ads.fm_conf.tone_burst_active = 0;           // make sure it is turned off
-        AudioManagement_LoadToneBurstMode();    // activate setting
+        if(var_change)
+        {
+            ads.fm_conf.tone_burst_active = 0;           // make sure it is turned off
+            AudioManagement_LoadToneBurstMode();    // activate setting
+        }
 
         if (ts.fm_tone_burst_mode != FM_TONE_BURST_OFF)
         {
@@ -2082,7 +2088,10 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
                                               8
                                              );
             snprintf(options,32, "  %u", cw_decoder_config.blocksize);
-            CwDecode_Filter_Set();
+            if(var_change)
+            {
+                CwDecode_Filter_Set();
+            }
         break;
 
 #if 0
@@ -2141,13 +2150,13 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
                                               1
                                              );
 
-        if(lo.sensor_present == false)            // no sensor present
+        if(lo.sensor_present == false && temp_var_u8 != TCXO_OFF)            // no sensor present
         {
             temp_var_u8 = TCXO_OFF; // force TCXO disabled
             var_change = true;
         }
 
-        RadioManagement_TcxoSetMode(temp_var_u8);   // overlay new temperature setting with old status of upper nibble
+        if(var_change) RadioManagement_TcxoSetMode(temp_var_u8);   // overlay new temperature setting with old status of upper nibble
         if(var_change)
         {
             UiDriver_CreateTemperatureDisplay();
@@ -2204,7 +2213,10 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
                     0,
                     1
             );
-            RadioManagement_TcxoSetUnit(temp_var_u8 != 0? TCXO_UNIT_F: TCXO_UNIT_C);
+            if(var_change)
+            {
+                RadioManagement_TcxoSetUnit(temp_var_u8 != 0? TCXO_UNIT_F: TCXO_UNIT_C);
+            }
         }
         else
         {
@@ -2316,7 +2328,10 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             txt_ptr = " x1";
             break;
         }
-        UiDriver_SpectrumChangeLayoutParameters();
+        if(var_change)  // a render-only read must not clear and redraw the scope
+        {
+            UiDriver_SpectrumChangeLayoutParameters();
+        }
         break;
     case MENU_SCOPE_AGC_ADJUST: // Spectrum scope AGC adjust
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.spectrum_agc_rate,
@@ -2406,8 +2421,11 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             txt_ptr = "  OFF";
             break;
         }
-        UiDriver_SetSpectrumMode(temp_var_u8);
-        UiSpectrum_ResetSpectrum();
+        if(var_change)
+        {
+            UiDriver_SetSpectrumMode(temp_var_u8);
+            UiSpectrum_ResetSpectrum();
+        }
         break;
     case MENU_WFALL_COLOR_SCHEME:   // Adjustment of dB/division of spectrum scope
         UiDriverMenuItemChangeUInt8(var, mode, &ts.waterfall.color_scheme,
@@ -4345,7 +4363,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     case CONFIG_CAT_IN_SANDBOX:
         var_change = UiDriverMenuItemChangeEnableOnOffFlag(var, mode, &ts.flags1,0,options,&clr, FLAGS1_CAT_IN_SANDBOX);
 
-        if(!(ts.flags1 & FLAGS1_CAT_IN_SANDBOX))
+        if(var_change && !(ts.flags1 & FLAGS1_CAT_IN_SANDBOX))
         {
             ts.cat_band_index = 255;
         }
@@ -5005,7 +5023,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
          temp_var_bool = cw_decoder_config.show_CW_LED;
          var_change = UiDriverMenuItemChangeEnableOnOffBool(var, mode, &temp_var_bool, 0, options, &clr);
          cw_decoder_config.show_CW_LED = temp_var_bool;
-         if (cw_decoder_config.show_CW_LED == false)
+         if (var_change && cw_decoder_config.show_CW_LED == false)
          {
              Board_RedLed(LED_STATE_OFF);
          }
