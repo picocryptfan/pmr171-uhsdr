@@ -54,7 +54,10 @@ static void fill(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t c)
     if (!w || !h) return;
     cs(1);
     window(x, y, x + w - 1, y + h - 1);
-    for (uint32_t i = 0; i < (uint32_t)w * h; i++) { spi_put(c >> 8); spi_put(c & 0xFF); }
+    for (uint32_t i = 0; i < (uint32_t)w * h; i++) {
+        spi_put(c >> 8); spi_put(c & 0xFF);
+        if ((i & 31u) == 31u) fp_service();   /* the module's UART keeps draining, the IWDG kicked */
+    }
     spi_flush();
     cs(0);
 }
@@ -95,6 +98,7 @@ void fpl_line(int row, const char *s, uint16_t fg)
             }
         spi_flush();
         cs(0);
+        fp_service();
     }
 }
 
