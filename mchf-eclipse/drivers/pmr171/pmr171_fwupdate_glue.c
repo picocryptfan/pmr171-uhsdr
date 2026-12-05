@@ -42,10 +42,14 @@ static void su_tell(uint8_t state, uint8_t why)
 #endif
 }
 
-__attribute__((weak)) uint8_t Pmr171Update_SerialGo(const void *b, uint8_t port)
+/* The confirm's Yes: the writer's block from the BEGIN, then the writer (pmr171_fwprog.c). Port 0 is USB,
+ * 1 Bluetooth. Returns only when this image carries no writer: refused, no reason to give. */
+uint8_t Pmr171Update_SerialGo(const void *b, uint8_t port)
 {
-    (void)b; (void)port;
-    return FW_R_NONE;   /* no writer in this build: refused, no reason to give */
+    static fw_handoff_t h;   /* 2 KB and more: not on the stack */
+    su_handoff_fill(&h, b, port == 1 ? FW_LINK_BT : FW_LINK_USB, pmr171_rfpath_model, 0, battery_mv());
+    Pmr171Update_Handoff(&h);
+    return FW_R_NONE;
 }
 
 static void env(fu_env_t *e)
