@@ -57,7 +57,7 @@ uint8_t Pmr171Update_Request(uint8_t *why)
     env(&e);
     const uint8_t a = fu_request(&fu, &e, HAL_GetTick(), why);
     if (a == FU_OK)
-        Pmr171UiApps_ShowBox(fu_lines, FU_LINES);
+        Pmr171UiApps_UpdateAsk();
     return a;
 }
 
@@ -70,7 +70,11 @@ int Pmr171Update_Key(unsigned key, int is_long, int arg)
     uint8_t why;
     const uint8_t k = fu_key(&fu, key == UK_LR && !is_long && arg > 0, &e, &why);
     if (k == FU_K_GO)
+    {
+        Pmr171UiApps_UpdateGo();   /* the last screen: what happens now, a second to read it */
+        HAL_Delay(1000);
         Pmr171Update_EnterRom();   /* no return, unless the state moved since fu_key */
+    }
     Pmr171UiApps_Restore();
     return true;
 }
