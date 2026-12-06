@@ -124,11 +124,6 @@ const MenuDescriptor baseGroup[] UHSDR_MENU_ROM =
     { MENU_BASE, MENU_ITEM, MENU_PMR171_DSP_NB, NULL, "DSP NB", UiMenuDesc("The noise blanker on or off, as its key. It blanks only with RX NB Setting above 0.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_LMS_GAIN, NULL, "DSP LMS Gain", UiMenuDesc("Gain of the LMS NR, 1-1000 (millionths). Higher takes out more noise and more of the signal; 50 by default.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_NB_TC, NULL, "DSP NB Time", UiMenuDesc("Time constant of the level the noise blanker's threshold scales from, ms, 0-1000; 0 is per frame, as UHSDR.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_BASS, NULL, "RX EQ Bass", UiMenuDesc("Receive EQ band 1, the low shelf at 250 Hz, dB. The same setting as the BAS control.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_TREBLE, NULL, "RX EQ Treble", UiMenuDesc("Receive EQ band 2, the high shelf at 3.5 kHz, dB. The same setting as the TRB control.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_500, NULL, "RX EQ 500Hz", UiMenuDesc("Receive EQ band 3, a peak at 500 Hz, dB, -20 to 20: body.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_1K, NULL, "RX EQ 1kHz", UiMenuDesc("Receive EQ band 4, a peak at 1 kHz, dB, -20 to 20.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_2K, NULL, "RX EQ 2kHz", UiMenuDesc("Receive EQ band 5, a peak at 2 kHz, dB, -20 to 20: presence.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_BASS, NULL, "TX EQ Bass", UiMenuDesc("TX EQ band 1, the low shelf at 300 Hz, dB. The same setting as the TX BAS control.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_TREBLE, NULL, "TX EQ Treble", UiMenuDesc("TX EQ band 2, the high shelf at 1.7 kHz, dB. The same setting as the TX TRB control.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_500, NULL, "TX EQ 500Hz", UiMenuDesc("TX EQ band 3, a peak at 500 Hz, dB, -20 to 20: body.") },
@@ -169,12 +164,9 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
 
     { MENU_CONF, MENU_ITEM, CONFIG_MUTE_LINE_OUT_TX, NULL, "TX Mute LineOut", UiMenuDesc("During transmission with frequency translation off, line out will carry one of the two signal channels. Good for CW but not very useful otherwise. You may switch this signal off here.") },
     { MENU_CONF, MENU_ITEM, CONFIG_TXRX_SWITCH_AUDIO_MUTE, NULL, "TX Initial Muting Time", UiMenuDesc("When switching from RX to TX the audio and HF output will be muted for roughly VALUE ms. There are now several minimum times for muting defined in the firmware:<br/><br/> Input from Mic: 40ms<br/> Input from Line In: 40ms<br/> Digital Inputs (CW, USB): less than 1ms.<br/><br/> If the user defined 'TX Initial Muting Time' is set to more than zero, the maximum of both fixed input time and user defined time is used. Your microphone PTT switch is a potential source of noise if Mic is input! You need to increase the delay or change switches!") },
-    { MENU_CONF, MENU_ITEM, CONFIG_MAX_VOLUME, NULL, "Max Volume", UiMenuDesc("Set maximum speaker&headphone volume.") },
 //    { MENU_CONF, MENU_ITEM, CONFIG_MAX_RX_GAIN, NULL, "Max RX Gain (0=Max)", UiMenuDesc("Here you can set maximum gain for RX. A good choice is 3...5. If set to 0 RX is too sensitive in most working conditions.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_LINEOUT_GAIN, NULL, "Lineout Gain", UiMenuDesc("Set the constant gain level for the analog lineout jack") },
 
     // UI Behavior / Key Beep
-    { MENU_CONF, MENU_ITEM, CONFIG_BEEP_FREQ, NULL, "Key Beep Frequency", UiMenuDesc("Set key beep frequency in Hz.") },
 
     // USB CAT Related
     { MENU_CONF, MENU_ITEM, CONFIG_CAT_IN_SANDBOX, NULL, "CAT Running In Sandbox", UiMenuDesc("If On, frequency Changes made via CAT will not automatically switch bands and affect the manually selected frequencies.") },
@@ -499,9 +491,6 @@ const MenuDescriptor infoGroup[] UHSDR_MENU_ROM =
 const MenuDescriptor bluetoothGroup[] UHSDR_MENU_ROM =
 {
     { MENU_BLUETOOTH, MENU_INFO, INFO_PMR171_BT_FAMILY, NULL, "Module Family", UiMenuDesc("The family the Bluetooth module answered as at start-up: A (AT+QV), B (AT+BAUD), Moved (set to 115200, ready at the next start), None, or Probing while it is asked. Read only.") },
-    { MENU_BLUETOOTH, MENU_ITEM, CONFIG_PMR171_BT_VOL, NULL, "BT Volume", UiMenuDesc("The module's volume, 0-15, 5 by default.") },
-    { MENU_BLUETOOTH, MENU_ITEM, CONFIG_PMR171_BT_MIC, NULL, "BT Mic Level", UiMenuDesc("The module's mic level, 0-15, 5 by default; family B modules only.") },
-    { MENU_BLUETOOTH, MENU_ITEM, CONFIG_PMR171_BT_MUSIC_VOL, NULL, "BT MUSIC Volume", UiMenuDesc("The module's volume while MUSIC is open, 0-15, 15 by default.") },
     { MENU_BLUETOOTH, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
