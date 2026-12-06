@@ -28,6 +28,7 @@
 #include "pmr171_vox_glue.h"
 #include "cw_decoder.h"   /* cw_decoder_config */
 #include "pmr171_ft8_glue.h"   /* pmr171_ft8_mode, _wd */
+#include "pmr171_fdv.h"   /* FreeDV's panel controls: the table's FreeDV rows */
 #include "pmr171_olivia_glue.h"
 #include "pmr171_dec_glue.h"   /* pmr171_decoder, _wefax_lpm, _ioc */
 #include "codec.h"
@@ -321,6 +322,12 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_FM_TONE_TX:    return (int32_t)ts.fm_subaudible_tone_gen_select;
     case ST_R_FM_TONE_RX:    return (int32_t)ts.fm_subaudible_tone_det_select;
     case ST_R_FM_BURST:      return ts.fm_tone_burst_mode;
+    case ST_R_CW_PRACTICE:   return pmr171_cw_practice;   /* settings-move-8 */
+#ifdef USE_FREEDV
+    case ST_R_FDV_MODE:      return Pmr171Fdv_PanelGet(PMR171_FDV_SUB);
+    case ST_R_FDV_SQL:       return Pmr171Fdv_PanelGet(PMR171_FDV_SQL);
+    case ST_R_FDV_LVL:       return Pmr171Fdv_PanelGet(PMR171_FDV_LVL);
+#endif
     case ST_R_FT8:           return pmr171_ft8_mode;
     case ST_R_FT8_WD:        return pmr171_ft8_wd;
     case ST_R_OLIVIA_PAIR:   return pmr171_olivia_pair;
@@ -430,6 +437,16 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         ads.fm_conf.tone_burst_active = 0;
         AudioManagement_LoadToneBurstMode();
         break;
+    /* settings-move-8: CW practice stored only; FreeDV through its panel's setter, as UHSDR's menu and the panel set it */
+    case ST_R_CW_PRACTICE:   pmr171_cw_practice = (uint8_t)v; break;
+#ifdef USE_FREEDV
+    case ST_R_FDV_MODE:      /* a TX row; FreeDV_SetMode, as the menu's FreeDV mode; one this build lacks stays as it was */
+        Pmr171Fdv_PanelSet(PMR171_FDV_SUB, v);
+        if (Pmr171Fdv_PanelGet(PMR171_FDV_SUB) != v) { refused = "Not in this build"; return 1; }
+        break;
+    case ST_R_FDV_SQL:       Pmr171Fdv_PanelSet(PMR171_FDV_SQL, v); break;   /* FreeDV_Squelch_Update, the level kept */
+    case ST_R_FDV_LVL:       Pmr171Fdv_PanelSet(PMR171_FDV_LVL, v); break;
+#endif
     /* settings-move-7: as UHSDR's menu set them, the value alone; each runner reads it in the main loop */
     case ST_R_FT8:           pmr171_ft8_mode = (uint8_t)v; break;
     case ST_R_FT8_WD:        pmr171_ft8_wd = (uint8_t)v; break;          /* a TX row */
@@ -531,7 +548,35 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     return 0;
 }
 
-static const ua_io_t io = { row_get, row_set, NULL };
+/* settings-move-8: a text row's value and its set (the page's text entry and the link's SET_TEXT) */
+void st_text_value(unsigned row, char *buf, size_t n)
+{
+    if (n)
+        buf[0] = 0;
+    if (row == ST_R_FT8_STATION)
+        Pmr171Ft8_StationText(buf, n);
+}
+
+static int text_set(void *ctx, unsigned row, const char *t)
+{
+    (void)ctx;
+    refused = NULL;
+    if (row != ST_R_FT8_STATION)
+        return 1;
+    if (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req)   /* a TX row: refused while on or asked for */
+    {
+        refused = busy;
+        return 1;
+    }
+    if (Pmr171Ft8_SetStation((const uint8_t *)t, (uint16_t)strlen(t)) != 0)   /* a new station stops what FT8 runs */
+    {
+        refused = "A callsign, a space, a 4-character grid";
+        return 1;
+    }
+    return 0;
+}
+
+static const ua_io_t io = { row_get, row_set, NULL, text_set };
 
 /* SET's rows for the menu items (ui_menu.c): the same value and the same set as the SET page. */
 int32_t Pmr171UiApps_RowGet(unsigned row) { return row_get(NULL, row); }
@@ -545,6 +590,13 @@ int Pmr171UiApps_RowSetLink(unsigned row, int32_t v)
     return r == 0 ? 0 : tx ? 7 : 3;
 }
 void Pmr171UiApps_RowSet(unsigned row, int32_t v) { (void)row_set(NULL, row, v); }
+int Pmr171UiApps_TextSetLink(unsigned row, const char *t)
+{
+    const char *keep = refused;
+    const int r = text_set(NULL, row, t), tx = r && refused == busy;
+    refused = keep;
+    return r == 0 ? 0 : tx ? 7 : 3;
+}
 
 /* ---- Settings (docs/settings-app.md §2): the group list, a group's page and its edits ---- */
 #define SG_RH    24     /* a group: 8 rows from y 16 in the 17 px bold font */
@@ -624,9 +676,11 @@ static void sp_row_draw(unsigned i)
         strcat(v, " *");
     if (e == ST_R_REGION && pmr171_tx_range == TXP_RANGE_REGIONAL && pmr171_region == TXP_REGION_NONE)
         snprintf(v, sizeof v, "no region: TX refused");
-    if (ed)
+    if (ed && t->kind == ST_TEXT)
+        ua_text_shown(&s, v, sizeof v);   /* the text entry: its place in brackets */
+    else if (ed)
         snprintf(u, sizeof u, "\xe2\x97\x80 %s \xe2\x96\xb6", v);
-    const char *vt = ed ? u : v;
+    const char *vt = ed && t->kind != ST_TEXT ? u : v;
     const uint8_t f = sel ? F16B : F16;
     uint8_t vf = f;
     if (6 + Pmr171Font_Width(t->label, f) + 8 + Pmr171Font_Width(vt, vf) > xr)

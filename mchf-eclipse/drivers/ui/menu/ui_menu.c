@@ -2313,17 +2313,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         ua_row_text(row, Pmr171UiApps_RowGet(row), options, 32);
         break;
     }
-    case CONFIG_PMR171_FDV_SQL:     // FreeDV squelch off or on, as the FreeDV panel's Squelch (PMR171_FDV_SQL)
-    {
-#ifdef USE_FREEDV
-        uint8_t v = Pmr171Fdv_PanelGet(PMR171_FDV_SQL) ? 1 : 0;
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &v, 0, 1, 0, 1);
-        if (var_change) { Pmr171Fdv_PanelSet(PMR171_FDV_SQL, v); }
-        snprintf(options, 32, "%s", Pmr171Fdv_PanelGet(PMR171_FDV_SQL) ? "ON" : "OFF");
-#else
-        snprintf(options, 32, "n/a");
-#endif
-        break;
     }
     case CONFIG_PMR171_SCAN_PRIO:
     {
@@ -2381,13 +2370,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     case CONFIG_PMR171_FAN_AUTO:
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_fan_auto, LIGHTS_FAN_AUTO_DEFAULT, options, &clr);
-        break;
-    case CONFIG_PMR171_FT8_STATION: // read only: set from the link
-        Pmr171Ft8_StationText(options, 32);
-        if (options[0] == 0)
-        {
-            txt_ptr = "NONE";
-        }
         break;
     case CONFIG_PMR171_GPS:         // the GPS module read, on by default
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_gps_en, PMR171_GPS_EN_DEFAULT, options, &clr);
@@ -4424,47 +4406,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             break;
 
 
-#ifdef USE_FREEDV
-        case MENU_DEBUG_FREEDV_MODE:
-            temp_var_u8 = freedv_conf.mode;
-            var_change = UiDriverMenuItemChangeUInt8(var, mode, &temp_var_u8,
-                    0,
-                    freedv_modes_num-1,
-                    0,
-                    1);
-            if (var_change)
-            {
-                if (FreeDV_SetMode(temp_var_u8, false) == false)
-                {
-                    clr = Red;
-                }
-            }
-
-            txt_ptr = freedv_modes[freedv_conf.mode].name;
-            break;
-
-        case MENU_DEBUG_FREEDV_SQL_THRESHOLD:
-            var_change = UiDriverMenuItemChangeUInt8(var, mode, &freedv_conf.squelch_snr_thresh,
-                    FDV_SQUELCH_OFF,
-                    FDV_SQUELCH_MAX,
-                    FDV_SQUELCH_DEFAULT,
-                    1);
-
-            if (var_change)
-            {
-                FreeDV_Squelch_Update(&freedv_conf);
-            }
-
-            if (FreeDV_Is_Squelch_Enable(&freedv_conf))
-            {
-                snprintf(options,32,"     %ld",FreeDV_Get_Squelch_SNR(&freedv_conf));
-            }
-            else
-            {
-                txt_ptr = "OFF";
-            }
-            break;
-#endif
         case MENU_DEBUG_SMOOTH_DYN_TUNE:
             var_change = UiDriverMenuItemChangeEnableOnOffFlag(var, mode, &ts.expflags1,0,options,&clr, EXPFLAGS1_SMOOTH_DYNAMIC_TUNE);
             clr = White;

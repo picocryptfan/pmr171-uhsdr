@@ -361,11 +361,18 @@ int Pmr171Menu_Desc(uint16_t id, uint16_t from, size_t room, int seq, Pmr171Menu
 int Pmr171Menu_Text(uint16_t id, const uint8_t *text, uint8_t n, int tx_busy, int seq, Pmr171MenuSend send)
 {
     struct mw_entry e;
-    (void)text; (void)seq; (void)send;
     if (!mw_all_find(get, NULL, MODEL, id, &e) || e.row < 0)
         return MW_ERR_BAD;
-    const int r = mw_row_text((unsigned)e.row, tx_busy != 0, n);
-    return r ? r : MW_ERR_BAD;
+    int r = mw_row_text((unsigned)e.row, tx_busy != 0, n);
+    if (r)
+        return r;
+    char t[ST_TEXT_MAX + 1];
+    memcpy(t, text, n);
+    t[n] = 0;
+    r = Pmr171UiApps_TextSetLink((unsigned)e.row, t);   /* the page's own set */
+    if (r == 0)
+        after(&e, seq, send);
+    return r;
 }
 
 int Pmr171Menu_Get(uint16_t id, int seq, Pmr171MenuSend send)
