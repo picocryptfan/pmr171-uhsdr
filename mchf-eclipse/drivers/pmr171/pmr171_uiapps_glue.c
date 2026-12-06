@@ -233,6 +233,12 @@ static void draw_apps(void)
 }
 
 /* ---- SET (vSet) ---- */
+/* The RX filter model's names for the Settings table, from the model table (settings.h). */
+const char *st_model_name(unsigned id)
+{
+    return id <= 7u ? Pmr171_ModelName((uint8_t)id) : NULL;
+}
+
 static int32_t row_get(void *ctx, unsigned row)
 {
     (void)ctx;
