@@ -44,7 +44,7 @@ int16_t Pmr171Afx_UhsdrCompLevel(int16_t level);
 #define PMR171_EDGE_MIN_WIDTH    200
 #define PMR171_EDGES               4u
 extern uint16_t pmr171_rx_edge[PMR171_EDGES];
-extern const uint16_t pmr171_edge_min[PMR171_EDGES], pmr171_edge_max[PMR171_EDGES], pmr171_edge_def[PMR171_EDGES];
+extern const uint16_t pmr171_edge_max[PMR171_EDGES];
 #define PMR171_RX_EDGE_LO_DEF    300u   /* 0-1000 */
 #define PMR171_RX_EDGE_HI_DEF   2700u   /* 1000-5000 */
 #define PMR171_CW_EDGE_LO_DEF    500u   /* 0-1500 */

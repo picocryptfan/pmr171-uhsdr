@@ -118,9 +118,7 @@ int16_t Pmr171Afx_UhsdrCompLevel(int16_t level)
 /* the receive passband edges: two sets of taps and FIR state, the interrupt
  * runs the live one, the main loop designs into the other and flips */
 uint16_t pmr171_rx_edge[PMR171_EDGES] = { PMR171_RX_EDGE_LO_DEF, PMR171_RX_EDGE_HI_DEF, PMR171_CW_EDGE_LO_DEF, PMR171_CW_EDGE_HI_DEF };
-const uint16_t pmr171_edge_min[PMR171_EDGES] = { 0, 1000, 0, 200 };
 const uint16_t pmr171_edge_max[PMR171_EDGES] = { 1000, 5000, 1500, 2000 };
-const uint16_t pmr171_edge_def[PMR171_EDGES] = { PMR171_RX_EDGE_LO_DEF, PMR171_RX_EDGE_HI_DEF, PMR171_CW_EDGE_LO_DEF, PMR171_CW_EDGE_HI_DEF };
 
 #define EDGE_FS        ((float)IQ_SAMPLE_RATE / (float)RX_DECIMATION_RATE_12KHZ)
 #define EDGE_BLOCK_MAX 32u

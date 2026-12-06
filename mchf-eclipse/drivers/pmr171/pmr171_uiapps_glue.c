@@ -37,6 +37,9 @@
 #if defined(PMR171_CAT)
 #include "pmr171_oproto_glue.h"
 #include "pmr171_bt_glue.h"
+#include "cw_gen.h"
+#include "cw_decoder.h"
+#include "softdds.h"
 #endif
 #include "mainview.h"
 #include "uikeys.h"
@@ -233,6 +236,12 @@ static void draw_apps(void)
 }
 
 /* ---- SET (vSet) ---- */
+/* The RX filter model's names for the Settings table, from the model table (settings.h). */
+const char *st_model_name(unsigned id)
+{
+    return id <= 7u ? Pmr171_ModelName((uint8_t)id) : NULL;
+}
+
 static int32_t row_get(void *ctx, unsigned row)
 {
     (void)ctx;
@@ -293,6 +302,13 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_VOX:       return pmr171_vox_en;
     case ST_R_VOX_LEVEL: return pmr171_vox_threshold;
     case ST_R_CLOCK:     return pmr171_clock_src;
+    case ST_R_CW_SPEED:      return ts.cw_keyer_speed;
+    case ST_R_CW_KEYER_MODE: return ts.cw_keyer_mode;
+    case ST_R_CW_WEIGHT:     return ts.cw_keyer_weight;
+    case ST_R_CW_PITCH:      return (int32_t)ts.cw_sidetone_freq;
+    case ST_R_CW_ST_GAIN:    return ts.cw_sidetone_gain;
+    case ST_R_CW_PADDLE_REV: return ts.cw_paddle_reverse;
+    case ST_R_CW_DELAY:      return ts.cw_rx_delay;
     case ST_R_SCAN_RANGE:  return pmr171_scan_range;
     case ST_R_SCAN_FROM:   return pmr171_scan_from;
     case ST_R_SCAN_TO:     return pmr171_scan_to;
@@ -356,6 +372,23 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         if (v) ts.flags2 |= FLAGS2_FREQ_MEM_LIMIT_RELAX; else ts.flags2 &= ~FLAGS2_FREQ_MEM_LIMIT_RELAX;
         break;
     case ST_R_RX_MODEL:  pmr171_rfpath_model = v > 7 ? PMR171_RFPATH_MODEL_UNSET : (uint8_t)v; break;   /* a TX row */
+    case ST_R_CW_SPEED: case ST_R_CW_WEIGHT:   /* as UHSDR's menu: the keyer's timing again, in CW */
+        if (row == ST_R_CW_SPEED) ts.cw_keyer_speed = (uint8_t)v; else ts.cw_keyer_weight = (uint8_t)v;
+        if (ts.dmod_mode == DEMOD_CW) { CwGen_SetSpeed(); UiDriver_RefreshEncoderDisplay(); }
+        break;
+    case ST_R_CW_KEYER_MODE: ts.cw_keyer_mode = (uint8_t)v; break;       /* read by the keyer */
+    case ST_R_CW_PITCH:      /* a TX row; as UHSDR's menu: the sidetone, the LO's offset and the decoder's filter, in CW */
+        ts.cw_sidetone_freq = (uint32_t)v;
+        if (ts.dmod_mode == DEMOD_CW) {
+            float32_t freq[2] = { (float32_t)ts.cw_sidetone_freq, 0.0f };
+            softdds_configRunIQ(freq, ts.samp_rate, 0);
+            UiDriver_FrequencyUpdateLOandDisplay(false);
+            CwDecode_Filter_Set();
+        }
+        break;
+    case ST_R_CW_ST_GAIN:    ts.cw_sidetone_gain = (uint8_t)v; if (ts.dmod_mode == DEMOD_CW) UiDriver_RefreshEncoderDisplay(); break;
+    case ST_R_CW_PADDLE_REV: ts.cw_paddle_reverse = (uint8_t)v; break;   /* read by the keyer */
+    case ST_R_CW_DELAY:      ts.cw_rx_delay = (uint8_t)v; break;         /* a TX row; read at each element's end */
     case ST_R_LINKED:    pmr171_linked_view = (uint8_t)v; break;
     case ST_R_APPS:      pmr171_apps_order = (uint8_t)v; break;
     /* as UHSDR's menu set them: the value alone; the lights glue, the dBm readout and the spectrum read it */
