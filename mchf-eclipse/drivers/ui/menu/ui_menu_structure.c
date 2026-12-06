@@ -106,11 +106,8 @@ const MenuDescriptor baseGroup[] UHSDR_MENU_ROM =
     { MENU_BASE, MENU_ITEM, MENU_CODEC_GAIN_MODE, NULL, "RX Codec Gain", UiMenuDesc("Sets the Codec IQ signal gain. Higher values represent higher gain. If set to AUTO the mcHF controls the gain so that the best dynamic range is used.") },
     { MENU_BASE, MENU_ITEM, MENU_RX_FREQ_CONV, NULL, "RX/TX Freq Xlate", UiMenuDesc("Controls offset of the receiver IQ signal base frequency from the dial frequency. Use of +/-12Khz is recommended. Switching it to OFF is not recommended as it disables certain features.") },
     { MENU_BASE, MENU_ITEM, MENU_MIC_TYPE, NULL, "Mic Type", UiMenuDesc("Microphone type. Electret or Dynamic. ELECTRET is recommended. Selecting DYNAMIC when an Electret mic is present will likely cause terrible audio distortion") },
-    { MENU_BASE, MENU_ITEM, MENU_MIC_GAIN, NULL, "Mic Input Gain", UiMenuDesc("Microphone gain. Also changeable via Encoder 3 if Microphone is selected as Input") },
-    { MENU_BASE, MENU_ITEM, MENU_LINE_GAIN, NULL, "Line Input Gain", UiMenuDesc("LineIn gain. Also changeable via Encoder 3 if LineIn Left (L>L) or LineIn Right (L>R) is selected as Input") },
     { MENU_BASE, MENU_ITEM, MENU_TX_COMPRESSION_LEVEL, NULL, "TX Audio Compress", UiMenuDesc("Control the TX audio compressor. Higher values give more compression. Set to CUSTOM for user defined compression parameters. See below. Also changeable via Encoder 1 (CMP).") },
 #ifdef PMR171_BOARD
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_TX_COMP, NULL, "TX Compressor", UiMenuDesc("The TX compressor: OFF, or 1-10, more compression each step (threshold 3 dB lower, 3:1, 5 ms attack, 150 ms release, ceiling -1 dBFS). While it is on, TX Audio Compress is held at 0, its gentlest; not on data modes.") },
 #endif
     { MENU_BASE, MENU_ITEM, MENU_ALC_RELEASE, NULL, "TX ALC Release Time", UiMenuDesc("If Audio Compressor Config is set to CUSTOM, sets the value of the Audio Compressor Release time. Otherwise shows predefined value of selected compression level.") },
     { MENU_BASE, MENU_ITEM, MENU_ALC_POSTFILT_GAIN, NULL, "TX ALC Input Gain", UiMenuDesc("If Audio Compressor Config is set to CUSTOM, sets the value of the ALC Input Gain. Otherwise shows predefined value of selected compression level.") },
@@ -124,11 +121,6 @@ const MenuDescriptor baseGroup[] UHSDR_MENU_ROM =
     { MENU_BASE, MENU_ITEM, MENU_PMR171_DSP_NB, NULL, "DSP NB", UiMenuDesc("The noise blanker on or off, as its key. It blanks only with RX NB Setting above 0.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_LMS_GAIN, NULL, "DSP LMS Gain", UiMenuDesc("Gain of the LMS NR, 1-1000 (millionths). Higher takes out more noise and more of the signal; 50 by default.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_NB_TC, NULL, "DSP NB Time", UiMenuDesc("Time constant of the level the noise blanker's threshold scales from, ms, 0-1000; 0 is per frame, as UHSDR.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_BASS, NULL, "TX EQ Bass", UiMenuDesc("TX EQ band 1, the low shelf at 300 Hz, dB. The same setting as the TX BAS control.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_TREBLE, NULL, "TX EQ Treble", UiMenuDesc("TX EQ band 2, the high shelf at 1.7 kHz, dB. The same setting as the TX TRB control.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_500, NULL, "TX EQ 500Hz", UiMenuDesc("TX EQ band 3, a peak at 500 Hz, dB, -20 to 20: body.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_1K, NULL, "TX EQ 1kHz", UiMenuDesc("TX EQ band 4, a peak at 1 kHz, dB, -20 to 20.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_2K, NULL, "TX EQ 2kHz", UiMenuDesc("TX EQ band 5, a peak at 2 kHz, dB, -20 to 20: presence.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_RX_EDGE_LO, NULL, "RX Edge Low", UiMenuDesc("The low edge of the receive passband in SSB on the Custom filter path, Hz, 0-1000 in 50 Hz steps (300). The filter key reaches Custom after the other paths.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_RX_EDGE_HI, NULL, "RX Edge High", UiMenuDesc("The high edge of the receive passband in SSB on the Custom filter path, Hz, 1000-5000 (2700). A passband under 200 Hz is widened to 200.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_CW_EDGE_LO, NULL, "CW Edge Low", UiMenuDesc("The low edge of the receive passband in CW on the Custom filter path, Hz, 0-1500 (500).") },
@@ -155,7 +147,6 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
 #ifdef PMR171_BOARD
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #endif
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_TOT_TIMER, NULL, "TOT-TIMER", UiMenuDesc("TX timer: 40-60 s or OFF, 60 s by default. TX ends at the limit at every power level; release PTT to key again.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RFPATH_MODEL, NULL, "RX Filter Model", UiMenuDesc("The stock firmware's model setting, 0-7, which picks the receive filter wiring. 6 by default, the PMR-171's, so a fresh unit switches its receive filters.") },
 #else
     { MENU_CONF, MENU_ITEM, CONFIG_TX_OUT_ENABLE, NULL, "TX on Out-Of-Band Freq.", UiMenuDesc("Permit low power transmission even if the frequency is out of the official ham bands. DO NOT USE WITH CONNECTED ANTENNA! Use a dummy load!") },
@@ -384,7 +375,6 @@ const MenuDescriptor filterGroup[] UHSDR_MENU_ROM =
 
 const MenuDescriptor powGroup[] UHSDR_MENU_ROM =
 {
-    { MENU_POW, MENU_ITEM, CONFIG_TUNE_POWER_LEVEL, NULL, "Tune Power Level", UiMenuDesc("Select the power level for TUNE operation. May be set using the selected power level or have a fixed power level.") },
     { MENU_POW, MENU_ITEM, CONFIG_TUNE_TONE_MODE, NULL, "Tune Tone (SSB)", UiMenuDesc("Select if single tone or two tone is generated during TUNE operation. Not persistent.") },
     { MENU_POW, MENU_ITEM, CONFIG_CW_PA_BIAS, NULL, "CW PA Bias (If >0 )", UiMenuDesc("If set to a value above 0, this BIAS is used during CW transmission; otherwise normal BIAS is used during CW") },
     { MENU_POW, MENU_ITEM, CONFIG_REDUCE_POWER_ON_LOW_BANDS, NULL, "Reduce Power on Low Bands", UiMenuDesc("If set (recommended!)  frequencies below 8Mhz (40m or lower) require higher power adjust values (four times). This permits better control of generated power on these frequencies.") },
@@ -445,7 +435,6 @@ const MenuDescriptor powGroup[] UHSDR_MENU_ROM =
 const MenuDescriptor men2touchGroup[] UHSDR_MENU_ROM =
 {
     { MENU_MEN2TOUCH, MENU_ITEM, MENU_DYNAMICTUNE, NULL, "Dynamic Tune", UiMenuDesc("Toggles dynamic tune mode") },
-    { MENU_MEN2TOUCH, MENU_ITEM, MENU_MIC_LINE_MODE, NULL, "Mic/Line Select", UiMenuDesc("Select the required signal input for transmit (except in CW). Also changeable via long press on M3") },
     { MENU_MEN2TOUCH, MENU_ITEM, MENU_SPECTRUM_MODE, NULL, "Spectrum Type", UiMenuDesc("Select if you want a scope-like or a waterfall-like (actually a fountain) display") },
     { MENU_MEN2TOUCH, MENU_ITEM, MENU_SPECTRUM_MAGNIFY, NULL, "Spectrum Magnify", UiMenuDesc("Select level of magnification (1x, 2x, 4x, 8x, 16x, 32x) of spectrum and waterfall display. Also changeable via touch screen. Refresh rate is much slower with high magnification settings. The dBm display has its maximum accuracy in magnify 1x setting.") },
     { MENU_MEN2TOUCH, MENU_ITEM, MENU_RESTART_CODEC, NULL, "Restart Codec", UiMenuDesc("Sometimes there is a problem with the I2S IQ signal stream from the Codec, resulting in mirrored signal reception. Restarting the CODEC Stream will cure that problem. Try more than once, if first call did not help.") },
@@ -499,8 +488,6 @@ const MenuDescriptor pmr171SetGroup[] UHSDR_MENU_ROM =
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_TEMP, NULL, "FAN-EN-TEMP", UiMenuDesc("The PA temperature the fan starts at, 30-70 C, 45 by default; it stops 2 C below. With no temperature reading the fan runs.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_AUTO, NULL, "FAN-AUTO", UiMenuDesc("On (the default): the fan's speed follows the temperature. Off: full speed whenever it runs.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_BAND_PULL, NULL, "BAND-PULL", UiMenuDesc("The stock's OUT-BAND-EN, the other way round. Off (the default): a band change or a channel recall keeps a frequency outside the band. On: it goes to the band start plus 3 kHz. TX is not affected.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_VOX_EN, NULL, "VOX_EN", UiMenuDesc("VOX on USB audio, off by default. Keys TX only while the TX audio source is USB, through the same TX check as CAT TX. After a TOT, a trip or a refused key-up it shows LOCKED and stays off until turned off and on.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_VOX_THRESHOLD, NULL, "VOX_THRESHOLD", UiMenuDesc("The USB audio level that keys VOX, 1-100 % of full scale, 10 by default; 0 is off. It drops 0.5 s after the level falls.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8, NULL, "FT8", UiMenuDesc("FT8, FT4, JS8, WSPR or Olivia decoding of USB audio, the decodes shown on the link; off by default. Receive only.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8_WD, NULL, "FT8 TX WD", UiMenuDesc("FT8 and FT4 sending from the link stops this long after the operator's last command, 1-30 min, 6 by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8_STATION, NULL, "FT8 STATION", UiMenuDesc("The callsign and grid FT8 and FT4 send, set from the link; read only here. With no callsign nothing sends.") },
