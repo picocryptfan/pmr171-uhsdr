@@ -1071,7 +1071,10 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         break;
     }
     case OP_UPDATE_GET:                     /* idle; the hash, when a size is given, over main loop passes */
-        if (!m->u.upd_get.has_size) { upd_state_to((int)(P - ports), seq, OPROTO_UPD_IDLE, 0, 0, NULL); break; }
+        if (!m->u.upd_get.has_size) {       /* the notice up after a BEGIN: confirm, so the app waits on it */
+            upd_state_to((int)(P - ports), seq, Pmr171Update_SerialUp() ? OPROTO_UPD_CONFIRM : OPROTO_UPD_IDLE, 0, 0, NULL);
+            break;
+        }
         if (su_hash_start(&upd_hash, m->u.upd_get.size) != 0) { send_error(OPE_BAD_VALUE, m->type, seq); break; }
         upd_hash_port = (int)(P - ports); upd_hash_seq = seq;   /* a later GET takes over a hash under way */
         upd_hash_poll();
