@@ -1544,33 +1544,25 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
         break;
     }
-    case MENU_PMR171_EQ_RX_BASS:    // the five-band EQ: bands 0-1 UHSDR's bass and treble rows, 2-4 rows 649-654
-    case MENU_PMR171_EQ_RX_TREBLE:
-    case MENU_PMR171_EQ_RX_500:
-    case MENU_PMR171_EQ_RX_1K:
-    case MENU_PMR171_EQ_RX_2K:
-    case MENU_PMR171_EQ_TX_BASS:
+    case MENU_PMR171_EQ_TX_BASS:    // the TX EQ: bands 0-1 UHSDR's TX bass and treble, 2-4 rows 652-654 (receive's moved to the Settings app)
     case MENU_PMR171_EQ_TX_TREBLE:
     case MENU_PMR171_EQ_TX_500:
     case MENU_PMR171_EQ_TX_1K:
     case MENU_PMR171_EQ_TX_2K:
     {
-        const unsigned b = (unsigned)(select - MENU_PMR171_EQ_RX_BASS);   // 0-4 receive, 5-9 TX
-        const bool tx = b >= 5u;
-        const unsigned band = b % 5u;
+        const unsigned band = (unsigned)(select - MENU_PMR171_EQ_TX_BASS);
         int v, lo = PMR171_EQ_MIN, hi = PMR171_EQ_MAX, def = 0;
-        if (band == 0u)      { v = tx ? ts.dsp.tx_bass_gain : ts.dsp.bass_gain;     lo = tx ? MIN_TX_BASS : MIN_BASS;     hi = tx ? MAX_TX_BASS : MAX_BASS;     def = tx ? 4 : 2; }
-        else if (band == 1u) { v = tx ? ts.dsp.tx_treble_gain : ts.dsp.treble_gain; lo = tx ? MIN_TX_TREBLE : MIN_TREBLE; hi = tx ? MAX_TX_TREBLE : MAX_TREBLE; def = tx ? 4 : 0; }
-        else                 { v = tx ? pmr171_eq_tx[band - 2u] : pmr171_eq_rx[band - 2u]; }
+        if (band == 0u)      { v = ts.dsp.tx_bass_gain;   lo = MIN_TX_BASS;   hi = MAX_TX_BASS;   def = 4; }
+        else if (band == 1u) { v = ts.dsp.tx_treble_gain; lo = MIN_TX_TREBLE; hi = MAX_TX_TREBLE; def = 4; }
+        else                 { v = pmr171_eq_tx[band - 2u]; }
         var_change = UiDriverMenuItemChangeInt(var, mode, &v, lo, hi, def, 1);
         if (var_change)
         {
-            if (band == 0u)      { if (tx) ts.dsp.tx_bass_gain = v; else ts.dsp.bass_gain = v; }
-            else if (band == 1u) { if (tx) ts.dsp.tx_treble_gain = v; else ts.dsp.treble_gain = v; }
-            else if (tx)         pmr171_eq_tx[band - 2u] = (int16_t)v;
-            else                 pmr171_eq_rx[band - 2u] = (int16_t)v;
+            if (band == 0u)      ts.dsp.tx_bass_gain = v;
+            else if (band == 1u) ts.dsp.tx_treble_gain = v;
+            else                 pmr171_eq_tx[band - 2u] = (int16_t)v;
             AudioDriver_SetProcessingChain(ts.dmod_mode, false);   // the EQ's coefficients again, then TxProcessor_Set
-            if (tx) AudioManagement_CalcTxCompLevel();             // a TX peak above 0 dB keeps the ALC on as a limiter
+            AudioManagement_CalcTxCompLevel();                     // a TX peak above 0 dB keeps the ALC on as a limiter
         }
         snprintf(options, 32, "%+3ddB", v);
         break;
@@ -2229,22 +2221,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
 
         txt_ptr =temp_var_u8?"F":"C";
         break;
-    case MENU_SCOPE_SPEED:  // spectrum scope speed
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.scope_speed,
-                                              SPECTRUM_SCOPE_SPEED_MIN,
-                                              SPECTRUM_SCOPE_SPEED_MAX,
-                                              SPECTRUM_SCOPE_SPEED_DEFAULT,
-                                              1
-                                             );
-        if(ts.scope_speed)
-        {
-            snprintf(options,32, "  %u", ts.scope_speed);
-        }
-        else
-        {
-            txt_ptr = "OFF";
-        }
-        break;
     case MENU_SPECTRUM_FILTER_STRENGTH: // spectrum filter strength
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.spectrum_filter,
                                               SPECTRUM_FILTER_MIN,
@@ -2427,55 +2403,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             UiSpectrum_ResetSpectrum();
         }
         break;
-    case MENU_WFALL_COLOR_SCHEME:   // Adjustment of dB/division of spectrum scope
-        UiDriverMenuItemChangeUInt8(var, mode, &ts.waterfall.color_scheme,
-                                    WATERFALL_COLOR_MIN,
-                                    WATERFALL_COLOR_MAX,
-                                    WATERFALL_COLOR_DEFAULT,
-                                    1
-                                   );
-        switch(ts.waterfall.color_scheme)       // convert variable to setting
-        {
-        case WFALL_HOT_COLD:
-            txt_ptr = "HotCold";
-            break;
-        case WFALL_RAINBOW:
-            txt_ptr = "Rainbow";
-            break;
-        case WFALL_BLUE:
-            txt_ptr = "   Blue";
-            break;
-        case WFALL_GRAY_INVERSE:
-            txt_ptr = "INVGrey";
-            break;
-        case WFALL_GRAY:
-        default:
-            txt_ptr = "   Grey" ;
-            break;
-        }
-        break;
-
-    case    MENU_DBM_DISPLAY:
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.display_dbm,
-                                              0,
-                                              2,
-                                              0,
-                                              1
-                                             );
-
-       switch(ts.display_dbm)
-        {
-        case 1:     //
-            txt_ptr = "     dBm";       // dbm display
-            break;
-        case 2: //
-            txt_ptr = "  dBm/Hz";       // dbm/Hz display
-            break;
-        default:
-        txt_ptr =  "     OFF";      // dbm display off
-            break;
-        }
-        break;
 #ifdef USE_8bit_FONT
     case MENU_FREQ_FONT:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.FreqDisplayFont,
@@ -2543,32 +2470,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
                                      2
                                     );
         snprintf(options,32, "  %u", (unsigned int)ts.waterfall.contrast);
-        break;
-    case MENU_WFALL_SPEED:  // set step size of of waterfall display?
-        UiDriverMenuItemChangeUInt8(var, mode, &ts.waterfall.speed,
-                WATERFALL_SPEED_MIN,
-                WATERFALL_SPEED_MAX,
-                WATERFALL_SPEED_DEFAULT,
-                1
-        );
-
-        if(ts.waterfall.speed <= WATERFALL_SPEED_WARN)
-        {
-            clr = Red;
-        }
-        else if(ts.waterfall.speed <= WATERFALL_SPEED_WARN1)
-        {
-            clr = Yellow;
-        }
-
-        if (ts.waterfall.speed > 0)
-        {
-            snprintf(options,32, "  %u", ts.waterfall.speed);
-        }
-        else
-        {
-            txt_ptr = "OFF";
-        }
         break;
 #if 0
     case MENU_SCOPE_NOSIG_ADJUST:   // set step size of of waterfall display?
@@ -2892,31 +2793,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         snprintf(options, 32, "%s", pmr171_usb_sdr == PMR171_USB_SDR_IQ ? "SDR (I/Q)" : "USB (audio)");
         break;
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
-    case CONFIG_PMR171_BT_VOL:      // the Bluetooth glue sends a change to the module
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_bt_vol, 0, PMR171_BT_LEVEL_MAX, PMR171_BT_VOL_DEFAULT, 1);
-        break;
-    case CONFIG_PMR171_BT_MIC:
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_bt_mic, 0, PMR171_BT_LEVEL_MAX, PMR171_BT_MIC_DEFAULT, 1);
-        break;
-    case CONFIG_PMR171_BT_MUSIC_VOL:
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_bt_music_vol, 0, PMR171_BT_LEVEL_MAX, PMR171_BT_MUSIC_DEFAULT, 1);
-        break;
-    case CONFIG_PMR171_KEY_LED:     // the key light, driven by Pmr171Lights_Poll
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_key_led, LIGHTS_KEYLED_DEFAULT, options, &clr);
-        break;
-    case CONFIG_PMR171_LED_LEVEL:   // stored 0 brightest, shown as the stock shows it: 5 - stored
-    case CONFIG_PMR171_BACKLIGHT:
-    {
-        volatile uint8_t *lvl = select == CONFIG_PMR171_BACKLIGHT ? &ts.lcd_backlight_brightness : &pmr171_led_level;
-        temp_var_u8 = (uint8_t)(LIGHTS_LEVEL_MAX - (*lvl > LIGHTS_LEVEL_MAX ? LIGHTS_LEVEL_MAX : *lvl));
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &temp_var_u8, 0, LIGHTS_LEVEL_MAX, LIGHTS_LEVEL_MAX - LIGHTS_LEVEL_DEFAULT, 1);
-        if (var_change)
-        {
-            *lvl = (uint8_t)(LIGHTS_LEVEL_MAX - temp_var_u8);
-        }
-        snprintf(options, 32, "%u", temp_var_u8);
-    }
-        break;
     case CONFIG_PMR171_FAN_TEMP:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_fan_temp, LIGHTS_FAN_TEMP_MIN, LIGHTS_FAN_TEMP_MAX, LIGHTS_FAN_TEMP_DEFAULT, 1);
         snprintf(options, 32, "%u C", pmr171_fan_temp);
@@ -3337,25 +3213,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         UiMenu_MapColors(ts.filter_disp_colour,options,&clr);
         break;
     //
-    case CONFIG_MAX_VOLUME: // maximum audio volume
-        UiDriverMenuItemChangeUInt8(var, mode, &ts.rx_gain[RX_AUDIO_SPKR].max,
-                                    MAX_VOLUME_MIN,
-                                    MAX_VOLUME_MAX,
-                                    MAX_VOLUME_DEFAULT,
-                                    1
-                                   );
-        if(ts.rx_gain[RX_AUDIO_SPKR].value > ts.rx_gain[RX_AUDIO_SPKR].max)             // is the volume currently higher than the new setting?
-        {
-            ts.rx_gain[RX_AUDIO_SPKR].value = ts.rx_gain[RX_AUDIO_SPKR].max;        // yes - force the volume to the new value
-            UiDriver_RefreshEncoderDisplay(); // maybe shown on encoder boxes
-        }
-        snprintf(options,32, "    %u", ts.rx_gain[RX_AUDIO_SPKR].max);
-        //
-        if(ts.rx_gain[RX_AUDIO_SPKR].max <= MAX_VOLUME_RED_THRESH)         // Indicate that gain has been reduced by changing color
-            clr = Red;
-        else if(ts.rx_gain[RX_AUDIO_SPKR].max <= MAX_VOLUME_YELLOW_THRESH)
-            clr = Orange;
-        break;
 #if 0
     case CONFIG_MAX_RX_GAIN:    // maximum RX gain setting
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.max_rf_gain,
@@ -3371,37 +3228,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         snprintf(options,32, "    %u", ts.max_rf_gain);
         break;
 #endif
-    case CONFIG_LINEOUT_GAIN:
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.lineout_gain,
-                                              LINEOUT_GAIN_MIN,
-                                              LINEOUT_GAIN_MAX,
-                                              LINEOUT_GAIN_DEFAULT,
-                                              1
-                                             );
-        if(var_change)
-        {
-            Codec_VolumeLineOut(ts.txrx_mode);
-        }
-        snprintf(options,32, "%3u", ts.lineout_gain);
-        break;
-    case CONFIG_BEEP_FREQ:      // Beep frequency
-        if(ts.flags2 & FLAGS2_KEY_BEEP_ENABLE)      // is beep enabled?
-        {
-            var_change = UiDriverMenuItemChangeUInt32(var, mode, &ts.beep_frequency,
-                                                   MIN_BEEP_FREQUENCY,
-                                                   MAX_BEEP_FREQUENCY,
-                                                   DEFAULT_BEEP_FREQUENCY,
-                                                   25);
-            if(var_change)
-            {
-                AudioManagement_KeyBeepPrepare();
-                AudioManagement_KeyBeep();      // make beep to demonstrate frequency
-            }
-        }
-        else    // beep not enabled - display frequency in red
-            clr = Orange;
-        snprintf(options,32, "   %uHz", (uint)ts.beep_frequency);   // casted to int because display errors if uint32_t
-        break;
     //
     case CONFIG_BEEP_VOLUME:    // beep loudness
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.beep_loudness,

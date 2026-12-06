@@ -124,11 +124,6 @@ const MenuDescriptor baseGroup[] UHSDR_MENU_ROM =
     { MENU_BASE, MENU_ITEM, MENU_PMR171_DSP_NB, NULL, "DSP NB", UiMenuDesc("The noise blanker on or off, as its key. It blanks only with RX NB Setting above 0.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_LMS_GAIN, NULL, "DSP LMS Gain", UiMenuDesc("Gain of the LMS NR, 1-1000 (millionths). Higher takes out more noise and more of the signal; 50 by default.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_NB_TC, NULL, "DSP NB Time", UiMenuDesc("Time constant of the level the noise blanker's threshold scales from, ms, 0-1000; 0 is per frame, as UHSDR.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_BASS, NULL, "RX EQ Bass", UiMenuDesc("Receive EQ band 1, the low shelf at 250 Hz, dB. The same setting as the BAS control.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_TREBLE, NULL, "RX EQ Treble", UiMenuDesc("Receive EQ band 2, the high shelf at 3.5 kHz, dB. The same setting as the TRB control.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_500, NULL, "RX EQ 500Hz", UiMenuDesc("Receive EQ band 3, a peak at 500 Hz, dB, -20 to 20: body.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_1K, NULL, "RX EQ 1kHz", UiMenuDesc("Receive EQ band 4, a peak at 1 kHz, dB, -20 to 20.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_RX_2K, NULL, "RX EQ 2kHz", UiMenuDesc("Receive EQ band 5, a peak at 2 kHz, dB, -20 to 20: presence.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_BASS, NULL, "TX EQ Bass", UiMenuDesc("TX EQ band 1, the low shelf at 300 Hz, dB. The same setting as the TX BAS control.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_TREBLE, NULL, "TX EQ Treble", UiMenuDesc("TX EQ band 2, the high shelf at 1.7 kHz, dB. The same setting as the TX TRB control.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_EQ_TX_500, NULL, "TX EQ 500Hz", UiMenuDesc("TX EQ band 3, a peak at 500 Hz, dB, -20 to 20: body.") },
@@ -169,12 +164,9 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
 
     { MENU_CONF, MENU_ITEM, CONFIG_MUTE_LINE_OUT_TX, NULL, "TX Mute LineOut", UiMenuDesc("During transmission with frequency translation off, line out will carry one of the two signal channels. Good for CW but not very useful otherwise. You may switch this signal off here.") },
     { MENU_CONF, MENU_ITEM, CONFIG_TXRX_SWITCH_AUDIO_MUTE, NULL, "TX Initial Muting Time", UiMenuDesc("When switching from RX to TX the audio and HF output will be muted for roughly VALUE ms. There are now several minimum times for muting defined in the firmware:<br/><br/> Input from Mic: 40ms<br/> Input from Line In: 40ms<br/> Digital Inputs (CW, USB): less than 1ms.<br/><br/> If the user defined 'TX Initial Muting Time' is set to more than zero, the maximum of both fixed input time and user defined time is used. Your microphone PTT switch is a potential source of noise if Mic is input! You need to increase the delay or change switches!") },
-    { MENU_CONF, MENU_ITEM, CONFIG_MAX_VOLUME, NULL, "Max Volume", UiMenuDesc("Set maximum speaker&headphone volume.") },
 //    { MENU_CONF, MENU_ITEM, CONFIG_MAX_RX_GAIN, NULL, "Max RX Gain (0=Max)", UiMenuDesc("Here you can set maximum gain for RX. A good choice is 3...5. If set to 0 RX is too sensitive in most working conditions.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_LINEOUT_GAIN, NULL, "Lineout Gain", UiMenuDesc("Set the constant gain level for the analog lineout jack") },
 
     // UI Behavior / Key Beep
-    { MENU_CONF, MENU_ITEM, CONFIG_BEEP_FREQ, NULL, "Key Beep Frequency", UiMenuDesc("Set key beep frequency in Hz.") },
 
     // USB CAT Related
     { MENU_CONF, MENU_ITEM, CONFIG_CAT_IN_SANDBOX, NULL, "CAT Running In Sandbox", UiMenuDesc("If On, frequency Changes made via CAT will not automatically switch bands and affect the manually selected frequencies.") },
@@ -301,7 +293,6 @@ const MenuDescriptor displayGroup[] UHSDR_MENU_ROM =
     { MENU_DISPLAY, MENU_ITEM, MENU_SPECTRUM_CENTER_LINE_COLOUR, NULL, "TX Carrier Colour", UiMenuDesc("Colour of the vertical line indicating the TX carrier frequency in the spectrum or waterdall display.") },
 //    { MENU_DISPLAY, MENU_ITEM, CONFIG_SPECTRUM_FFT_WINDOW_TYPE, NULL, "Spectrum FFT Wind.", UiMenuDesc("Selects the window algorithm for the spectrum FFT. For low spectral leakage, Hann, Hamming or Blackman window is recommended.") },
     { MENU_DISPLAY, MENU_ITEM, MENU_SCOPE_LIGHT_ENABLE, NULL, "Scope Light", UiMenuDesc("The scope uses bars (NORMAL) or points (LIGHT) to represent data. LIGHT is a little less resource intensive.") },
-    { MENU_DISPLAY, MENU_ITEM, MENU_SCOPE_SPEED, NULL, "Scope 1/Speed", UiMenuDesc("Lower Values: Higher refresh rate. Set to 0 to disable scope.") },
     { MENU_DISPLAY, MENU_ITEM, MENU_SCOPE_AGC_ADJUST, NULL, "Scope AGC Adj.", UiMenuDesc("Adjusting of scope / waterfall AGC for fitting graphs to screen") },
     { MENU_DISPLAY, MENU_ITEM, MENU_SCOPE_TRACE_COLOUR, NULL, "Scope Trace Colour", UiMenuDesc("Set colour of scope") },
 	{ MENU_DISPLAY, MENU_ITEM, MENU_SCOPE_TRACE_HL_COLOUR, NULL, "Scope BW Trace Colour", UiMenuDesc("Set colour of highlighted BW scope") },
@@ -309,15 +300,12 @@ const MenuDescriptor displayGroup[] UHSDR_MENU_ROM =
     { MENU_DISPLAY, MENU_ITEM, MENU_SCOPE_GRID_COLOUR, NULL, "Scope Grid Colour", UiMenuDesc("Set colour of scope grid") },
     { MENU_DISPLAY, MENU_ITEM, MENU_SCOPE_DB_DIVISION, NULL, "Scope Div.", UiMenuDesc("Set rf range for scope") },
     // { MENU_DISPLAY, MENU_ITEM, MENU_SCOPE_NOSIG_ADJUST, NULL, "Scope NoSig Adj.", UiMenuDesc("Set scope line corresponding to NO SIGNAL") },
-    { MENU_DISPLAY, MENU_ITEM, MENU_WFALL_SPEED, NULL, "Wfall 1/Speed", UiMenuDesc("Lower Values: Higher refresh rate. Set to 0 to disable waterfall.") },
-    { MENU_DISPLAY, MENU_ITEM, MENU_WFALL_COLOR_SCHEME, NULL, "Wfall Colours", UiMenuDesc("Select colour scheme for waterfall display.") },
     { MENU_DISPLAY, MENU_ITEM, MENU_WFALL_STEP_SIZE, NULL, "Wfall Step Size", UiMenuDesc("How many lines are moved in a single screen update") },
     // { MENU_DISPLAY, MENU_ITEM, MENU_WFALL_OFFSET, NULL, "Wfall Brightness", UiMenuDesc("Set to input level which waterfall uses for lowest level") },
     { MENU_DISPLAY, MENU_ITEM, MENU_WFALL_CONTRAST, NULL, "Wfall Contrast", UiMenuDesc("Adjust to fit your personal input level range to displayable colour range for waterfall") },
     // { MENU_DISPLAY, MENU_ITEM, MENU_WFALL_NOSIG_ADJUST, NULL, "Wfall NoSig Adj.", UiMenuDesc("Set NO SIGNAL state for waterfall") },
     { MENU_DISPLAY, MENU_ITEM, MENU_METER_COLOUR_UP, NULL, "Upper Meter Colour", UiMenuDesc("Set the colour of the scale of combined S/Power-Meter") },
     { MENU_DISPLAY, MENU_ITEM, MENU_METER_COLOUR_DOWN, NULL, "Lower Meter Colour", UiMenuDesc("Set the colour of the scale of combined SWR/AUD/ALC-Meter") },
-    { MENU_DISPLAY, MENU_ITEM, MENU_DBM_DISPLAY, NULL, "dBm display", UiMenuDesc("RX signal power (measured within the filter bandwidth) can be displayed in dBm or normalized as dBm/Hz. This value is supposed to be quite accurate to +-3dB. Preferably use low spectrum display magnify settings. Accuracy is lower for very very weak and very very strong signals.")},
     { MENU_DISPLAY, MENU_ITEM, MENU_DBM_CALIBRATE, NULL, "dBm calibrate", UiMenuDesc("dBm display calibration. Just an offset (in dB) that is added to the internally calculated dBm or dBm/Hz value.")},
     { MENU_DISPLAY, MENU_ITEM, CONFIG_SMETER_ATTACK, NULL, "S-Meter Attack", UiMenuDesc("Attack controls how quickly the S-Meter reacts to rising signal levels, higher values represent quicker reaction") },
     { MENU_DISPLAY, MENU_ITEM, CONFIG_SMETER_DECAY, NULL, "S-Meter Decay", UiMenuDesc("Decay controls how quickly the S-Meter reacts to falling signal levels, higher values represent quicker reaction") },
@@ -503,16 +491,11 @@ const MenuDescriptor infoGroup[] UHSDR_MENU_ROM =
 const MenuDescriptor bluetoothGroup[] UHSDR_MENU_ROM =
 {
     { MENU_BLUETOOTH, MENU_INFO, INFO_PMR171_BT_FAMILY, NULL, "Module Family", UiMenuDesc("The family the Bluetooth module answered as at start-up: A (AT+QV), B (AT+BAUD), Moved (set to 115200, ready at the next start), None, or Probing while it is asked. Read only.") },
-    { MENU_BLUETOOTH, MENU_ITEM, CONFIG_PMR171_BT_VOL, NULL, "BT Volume", UiMenuDesc("The module's volume, 0-15, 5 by default.") },
-    { MENU_BLUETOOTH, MENU_ITEM, CONFIG_PMR171_BT_MIC, NULL, "BT Mic Level", UiMenuDesc("The module's mic level, 0-15, 5 by default; family B modules only.") },
-    { MENU_BLUETOOTH, MENU_ITEM, CONFIG_PMR171_BT_MUSIC_VOL, NULL, "BT MUSIC Volume", UiMenuDesc("The module's volume while MUSIC is open, 0-15, 15 by default.") },
     { MENU_BLUETOOTH, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
 const MenuDescriptor pmr171SetGroup[] UHSDR_MENU_ROM =
 {
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_KEY_LED, NULL, "KEY-LED", UiMenuDesc("The key backlight on or off, on by default. It goes off while the screen sleeps.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_LED_LEVEL, NULL, "LED_BRIGHTNESS", UiMenuDesc("The green LED's brightness, 0-5, 5 the brightest (the default).") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_TEMP, NULL, "FAN-EN-TEMP", UiMenuDesc("The PA temperature the fan starts at, 30-70 C, 45 by default; it stops 2 C below. With no temperature reading the fan runs.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_AUTO, NULL, "FAN-AUTO", UiMenuDesc("On (the default): the fan's speed follows the temperature. Off: full speed whenever it runs.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_BAND_PULL, NULL, "BAND-PULL", UiMenuDesc("The stock's OUT-BAND-EN, the other way round. Off (the default): a band change or a channel recall keeps a frequency outside the band. On: it goes to the band start plus 3 kHz. TX is not affected.") },
