@@ -132,8 +132,8 @@ static int32_t dsp_mode_for(unsigned ctl, bool on)
 void Pmr171Menu_ModeSet(unsigned ctl, int32_t v)
 {
     char options[48];
-    if (ctl >= UK_MENU_ITEMS || ts.txrx_mode != TRX_MODE_RX)
-        return;   /* the compressor and mic gain are TX items: not while transmitting */
+    if (ctl >= UK_MENU_ITEMS || ts.txrx_mode != TRX_MODE_RX || ts.ptt_req)
+        return;   /* the compressor and mic gain are TX items: not while transmitting or with a PTT asked for */
     if (ctl == UK_MENU_DIGI_SB)
     {   /* DIGI's sideband: no menu item behind it */
         ts.digi_lsb = v != 0;
