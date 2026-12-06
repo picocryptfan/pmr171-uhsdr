@@ -10,6 +10,7 @@
 #include "ui_driver.h"
 #include "ui_lcd_hy28.h"
 #include "radio_management.h"
+#include "pmr171_rfpath_glue.h"   /* pmr171_rfpath_model */
 #include "ui_configuration.h"
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
@@ -251,6 +252,11 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_NR_TYPE:   return pmr171_nr_type;
     case ST_R_LMS_GAIN:  return (int32_t)leakyLMS.two_mu_int;
     case ST_R_NOTCH_W:   return pmr171_notch_bw_hz;
+    case ST_R_EDGE_SSB_LO: case ST_R_EDGE_SSB_HI: case ST_R_EDGE_CW_LO: case ST_R_EDGE_CW_HI:
+                         return pmr171_rx_edge[row - ST_R_EDGE_SSB_LO];
+    case ST_R_BAND_PULL: return pmr171_band_pull;
+    case ST_R_OOB_KEEP:  return (ts.flags2 & FLAGS2_FREQ_MEM_LIMIT_RELAX) ? 1 : 0;
+    case ST_R_RX_MODEL:  return pmr171_rfpath_model > 7 ? 8 : pmr171_rfpath_model;   /* 8: not set */
     case ST_R_LINKED:    return pmr171_linked_view;
     case ST_R_APPS:      return pmr171_apps_order;
     case ST_R_KEYLED:    return pmr171_key_led;
@@ -340,6 +346,16 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_NR_TYPE:   pmr171_nr_type = (uint8_t)v; break;             /* read each block */
     case ST_R_LMS_GAIN:  leakyLMS.two_mu_int = (uint32_t)v; break;       /* read each block */
     case ST_R_NOTCH_W:   pmr171_notch_bw_hz = (uint16_t)v; AudioDriver_SetProcessingChain(ts.dmod_mode, false); break;
+    /* settings-move-4: the Custom path's edges designed again for the mode's filter, as UHSDR's menu */
+    case ST_R_EDGE_SSB_LO: case ST_R_EDGE_SSB_HI: case ST_R_EDGE_CW_LO: case ST_R_EDGE_CW_HI:
+        pmr171_rx_edge[row - ST_R_EDGE_SSB_LO] = (uint16_t)v;
+        Pmr171Afx_SetEdges(AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode) == FILTER_MODE_CW);
+        break;
+    case ST_R_BAND_PULL: pmr171_band_pull = (uint8_t)v; break;   /* read at a band change or recall */
+    case ST_R_OOB_KEEP:  /* UHSDR's flag, read when the settings are saved and loaded */
+        if (v) ts.flags2 |= FLAGS2_FREQ_MEM_LIMIT_RELAX; else ts.flags2 &= ~FLAGS2_FREQ_MEM_LIMIT_RELAX;
+        break;
+    case ST_R_RX_MODEL:  pmr171_rfpath_model = v > 7 ? PMR171_RFPATH_MODEL_UNSET : (uint8_t)v; break;   /* a TX row */
     case ST_R_LINKED:    pmr171_linked_view = (uint8_t)v; break;
     case ST_R_APPS:      pmr171_apps_order = (uint8_t)v; break;
     /* as UHSDR's menu set them: the value alone; the lights glue, the dBm readout and the spectrum read it */

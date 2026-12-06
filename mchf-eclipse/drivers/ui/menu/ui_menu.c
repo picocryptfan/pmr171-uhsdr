@@ -1438,22 +1438,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
         break;
     }
-    case MENU_PMR171_RX_EDGE_LO:    // rows 656-659: the "Custom" path's passband edges, designed on a change
-    case MENU_PMR171_RX_EDGE_HI:
-    case MENU_PMR171_CW_EDGE_LO:
-    case MENU_PMR171_CW_EDGE_HI:
-    {
-        const unsigned e = (unsigned)(select - MENU_PMR171_RX_EDGE_LO);
-        uint32_t v = pmr171_rx_edge[e];
-        var_change = UiDriverMenuItemChangeUInt32(var, mode, &v, pmr171_edge_min[e], pmr171_edge_max[e], pmr171_edge_def[e], PMR171_EDGE_STEP);
-        if (var_change)
-        {
-            pmr171_rx_edge[e] = (uint16_t)v;
-            Pmr171Afx_SetEdges(AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode) == FILTER_MODE_CW);
-        }
-        snprintf(options, 32, "%4uHz", (unsigned)pmr171_rx_edge[e]);
-        break;
-    }
 #endif
     case MENU_RX_FREQ_CONV:     // Enable/Disable receive frequency conversion
   		;
@@ -2535,25 +2519,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
     }
         break;
-    case CONFIG_PMR171_RFPATH_MODEL: // the stock's model identity; not set by default, switching off until set
-    {
-        uint8_t want = pmr171_rfpath_model > 7 ? 8 : pmr171_rfpath_model;
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &want, 0, 8, 8, 1);
-        if (var_change)
-        {
-            pmr171_rfpath_model = want > 7 ? PMR171_RFPATH_MODEL_UNSET : want;
-        }
-        if (pmr171_rfpath_model > 7)
-        {
-            snprintf(options, 32, "Not set");
-            clr = Red;
-        }
-        else
-        {
-            snprintf(options, 32, "%u", pmr171_rfpath_model);
-        }
-    }
-        break;
     case CONFIG_PMR171_USB_SDR: // receive audio (USB, the default) or I/Q (SDR) to the PC
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_usb_sdr,
                 PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ, PMR171_USB_SDR_AUDIO, 1);
@@ -2566,9 +2531,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     case CONFIG_PMR171_FAN_AUTO:
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_fan_auto, LIGHTS_FAN_AUTO_DEFAULT, options, &clr);
-        break;
-    case CONFIG_PMR171_BAND_PULL:
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_band_pull, BANDPULL_DEFAULT, options, &clr);
         break;
     case CONFIG_PMR171_FT8:         // FT8 or FT4 decoding, off by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_ft8_mode, 0, FT8_MODE_MAX, FT8_MODE_DEFAULT, 1);
@@ -3042,14 +3004,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeEnableOnOffFlag(var, mode, &ts.flags1,0,options,&clr, FLAGS1_FREQ_LIMIT_RELAX);
 
         if(ts.flags1 & FLAGS1_FREQ_LIMIT_RELAX)             // tuning limit is disabled
-        {
-            clr = Orange;                   // warn user!
-        }
-        break;
-    case CONFIG_FREQ_MEM_LIMIT_RELAX:   // Enable/disable Frequency memory limits
-        var_change = UiDriverMenuItemChangeEnableOnOffFlag(var, mode, &ts.flags2,0,options,&clr, FLAGS2_FREQ_MEM_LIMIT_RELAX);
-
-        if(ts.flags2 & FLAGS2_FREQ_MEM_LIMIT_RELAX)             // frequency/memory limit is disabled
         {
             clr = Orange;                   // warn user!
         }
