@@ -446,6 +446,8 @@ static void panel_poll(uint32_t now)
         shown_what = want;
         shown_port = who;
         panel_ms = now;
+        if (want == 1 || want == 3)
+            UiDriver_LcdBlankingStartTimer();   /* a dark screen lights when a prompt shows, and stays lit while it asks */
         if (want == 1)
             opctl_shown(&asking->ctl, now);  /* a key press must begin after this (opctl.h) */
         else if (want == 3)
@@ -517,6 +519,13 @@ int Pmr171Oproto_PanelKey(int allow)
     if (shown_what == 3)                    /* the mic's prompt is up, no port's */
         return Pmr171Bt_MicAnswer(allow, began, 0, now) ? 1 : key_in(k, began, false, now) ? 1 : 0;
     return key_in(k, began, false, now) ? 1 : 0;
+}
+
+/* A prompt is on the panel (a port's or the Bluetooth mic's): the key glue gives it the radio's
+ * short RIGHT and LEFT before the menu, a mode's screen or the apps screens. */
+int Pmr171Oproto_Asking(void)
+{
+    return inited && (shown_what == 1 || shown_what == 3);
 }
 
 void Pmr171Oproto_TxRefused(uint8_t txcheck)
