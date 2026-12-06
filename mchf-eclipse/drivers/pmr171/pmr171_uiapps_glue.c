@@ -28,6 +28,11 @@
 #include "codec.h"
 #include "audio_driver.h"
 #include "audio_management.h"
+#include "audio_agc.h"
+#include "audio_nr.h"
+#include "pmr171_lmsnr.h"
+#include "pmr171_nb.h"
+#include "pmr171_notch.h"
 #if defined(PMR171_CAT)
 #include "pmr171_oproto_glue.h"
 #include "pmr171_bt_glue.h"
@@ -76,6 +81,7 @@ static uint32_t bottom_ms, links_ms, last_ms, linked_hz;
 static bool bottom_on;
 static ua_links_t links;
 static const char *refused;   /* SET's message when the TX policy refused a value */
+static const char busy[] = "Not while transmitting";   /* the link's ERROR 7 rule */
 static char clock_shown[6];   /* the strip's clock as drawn, "" when none */
 static uint8_t linked_s, linked_af;
 static ks_state_t kscr;        /* the Keys screen (firmware/keyscreen) */
@@ -237,6 +243,14 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_LAYOUT:    return pmr171_mv_disp;
     case ST_R_BEEP:      return (ts.flags2 & FLAGS2_KEY_BEEP_ENABLE) ? ts.beep_loudness : 0;
     case ST_R_STEP:      { const int i = uk_step_index(df.tuning_step); return i < 0 ? 2 : i; }
+    case ST_R_AGC:       return agc_wdsp_conf.mode;
+    case ST_R_AGC_THRESH: return agc_wdsp_conf.thresh;
+    case ST_R_NB:        return ts.dsp.nb_setting;
+    case ST_R_NB_TIME:   return pmr171_nb_tc_ms;
+    case ST_R_NR:        return ts.dsp.nr_strength;
+    case ST_R_NR_TYPE:   return pmr171_nr_type;
+    case ST_R_LMS_GAIN:  return (int32_t)leakyLMS.two_mu_int;
+    case ST_R_NOTCH_W:   return pmr171_notch_bw_hz;
     case ST_R_LINKED:    return pmr171_linked_view;
     case ST_R_APPS:      return pmr171_apps_order;
     case ST_R_KEYLED:    return pmr171_key_led;
@@ -265,7 +279,7 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_TUNE_PWR:  return ts.tune_power_level;
     case ST_R_MIC_SRC:   return ts.tx_audio_source;
     case ST_R_MIC_GAIN:  return ts.tx_gain[TX_AUDIO_MIC];
-    case ST_R_LINE_GAIN: return ts.tx_gain[TX_AUDIO_LINEIN_L];
+    case ST_R_LINE_GAIN: return ts.tx_gain[ts.tx_audio_source == TX_AUDIO_MIC ? TX_AUDIO_LINEIN_L : ts.tx_audio_source];
     case ST_R_TX_COMP:   return pmr171_tx_comp;
     case ST_R_TX_BASS:   return ts.dsp.tx_bass_gain;
     case ST_R_TX_TREBLE: return ts.dsp.tx_treble_gain;
@@ -292,10 +306,12 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         return 1;
     v = st_clamp(row, v);
     refused = NULL;
-    if ((st_table[row].flags & ST_F_TX) && (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req))   /* on or asked for */
-    {
-        refused = "Not while transmitting";   /* the link's ERROR 7 rule */
-        return 1;
+    if (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req)   /* on or asked for */
+    {   /* VOX and its level: only arming it is refused, never off or down */
+        const int arms = row == ST_R_VOX ? v && !pmr171_vox_en
+                       : row == ST_R_VOX_LEVEL ? pmr171_vox_en && !pmr171_vox_threshold && v
+                       : (st_table[row].flags & ST_F_TX) != 0;
+        if (arms) { refused = busy; return 1; }
     }
     switch (row)
     {
@@ -312,6 +328,18 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         if (v) ts.flags2 |= FLAGS2_KEY_BEEP_ENABLE; else ts.flags2 &= ~FLAGS2_KEY_BEEP_ENABLE;
         break;
     case ST_R_STEP:      Pmr171UiKeys_SetStep((unsigned)v); break;
+    /* group 4, as UHSDR's menu set them (settings-move-3) */
+    case ST_R_AGC:       agc_wdsp_conf.mode = (uint8_t)v; agc_wdsp_conf.switch_mode = 1; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_THRESH: agc_wdsp_conf.thresh = v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_NB:        ts.dsp.nb_setting = (uint8_t)v; break;          /* read each block */
+    case ST_R_NB_TIME:   pmr171_nb_tc_ms = (uint16_t)v; break;           /* read each frame */
+    case ST_R_NR:        /* the spectral NR's alpha, only with NR on, as the menu */
+        ts.dsp.nr_strength = (uint8_t)v;
+        if (ts.dsp.active & DSP_NR_ENABLE) nr_params.alpha = 0.799 + ((float32_t)ts.dsp.nr_strength / 1000.0);
+        break;
+    case ST_R_NR_TYPE:   pmr171_nr_type = (uint8_t)v; break;             /* read each block */
+    case ST_R_LMS_GAIN:  leakyLMS.two_mu_int = (uint32_t)v; break;       /* read each block */
+    case ST_R_NOTCH_W:   pmr171_notch_bw_hz = (uint16_t)v; AudioDriver_SetProcessingChain(ts.dmod_mode, false); break;
     case ST_R_LINKED:    pmr171_linked_view = (uint8_t)v; break;
     case ST_R_APPS:      pmr171_apps_order = (uint8_t)v; break;
     /* as UHSDR's menu set them: the value alone; the lights glue, the dBm readout and the spectrum read it */
@@ -362,9 +390,9 @@ static int row_set(void *ctx, unsigned row, int32_t v)
             if (ts.dmod_mode != DEMOD_CW) UiDriver_RefreshEncoderDisplay();
         }
         break;
-    case ST_R_LINE_GAIN: /* the stored line in gain; a TX row, so never during TX, where the menu also set the codec */
-        ts.tx_gain[TX_AUDIO_LINEIN_L] = (uint8_t)v;
-        if (ts.tx_audio_source == TX_AUDIO_LINEIN_R) ts.tx_gain[TX_AUDIO_LINEIN_R] = (uint8_t)v;
+    case ST_R_LINE_GAIN: /* as UHSDR's case, the TX gain of the source picked but the mic, and only it; with the mic,
+                          * line left (the stored line in gain), which UHSDR showed but left. A TX row, so never during TX */
+        ts.tx_gain[ts.tx_audio_source == TX_AUDIO_MIC ? TX_AUDIO_LINEIN_L : ts.tx_audio_source] = (uint8_t)v;
         if (ts.dmod_mode != DEMOD_CW) UiDriver_RefreshEncoderDisplay();
         break;
     case ST_R_TX_COMP: case ST_R_TX_BASS: case ST_R_TX_TREBLE: case ST_R_TX_EQ500: case ST_R_TX_EQ1K: case ST_R_TX_EQ2K:
@@ -414,11 +442,9 @@ int32_t Pmr171UiApps_RowGet(unsigned row) { return row_get(NULL, row); }
 int Pmr171UiApps_RowSetLink(unsigned row, int32_t v)
 {
     const char *keep = refused;
-    const int r = row_set(NULL, row, v);
+    const int r = row_set(NULL, row, v), tx = r && row < ST_ROWS && refused == busy;
     refused = keep;
-    if (r == 0)
-        return 0;
-    return row < ST_ROWS && (st_table[row].flags & ST_F_TX) && (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req) ? 7 : 3;
+    return r == 0 ? 0 : tx ? 7 : 3;
 }
 void Pmr171UiApps_RowSet(unsigned row, int32_t v) { (void)row_set(NULL, row, v); }
 
@@ -493,7 +519,7 @@ static void sp_row_draw(unsigned i)
     const st_entry_t *t = &st_table[e];
     const bool sel = i == s.row, ed = sel && s.edit;
     const uint16_t bg = sel && !ed ? col(c->amb) : col(c->bg), ink = col(c->bg);
-    const uint16_t vc = ed ? col(c->amb) : sel ? ink : (t->flags & ST_F_TX) ? col(c->amb) : col(c->dim);
+    const uint16_t vc = ed ? col(c->amb) : sel ? ink : ((t->flags & ST_F_TX) || t == &st_table[ST_R_VOX]) ? col(c->amb) : col(c->dim);
     char v[48], u[56];
     st_text(e, row_get(NULL, e), v, sizeof v - 2);
     if (t->flags & ST_F_STORED)

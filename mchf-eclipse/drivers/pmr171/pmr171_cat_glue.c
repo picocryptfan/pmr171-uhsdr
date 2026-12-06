@@ -471,8 +471,8 @@ static void glue_set_level(uint8_t cmd, int32_t v)
         ts.rit_value = (int16_t)(v < MIN_RIT_VALUE ? MIN_RIT_VALUE : v > MAX_RIT_VALUE ? MAX_RIT_VALUE : v);
         ts.dial_moved = 1;
         break;
-    case CAT_MIC_GAIN:      /* 0..100 -> 0..99, applied at the next TX switch */
-        ts.tx_gain[TX_AUDIO_MIC] = (uint8_t)(v > MIC_GAIN_MAX ? MIC_GAIN_MAX : v);
+    case CAT_MIC_GAIN:      /* 0..100 -> the Mic gain row's 2..99, applied at the next TX switch */
+        ts.tx_gain[TX_AUDIO_MIC] = (uint8_t)(v < MIC_GAIN_MIN ? MIC_GAIN_MIN : v > MIC_GAIN_MAX ? MIC_GAIN_MAX : v);
         break;
     case CAT_POWER_LEVEL:   /* the stock's scale for the range, as a percent, onto
                              * UHSDR's five levels: never past UHSDR's own FULL */

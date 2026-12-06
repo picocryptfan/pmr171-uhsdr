@@ -850,7 +850,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
 
     const char* txt_ptr = NULL;
     uint32_t clr = *clr_ptr;
-	uint8_t nr_step;
 
     // case statement local variables defined for convenience here
     bool var_change = false;
@@ -874,55 +873,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
 
     switch(select)          //  DSP_NR_STRENGTH_MAX
     {
-    case MENU_DSP_NR_STRENGTH:  // DSP Noise reduction strength
-    	nr_step = DSP_NR_STRENGTH_STEP;
-    	if(ts.dsp.nr_strength >= 190 || ts.dsp.nr_strength <= 10)
-    	{
-    		nr_step = 1;
-    	}
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.dsp.nr_strength,
-                                              DSP_NR_STRENGTH_MIN,
-                                              DSP_NR_STRENGTH_MAX,
-                                              DSP_NR_STRENGTH_DEFAULT,
-											  nr_step
-                                             );
-        if(var_change)
-        {
-        	if(ts.dsp.nr_strength == 189)
-        	{
-        		ts.dsp.nr_strength = 185;
-        	}
-        	if(ts.dsp.nr_strength == 11)
-        	{
-        		ts.dsp.nr_strength = 15;
-        	}
-        	// did it change?
-            if(ts.dsp.active & DSP_NR_ENABLE)   // only change if DSP active
-            {
-				// this causes considerable noise
-				//AudioDriver_SetRxAudioProcessing(ts.dmod_mode, false);
-				// we do this instead
-			    nr_params.alpha = 0.799 + ((float32_t)ts.dsp.nr_strength / 1000.0);
-            }
-        }
-#ifdef OBSOLETE_NR
-        if(!(ts.dsp.active & DSP_NR_ENABLE))    // make red if DSP not active
-        {
-            clr = Orange;
-        }
-        else
-        {
-            if(ts.dsp.nr_strength >= DSP_STRENGTH_RED)
-                clr = Red;
-            else if(ts.dsp.nr_strength >= DSP_STRENGTH_ORANGE)
-                clr = Orange;
-            else if(ts.dsp.nr_strength >= DSP_STRENGTH_YELLOW)
-                clr = Yellow;
-        }
-#endif
-        //
-        snprintf(options,32, "  %u", ts.dsp.nr_strength);
-        break;
     case MENU_AM_DISABLE: // AM mode enable/disable
         UiMenu_HandleDemodModeDisable(var, mode, options, &clr, DEMOD_AM_DISABLE);
         break;
@@ -1148,48 +1098,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         snprintf(options, 32, "  %d", ts.rf_gain);
         break;
 #endif
-    case MENU_AGC_WDSP_MODE: // AGC mode
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &agc_wdsp_conf.mode,
-                                              0, //
-                                              5,
-                                              2,
-                                              1
-                                             );
-        switch(agc_wdsp_conf.mode) {
-        case 0:
-            txt_ptr = "very LONG";
-            break;
-        case 1:
-            txt_ptr = "     LONG";
-            break;
-        case 2:
-            txt_ptr = "     SLOW";
-            break;
-        case 3:
-            txt_ptr = "      MED";
-            break;
-        case 4:
-            txt_ptr = "      FAST";
-            break;
-        case 5:
-            txt_ptr = "     OFF ";
-            clr = Red;
-            break;
-        }
-
-        if(var_change)
-        {
-            // now set the AGC parameters
-            agc_wdsp_conf.switch_mode = 1; // set flag to 1 for parameter change
-            AudioDriver_AgcWdsp_Set();
-            UiMenu_RenderMenu(MENU_RENDER_ONLY);
-        }
-        if(ts.txrx_mode == TRX_MODE_TX) // Orange if in TX mode
-        {
-            clr = Orange;
-        }
-        break;
-
     case MENU_AGC_WDSP_SLOPE:      //
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &agc_wdsp_conf.slope,
                                             0,
@@ -1202,20 +1110,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             AudioDriver_AgcWdsp_Set();
         }
         snprintf(options, 32, "  %ddB", agc_wdsp_conf.slope / 10);
-        break;
-
-    case MENU_AGC_WDSP_THRESH:      //
-        var_change = UiDriverMenuItemChangeInt(var, mode, &agc_wdsp_conf.thresh,
-                                            -20,
-                                            120,
-                                            40,
-                                            1
-                                           );
-        if(var_change)
-        {
-            AudioDriver_AgcWdsp_Set();
-        }
-        snprintf(options, 32, "  %ddB", agc_wdsp_conf.thresh);
         break;
 
     case MENU_AGC_WDSP_HANG_THRESH:      //
@@ -1560,32 +1454,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         snprintf(options, 32, "%4uHz", (unsigned)pmr171_rx_edge[e]);
         break;
     }
-    case MENU_PMR171_LMS_GAIN:      // row 564: read each block
-    case MENU_PMR171_NB_TC:         // row 565: read each frame
-    {
-        const bool gain = select == MENU_PMR171_LMS_GAIN;
-        uint32_t v = gain ? leakyLMS.two_mu_int : pmr171_nb_tc_ms;
-        var_change = gain ? UiDriverMenuItemChangeUInt32(var, mode, &v, 1, PMR171_LMS_GAIN_MAX, PMR171_LMS_GAIN_DEFAULT, 1)
-                          : UiDriverMenuItemChangeUInt32(var, mode, &v, 0, PMR171_NB_TC_MAX, PMR171_NB_TC_DEFAULT, 10);
-        if (var_change)
-        {
-            if (gain) leakyLMS.two_mu_int = v; else pmr171_nb_tc_ms = (uint16_t)v;
-        }
-        snprintf(options, 32, gain ? "%5lu" : "%4lums", (unsigned long)v);
-        break;
-    }
 #endif
-    case MENU_NOISE_BLANKER_SETTING:
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.dsp.nb_setting,
-                                              0,
-                                              MAX_NB_SETTING,
-                                              10,
-                                              1
-                                             );
-        clr = UiDriver_GetNBColor();
-        snprintf(options,32,"   %u", ts.dsp.nb_setting);
-
-        break;
     case MENU_RX_FREQ_CONV:     // Enable/Disable receive frequency conversion
   		;
   		uchar firstmode = FREQ_IQ_CONV_MODE_OFF;

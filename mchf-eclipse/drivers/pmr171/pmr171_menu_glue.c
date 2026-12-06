@@ -28,8 +28,7 @@ bool UiMenu_IsEnabled(const MenuDescriptor *entry);   /* ui_menu_internal.c; UHS
 
 /* TX-related outside "PA Configuration": changes stay behind the TX check (OPROTO_MF_TX). */
 static const uint16_t tx_ids[] = {
-    CONFIG_TX_DISABLE, CONFIG_PMR171_TX_RANGE, CONFIG_PMR171_REGION, CONFIG_PMR171_TOT_TIMER,
-    MENU_MIC_LINE_MODE, MENU_MIC_TYPE, MENU_MIC_GAIN, MENU_LINE_GAIN,
+    CONFIG_TX_DISABLE, CONFIG_PMR171_TX_RANGE, CONFIG_PMR171_REGION, MENU_MIC_TYPE,
     MENU_ALC_RELEASE, MENU_ALC_POSTFILT_GAIN, MENU_TX_COMPRESSION_LEVEL, MENU_CW_TX_RX_DELAY,
     CONFIG_VSWR_PROTECTION_THRESHOLD, CONFIG_CW_PA_BIAS, CONFIG_PA_BIAS, CONFIG_RF_FWD_PWR_NULL,
     CONFIG_80M_TX_IQ_GAIN_BAL, CONFIG_80M_TX_IQ_PHASE_BAL, CONFIG_10M_TX_IQ_GAIN_BAL, CONFIG_10M_TX_IQ_PHASE_BAL,
@@ -42,7 +41,7 @@ static const uint16_t tx_ids[] = {
     CONFIG_FWD_REV_COUPLING_80M_ADJ, CONFIG_FWD_REV_COUPLING_40M_ADJ, CONFIG_FWD_REV_COUPLING_20M_ADJ,
     CONFIG_FWD_REV_COUPLING_15M_ADJ, CONFIG_FWD_REV_COUPLING_6M_ADJ, CONFIG_FWD_REV_COUPLING_2M_ADJ,
     CONFIG_FWD_REV_COUPLING_70CM_ADJ, CONFIG_FWD_REV_COUPLING_23CM_ADJ, CONFIG_FWD_REV_SENSE_SWAP,
-    CONFIG_XVTR_FREQUENCY_OFFSET_TX, CONFIG_AM_TX_FILTER_DISABLE, CONFIG_SSB_TX_FILTER, CONFIG_TUNE_POWER_LEVEL,
+    CONFIG_XVTR_FREQUENCY_OFFSET_TX, CONFIG_AM_TX_FILTER_DISABLE, CONFIG_SSB_TX_FILTER,
     CONFIG_TUNE_TONE_MODE, CONFIG_CAT_PTT_RTS, CONFIG_REDUCE_POWER_ON_LOW_BANDS, CONFIG_REDUCE_POWER_ON_HIGH_BANDS,
     MENU_DEBUG_TX_AUDIO,
     /* the TX frequency, the filter wiring and the TX path: CW offset, FM TX tones and deviation, digital mode */
@@ -132,8 +131,8 @@ static int32_t dsp_mode_for(unsigned ctl, bool on)
 void Pmr171Menu_ModeSet(unsigned ctl, int32_t v)
 {
     char options[48];
-    if (ctl >= UK_MENU_ITEMS || ts.txrx_mode != TRX_MODE_RX)
-        return;   /* the compressor and mic gain are TX items: not while transmitting */
+    if (ctl >= UK_MENU_ITEMS || ts.txrx_mode != TRX_MODE_RX || ts.ptt_req)
+        return;   /* the compressor and mic gain are TX items: not while transmitting or with a PTT asked for */
     if (ctl == UK_MENU_DIGI_SB)
     {   /* DIGI's sideband: no menu item behind it */
         ts.digi_lsb = v != 0;
