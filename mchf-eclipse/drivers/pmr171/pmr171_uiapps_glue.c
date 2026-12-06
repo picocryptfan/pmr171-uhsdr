@@ -58,6 +58,8 @@ _Static_assert(UK_STEPS == 7, "SET's step row has seven choices");
 #define F11B P171_FONT_14B
 #define F28B P171_FONT_28B
 #define F17B P171_FONT_17B
+#define F16  P171_FONT_16
+#define F16B P171_FONT_16B
 #define F53B P171_FONT_53B   /* ASCII 32-63 only: digits and '.' */
 
 static ua_state_t s;
@@ -221,26 +223,27 @@ static int32_t row_get(void *ctx, unsigned row)
     (void)ctx;
     switch (row)
     {
-    case UA_R_BRIGHT:    return ts.lcd_backlight_brightness;
-    case UA_R_SLEEP:     return (ts.lcd_backlight_blanking & LCD_BLANKING_ENABLE) ? (ts.lcd_backlight_blanking & LCD_BLANKING_TIMEMASK) : 0;
-    case UA_R_KEYLABELS: return pmr171_key_labels;
-    case UA_R_LAYOUT:    return pmr171_mv_disp;
-    case UA_R_BEEP:      return (ts.flags2 & FLAGS2_KEY_BEEP_ENABLE) ? ts.beep_loudness : 0;
-    case UA_R_STEP:      { const int i = uk_step_index(df.tuning_step); return i < 0 ? 2 : i; }
-    case UA_R_LINKED:    return pmr171_linked_view;
-    case UA_R_APPS:      return pmr171_apps_order;
-    case UA_R_TXLOCK:    return (ts.tx_disable & TX_DISABLE_ALWAYS) ? 1 : 0;
-    case UA_R_TXRANGE:   return pmr171_tx_range;
-    case UA_R_REGION:    return pmr171_region;
-    case UA_R_CLOCK:     return pmr171_clock_src;
-    case UA_R_SCAN_RANGE:  return pmr171_scan_range;
-    case UA_R_SCAN_FROM:   return pmr171_scan_from;
-    case UA_R_SCAN_TO:     return pmr171_scan_to;
-    case UA_R_SCAN_ON_SIG: return pmr171_scan_on_sig;
-    case UA_R_SCAN_WAIT:   return pmr171_scan_wait;
-    case UA_R_SCAN_TIME:   return pmr171_scan_time;
-    case UA_R_SCAN_LEVEL:  return pmr171_scan_slevel;
-    case UA_R_SCAN_PRIO:   return pmr171_scan_prio;
+    case ST_R_BRIGHT:    return ts.lcd_backlight_brightness;
+    case ST_R_SLEEP:     return (ts.lcd_backlight_blanking & LCD_BLANKING_ENABLE) ? (ts.lcd_backlight_blanking & LCD_BLANKING_TIMEMASK) : 0;
+    case ST_R_KEYLABELS: return pmr171_key_labels;
+    case ST_R_LAYOUT:    return pmr171_mv_disp;
+    case ST_R_BEEP:      return (ts.flags2 & FLAGS2_KEY_BEEP_ENABLE) ? ts.beep_loudness : 0;
+    case ST_R_STEP:      { const int i = uk_step_index(df.tuning_step); return i < 0 ? 2 : i; }
+    case ST_R_LINKED:    return pmr171_linked_view;
+    case ST_R_APPS:      return pmr171_apps_order;
+    case ST_R_TXLOCK:    return (ts.tx_disable & TX_DISABLE_ALWAYS) ? 1 : 0;
+    case ST_R_TXRANGE:   return pmr171_tx_range;
+    case ST_R_REGION:    return pmr171_region;
+    case ST_R_SWR:       return ts.vswr_protection_threshold;
+    case ST_R_CLOCK:     return pmr171_clock_src;
+    case ST_R_SCAN_RANGE:  return pmr171_scan_range;
+    case ST_R_SCAN_FROM:   return pmr171_scan_from;
+    case ST_R_SCAN_TO:     return pmr171_scan_to;
+    case ST_R_SCAN_ON_SIG: return pmr171_scan_on_sig;
+    case ST_R_SCAN_WAIT:   return pmr171_scan_wait;
+    case ST_R_SCAN_TIME:   return pmr171_scan_time;
+    case ST_R_SCAN_LEVEL:  return pmr171_scan_slevel;
+    case ST_R_SCAN_PRIO:   return pmr171_scan_prio;
     default:             return 0;
     }
 }
@@ -248,45 +251,53 @@ static int32_t row_get(void *ctx, unsigned row)
 static int row_set(void *ctx, unsigned row, int32_t v)
 {
     (void)ctx;
-    v = ua_row_clamp(row, v);
+    if (row >= ST_ROWS)
+        return 1;
+    v = st_clamp(row, v);
     refused = NULL;
+    if ((st_table[row].flags & ST_F_TX) && ts.txrx_mode == TRX_MODE_TX)
+    {
+        refused = "Not while transmitting";   /* the link's ERROR 7 rule */
+        return 1;
+    }
     switch (row)
     {
-    case UA_R_BRIGHT:    ts.lcd_backlight_brightness = (uint8_t)v; break;
-    case UA_R_SLEEP:
+    case ST_R_BRIGHT:    ts.lcd_backlight_brightness = (uint8_t)v; break;
+    case ST_R_SLEEP:
         ts.lcd_backlight_blanking = v ? (uint8_t)(LCD_BLANKING_ENABLE | ((uint8_t)v & LCD_BLANKING_TIMEMASK))
                                       : (uint8_t)(ts.lcd_backlight_blanking & ~LCD_BLANKING_ENABLE);
         UiDriver_LcdBlankingStartTimer();
         break;
-    case UA_R_KEYLABELS: pmr171_key_labels = (uint8_t)v; break;
-    case UA_R_LAYOUT:    Pmr171MainView_SetDisplay((uint8_t)v); break;
-    case UA_R_BEEP:      /* the beep flag follows the volume, as UHSDR's menu sets it */
+    case ST_R_KEYLABELS: pmr171_key_labels = (uint8_t)v; break;
+    case ST_R_LAYOUT:    Pmr171MainView_SetDisplay((uint8_t)v); break;
+    case ST_R_BEEP:      /* the beep flag follows the volume, as UHSDR's menu sets it */
         ts.beep_loudness = (uint8_t)v;
         if (v) ts.flags2 |= FLAGS2_KEY_BEEP_ENABLE; else ts.flags2 &= ~FLAGS2_KEY_BEEP_ENABLE;
         break;
-    case UA_R_STEP:      Pmr171UiKeys_SetStep((unsigned)v); break;
-    case UA_R_LINKED:    pmr171_linked_view = (uint8_t)v; break;
-    case UA_R_APPS:      pmr171_apps_order = (uint8_t)v; break;
-    case UA_R_TXLOCK:    /* the value the TX policy reads; it opens no path to TX */
+    case ST_R_STEP:      Pmr171UiKeys_SetStep((unsigned)v); break;
+    case ST_R_LINKED:    pmr171_linked_view = (uint8_t)v; break;
+    case ST_R_APPS:      pmr171_apps_order = (uint8_t)v; break;
+    case ST_R_SWR:       ts.vswr_protection_threshold = (uint8_t)v; break;   /* 2-10, as UHSDR's menu sets it: never off */
+    case ST_R_TXLOCK:    /* the value the TX policy reads; it opens no path to TX */
         if (v) ts.tx_disable |= TX_DISABLE_ALWAYS; else ts.tx_disable &= ~TX_DISABLE_ALWAYS;
         break;
-    case UA_R_CWKEYER:     break;   /* one choice: the knob opens the panel */
-    case UA_R_FWUPDATE:    break;   /* one choice: the knob asks for the confirm */
-    case UA_R_SCAN_RANGE:  pmr171_scan_range = (uint8_t)v; break;
-    case UA_R_SCAN_FROM:   pmr171_scan_from = (uint16_t)v; break;
-    case UA_R_SCAN_TO:     pmr171_scan_to = (uint16_t)v; break;
-    case UA_R_SCAN_ON_SIG: pmr171_scan_on_sig = (uint8_t)v; break;
-    case UA_R_SCAN_WAIT:   pmr171_scan_wait = (uint8_t)v; break;
-    case UA_R_SCAN_TIME:   pmr171_scan_time = (uint8_t)v; break;
-    case UA_R_SCAN_LEVEL:  pmr171_scan_slevel = (uint8_t)v; break;
-    case UA_R_SCAN_PRIO:   pmr171_scan_prio = (uint16_t)v; break;
-    case UA_R_TXRANGE:
+    case ST_R_CWKEYER:     break;   /* one choice: the knob opens the panel */
+    case ST_R_FWUPDATE:    break;   /* one choice: the knob asks for the confirm */
+    case ST_R_SCAN_RANGE:  pmr171_scan_range = (uint8_t)v; break;
+    case ST_R_SCAN_FROM:   pmr171_scan_from = (uint16_t)v; break;
+    case ST_R_SCAN_TO:     pmr171_scan_to = (uint16_t)v; break;
+    case ST_R_SCAN_ON_SIG: pmr171_scan_on_sig = (uint8_t)v; break;
+    case ST_R_SCAN_WAIT:   pmr171_scan_wait = (uint8_t)v; break;
+    case ST_R_SCAN_TIME:   pmr171_scan_time = (uint8_t)v; break;
+    case ST_R_SCAN_LEVEL:  pmr171_scan_slevel = (uint8_t)v; break;
+    case ST_R_SCAN_PRIO:   pmr171_scan_prio = (uint16_t)v; break;
+    case ST_R_TXRANGE:
         if (Pmr171TxPolicy_SetTxRange((uint8_t)v) != TXP_OK) { refused = "The TX policy refused that range"; return 1; }
         break;
-    case UA_R_REGION:
+    case ST_R_REGION:
         if (Pmr171TxPolicy_SetRegion((uint8_t)v) != TXP_OK) { refused = "The TX policy refused that region"; return 1; }
         break;
-    case UA_R_CLOCK:     /* GPS's clock setting follows: on only for "from GPS" */
+    case ST_R_CLOCK:     /* GPS's clock setting follows: on only for "from GPS" */
         pmr171_clock_src = (uint8_t)v;
         pmr171_gps_clock = v == 0 ? 1 : 0;
         break;
@@ -301,62 +312,114 @@ static const ua_io_t io = { row_get, row_set, NULL };
 int32_t Pmr171UiApps_RowGet(unsigned row) { return row_get(NULL, row); }
 void Pmr171UiApps_RowSet(unsigned row, int32_t v) { (void)row_set(NULL, row, v); }
 
-#define SET_RH    16     /* a row: the 14 px font's 16 rows (ascent 13), so no row cuts the one above */
-#define SET_HELP  160    /* the help panel's top: 9 rows from y 16 fit above it */
-#define SET_SHOWN 9u     /* the rows that fit above the help lines */
-static unsigned set_top;
-/* Keeps the selected row in view: true when the window moved. */
+/* ---- Settings (docs/settings-app.md §2): the group list, a group's page and its edits ---- */
+#define SG_RH    24     /* a group: 8 rows from y 16 in the 17 px bold font */
+#define SG_SHOWN 8u
+#define SG_DESC  208    /* the picked group's line, above the key line at 224 */
+#define SP_RH    20     /* a setting: 8 rows from y 16 in the 16 px font */
+#define SP_SHOWN 8u
+#define SET_HELP 176    /* the help: 3 lines of 16 px, the last cell ending at the key line at 224 */
+static unsigned sg_top, sp_top, sp_n;
+static uint8_t sp_idx[ST_ROWS];
+
+static void sp_load(void) { sp_n = ua_set_rows(&s, sp_idx); }
+static bool set_page(void) { return s.view == UA_V_SETPAGE; }
+static int mid(int y, int h, uint8_t f) { return y + (h - (int)Pmr171Font_Height(f)) / 2 + (int)Pmr171Font_Ascent(f); }
+
+/* Keeps the picked group or row in view: true when the window moved. */
 static bool set_scroll(void)
 {
-    unsigned t = set_top;
-    if (s.row < t) t = s.row;
-    else if (s.row >= t + SET_SHOWN) t = s.row - SET_SHOWN + 1u;
-    const bool moved = t != set_top;
-    set_top = t;
+    const bool page = set_page();
+    unsigned *top = page ? &sp_top : &sg_top;
+    const unsigned at = page ? s.row : s.group, shown = page ? SP_SHOWN : SG_SHOWN;
+    unsigned t = *top;
+    if (at < t) t = at;
+    else if (at >= t + shown) t = at - shown + 1u;
+    const bool moved = t != *top;
+    *top = t;
     return moved;
 }
 
-static void set_row_draw(unsigned i)
+/* one group: its number and name, and on Transmit the TX state */
+static void sg_row_draw(unsigned g)
 {
     const mv_colours_t *c = C();
-    if (i < set_top || i >= set_top + SET_SHOWN)
-        return;
-    const int y = 16 + (int)(i - set_top) * SET_RH;
-    const bool sel = i == s.row;
+    const int y = 16 + (int)(g - sg_top) * SG_RH;
+    const bool sel = g == s.group;
     const uint16_t bg = sel ? col(c->amb) : col(c->bg), ink = col(c->bg);
-    char v[40];
-    ua_row_text(i, row_get(NULL, i), v, sizeof v - 2);
-    if (ua_rows[i].stored_only)
-        strcat(v, " *");
-    if (i == UA_R_REGION && pmr171_tx_range == TXP_RANGE_REGIONAL && pmr171_region == TXP_REGION_NONE)
-        snprintf(v, sizeof v, "no region: TX refused");
-    rect(0, y, W, SET_RH, bg);
-    text(6, y + 13, ua_rows[i].label, sel ? ink : col(c->fg), bg, F11, 0);
-    text(314, y + 13, v, sel ? ink : (i == UA_R_TXLOCK || i == UA_R_TXRANGE) ? col(c->amb) : col(c->dim), bg, sel ? F11B : F11, 2);
+    rect(0, y, W, SG_RH, bg);
+    if (g >= ST_GROUPS)
+        return;
+    char t[40], r[ST_OPT_W];
+    snprintf(t, sizeof t, "%u  %s", g + 1u, st_groups[g].name);
+    text(6, mid(y, SG_RH, F17B), t, sel ? ink : col(c->fg), bg, F17B, 0);
+    if (g == st_table[ST_R_TXLOCK].group)
+    {
+        st_text(ST_R_TXRANGE, row_get(NULL, ST_R_TXRANGE), r, sizeof r);
+        snprintf(t, sizeof t, "TX lock %s, %s", row_get(NULL, ST_R_TXLOCK) ? "on" : "off", r);
+        text(314, mid(y, SG_RH, F11), t, sel ? ink : col(c->amb), bg, F11, 2);
+    }
 }
 
-/* one row in a band of its own: box, label and value reach the panel together */
-static void set_row(unsigned i)
+/* one setting: label, value right-aligned (TX-related amber), "◀ value ▶" in an edit, the scroll bar's part */
+static void sp_row_draw(unsigned i)
 {
-    if (i < set_top || i >= set_top + SET_SHOWN)
+    const mv_colours_t *c = C();
+    const int y = 16 + (int)(i - sp_top) * SP_RH, xr = sp_n > SP_SHOWN ? 312 : 314, w = sp_n > SP_SHOWN ? 316 : W;
+    if (sp_n > SP_SHOWN)
+    {
+        const int h = (int)SP_SHOWN * SP_RH, th = h * (int)SP_SHOWN / (int)sp_n;
+        const int ty = 16 + (h - th) * (int)sp_top / (int)(sp_n - SP_SHOWN);
+        const int a = ty > y ? ty : y, b = ty + th < y + SP_RH ? ty + th : y + SP_RH;
+        rect(316, y, 4, SP_RH, col(c->panel));
+        rect(316, a, 4, b - a, col(c->dim));
+    }
+    if (i >= sp_n)
+    {
+        rect(0, y, w, SP_RH, col(c->bg));
         return;
-    const bool on = UiLcdHy28_BandBegin((uint16_t)(16 + (int)(i - set_top) * SET_RH), SET_RH);
-    set_row_draw(i);
+    }
+    const unsigned e = sp_idx[i];
+    const st_entry_t *t = &st_table[e];
+    const bool sel = i == s.row, ed = sel && s.edit;
+    const uint16_t bg = sel && !ed ? col(c->amb) : col(c->bg), ink = col(c->bg);
+    const uint16_t vc = ed ? col(c->amb) : sel ? ink : (t->flags & ST_F_TX) ? col(c->amb) : col(c->dim);
+    char v[48], u[56];
+    st_text(e, row_get(NULL, e), v, sizeof v - 2);
+    if (t->flags & ST_F_STORED)
+        strcat(v, " *");
+    if (e == ST_R_REGION && pmr171_tx_range == TXP_RANGE_REGIONAL && pmr171_region == TXP_REGION_NONE)
+        snprintf(v, sizeof v, "no region: TX refused");
+    if (ed)
+        snprintf(u, sizeof u, "\xe2\x97\x80 %s \xe2\x96\xb6", v);
+    const char *vt = ed ? u : v;
+    const uint8_t f = sel ? F16B : F16;
+    uint8_t vf = f;
+    if (6 + Pmr171Font_Width(t->label, f) + 8 + Pmr171Font_Width(vt, vf) > xr)
+        vf = sel ? F11B : F11;   /* a long value: the 14 px font, so it stays clear of the label */
+    rect(0, y, w, SP_RH, bg);
+    text(6, mid(y, SP_RH, f), t->label, sel && !ed ? ink : col(c->fg), bg, f, 0);
+    text(xr, mid(y, SP_RH, f), vt, vc, bg, vf, 2);
+}
+
+/* a row in a band of its own: box, label and value reach the panel together */
+static void in_band(int y, int h, void (*fn)(unsigned), unsigned i)
+{
+    const bool on = UiLcdHy28_BandBegin((uint16_t)y, (uint16_t)h);
+    fn(i);
     if (on)
         UiLcdHy28_BandEnd();
 }
 
-/* every row shown, for banded(): the window moved */
-static void set_rows_draw(void)
-{
-    for (unsigned i = 0; i < UA_SET_ROWS; i++)
-        set_row_draw(i);
-}
+static void sg_row(unsigned g) { if (g >= sg_top && g < sg_top + SG_SHOWN) in_band(16 + (int)(g - sg_top) * SG_RH, SG_RH, sg_row_draw, g); }
+static void sp_row(unsigned i) { if (i >= sp_top && i < sp_top + SP_SHOWN) in_band(16 + (int)(i - sp_top) * SP_RH, SP_RH, sp_row_draw, i); }
 
 static void set_rows(void)
 {
-    const unsigned n = UA_SET_ROWS - set_top < SET_SHOWN ? UA_SET_ROWS - set_top : SET_SHOWN;
-    banded(16, (int)n * SET_RH, set_rows_draw);
+    if (set_page())
+        for (unsigned i = sp_top; i < sp_top + SP_SHOWN; i++) sp_row(i);
+    else
+        for (unsigned g = sg_top; g < sg_top + SG_SHOWN; g++) sg_row(g);
 }
 
 /* the help font's width of n bytes from t, for um_wrap */
@@ -368,34 +431,37 @@ static int help_w(const char *t, size_t n, void *ctx)
     return Pmr171Font_Width(b, F11);
 }
 
+/* the page's help in 3 lines, or the group list's description in one; a message in amber over either */
 static void set_help_draw(void)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->panel);
-    const char *h = s.msg ? s.msg : ua_row_help(s.row, row_get(NULL, s.row));
+    const bool page = set_page();
+    const int top = page ? SET_HELP : SG_DESC;
+    const int e = page && s.row < sp_n ? sp_idx[s.row] : -1;
+    const char *h = s.msg ? s.msg : e >= 0 ? st_help((unsigned)e, row_get(NULL, (unsigned)e))
+                                           : st_groups[s.group < ST_GROUPS ? s.group : 0].desc;
     char line[48];
-    um_span_t r[4];
-    rect(0, SET_HELP, W, 224 - SET_HELP, bg);
-    /* lines 16 px apart, the first cell at SET_HELP, so a 4th line (cell y 208-223) ends above the key
-     * line at 224 in a whole-page draw too (update-confirm: it ran to 225, cut by the key line);
-     * wrapped at a space to fit 308 px, a word wider than that cut hard:
-     * um_wrap moves on at least one character a row (its own loop hung here before, 3 Dec 2026) */
-    const unsigned rows = um_wrap(h, 308, help_w, NULL, r, 4);
-    for (unsigned n = 0; n < rows && n < 4; n++)
+    um_span_t r[ST_HELP_LINES];
+    rect(0, top, W, 224 - top, bg);
+    /* wrapped at a space to fit 308 px, a word wider than that cut hard (um_wrap moves on at least
+     * one character a row); text past the last line is not drawn: test_settings keeps each help in 3 */
+    const unsigned rows = um_wrap(h, 308, help_w, NULL, r, page ? ST_HELP_LINES : 1u);
+    for (unsigned n = 0; n < rows; n++)
     {
         snprintf(line, sizeof line, "%.*s", (int)r[n].n, h + r[n].at);
-        text(6, SET_HELP + 13 + (int)n * 16, line, s.msg ? col(c->amb) : col(c->fg), bg, F11, 0);
+        text(6, top + 13 + (int)n * 16, line, s.msg ? col(c->amb) : col(c->fg), bg, F11, 0);
     }
 }
 
-static void set_help(void) { banded(SET_HELP, 224 - SET_HELP, set_help_draw); }
+static void set_help(void) { const int top = set_page() ? SET_HELP : SG_DESC; banded(top, 224 - top, set_help_draw); }
 
 static void draw_set(void)
 {
-    strip("SET", "settings", NULL);
+    sp_load();
+    strip("Settings", set_page() ? st_groups[s.group < ST_GROUPS ? s.group : 0].name : "", NULL);
     set_scroll();
-    for (unsigned i = 0; i < UA_SET_ROWS; i++)
-        set_row(i);
+    set_rows();
     set_help();
 }
 
@@ -809,7 +875,7 @@ static void bottom_keys(void)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->strip);
-    if (s.view == UA_V_SET && s.msg)
+    if ((s.view == UA_V_SET || s.view == UA_V_SETPAGE) && s.msg)
     {
         set_help();   /* SET's messages go in its help panel */
         return;
@@ -844,6 +910,7 @@ static void draw_page(void)
     {
     case UA_V_APPS:   draw_apps(); break;
     case UA_V_SET:    draw_set(); break;
+    case UA_V_SETPAGE: draw_set(); break;
     case UA_V_LINKS:  draw_links(); break;
     case UA_V_SWR:    draw_swr(); break;
     case UA_V_APP:    draw_app(); break;
@@ -859,8 +926,11 @@ static void draw(void)
     if (C() == NULL)
         return;
     const uint32_t c0 = us_start();
-    if (s.view == UA_V_SET)
+    if (s.view == UA_V_SET || s.view == UA_V_SETPAGE)
+    {
+        sp_load();
         set_scroll();
+    }
     if (s.view == UA_V_LINKS)
         links_read();
     banded(0, 240, draw_page);
@@ -1077,13 +1147,15 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     case UA_A_ROW:
     {
         const uint32_t c0 = us_start();
+        sp_load();
         if (set_scroll()) { set_rows(); }
-        else { set_row((unsigned)o.arg); set_row(s.row); }
+        else if (set_page()) { sp_row((unsigned)o.arg); sp_row(s.row); }
+        else { sg_row((unsigned)o.arg); sg_row(s.group); }
         set_help();
         us_end(c0, false);
         break;
     }
-    case UA_A_VALUE:  set_row((unsigned)o.arg); set_help(); break;
+    case UA_A_VALUE:  sp_load(); sp_row((unsigned)o.arg); set_help(); break;
     case UA_A_MARKER: swr_graph(); break;
     case UA_A_KEYS:   keys_apply(ks_press(&kscr, key, is_long, arg, HAL_GetTick(), Pmr171Crypt_Io())); break;
     case UA_A_HOME:   home(); return false;
@@ -1159,7 +1231,7 @@ void Pmr171UiApps_Poll(bool home_free)
             refused = NULL;
             if (up && s.view != UA_V_NONE)
             {
-                if (had && s.view == UA_V_SET) set_help();
+                if (had && (s.view == UA_V_SET || s.view == UA_V_SETPAGE)) set_help();
                 if (pmr171_key_labels) bottom_keys(); else bar_clear();
             }
         }

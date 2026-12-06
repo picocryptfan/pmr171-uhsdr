@@ -14,7 +14,7 @@
 extern uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_apps_order, pmr171_clock_src;
 extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layout, config id 561 */
 
-/* A SET row's value (uiapps UA_R_*), read and set as the SET page does: the menu items use these. */
+/* A SET row's value (settings.h ST_R_*), read and set as the SET page does: the menu items use these. */
 int32_t Pmr171UiApps_RowGet(unsigned row);
 void Pmr171UiApps_RowSet(unsigned row, int32_t v);
 bool Pmr171UiApps_Up(void);      /* one of our screens covers the main view */
