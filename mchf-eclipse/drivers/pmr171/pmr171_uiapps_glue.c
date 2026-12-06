@@ -23,6 +23,8 @@
 #include "pmr171_lights_glue.h"
 #include "pmr171_cat_glue.h"   /* pmr171_hvol */
 #include "pmr171_afx.h"
+#include "pmr171_txprotect_glue.h"   /* pmr171_tot_timer */
+#include "pmr171_vox_glue.h"
 #include "codec.h"
 #include "audio_driver.h"
 #include "audio_management.h"
@@ -259,6 +261,17 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_TXRANGE:   return pmr171_tx_range;
     case ST_R_REGION:    return pmr171_region;
     case ST_R_SWR:       return ts.vswr_protection_threshold;
+    case ST_R_TOT:       return pmr171_tot_timer;
+    case ST_R_TUNE_PWR:  return ts.tune_power_level;
+    case ST_R_MIC_SRC:   return ts.tx_audio_source;
+    case ST_R_MIC_GAIN:  return ts.tx_gain[TX_AUDIO_MIC];
+    case ST_R_LINE_GAIN: return ts.tx_gain[TX_AUDIO_LINEIN_L];
+    case ST_R_TX_COMP:   return pmr171_tx_comp;
+    case ST_R_TX_BASS:   return ts.dsp.tx_bass_gain;
+    case ST_R_TX_TREBLE: return ts.dsp.tx_treble_gain;
+    case ST_R_TX_EQ500: case ST_R_TX_EQ1K: case ST_R_TX_EQ2K: return pmr171_eq_tx[row - ST_R_TX_EQ500];
+    case ST_R_VOX:       return pmr171_vox_en;
+    case ST_R_VOX_LEVEL: return pmr171_vox_threshold;
     case ST_R_CLOCK:     return pmr171_clock_src;
     case ST_R_SCAN_RANGE:  return pmr171_scan_range;
     case ST_R_SCAN_FROM:   return pmr171_scan_from;
@@ -334,6 +347,36 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_BT_MUSIC:  pmr171_bt_music_vol = (uint8_t)v; break;
 #endif
     case ST_R_SWR:       ts.vswr_protection_threshold = (uint8_t)v; break;   /* 2-10, as UHSDR's menu sets it: never off */
+    /* group 3, as UHSDR's menu set them (settings-move-2) */
+    case ST_R_TOT:       pmr171_tot_timer = (uint8_t)v; break;   /* 40-60 s, 61 off; the TX protection reads it */
+    case ST_R_TUNE_PWR:  ts.tune_power_level = (uint8_t)v; break;   /* a PA_LEVEL_*, or keep current */
+    case ST_R_MIC_SRC:
+        ts.tx_audio_source = (uint8_t)v;
+        if (ts.dmod_mode != DEMOD_CW) UiDriver_RefreshEncoderDisplay();
+        break;
+    case ST_R_MIC_GAIN:  /* the menu applied it only with the mic selected */
+        ts.tx_gain[TX_AUDIO_MIC] = (uint8_t)v;
+        if (ts.tx_audio_source == TX_AUDIO_MIC)
+        {
+            Codec_SwitchMicTxRxMode(ts.txrx_mode);
+            if (ts.dmod_mode != DEMOD_CW) UiDriver_RefreshEncoderDisplay();
+        }
+        break;
+    case ST_R_LINE_GAIN: /* the stored line in gain; a TX row, so never during TX, where the menu also set the codec */
+        ts.tx_gain[TX_AUDIO_LINEIN_L] = (uint8_t)v;
+        if (ts.tx_audio_source == TX_AUDIO_LINEIN_R) ts.tx_gain[TX_AUDIO_LINEIN_R] = (uint8_t)v;
+        if (ts.dmod_mode != DEMOD_CW) UiDriver_RefreshEncoderDisplay();
+        break;
+    case ST_R_TX_COMP: case ST_R_TX_BASS: case ST_R_TX_TREBLE: case ST_R_TX_EQ500: case ST_R_TX_EQ1K: case ST_R_TX_EQ2K:
+        if (row == ST_R_TX_COMP) pmr171_tx_comp = (uint8_t)v;
+        else if (row == ST_R_TX_BASS) ts.dsp.tx_bass_gain = v;
+        else if (row == ST_R_TX_TREBLE) ts.dsp.tx_treble_gain = v;
+        else pmr171_eq_tx[row - ST_R_TX_EQ500] = (int16_t)v;
+        AudioDriver_SetProcessingChain(ts.dmod_mode, false);   /* the EQ's coefficients, then TxProcessor_Set: our level */
+        AudioManagement_CalcTxCompLevel();                     /* UHSDR's compressor held at 0, or back; the ALC as a limiter */
+        break;
+    case ST_R_VOX:       pmr171_vox_en = (uint8_t)v; break;   /* the VOX glue clears its lock on off, then on */
+    case ST_R_VOX_LEVEL: pmr171_vox_threshold = (uint8_t)v; break;
     case ST_R_TXLOCK:    /* the value the TX policy reads; it opens no path to TX */
         if (v) ts.tx_disable |= TX_DISABLE_ALWAYS; else ts.tx_disable &= ~TX_DISABLE_ALWAYS;
         break;

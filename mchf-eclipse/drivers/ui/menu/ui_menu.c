@@ -1544,29 +1544,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
         break;
     }
-    case MENU_PMR171_EQ_TX_BASS:    // the TX EQ: bands 0-1 UHSDR's TX bass and treble, 2-4 rows 652-654 (receive's moved to the Settings app)
-    case MENU_PMR171_EQ_TX_TREBLE:
-    case MENU_PMR171_EQ_TX_500:
-    case MENU_PMR171_EQ_TX_1K:
-    case MENU_PMR171_EQ_TX_2K:
-    {
-        const unsigned band = (unsigned)(select - MENU_PMR171_EQ_TX_BASS);
-        int v, lo = PMR171_EQ_MIN, hi = PMR171_EQ_MAX, def = 0;
-        if (band == 0u)      { v = ts.dsp.tx_bass_gain;   lo = MIN_TX_BASS;   hi = MAX_TX_BASS;   def = 4; }
-        else if (band == 1u) { v = ts.dsp.tx_treble_gain; lo = MIN_TX_TREBLE; hi = MAX_TX_TREBLE; def = 4; }
-        else                 { v = pmr171_eq_tx[band - 2u]; }
-        var_change = UiDriverMenuItemChangeInt(var, mode, &v, lo, hi, def, 1);
-        if (var_change)
-        {
-            if (band == 0u)      ts.dsp.tx_bass_gain = v;
-            else if (band == 1u) ts.dsp.tx_treble_gain = v;
-            else                 pmr171_eq_tx[band - 2u] = (int16_t)v;
-            AudioDriver_SetProcessingChain(ts.dmod_mode, false);   // the EQ's coefficients again, then TxProcessor_Set
-            AudioManagement_CalcTxCompLevel();                     // a TX peak above 0 dB keeps the ALC on as a limiter
-        }
-        snprintf(options, 32, "%+3ddB", v);
-        break;
-    }
     case MENU_PMR171_RX_EDGE_LO:    // rows 656-659: the "Custom" path's passband edges, designed on a change
     case MENU_PMR171_RX_EDGE_HI:
     case MENU_PMR171_CW_EDGE_LO:
@@ -1583,15 +1560,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         snprintf(options, 32, "%4uHz", (unsigned)pmr171_rx_edge[e]);
         break;
     }
-    case MENU_PMR171_TX_COMP:       // row 655: our compressor's level; TxProcessor_Set loads it and holds UHSDR's at 0
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tx_comp, 0, PMR171_TX_COMP_MAX, 0, 1);
-        if (var_change)
-        {
-            AudioDriver_SetProcessingChain(ts.dmod_mode, false);   // TxProcessor_Set: our level
-            AudioManagement_CalcTxCompLevel();                     // UHSDR's held at 0, or back to its own
-        }
-        if (pmr171_tx_comp) snprintf(options, 32, "%3u", (unsigned)pmr171_tx_comp); else snprintf(options, 32, "OFF");
-        break;
     case MENU_PMR171_LMS_GAIN:      // row 564: read each block
     case MENU_PMR171_NB_TC:         // row 565: read each frame
     {
@@ -1655,39 +1623,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             UiDriver_FrequencyUpdateLOandDisplay(true); // update frequency display without checking encoder, unconditionally updating synthesizer
         }
         break;
-    case MENU_MIC_LINE_MODE:    // Mic/Line mode
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.tx_audio_source,
-                                              0,
-                                              TX_AUDIO_MAX_ITEMS,
-                                              TX_AUDIO_MIC,
-                                              1
-                                             );
-        switch(ts.tx_audio_source)
-        {
-        case TX_AUDIO_MIC:
-            txt_ptr = "    MIC";
-            break;
-        case TX_AUDIO_LINEIN_L:
-            txt_ptr = " LINE-L";
-            break;
-        case TX_AUDIO_LINEIN_R:
-            txt_ptr = " LINE-R";
-            break;
-        case TX_AUDIO_DIG:
-            txt_ptr = " DIGITAL";
-            break;
-        case TX_AUDIO_DIGIQ:
-            txt_ptr = " DIG I/Q";
-            break;
-        }
-        if(var_change)          // if there was a change, do update of on-screen information
-        {
-            if(ts.dmod_mode != DEMOD_CW)
-            {
-                UiDriver_RefreshEncoderDisplay(); // maybe shown on encoder boxes
-            }
-        }
-        break;
     case MENU_MIC_TYPE:    // selecting a mic type determines a mic boost level (for now: one of two boost gains)
         UiDriverMenuItemChangeUInt8(var, mode, &ts.tx_mic_boost,
                                     0,
@@ -1732,43 +1667,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
 
         snprintf(options,32, "   %u", ts.tx_gain[TX_AUDIO_MIC]);
-        break;
-    case MENU_LINE_GAIN:    // Line Gain setting
-
-        // TODO: Revise, since it now changes the currently selected tx source setting
-        if(ts.tx_audio_source != TX_AUDIO_MIC)      // Allow adjustment only if in line-in mode
-        {
-            var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.tx_gain[ts.tx_audio_source],
-                                                  LINE_GAIN_MIN,
-                                                  LINE_GAIN_MAX,
-                                                  LINE_GAIN_DEFAULT,
-                                                  1
-                                                 );
-
-        }
-
-        if(var_change)          // update on-screen info and codec if there was a change
-        {
-            if(ts.dmod_mode != DEMOD_CW)
-            {
-                UiDriver_RefreshEncoderDisplay(); // maybe shown on encoder boxes
-                if(ts.txrx_mode == TRX_MODE_TX)     // in transmit mode?
-                {
-                    // TODO: Think about this, this is a hack
-                    Codec_LineInGainAdj(ts.tx_gain[TX_AUDIO_LINEIN_L]);     // change codec gain
-                }
-            }
-        }
-
-        if(ts.tx_audio_source == TX_AUDIO_MIC)  // Orange if in MIC mode
-        {
-            clr = Orange;
-            snprintf(options,32, "  %u", ts.tx_gain[TX_AUDIO_LINEIN_L]);
-        }
-        else
-        {
-            snprintf(options,32, "  %u", ts.tx_gain[ts.tx_audio_source]);
-        }
         break;
     case MENU_ALC_RELEASE:      // ALC Release adjust
 
@@ -2803,24 +2701,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     case CONFIG_PMR171_BAND_PULL:
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_band_pull, BANDPULL_DEFAULT, options, &clr);
         break;
-    case CONFIG_PMR171_VOX_EN:
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_vox_en, VOX_ENABLE_DEFAULT, options, &clr);
-        if (pmr171_vox_en && Pmr171Vox_Locked())
-        {
-            txt_ptr = " LOCKED"; // after a TOT, a trip or a refused key-up, until turned off and on
-        }
-        break;
-    case CONFIG_PMR171_VOX_THRESHOLD:
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_vox_threshold, 0, VOX_THRESHOLD_MAX, VOX_THRESHOLD_DEFAULT, 1);
-        if (pmr171_vox_threshold == 0)
-        {
-            txt_ptr = "OFF";
-        }
-        else
-        {
-            snprintf(options, 32, "%3u", pmr171_vox_threshold);
-        }
-        break;
     case CONFIG_PMR171_FT8:         // FT8 or FT4 decoding, off by default
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_ft8_mode, 0, FT8_MODE_MAX, FT8_MODE_DEFAULT, 1);
         {
@@ -3046,18 +2926,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         txt_ptr = pmr171_hop_time == 2 ? "BURSTS ONLY" : pmr171_hop_time == 1 ? "GPS ONLY" : "AUTO";
         break;
 #endif
-    case CONFIG_PMR171_TOT_TIMER:   // TX timer, 40-60 s or off; 60 s by default
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tot_timer,
-                40, 61, PMR171_TOT_DEFAULT, 1);
-        if (pmr171_tot_timer > 60)
-        {
-            txt_ptr = "OFF";
-        }
-        else
-        {
-            snprintf(options, 32, "%3u s", pmr171_tot_timer);
-        }
-        break;
     case CONFIG_PMR171_RS232:       // RS-232 CAT: OFF, STOCK (9600, the default) or a baud
     {
         static const char *const rs232_names[PMR171_RS232_MAX + 1] = {
@@ -4034,24 +3902,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         ts.menu_var_changed = temp_var_u8;
         break;
 
-        case CONFIG_TUNE_POWER_LEVEL: // set power for antenne tuning
-            var_change = UiDriverMenuItemChangeUInt8(var*(-1), mode, &ts.tune_power_level,
-                                                  0,
-                                                  PA_LEVEL_TUNE_KEEP_CURRENT,
-                                                  PA_LEVEL_TUNE_KEEP_CURRENT,
-                                                  1);
-
-            if (ts.tune_power_level < mchf_power_levelsInfo.count)
-            {
-                char txt[5];
-                UiDriver_Power2String(txt,sizeof(txt),mchf_power_levelsInfo.levels[ts.tune_power_level].mW);
-                snprintf(options,32,"       %s",txt);
-            }
-            else
-            {
-                txt_ptr = " as TX PWR";
-            }
-            break;
 #if 0
     case CONFIG_SPECTRUM_FFT_WINDOW_TYPE:   // set step size of of waterfall display?
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.fft_window_type,
