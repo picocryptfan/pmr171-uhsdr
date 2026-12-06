@@ -92,16 +92,32 @@ uint8_t Pmr171Update_Request(uint8_t *why)
     return a;
 }
 
+/* A link's FW_UPDATE: the notice, then the restart by itself after FU_NOTICE_MS (Pmr171Update_Poll);
+ * any key on the radio cancels. SET's row keeps the question (Pmr171Update_Request). */
+uint8_t Pmr171Update_Notice(uint8_t *why)
+{
+    fu_env_t e;
+    env(&e);
+    const uint8_t a = fu_notice(&fu, &e, HAL_GetTick(), why);
+    if (a == FU_OK)
+    {
+        UiDriver_LcdBlankingStartTimer();   /* a dark screen lights, so the notice is seen */
+        Pmr171UiApps_UpdateNotice();
+    }
+    return a;
+}
+
 uint8_t Pmr171Update_SerialBegin(const void *img, int port, uint8_t *why)
 {
     const fw_begin_t *b = img;
     fu_env_t e;
     env(&e);
     uint8_t w = su_begin_why(&e, b, pmr171_rfpath_model, 0, battery_mv());
-    if (w == FW_R_NONE && fu_request(&fu, &e, HAL_GetTick(), &w) == FU_OK)
+    if (w == FW_R_NONE && fu_notice(&fu, &e, HAL_GetTick(), &w) == FU_OK)
     {
         su_up = 1; su_port = port; su_img = *b;
-        Pmr171UiApps_UpdateAskSerial();
+        UiDriver_LcdBlankingStartTimer();
+        Pmr171UiApps_UpdateNoticeSerial();
         *why = FW_R_NONE;
         return OPROTO_UPD_CONFIRM;
     }
@@ -109,15 +125,10 @@ uint8_t Pmr171Update_SerialBegin(const void *img, int port, uint8_t *why)
     return OPROTO_UPD_REFUSED;
 }
 
-int Pmr171Update_Key(unsigned key, int is_long, int arg)
+/* The question's answer or the notice's end: the writer (serial) or the restart (ROM) on FU_K_GO;
+ * else the screen back and, on the serial path, UPDATE_STATE to the link. */
+static void fu_finish(uint8_t k, uint8_t why)
 {
-    if (!fu.up)
-        return false;
-    fu_env_t e;
-    env(&e);
-    uint8_t why;
-    why = FW_R_NONE;
-    const uint8_t k = fu_key(&fu, key == UK_LR && !is_long && arg > 0, &e, &why);
     const uint8_t serial = su_up;
     su_up = 0;
     if (serial)
@@ -126,7 +137,7 @@ int Pmr171Update_Key(unsigned key, int is_long, int arg)
             why = battery_mv() < SU_FLOOR_MV ? FW_R_FLOOR : Pmr171Update_SerialGo(&su_img, (uint8_t)su_port);
         Pmr171UiApps_Restore();
         su_tell(k == FU_K_CANCEL ? OPROTO_UPD_IDLE : OPROTO_UPD_REFUSED, k == FU_K_CANCEL ? FW_R_NONE : why);
-        return true;
+        return;
     }
     if (k == FU_K_GO)
     {
@@ -135,6 +146,19 @@ int Pmr171Update_Key(unsigned key, int is_long, int arg)
         Pmr171Update_EnterRom();   /* no return, unless the state moved since fu_key */
     }
     Pmr171UiApps_Restore();
+}
+
+/* A key on the radio while the question or the notice is up (a link's keys never get here while
+ * it is: fu_local_only). The notice: any key cancels. */
+int Pmr171Update_Key(unsigned key, int is_long, int arg)
+{
+    if (!fu.up)
+        return false;
+    fu_env_t e;
+    env(&e);
+    uint8_t why;
+    why = FW_R_NONE;
+    fu_finish(fu_key(&fu, key == UK_LR && !is_long && arg > 0, &e, &why), why);
     return true;
 }
 
@@ -147,6 +171,16 @@ void Pmr171Update_Poll(void)
 {
     if (fu.up)
         UiDriver_LcdBlankingStartTimer();   /* the screen stays lit while the question is up */
+    if (fu.up && fu.notice)   /* the notice's 5 s: then it goes ahead as on Yes */
+    {
+        fu_env_t e;
+        env(&e);
+        uint8_t why = FW_R_NONE;
+        const uint8_t k = fu_notice_poll(&fu, &e, HAL_GetTick(), &why);
+        if (k != FU_K_NONE)
+            fu_finish(k, why);
+        return;
+    }
     if (fu_poll(&fu, HAL_GetTick()))
     {
         Pmr171UiApps_Restore();

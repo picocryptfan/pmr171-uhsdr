@@ -27,6 +27,8 @@ void Pmr171UiApps_Poll(bool home_free);
 
 void Pmr171UiApps_UpdateAsk(void);   /* the firmware update's question, a page of its own */
 void Pmr171UiApps_UpdateGo(void);    /* its Yes: the last screen before the restart */
+void Pmr171UiApps_UpdateNotice(void);        /* a link's update: the notice, its 5 s and that a key cancels */
+void Pmr171UiApps_UpdateNoticeSerial(void);  /* the serial update's notice: its own lines */
 void Pmr171UiApps_UpdateAskSerial(void);   /* the serial update's question: the same page, its own lines */
 void Pmr171UiApps_Restore(void);     /* the question gone: the screen under it again */
 
