@@ -1081,7 +1081,13 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     }
     case OP_UPDATE_GET:                     /* idle; the hash, when a size is given, over main loop passes */
         if (!m->u.upd_get.has_size) {       /* the notice up after a BEGIN: confirm, so the app waits on it */
-            upd_state_to((int)(P - ports), seq, Pmr171Update_SerialUp() ? OPROTO_UPD_CONFIRM : OPROTO_UPD_IDLE, 0, 0, NULL);
+            static uint16_t held;           /* sectors 1-9 don't change while the app runs: read once */
+            static bool held_read;
+            if (!held_read) { held = su_held((const uint8_t *)FW_APP_BASE, FW_SECTOR_SIZE); held_read = true; }
+            struct oproto_msg a = { .type = OP_UPDATE_STATE };
+            a.u.upd_state.state = Pmr171Update_SerialUp() ? OPROTO_UPD_CONFIRM : OPROTO_UPD_IDLE;
+            a.u.upd_state.held = held;      /* the backup reads these; 0 read as none held (6 Dec 2026) */
+            oproto_link_send(&P->link, &a, seq);
             break;
         }
         if (su_hash_start(&upd_hash, m->u.upd_get.size) != 0) { send_error(OPE_BAD_VALUE, m->type, seq); break; }
