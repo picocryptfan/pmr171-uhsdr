@@ -255,7 +255,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         return 1;
     v = st_clamp(row, v);
     refused = NULL;
-    if ((st_table[row].flags & ST_F_TX) && ts.txrx_mode == TRX_MODE_TX)
+    if ((st_table[row].flags & ST_F_TX) && (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req))   /* on or asked for */
     {
         refused = "Not while transmitting";   /* the link's ERROR 7 rule */
         return 1;
