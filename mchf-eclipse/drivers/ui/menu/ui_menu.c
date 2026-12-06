@@ -2313,7 +2313,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         ua_row_text(row, Pmr171UiApps_RowGet(row), options, 32);
         break;
     }
-    }
     case CONFIG_PMR171_SCAN_PRIO:
     {
         uint32_t t = pmr171_scan_prio;
