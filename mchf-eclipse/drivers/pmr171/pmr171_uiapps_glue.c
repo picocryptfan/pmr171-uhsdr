@@ -26,6 +26,10 @@
 #include "pmr171_afx.h"
 #include "pmr171_txprotect_glue.h"   /* pmr171_tot_timer */
 #include "pmr171_vox_glue.h"
+#include "cw_decoder.h"   /* cw_decoder_config */
+#include "pmr171_ft8_glue.h"   /* pmr171_ft8_mode, _wd */
+#include "pmr171_olivia_glue.h"
+#include "pmr171_dec_glue.h"   /* pmr171_decoder, _wefax_lpm, _ioc */
 #include "codec.h"
 #include "audio_driver.h"
 #include "audio_management.h"
@@ -311,11 +315,19 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_CW_PADDLE_REV: return ts.cw_paddle_reverse;
     case ST_R_CW_DELAY:      return ts.cw_rx_delay;
     case ST_R_CW_DECODER:    return ts.cw_decoder_enable;
+    case ST_R_CW_THRESH:     return (int32_t)cw_decoder_config.thresh;
     case ST_R_FM_SQL:        return ts.fm_sql_threshold;
     case ST_R_FM_DEV:        return RadioManagement_FmDevIs5khz() ? 1 : 0;
     case ST_R_FM_TONE_TX:    return (int32_t)ts.fm_subaudible_tone_gen_select;
     case ST_R_FM_TONE_RX:    return (int32_t)ts.fm_subaudible_tone_det_select;
     case ST_R_FM_BURST:      return ts.fm_tone_burst_mode;
+    case ST_R_FT8:           return pmr171_ft8_mode;
+    case ST_R_FT8_WD:        return pmr171_ft8_wd;
+    case ST_R_OLIVIA_PAIR:   return pmr171_olivia_pair;
+    case ST_R_OLIVIA_CENTRE: return pmr171_olivia_centre;
+    case ST_R_DECODER:       return pmr171_decoder;
+    case ST_R_WEFAX_LPM:     return pmr171_wefax_lpm;
+    case ST_R_WEFAX_IOC:     return pmr171_wefax_ioc;
     case ST_R_SCAN_RANGE:  return pmr171_scan_range;
     case ST_R_SCAN_FROM:   return pmr171_scan_from;
     case ST_R_SCAN_TO:     return pmr171_scan_to;
@@ -402,6 +414,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         if (ts.dmod_mode == DEMOD_CW) UiDriver_UpdateDemodSpecificDisplayAfterParamChange();
         Board_RedLed(LED_STATE_OFF);
         break;
+    case ST_R_CW_THRESH:     cw_decoder_config.thresh = (uint32_t)v; break;   /* settings-move-7: as UHSDR's menu, the value alone; read each block */
     case ST_R_FM_SQL:        ts.fm_sql_threshold = (uint8_t)v; break;    /* read each block, as the FM panel's Squelch */
     case ST_R_FM_DEV:        RadioManagement_FmDevSet5khz(v != 0); break;   /* a TX row */
     case ST_R_FM_TONE_TX:    /* a TX row */
@@ -417,6 +430,14 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         ads.fm_conf.tone_burst_active = 0;
         AudioManagement_LoadToneBurstMode();
         break;
+    /* settings-move-7: as UHSDR's menu set them, the value alone; each runner reads it in the main loop */
+    case ST_R_FT8:           pmr171_ft8_mode = (uint8_t)v; break;
+    case ST_R_FT8_WD:        pmr171_ft8_wd = (uint8_t)v; break;          /* a TX row */
+    case ST_R_OLIVIA_PAIR:   pmr171_olivia_pair = (uint8_t)v; break;     /* a TX row */
+    case ST_R_OLIVIA_CENTRE: pmr171_olivia_centre = (uint16_t)v; break;  /* a TX row */
+    case ST_R_DECODER:       pmr171_decoder = (uint8_t)v; break;
+    case ST_R_WEFAX_LPM:     pmr171_wefax_lpm = (uint8_t)v; break;
+    case ST_R_WEFAX_IOC:     pmr171_wefax_ioc = (uint8_t)v; break;
     case ST_R_LINKED:    pmr171_linked_view = (uint8_t)v; break;
     case ST_R_APPS:      pmr171_apps_order = (uint8_t)v; break;
     /* as UHSDR's menu set them: the value alone; the lights glue, the dBm readout and the spectrum read it */
