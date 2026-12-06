@@ -138,6 +138,11 @@ int Pmr171Update_Key(unsigned key, int is_long, int arg)
     return true;
 }
 
+int Pmr171Update_Up(void)
+{
+    return fu_local_only(&fu);
+}
+
 void Pmr171Update_Poll(void)
 {
     if (fu.up)

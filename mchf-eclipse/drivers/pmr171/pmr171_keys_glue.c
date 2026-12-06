@@ -10,6 +10,7 @@
 #include "pmr171_full_pins.h"
 #include "pmr171_keys_glue.h"
 #include "keys.h"
+#include "pmr171_fwupdate_glue.h"
 #if defined(PMR171_CAT)
 #include "pmr171_uikeys_glue.h"
 #include "uikeys.h"
@@ -145,6 +146,36 @@ int Pmr171Keys_MenuHeldAtStart(void)
     return (bits >> KEY_MENU) & 1u;
 }
 
+/* The SWD key (tools/swd/run.py row key; keys.h keys_swd_step), for scripted device runs: one word at
+ * a fixed address in SRAM4, in a cache line of its own that nothing else uses (the stock bootloader's
+ * mark is at SRAM4's start, a line before). SWD access means the case is open and the probe is on the
+ * board, which allows anything already: the word opens no way in beyond that. It is cleared at boot
+ * (SRAM4 outlives a reset) and once taken, read once a key scan (the main loop's), and its key goes
+ * in as the panel's own would. */
+#define PMR171_SWD_KEY_ADDR 0x38000020u
+static keys_swd_t km_swd;
+static uint8_t km_swd_ready;
+
+static uint32_t swd_key(uint16_t dt_ms)
+{
+    volatile uint32_t *w = (volatile uint32_t *)PMR171_SWD_KEY_ADDR;
+    if (!km_swd_ready)
+    {
+        km_swd_ready = 1;
+        *w = 0;
+        SCB_CleanDCache_by_Addr((uint32_t *)PMR171_SWD_KEY_ADDR, 32);
+    }
+    SCB_InvalidateDCache_by_Addr((uint32_t *)PMR171_SWD_KEY_ADDR, 32);   /* the probe writes RAM, not the cache */
+    int clear;
+    const uint32_t bits = keys_swd_step(&km_swd, *w, &clear, &keys_default_timing, dt_ms);
+    if (clear)
+    {
+        *w = 0;
+        SCB_CleanDCache_by_Addr((uint32_t *)PMR171_SWD_KEY_ADDR, 32);
+    }
+    return bits;
+}
+
 uint32_t Pmr171Keys_Scan(uint32_t *raw)
 {
     uint32_t now = HAL_GetTick();
@@ -159,9 +190,12 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     uint32_t link = 0;
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     link = Pmr171Oproto_LinkKeys();    /* the same debounce, long press and channel mode as the panel's */
+    if (Pmr171Update_Up())
+        link = 0;                       /* the update's question: the radio's own keys only */
 #endif
     /* the panel's LEFT takes control back: the link's keys stay out while it is down */
     const uint16_t step_ms = (uint16_t)(dt > 1000u ? 1000u : dt);
+    bits |= swd_key(step_ms);           /* the SWD key, as the panel's own */
     km_state.repeat = 1ul << KEY_UP | 1ul << KEY_DOWN;   /* step on while held (the owner) */
     keys_event_t ev = keys_step_src(&km_state, &keys_default_timing, bits, link, 1ul << KEY_LEFT, step_ms);
     uint32_t dbl = 0;   /* the keys with a double action on the screen shown: every other key stays immediate */
@@ -170,6 +204,10 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
         dbl = Pmr171UiKeys_DoubleCodes();
 #endif
     ev = keys_double(&km_dbl, &km_state, ev, dbl, KEYS_DOUBLE_MS, step_ms);
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    if (Pmr171Update_Up())
+        ev = keys_panel_only(&km_state, ev);   /* a link's press, one held from before too, reaches nothing */
+#endif
     if (km_state.active != km_active)   /* a new press is stable: it began a debounce time ago */
     {
         km_active = km_state.active;
@@ -199,6 +237,7 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
                        : Pmr171ChanUi_OwnsKeys() ? (Pmr171ChanUi_ListUp() ? (unsigned)UK_S_LIST : (unsigned)UK_S_CHAN)
                        : Pmr171UiKeys_Who(stable);
     const bool held = ev.kind == KEYS_EV_LONG || ev.kind == KEYS_EV_REPEAT;   /* a repeat acts as the hold */
+    Pmr171UiKeys_FromLink(ev.kind != KEYS_EV_NONE && !keys_from_panel(&km_state, ev.code));
     if (ev.kind != KEYS_EV_NONE)
         switch (uk_route(who, ev.code, held, uh)) {
         case UK_R_CHAN: Pmr171ChanUi_KeyEvent((uint8_t)ev.kind, ev.code); break;
@@ -208,6 +247,7 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
             break;
         default: break;   /* UHSDR reads its buttons below; the rest do nothing */
         }
+    Pmr171UiKeys_FromLink(false);
     pass = uk_uhsdr_mask(who, uh);
 #else
     (void)ev;
@@ -281,7 +321,11 @@ uint32_t Pmr171Keys_EncoderCount(void)
     int32_t d = keys_quad_take(&km_enc);
     __set_PRIMASK(pm);
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    d += Pmr171Oproto_LinkTurn();      /* KEY turns, + clockwise (the sign wants a device check) */
+    {
+        const int32_t lt = Pmr171Oproto_LinkTurn();   /* KEY turns, + clockwise (the sign wants a device check) */
+        if (!Pmr171Update_Up())
+            d += lt;                    /* dropped while the update's question is up */
+    }
     if (d && Pmr171ChanUi_OwnsKeys()) { Pmr171ChanUi_Turn(d); d = 0; }   /* channel mode steps channels */
     if (d && Pmr171UiKeys_TakeTurn(d)) d = 0;   /* the band list moves its row */
 #endif

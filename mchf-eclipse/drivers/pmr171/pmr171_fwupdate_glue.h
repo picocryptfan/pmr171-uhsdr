@@ -14,6 +14,9 @@ int     Pmr171Update_Key(unsigned key, int is_long, int arg);
 uint8_t Pmr171Update_SerialBegin(const void *b, int port, uint8_t *why);
 /* The handoff to the writer (fwprog's): no return when it goes, else the reason. Weak here: refuses. */
 uint8_t Pmr171Update_SerialGo(const void *b, uint8_t port);
+/* Nonzero while either question (the ROM update's or the serial update's) is up: only the radio's
+ * own keys answer it then, never a link's (fwupdate.h fu_local_only). */
+int     Pmr171Update_Up(void);
 void    Pmr171Update_Poll(void);   /* the confirm's 30 s */
 /* The restart itself: refuses (returns the reason) while TX is on or asked for, or on a low
  * battery; else saves the settings, writes 0x99 to SRAM2_BASE and resets: no return. */

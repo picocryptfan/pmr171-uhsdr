@@ -648,6 +648,11 @@ static void key_msg(struct oproto_link *l, uint8_t seq, const struct oproto_msg 
     else
         ok = code >= 0 && act != OPKA_TURN;
     if (!ok) { send_error(3u, m->type, seq); return; }
+    if (Pmr171Update_Up()) {            /* the update's question: only the radio's own keys answer it */
+        link_keys_off();
+        send_error(7u, m->type, seq);
+        return;
+    }
     if (act == OPKA_TURN)
         lk_turn += m->u.key.steps;
     else if (act == OPKA_PRESS || act == OPKA_HOLD) {
@@ -1476,6 +1481,8 @@ void Pmr171Oproto_Poll(int connected)
     }
     if (lk_code != KEYS_NONE && (int32_t)(now - lk_until) >= 0)
         lk_code = KEYS_NONE;                /* a press's end, or a hold's 5 s */
+    if (Pmr171Update_Up())
+        link_keys_off();                    /* the update's question: a held link key is let go */
     if (!held)
         link_keys_off();                    /* control ended: let go now */
 #ifndef PMR171_RX_ONLY
