@@ -649,6 +649,10 @@ void Pmr171UiKeys_Poll(void)
             continue;   /* a link's key queued before the update's question came up: dropped */
         if (Pmr171Update_Key(k, l, a))
             continue;   /* the firmware update's confirm takes every key: its own restarts, any other cancels */
+#if defined(PMR171_CAT)
+        if (k == UK_LR && !l && Pmr171Oproto_Asking() && Pmr171Oproto_PanelKey(a > 0))
+            continue;   /* a link's or the mic's prompt is up: the radio's short RIGHT or LEFT answers it before any screen takes the key */
+#endif
         if (ts.menu_mode)
         {
             if (uhsdr_has)
