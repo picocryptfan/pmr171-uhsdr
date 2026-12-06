@@ -111,10 +111,6 @@ const MenuDescriptor baseGroup[] UHSDR_MENU_ROM =
     { MENU_BASE, MENU_ITEM, MENU_PMR171_NOTCH_FREQ, NULL, "DSP Notch Freq", UiMenuDesc("Centre of the manual notch, Hz. Also changeable using Encoder 2 while the manual notch is on.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_DSP_MODE, NULL, "DSP Mode", UiMenuDesc("What the DSP key has on: OFF, NR, NOTCH (auto), NR+NOTCH, MAN NOTCH or TONE. As the key, none in FM, and a mode the radio can't run now is skipped.") },
     { MENU_BASE, MENU_ITEM, MENU_PMR171_DSP_NB, NULL, "DSP NB", UiMenuDesc("The noise blanker on or off, as its key. It blanks only with RX NB Setting above 0.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_RX_EDGE_LO, NULL, "RX Edge Low", UiMenuDesc("The low edge of the receive passband in SSB on the Custom filter path, Hz, 0-1000 in 50 Hz steps (300). The filter key reaches Custom after the other paths.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_RX_EDGE_HI, NULL, "RX Edge High", UiMenuDesc("The high edge of the receive passband in SSB on the Custom filter path, Hz, 1000-5000 (2700). A passband under 200 Hz is widened to 200.") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_CW_EDGE_LO, NULL, "CW Edge Low", UiMenuDesc("The low edge of the receive passband in CW on the Custom filter path, Hz, 0-1500 (500).") },
-    { MENU_BASE, MENU_ITEM, MENU_PMR171_CW_EDGE_HI, NULL, "CW Edge High", UiMenuDesc("The high edge of the receive passband in CW on the Custom filter path, Hz, 200-2000 (1000). A passband under 200 Hz is widened to 200.") },
 #endif
     { MENU_BASE, MENU_ITEM, MENU_TCXO_MODE, NULL, "TCXO Off/On/Stop", UiMenuDesc("The software TCXO can be turned ON (set frequency is adjusted so that generated frequency matches the wanted frequency); OFF (no correction or measurement done); or STOP (no correction but measurement).") },
     { MENU_BASE, MENU_ITEM, MENU_TCXO_C_F, &lo.sensor_present, "TCXO Temp. (C/F)", UiMenuDesc("Show the measure TCXO temperature in Celsius or Fahrenheit.") },
@@ -133,11 +129,9 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
 
     // Unused in firmware: { MENU_CONF, MENU_ITEM, CONFIG_FREQ_LIMIT_RELAX,"231","Freq. Limit Disable", UiMenuDesc(":soon:") },
     { MENU_CONF, MENU_ITEM, CONFIG_BANDEF_SELECT, NULL, "Band Definition", UiMenuDesc("Select which band definition to use for ham bands (Original UHSDR or IARU Region 1 - 3") },
-    { MENU_CONF, MENU_ITEM, CONFIG_FREQ_MEM_LIMIT_RELAX, NULL, "Save Out-Of-Band Freq.", UiMenuDesc("Select ON to save and restore frequencies which do not fit into the band during configuration saving (Power-Off or long press on Menu button)") },
 #ifdef PMR171_BOARD
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #endif
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RFPATH_MODEL, NULL, "RX Filter Model", UiMenuDesc("The stock firmware's model setting, 0-7, which picks the receive filter wiring. 6 by default, the PMR-171's, so a fresh unit switches its receive filters.") },
 #else
     { MENU_CONF, MENU_ITEM, CONFIG_TX_OUT_ENABLE, NULL, "TX on Out-Of-Band Freq.", UiMenuDesc("Permit low power transmission even if the frequency is out of the official ham bands. DO NOT USE WITH CONNECTED ANTENNA! Use a dummy load!") },
 #endif
@@ -477,7 +471,6 @@ const MenuDescriptor pmr171SetGroup[] UHSDR_MENU_ROM =
 {
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_TEMP, NULL, "FAN-EN-TEMP", UiMenuDesc("The PA temperature the fan starts at, 30-70 C, 45 by default; it stops 2 C below. With no temperature reading the fan runs.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_AUTO, NULL, "FAN-AUTO", UiMenuDesc("On (the default): the fan's speed follows the temperature. Off: full speed whenever it runs.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_BAND_PULL, NULL, "BAND-PULL", UiMenuDesc("The stock's OUT-BAND-EN, the other way round. Off (the default): a band change or a channel recall keeps a frequency outside the band. On: it goes to the band start plus 3 kHz. TX is not affected.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8, NULL, "FT8", UiMenuDesc("FT8, FT4, JS8, WSPR or Olivia decoding of USB audio, the decodes shown on the link; off by default. Receive only.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8_WD, NULL, "FT8 TX WD", UiMenuDesc("FT8 and FT4 sending from the link stops this long after the operator's last command, 1-30 min, 6 by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8_STATION, NULL, "FT8 STATION", UiMenuDesc("The callsign and grid FT8 and FT4 send, set from the link; read only here. With no callsign nothing sends.") },
