@@ -356,8 +356,8 @@ int Pmr171Menu_Desc(uint16_t id, uint16_t from, size_t room, int seq, Pmr171Menu
     return 0;
 }
 
-/* SET_TEXT: a text row's value, with SET_VALUE's TX rule. The table has no text row yet (job 3 adds them and
- * their setters), so every id gets ERROR 3 for now. */
+/* SET_TEXT: a text row's value (the FT8 station so far), with SET_VALUE's TX rule; an id that isn't a text row
+ * gets ERROR 3. */
 int Pmr171Menu_Text(uint16_t id, const uint8_t *text, uint8_t n, int tx_busy, int seq, Pmr171MenuSend send)
 {
     struct mw_entry e;
