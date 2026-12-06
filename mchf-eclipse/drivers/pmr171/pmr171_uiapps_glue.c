@@ -91,7 +91,9 @@ static uint32_t bottom_ms, links_ms, last_ms, linked_hz;
 static bool bottom_on;
 static ua_links_t links;
 static const char *refused;   /* SET's message when the TX policy refused a value */
-static const char busy[] = "Not while transmitting";   /* the link's ERROR 7 rule */
+static const char busy[] ST_BANK2 = "Not while transmitting";   /* sectors 8-9, as the messages below (settings-move-9) */
+static const char no_build[] ST_BANK2 = "Not in this build", bad_station[] ST_BANK2 = "A callsign, a space, a 4-character grid",
+    bad_range[] ST_BANK2 = "The TX policy refused that range", bad_region[] ST_BANK2 = "The TX policy refused that region";   /* the link's ERROR 7 rule */
 static char clock_shown[6];   /* the strip's clock as drawn, "" when none */
 static uint8_t linked_s, linked_af;
 static ks_state_t kscr;        /* the Keys screen (firmware/keyscreen) */
@@ -442,7 +444,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
 #ifdef USE_FREEDV
     case ST_R_FDV_MODE:      /* a TX row; FreeDV_SetMode, as the menu's FreeDV mode; one this build lacks stays as it was */
         Pmr171Fdv_PanelSet(PMR171_FDV_SUB, v);
-        if (Pmr171Fdv_PanelGet(PMR171_FDV_SUB) != v) { refused = "Not in this build"; return 1; }
+        if (Pmr171Fdv_PanelGet(PMR171_FDV_SUB) != v) { refused = no_build; return 1; }
         break;
     case ST_R_FDV_SQL:       Pmr171Fdv_PanelSet(PMR171_FDV_SQL, v); break;   /* FreeDV_Squelch_Update, the level kept */
     case ST_R_FDV_LVL:       Pmr171Fdv_PanelSet(PMR171_FDV_LVL, v); break;
@@ -534,10 +536,10 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_SCAN_LEVEL:  pmr171_scan_slevel = (uint8_t)v; break;
     case ST_R_SCAN_PRIO:   pmr171_scan_prio = (uint16_t)v; break;
     case ST_R_TXRANGE:
-        if (Pmr171TxPolicy_SetTxRange((uint8_t)v) != TXP_OK) { refused = "The TX policy refused that range"; return 1; }
+        if (Pmr171TxPolicy_SetTxRange((uint8_t)v) != TXP_OK) { refused = bad_range; return 1; }
         break;
     case ST_R_REGION:
-        if (Pmr171TxPolicy_SetRegion((uint8_t)v) != TXP_OK) { refused = "The TX policy refused that region"; return 1; }
+        if (Pmr171TxPolicy_SetRegion((uint8_t)v) != TXP_OK) { refused = bad_region; return 1; }
         break;
     case ST_R_CLOCK:     /* GPS's clock setting follows: on only for "from GPS" */
         pmr171_clock_src = (uint8_t)v;
@@ -570,7 +572,7 @@ static int text_set(void *ctx, unsigned row, const char *t)
     }
     if (Pmr171Ft8_SetStation((const uint8_t *)t, (uint16_t)strlen(t)) != 0)   /* a new station stops what FT8 runs */
     {
-        refused = "A callsign, a space, a 4-character grid";
+        refused = bad_station;
         return 1;
     }
     return 0;
