@@ -970,35 +970,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             clr = Yellow;
         }
         break;
-    case MENU_FM_TONE_BURST_MODE:
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.fm_tone_burst_mode,
-                                    0,
-                                    FM_TONE_BURST_MAX,
-                                    FM_TONE_BURST_OFF,
-                                    1
-                                   );
-
-        if(var_change)
-        {
-            ads.fm_conf.tone_burst_active = 0;           // make sure it is turned off
-            AudioManagement_LoadToneBurstMode();    // activate setting
-        }
-
-        if (ts.fm_tone_burst_mode != FM_TONE_BURST_OFF)
-        {
-            snprintf(options, 32, "  %lu Hz", fm_tone_burst_freq[ts.fm_tone_burst_mode]);
-        }
-        else
-        {
-            txt_ptr = "    OFF";
-        }
-
-        if(ts.dmod_mode != DEMOD_FM)    // make orange if we are NOT in FM
-        {
-            clr = Orange;
-        }
-        break;
-
       case MENU_FM_DEV_MODE:  // Select +/- 2.5 or 5 kHz deviation on RX and TX
         if(ts.iq_freq_mode)
         {
@@ -2349,15 +2320,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
                                                  (uint8_t)ua_menu_row_default(row), 1);
         if (var_change) { Pmr171UiApps_RowSet(row, v); }
         ua_row_text(row, Pmr171UiApps_RowGet(row), options, 32);
-        break;
-    }
-    case CONFIG_PMR171_FM_SQL:      // ts.fm_sql_threshold, as rxpanel's RXP_SQL sets it (0-20, 12 its default)
-    {
-        _Static_assert(FM_SQUELCH_MAX == 20, "rxpanel's RXP_SQL range");
-        uint8_t v = ts.fm_sql_threshold > FM_SQUELCH_MAX ? FM_SQUELCH_MAX : ts.fm_sql_threshold;
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &v, 0, FM_SQUELCH_MAX, 12, 1);
-        if (var_change) { ts.fm_sql_threshold = v; }
-        snprintf(options, 32, "%u", (unsigned)v);
         break;
     }
     case CONFIG_PMR171_FDV_SQL:     // FreeDV squelch off or on, as the FreeDV panel's Squelch (PMR171_FDV_SQL)
@@ -4324,31 +4286,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
 //     case MENU_DEBUG_RTTY_ATC:
 //         var_change = UiDriverMenuItemChangeEnableOnOffBool(var, mode, &ts.rtty_atc_enable,0,options,&clr);
 //         break;
-
-     case MENU_CW_DECODER:
-         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.cw_decoder_enable,
-                 0,
-                 1,
-                 0,
-                 1);
-         if (var_change)
-         {
-             if (ts.dmod_mode == DEMOD_CW)
-             {
-                 UiDriver_UpdateDemodSpecificDisplayAfterParamChange();
-             }
-             Board_RedLed(LED_STATE_OFF);
-         }
-         switch(ts.cw_decoder_enable)
-         {
-         case 0:
-             txt_ptr = "OFF";
-             break;
-         case 1:
-             txt_ptr = " ON";
-             break;
-         }
-         break;
 
      case MENU_DEBUG_CW_OFFSET_SHIFT_KEEP_SIGNAL:
          var_change = UiDriverMenuItemChangeEnableOnOffBool(var, mode, &ts.cw_offset_shift_keep_signal,0,options,&clr);
