@@ -1660,15 +1660,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     }
 
-    case MENU_CW_DECODER_THRESH:   //
-        var_change = UiDriverMenuItemChangeUInt32(var, mode, &cw_decoder_config.thresh,
-                                               CW_DECODER_THRESH_MIN,
-                                               CW_DECODER_THRESH_MAX,
-                                               CW_DECODER_THRESH_DEFAULT,
-                                               500
-                                              );
-        snprintf(options,32, "  %u", (unsigned int)cw_decoder_config.thresh);
-        break;
 
 
 //ts.cw_decode_average - wieviele Goertzel-Sch�tzwerte werden in einem

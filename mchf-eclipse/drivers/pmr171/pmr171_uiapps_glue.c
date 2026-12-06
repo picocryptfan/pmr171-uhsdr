@@ -26,6 +26,7 @@
 #include "pmr171_afx.h"
 #include "pmr171_txprotect_glue.h"   /* pmr171_tot_timer */
 #include "pmr171_vox_glue.h"
+#include "cw_decoder.h"   /* cw_decoder_config */
 #include "codec.h"
 #include "audio_driver.h"
 #include "audio_management.h"
@@ -311,6 +312,7 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_CW_PADDLE_REV: return ts.cw_paddle_reverse;
     case ST_R_CW_DELAY:      return ts.cw_rx_delay;
     case ST_R_CW_DECODER:    return ts.cw_decoder_enable;
+    case ST_R_CW_THRESH:     return (int32_t)cw_decoder_config.thresh;
     case ST_R_FM_SQL:        return ts.fm_sql_threshold;
     case ST_R_FM_DEV:        return RadioManagement_FmDevIs5khz() ? 1 : 0;
     case ST_R_FM_TONE_TX:    return (int32_t)ts.fm_subaudible_tone_gen_select;
@@ -402,6 +404,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         if (ts.dmod_mode == DEMOD_CW) UiDriver_UpdateDemodSpecificDisplayAfterParamChange();
         Board_RedLed(LED_STATE_OFF);
         break;
+    case ST_R_CW_THRESH:     cw_decoder_config.thresh = (uint32_t)v; break;   /* settings-move-7: as UHSDR's menu, the value alone; read each block */
     case ST_R_FM_SQL:        ts.fm_sql_threshold = (uint8_t)v; break;    /* read each block, as the FM panel's Squelch */
     case ST_R_FM_DEV:        RadioManagement_FmDevSet5khz(v != 0); break;   /* a TX row */
     case ST_R_FM_TONE_TX:    /* a TX row */
