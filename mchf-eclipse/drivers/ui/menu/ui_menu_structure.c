@@ -158,17 +158,12 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
     { MENU_CONF, MENU_ITEM, CONFIG_BANDEF_SELECT, NULL, "Band Definition", UiMenuDesc("Select which band definition to use for ham bands (Original UHSDR or IARU Region 1 - 3") },
     { MENU_CONF, MENU_ITEM, CONFIG_FREQ_MEM_LIMIT_RELAX, NULL, "Save Out-Of-Band Freq.", UiMenuDesc("Select ON to save and restore frequencies which do not fit into the band during configuration saving (Power-Off or long press on Menu button)") },
 #ifdef PMR171_BOARD
-    { MENU_CONF, MENU_ITEM, CONFIG_TX_DISABLE, NULL, "TX Lock", UiMenuDesc("Off by default. When on, the radio does not transmit at all.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_TX_RANGE, NULL, "TX Range", UiMenuDesc("Filters by default: TX wherever the filters and PA cover. Regional: only the selected region's amateur bands inside that (pick a region first). Wide open: 1-520 MHz, the filter the switch picks. TX lock and every protection hold in all three.") },
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_SLEVEL, NULL, "Scan Stop Level", UiMenuDesc("S5 by default. In SSB, CW and AM a scan stops on a signal at this S-meter level or above; in FM the squelch decides.") },
 #endif
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_REGION, NULL, "Region", UiMenuDesc("Band plan Region Lock uses: None, ITU Region 1, 2 or 3, Canada or United States. TX always stays inside what the filters and PA cover.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_TOT_TIMER, NULL, "TOT-TIMER", UiMenuDesc("TX timer: 40-60 s or OFF, 60 s by default. TX ends at the limit at every power level; release PTT to key again.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RFPATH_MODEL, NULL, "RX Filter Model", UiMenuDesc("The stock firmware's model setting, 0-7, which picks the receive filter wiring. 6 by default, the PMR-171's, so a fresh unit switches its receive filters.") },
 #else
     { MENU_CONF, MENU_ITEM, CONFIG_TX_OUT_ENABLE, NULL, "TX on Out-Of-Band Freq.", UiMenuDesc("Permit low power transmission even if the frequency is out of the official ham bands. DO NOT USE WITH CONNECTED ANTENNA! Use a dummy load!") },
-    { MENU_CONF, MENU_ITEM, CONFIG_TX_DISABLE, NULL, "Transmit Disable", UiMenuDesc("Disable all transmissions unconditionally. In CW you will be able to hear a sidetone but no transmission is made.") },
 #endif
     { MENU_CONF, MENU_ITEM, CONFIG_AUDIO_MAIN_SCREEN_MENU_SWITCH, NULL, "Menu SW on TX disable", UiMenuDesc("Control if the screen automatically adapts Encoder value focus when switching between RX and TX.") },
 
@@ -180,7 +175,6 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
 
     // UI Behavior / Key Beep
     { MENU_CONF, MENU_ITEM, CONFIG_BEEP_FREQ, NULL, "Key Beep Frequency", UiMenuDesc("Set key beep frequency in Hz.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_BEEP_VOLUME, NULL, "Key Beep Volume", UiMenuDesc("Set key beep volume.") },
 
     // USB CAT Related
     { MENU_CONF, MENU_ITEM, CONFIG_CAT_IN_SANDBOX, NULL, "CAT Running In Sandbox", UiMenuDesc("If On, frequency Changes made via CAT will not automatically switch bands and affect the manually selected frequencies.") },
@@ -190,19 +184,6 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_USB_SDR, NULL, "USB/SDR", UiMenuDesc("What the radio sends the PC over USB audio in receive: USB sends the receive audio (the default), SDR sends I/Q. Independent of the TX audio source. The stock firmware has it on a long press of RF.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RS232, NULL, "RS-232 CAT", UiMenuDesc("CAT on the RS-232 jack, the same commands as over USB, 8N1. STOCK is the stock firmware's 9600 baud, the default. OFF frees the port.") },
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_RANGE, NULL, "Scan Range", UiMenuDesc("What a scan covers in VFO mode: the band (the default), between two channels, or the channels list.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_FROM, NULL, "Scan From Channel", UiMenuDesc("The first channel of a scan between two channels. 1 by default.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_TO, NULL, "Scan To Channel", UiMenuDesc("The last channel of a scan between two channels. 1000 by default.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_ON_SIG, NULL, "Scan On a Signal", UiMenuDesc("WAIT DROP (the default): wait until the signal drops, then the wait time, then go on. STAY TIME: stay the time on a signal, then go on. STOP: stop there.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_WAIT, NULL, "Scan Wait After", UiMenuDesc("After a signal drops, the scan waits this long before it goes on. 2 s by default.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_TIME, NULL, "Scan Time on Signal", UiMenuDesc("With STAY TIME, the scan leaves a signal after this long. 5 s by default.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCAN_PRIO, NULL, "Scan Priority Channel", UiMenuDesc("OFF by default. When set, a scan checks this channel every 3 s for a moment and stops there if it is busy.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_SCREEN_LAYOUT, NULL, "Screen Layout", UiMenuDesc("1/3 by default: the spectrum's share of the screen under the frequency (1/3, 2/5, 1/2), or the waterfall or spectrum alone. Holding NR steps it too.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_KEY_LABELS, NULL, "Key Labels", UiMenuDesc("The bottom line names the keys that matter on the screen: hidden after 5 s (the default) or always on. The SET page's row.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_LINKED_VIEW, NULL, "Linked View", UiMenuDesc("The linked view while a phone or laptop holds the link: shown (the default) or never. The SET page's row.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_APPS_SHOWN, NULL, "Apps Shown", UiMenuDesc("The apps grid: all (the default) or used ones first, stored only for now. The SET page's row.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CLOCK, NULL, "Clock Source", UiMenuDesc("The clock: from GPS (the default), from the laptop, or set by hand. GPS CLOCK follows it. The SET page's row.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_TUNE_STEP, NULL, "Tuning Step", UiMenuDesc("The knob's step on the home screens, 1 Hz to 1 MHz. Pressing the knob changes it too. The SET page's row.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_SQL, NULL, "FM Squelch", UiMenuDesc("The FM squelch, 0 (open) to 20, as the FM panel's Squelch sets it.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FDV_SQL, NULL, "FreeDV Squelch", UiMenuDesc("FreeDV's squelch off or on, as the FreeDV panel's Squelch sets it. On uses the panel's Squelch level.") },
 #endif
@@ -312,7 +293,6 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
 
 const MenuDescriptor displayGroup[] UHSDR_MENU_ROM =
 {
-    { MENU_DISPLAY, MENU_ITEM, CONFIG_LCD_AUTO_OFF_MODE, NULL, "LCD Auto Blank", UiMenuDesc("After x seconds LCD turns dark and LCD data sections stop. So power consumption is decreased and RX hum is decreased, too. LCD operation starts when using any button or the touchscreen.") },
     { MENU_DISPLAY, MENU_ITEM, CONFIG_FREQ_STEP_MARKER_LINE, NULL, "Step Size Marker", UiMenuDesc("If enabled, you'll see a line under the digit which is currently representing the selected tuning step size") },
     { MENU_DISPLAY, MENU_ITEM, CONFIG_DISP_FILTER_BANDWIDTH, NULL, "Filter BW Display", UiMenuDesc("Colour of the horizontal Filter Bandwidth indicator bar.") },
     { MENU_DISPLAY, MENU_ITEM, MENU_SPECTRUM_SIZE, NULL, "Spectrum Size", UiMenuDesc("Change height of spectrum display") },
@@ -422,9 +402,7 @@ const MenuDescriptor powGroup[] UHSDR_MENU_ROM =
     { MENU_POW, MENU_ITEM, CONFIG_REDUCE_POWER_ON_LOW_BANDS, NULL, "Reduce Power on Low Bands", UiMenuDesc("If set (recommended!)  frequencies below 8Mhz (40m or lower) require higher power adjust values (four times). This permits better control of generated power on these frequencies.") },
     { MENU_POW, MENU_ITEM, CONFIG_REDUCE_POWER_ON_HIGH_BANDS, NULL, "Reduce Power on High Bands", UiMenuDesc("If set frequencies above 8Mhz (30m or higher) require higher power adjust values (four times). This permits better control of generated power on these frequencies.") },
 #ifdef PMR171_BOARD
-    { MENU_POW, MENU_ITEM, CONFIG_VSWR_PROTECTION_THRESHOLD, NULL, "VSWR-THRESHOLD", UiMenuDesc("OFF or 2-10. 3 by default, so the PA is covered from the first key-up (the stock firmware's default is OFF). Above it for 25 readings in a row, the PA is switched off, TX ends and VSWR-HIGH is shown; release PTT to key again.") },
 #else
-    { MENU_POW, MENU_ITEM, CONFIG_VSWR_PROTECTION_THRESHOLD, NULL, "VSWR Protect.threshold", UiMenuDesc("If not OFF, on TX/tune the bias of PA will be down to 0 etc when exceeding the specified value of VSWR") },
 #endif 
     { MENU_POW, MENU_ITEM, CONFIG_PA_BIAS, NULL, "PA Bias", UiMenuDesc("Defines the BIAS value of the PA. See Adjustment and Calibration for more information.") },
     { MENU_POW, MENU_ITEM, CONFIG_2200M_5W_ADJUST,&band_enabled[BAND_MODE_2200],"2200m 5W PWR Adjust", UiMenuDesc("Defines the internal power adjustment factor to achieve 5W power on this band. See Adjustment and Calibration for more information.") },
@@ -535,7 +513,6 @@ const MenuDescriptor pmr171SetGroup[] UHSDR_MENU_ROM =
 {
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_KEY_LED, NULL, "KEY-LED", UiMenuDesc("The key backlight on or off, on by default. It goes off while the screen sleeps.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_LED_LEVEL, NULL, "LED_BRIGHTNESS", UiMenuDesc("The green LED's brightness, 0-5, 5 the brightest (the default).") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_BACKLIGHT, NULL, "BACKLIGHT", UiMenuDesc("The display backlight's brightness, 0-5, 5 the brightest (the default).") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_TEMP, NULL, "FAN-EN-TEMP", UiMenuDesc("The PA temperature the fan starts at, 30-70 C, 45 by default; it stops 2 C below. With no temperature reading the fan runs.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_AUTO, NULL, "FAN-AUTO", UiMenuDesc("On (the default): the fan's speed follows the temperature. Off: full speed whenever it runs.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_BAND_PULL, NULL, "BAND-PULL", UiMenuDesc("The stock's OUT-BAND-EN, the other way round. Off (the default): a band change or a channel recall keeps a frequency outside the band. On: it goes to the band start plus 3 kHz. TX is not affected.") },

@@ -2787,7 +2787,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         snprintf(options, 32, "%s", Pmr171MainView_DisplayName(pmr171_mv_disp));
         break;
     }
-    case CONFIG_PMR171_KEY_LABELS:  // SET's rows: the SET page's value, range and text (uiapps ua_rows)
+    case CONFIG_PMR171_KEY_LABELS:  // SET's rows: the Settings page's value, range and text (settings.h st_table)
     case CONFIG_PMR171_LINKED_VIEW:
     case CONFIG_PMR171_APPS_SHOWN:
     case CONFIG_PMR171_CLOCK:
@@ -2796,7 +2796,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         _Static_assert(CONFIG_PMR171_TUNE_STEP - CONFIG_PMR171_KEY_LABELS + 1 == UA_MENU_ROWS, "ua_menu_rows follows these ids");
         const unsigned row = ua_menu_rows[select - CONFIG_PMR171_KEY_LABELS];
         uint8_t v = (uint8_t)Pmr171UiApps_RowGet(row);
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &v, (uint8_t)ua_rows[row].lo, (uint8_t)ua_rows[row].hi,
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &v, (uint8_t)st_table[row].lo, (uint8_t)st_table[row].hi,
                                                  (uint8_t)ua_menu_row_default(row), 1);
         if (var_change) { Pmr171UiApps_RowSet(row, v); }
         ua_row_text(row, Pmr171UiApps_RowGet(row), options, 32);
