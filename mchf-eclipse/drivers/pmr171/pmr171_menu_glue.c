@@ -46,7 +46,7 @@ static const uint16_t tx_ids[] = {
     MENU_DEBUG_TX_AUDIO,
     /* the TX frequency, the filter wiring and the TX path: CW offset, FM TX tones and deviation, digital mode */
     CONFIG_FREQUENCY_CALIBRATE, MENU_CW_OFFSET_MODE,
-    MENU_CW_AUTO_MODE_SELECT, MENU_FM_DEV_MODE, MENU_FM_GEN_SUBAUDIBLE_TONE, MENU_FM_TONE_BURST_MODE,
+    MENU_CW_AUTO_MODE_SELECT, MENU_FM_DEV_MODE, MENU_FM_GEN_SUBAUDIBLE_TONE,
     MENU_DIGITAL_MODE_SELECT,   /* CONFIG_TX_OUT_ENABLE is not built here: CONFIG_PMR171_TX_RANGE is */
 };
 /* Actions the link never runs: config backup and restore, the serial EEPROM's resets, resets

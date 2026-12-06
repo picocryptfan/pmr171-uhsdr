@@ -40,6 +40,7 @@
 #include "cw_gen.h"
 #include "cw_decoder.h"
 #include "softdds.h"
+#include "fm_subaudible_tone_table.h"   /* the CTCSS tones, by the FM rows' index */
 #endif
 #include "mainview.h"
 #include "uikeys.h"
@@ -309,6 +310,12 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_CW_ST_GAIN:    return ts.cw_sidetone_gain;
     case ST_R_CW_PADDLE_REV: return ts.cw_paddle_reverse;
     case ST_R_CW_DELAY:      return ts.cw_rx_delay;
+    case ST_R_CW_DECODER:    return ts.cw_decoder_enable;
+    case ST_R_FM_SQL:        return ts.fm_sql_threshold;
+    case ST_R_FM_DEV:        return RadioManagement_FmDevIs5khz() ? 1 : 0;
+    case ST_R_FM_TONE_TX:    return (int32_t)ts.fm_subaudible_tone_gen_select;
+    case ST_R_FM_TONE_RX:    return (int32_t)ts.fm_subaudible_tone_det_select;
+    case ST_R_FM_BURST:      return ts.fm_tone_burst_mode;
     case ST_R_SCAN_RANGE:  return pmr171_scan_range;
     case ST_R_SCAN_FROM:   return pmr171_scan_from;
     case ST_R_SCAN_TO:     return pmr171_scan_to;
@@ -389,6 +396,27 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_CW_ST_GAIN:    ts.cw_sidetone_gain = (uint8_t)v; if (ts.dmod_mode == DEMOD_CW) UiDriver_RefreshEncoderDisplay(); break;
     case ST_R_CW_PADDLE_REV: ts.cw_paddle_reverse = (uint8_t)v; break;   /* read by the keyer */
     case ST_R_CW_DELAY:      ts.cw_rx_delay = (uint8_t)v; break;         /* a TX row; read at each element's end */
+    /* settings-move-6: the CW decoder and FM, each as UHSDR's menu did */
+    case ST_R_CW_DECODER:    /* the mode's display again in CW; the decoder's red LED off */
+        ts.cw_decoder_enable = (uint8_t)v;
+        if (ts.dmod_mode == DEMOD_CW) UiDriver_UpdateDemodSpecificDisplayAfterParamChange();
+        Board_RedLed(LED_STATE_OFF);
+        break;
+    case ST_R_FM_SQL:        ts.fm_sql_threshold = (uint8_t)v; break;    /* read each block, as the FM panel's Squelch */
+    case ST_R_FM_DEV:        RadioManagement_FmDevSet5khz(v != 0); break;   /* a TX row */
+    case ST_R_FM_TONE_TX:    /* a TX row */
+        ts.fm_subaudible_tone_gen_select = (uint32_t)v;
+        AudioManagement_CalcSubaudibleGenFreq(fm_subaudible_tone_table[v]);
+        break;
+    case ST_R_FM_TONE_RX:
+        ts.fm_subaudible_tone_det_select = (uint32_t)v;
+        AudioManagement_CalcSubaudibleDetFreq(fm_subaudible_tone_table[v]);
+        break;
+    case ST_R_FM_BURST:      /* a TX row: any burst under way stopped, the mode loaded */
+        ts.fm_tone_burst_mode = (uint8_t)v;
+        ads.fm_conf.tone_burst_active = 0;
+        AudioManagement_LoadToneBurstMode();
+        break;
     case ST_R_LINKED:    pmr171_linked_view = (uint8_t)v; break;
     case ST_R_APPS:      pmr171_apps_order = (uint8_t)v; break;
     /* as UHSDR's menu set them: the value alone; the lights glue, the dBm readout and the spectrum read it */
