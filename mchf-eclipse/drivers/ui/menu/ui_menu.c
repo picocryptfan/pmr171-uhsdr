@@ -2229,22 +2229,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
 
         txt_ptr =temp_var_u8?"F":"C";
         break;
-    case MENU_SCOPE_SPEED:  // spectrum scope speed
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.scope_speed,
-                                              SPECTRUM_SCOPE_SPEED_MIN,
-                                              SPECTRUM_SCOPE_SPEED_MAX,
-                                              SPECTRUM_SCOPE_SPEED_DEFAULT,
-                                              1
-                                             );
-        if(ts.scope_speed)
-        {
-            snprintf(options,32, "  %u", ts.scope_speed);
-        }
-        else
-        {
-            txt_ptr = "OFF";
-        }
-        break;
     case MENU_SPECTRUM_FILTER_STRENGTH: // spectrum filter strength
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.spectrum_filter,
                                               SPECTRUM_FILTER_MIN,
@@ -2427,55 +2411,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             UiSpectrum_ResetSpectrum();
         }
         break;
-    case MENU_WFALL_COLOR_SCHEME:   // Adjustment of dB/division of spectrum scope
-        UiDriverMenuItemChangeUInt8(var, mode, &ts.waterfall.color_scheme,
-                                    WATERFALL_COLOR_MIN,
-                                    WATERFALL_COLOR_MAX,
-                                    WATERFALL_COLOR_DEFAULT,
-                                    1
-                                   );
-        switch(ts.waterfall.color_scheme)       // convert variable to setting
-        {
-        case WFALL_HOT_COLD:
-            txt_ptr = "HotCold";
-            break;
-        case WFALL_RAINBOW:
-            txt_ptr = "Rainbow";
-            break;
-        case WFALL_BLUE:
-            txt_ptr = "   Blue";
-            break;
-        case WFALL_GRAY_INVERSE:
-            txt_ptr = "INVGrey";
-            break;
-        case WFALL_GRAY:
-        default:
-            txt_ptr = "   Grey" ;
-            break;
-        }
-        break;
-
-    case    MENU_DBM_DISPLAY:
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.display_dbm,
-                                              0,
-                                              2,
-                                              0,
-                                              1
-                                             );
-
-       switch(ts.display_dbm)
-        {
-        case 1:     //
-            txt_ptr = "     dBm";       // dbm display
-            break;
-        case 2: //
-            txt_ptr = "  dBm/Hz";       // dbm/Hz display
-            break;
-        default:
-        txt_ptr =  "     OFF";      // dbm display off
-            break;
-        }
-        break;
 #ifdef USE_8bit_FONT
     case MENU_FREQ_FONT:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.FreqDisplayFont,
@@ -2543,32 +2478,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
                                      2
                                     );
         snprintf(options,32, "  %u", (unsigned int)ts.waterfall.contrast);
-        break;
-    case MENU_WFALL_SPEED:  // set step size of of waterfall display?
-        UiDriverMenuItemChangeUInt8(var, mode, &ts.waterfall.speed,
-                WATERFALL_SPEED_MIN,
-                WATERFALL_SPEED_MAX,
-                WATERFALL_SPEED_DEFAULT,
-                1
-        );
-
-        if(ts.waterfall.speed <= WATERFALL_SPEED_WARN)
-        {
-            clr = Red;
-        }
-        else if(ts.waterfall.speed <= WATERFALL_SPEED_WARN1)
-        {
-            clr = Yellow;
-        }
-
-        if (ts.waterfall.speed > 0)
-        {
-            snprintf(options,32, "  %u", ts.waterfall.speed);
-        }
-        else
-        {
-            txt_ptr = "OFF";
-        }
         break;
 #if 0
     case MENU_SCOPE_NOSIG_ADJUST:   // set step size of of waterfall display?
@@ -2900,22 +2809,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     case CONFIG_PMR171_BT_MUSIC_VOL:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_bt_music_vol, 0, PMR171_BT_LEVEL_MAX, PMR171_BT_MUSIC_DEFAULT, 1);
-        break;
-    case CONFIG_PMR171_KEY_LED:     // the key light, driven by Pmr171Lights_Poll
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_key_led, LIGHTS_KEYLED_DEFAULT, options, &clr);
-        break;
-    case CONFIG_PMR171_LED_LEVEL:   // stored 0 brightest, shown as the stock shows it: 5 - stored
-    case CONFIG_PMR171_BACKLIGHT:
-    {
-        volatile uint8_t *lvl = select == CONFIG_PMR171_BACKLIGHT ? &ts.lcd_backlight_brightness : &pmr171_led_level;
-        temp_var_u8 = (uint8_t)(LIGHTS_LEVEL_MAX - (*lvl > LIGHTS_LEVEL_MAX ? LIGHTS_LEVEL_MAX : *lvl));
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &temp_var_u8, 0, LIGHTS_LEVEL_MAX, LIGHTS_LEVEL_MAX - LIGHTS_LEVEL_DEFAULT, 1);
-        if (var_change)
-        {
-            *lvl = (uint8_t)(LIGHTS_LEVEL_MAX - temp_var_u8);
-        }
-        snprintf(options, 32, "%u", temp_var_u8);
-    }
         break;
     case CONFIG_PMR171_FAN_TEMP:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_fan_temp, LIGHTS_FAN_TEMP_MIN, LIGHTS_FAN_TEMP_MAX, LIGHTS_FAN_TEMP_DEFAULT, 1);

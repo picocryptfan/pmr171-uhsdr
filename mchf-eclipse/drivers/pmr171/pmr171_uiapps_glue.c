@@ -20,6 +20,7 @@
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_chanui_glue.h"
+#include "pmr171_lights_glue.h"
 #if defined(PMR171_CAT)
 #include "pmr171_oproto_glue.h"
 #include "pmr171_bt_glue.h"
@@ -231,6 +232,12 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_STEP:      { const int i = uk_step_index(df.tuning_step); return i < 0 ? 2 : i; }
     case ST_R_LINKED:    return pmr171_linked_view;
     case ST_R_APPS:      return pmr171_apps_order;
+    case ST_R_KEYLED:    return pmr171_key_led;
+    case ST_R_LEDLVL:    return pmr171_led_level;
+    case ST_R_DBM:       return ts.display_dbm;
+    case ST_R_SPEC_SPEED:  return ts.scope_speed;
+    case ST_R_WF_SPEED:    return ts.waterfall.speed;
+    case ST_R_WF_COLOURS:  return ts.waterfall.color_scheme;
     case ST_R_TXLOCK:    return (ts.tx_disable & TX_DISABLE_ALWAYS) ? 1 : 0;
     case ST_R_TXRANGE:   return pmr171_tx_range;
     case ST_R_REGION:    return pmr171_region;
@@ -277,6 +284,13 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_STEP:      Pmr171UiKeys_SetStep((unsigned)v); break;
     case ST_R_LINKED:    pmr171_linked_view = (uint8_t)v; break;
     case ST_R_APPS:      pmr171_apps_order = (uint8_t)v; break;
+    /* as UHSDR's menu set them: the value alone; the lights glue, the dBm readout and the spectrum read it */
+    case ST_R_KEYLED:    pmr171_key_led = (uint8_t)v; break;
+    case ST_R_LEDLVL:    pmr171_led_level = (uint8_t)v; break;
+    case ST_R_DBM:       ts.display_dbm = (uint8_t)v; break;
+    case ST_R_SPEC_SPEED:  ts.scope_speed = (uint8_t)v; break;
+    case ST_R_WF_SPEED:    ts.waterfall.speed = (uint8_t)v; break;
+    case ST_R_WF_COLOURS:  ts.waterfall.color_scheme = (uint8_t)v; break;
     case ST_R_SWR:       ts.vswr_protection_threshold = (uint8_t)v; break;   /* 2-10, as UHSDR's menu sets it: never off */
     case ST_R_TXLOCK:    /* the value the TX policy reads; it opens no path to TX */
         if (v) ts.tx_disable |= TX_DISABLE_ALWAYS; else ts.tx_disable &= ~TX_DISABLE_ALWAYS;
