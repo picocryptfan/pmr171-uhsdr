@@ -949,6 +949,18 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         if (e) send_error((uint8_t)e, m->type, seq);
         break;
     }
+    case OP_SET_DESC: {
+        P->settings_on = true;
+        const size_t room = l->client_max && l->client_max < OPROTO_PAYLOAD_MAX ? l->client_max : OPROTO_PAYLOAD_MAX;
+        const int e = Pmr171Menu_Desc(m->u.set_desc.item, m->u.set_desc.from, room, seq, reply_send);
+        if (e) send_error((uint8_t)e, m->type, seq);
+        break;
+    }
+    case OP_SET_TEXT: {                     /* the link lets this through only in control */
+        const int e = Pmr171Menu_Text(m->u.set_text.item, m->u.set_text.text, m->u.set_text.text_len, tx_busy(), seq, reply_send);
+        if (e) send_error((uint8_t)e, m->type, seq);
+        break;
+    }
     case OP_SET_STEP: {                     /* the link lets these through only in control */
         menu_port = (int)(P - ports);
         const int e = Pmr171Menu_Step(m->u.set_step.item, m->u.set_step.steps, tx_busy(), seq, reply_send);
@@ -1443,7 +1455,7 @@ void Pmr171Oproto_Poll(int connected)
     if (!inited) {
         for (int i = 0; i < OP_PORTS; i++) {
             oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | OPROTO_CAP_NOISE | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u) | OPROTO_CAP_SAT | OPROTO_CAP_SSTV | OPROTO_CAP_WEFAX | OPROTO_CAP_TEXT
-                            | OPROTO_CAP_UPDATE, &handlers, &ports[i]);   /* bit 28: the serial update passed on the radio (6 Dec 2026) */
+                            | OPROTO_CAP_UPDATE | OPROTO_CAP_SETTAB, &handlers, &ports[i]);   /* bit 28: the serial update passed on the radio (6 Dec 2026) */
             ports[i].link.release = Pmr171_FirmwareName();   /* HELLO_ACK's release name (1.3) */
             opctl_init(&ports[i].ctl);
             opctl_share(&ports[i].ctl, port_ctl, OP_PORTS);

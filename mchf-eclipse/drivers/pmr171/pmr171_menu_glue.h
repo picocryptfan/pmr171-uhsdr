@@ -32,4 +32,7 @@ int  Pmr171Menu_Quiet(void);
 int32_t Pmr171Menu_ModeGet(unsigned ctl);
 void Pmr171Menu_ModeSet(unsigned ctl, int32_t v);
 void Pmr171Menu_ModeText(unsigned ctl, char *buf, unsigned n);
+/* the settings table on the link (docs/protocol.md 0x87-0x89): 0 or an ERROR code */
+int Pmr171Menu_Desc(uint16_t id, uint16_t from, size_t room, int seq, Pmr171MenuSend send);
+int Pmr171Menu_Text(uint16_t id, const uint8_t *text, uint8_t n, int tx_busy, int seq, Pmr171MenuSend send);
 #endif

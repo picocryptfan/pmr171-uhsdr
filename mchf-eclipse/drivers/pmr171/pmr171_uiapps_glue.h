@@ -17,6 +17,7 @@ extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layo
 /* A SET row's value (settings.h ST_R_*), read and set as the SET page does: the menu items use these. */
 int32_t Pmr171UiApps_RowGet(unsigned row);
 void Pmr171UiApps_RowSet(unsigned row, int32_t v);
+int Pmr171UiApps_RowSetLink(unsigned row, int32_t v);
 bool Pmr171UiApps_Up(void);      /* one of our screens covers the main view */
 void Pmr171UiApps_Open(void);    /* hold MENU on the main screen */
 /* A key while Up(): true when the linked view closed and the key does its main-screen job too. */

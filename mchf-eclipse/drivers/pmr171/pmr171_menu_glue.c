@@ -11,6 +11,7 @@
 #include "ui_menu_internal.h"
 bool UiMenu_IsEnabled(const MenuDescriptor *entry);   /* ui_menu_internal.c; UHSDR's bool, before <stdbool.h> */
 #include "pmr171_menu_glue.h"
+#include "pmr171_uiapps_glue.h"
 #include "menuwalk.h"
 #include "oproto.h"
 #include "uikeys.h"
@@ -20,7 +21,8 @@ bool UiMenu_IsEnabled(const MenuDescriptor *entry);   /* ui_menu_internal.c; UHS
 #include <string.h>
 
 #define UHSDR_MENU_POW   6u     /* "PA Configuration", ui_menu_structure.c's enum MENU_GROUP_ITEM */
-#define PUSH_ITEMS       640u   /* positions with a hash kept for the pushes */
+#define PUSH_ITEMS       680u   /* positions with a hash kept for the pushes: the table's rows, then UHSDR's */
+#define MODEL            ST_M_PMR171   /* the table's rows on this model (settings.h) */
 #define PUSH_PER_PASS    4u
 #define PUSH_EVERY_MS    10u
 
@@ -61,7 +63,7 @@ static struct { struct mw_entry e; struct mw_set s; int seq; } ms;   /* the SET_
 static unsigned pass_left;                  /* SET_VALUE steps left this pass */
 static bool quiet;
 static uint16_t seen[PUSH_ITEMS];
-static struct mw_iter pit;
+static struct mw_all pit;
 static bool pit_on;
 static uint32_t push_ms;
 
@@ -203,9 +205,30 @@ static bool get(void *ctx, uint16_t g, uint16_t i, struct mw_desc *d)
 
 struct look { uint8_t kind, flags, sflags; int32_t v, lo, hi; char text[OPROTO_NAME_MAX > 32 ? OPROTO_NAME_MAX + 1 : 33]; };
 
+/* A row of the settings table, or one of its groups: the value and text as the radio's Settings page has them. */
+static void look_row(const struct mw_entry *e, struct look *o)
+{
+    memset(o, 0, sizeof *o);
+    o->flags = MW_MF_ON;
+    if (e->row < 0)
+        return;                             /* a group: kind 0 */
+    const unsigned r = (unsigned)e->row;
+    const int32_t v = Pmr171UiApps_RowGet(r);
+    o->kind = mw_row_kind(r);
+    o->flags = mw_row_flags(r);
+    if (o->kind == MW_K_LIST || o->kind == MW_K_NUMBER || o->kind == MW_K_ONOFF) {
+        o->sflags = OPROTO_SF_NUMBER; o->v = v; o->lo = st_table[r].lo; o->hi = st_table[r].hi;
+    }
+    st_text(r, v, o->text, 33);
+}
+
 /* Draw one entry as the menu does, quietly; mode MENU_PROCESS_VALUE_CHANGE with var +1 or -1 is one encoder step. */
 static void look_at(const struct mw_entry *e, MenuProcessingMode_t mode, int var, struct look *o)
 {
+    if (e->row != MW_ROW_MENU) {
+        look_row(e, o);
+        return;
+    }
     const MenuDescriptor *m = e->d.ref;
     char options[48];
     const char *txt = NULL;
@@ -255,11 +278,11 @@ static bool send_setting(const struct mw_entry *e, const struct look *o, uint8_t
 
 uint16_t Pmr171Menu_Read(uint16_t first, uint16_t count, int seq, Pmr171MenuSend send)
 {
-    struct mw_iter it;
+    struct mw_all it;
     struct mw_entry e;
-    mw_begin(&it, get, NULL);
+    mw_all_begin(&it, get, NULL, MODEL);
     uint16_t next = 0;
-    while (mw_next(&it, &e)) {
+    while (mw_all_next(&it, &e)) {
         next = (uint16_t)(e.pos + 1u);
         if (e.pos < first)
             continue;
@@ -267,15 +290,17 @@ uint16_t Pmr171Menu_Read(uint16_t first, uint16_t count, int seq, Pmr171MenuSend
             return e.pos;
         struct look o;
         look_at(&e, MENU_RENDER_ONLY, 0, &o);
-        const MenuDescriptor *m = e.d.ref;
+        const char *label = e.row >= 0 ? st_table[e.row].label
+                          : e.row == MW_ROW_GROUP ? ((const st_group_t *)e.d.ref)->name
+                          : e.row == MW_ROW_UHSDR ? "UHSDR menu" : ((const MenuDescriptor *)e.d.ref)->label;
         struct oproto_msg a;
         memset(&a, 0, sizeof a);
         a.type = OP_MENU_ITEM;
         a.u.menu_item.item = e.id; a.u.menu_item.parent = e.parent;
         a.u.menu_item.kind = o.kind; a.u.menu_item.flags = o.flags;
-        const size_t n = m->label ? strlen(m->label) : 0;
+        const size_t n = label ? strlen(label) : 0;
         a.u.menu_item.label_len = (uint8_t)(n > 32 ? 32 : n);
-        a.u.menu_item.label = (const uint8_t *)(m->label ? m->label : "");
+        a.u.menu_item.label = (const uint8_t *)(label ? label : "");
         if (send(&a, seq) == 0)
             return e.pos;                   /* no room: the client reads on from here */
     }
@@ -293,10 +318,61 @@ static void after(const struct mw_entry *e, int seq, Pmr171MenuSend send)
         UiMenu_RenderMenu(MENU_RENDER_ONLY);    /* the radio's screen shows it too */
 }
 
+/* SET_STEP and SET_VALUE on a row of the table: the radio's own range and TX rule (mw_row_*), then the same set
+ * as its Settings page (Pmr171UiApps_RowSetLink: the TX policy's refusals, UHSDR's side effects). */
+static int row_change(const struct mw_entry *e, bool step, int32_t arg, int tx_busy, int seq, Pmr171MenuSend send)
+{
+    if (e->row < 0)
+        return MW_ERR_BAD;                  /* a group */
+    const unsigned r = (unsigned)e->row;
+    int32_t v = step ? Pmr171UiApps_RowGet(r) : arg;
+    int x = step ? mw_row_steps(r, tx_busy != 0, (int)arg, &v) : mw_row_value(r, tx_busy != 0, &v);
+    if (x == 0)
+        x = Pmr171UiApps_RowSetLink(r, v);
+    if (x == 0)
+        after(e, seq, send);
+    return x;
+}
+
+/* SET_DESC: a row's choice count, step, unit and help, and the choice names from `from` that fit room bytes;
+ * an entry of UHSDR's tree has none of these (count 0, step 0, no unit or help). */
+int Pmr171Menu_Desc(uint16_t id, uint16_t from, size_t room, int seq, Pmr171MenuSend send)
+{
+    static struct st_desc d;                /* off the stack: 280 bytes */
+    struct mw_entry e;
+    if (!mw_all_find(get, NULL, MODEL, id, &e))
+        return MW_ERR_BAD;
+    memset(&d, 0, sizeof d);
+    d.unit = d.help = "";
+    if (e.row >= 0)
+        st_desc((unsigned)e.row, Pmr171UiApps_RowGet((unsigned)e.row), from, room, &d);
+    struct oproto_msg a;
+    memset(&a, 0, sizeof a);
+    a.type = OP_SET_DESC_R;
+    a.u.set_desc_r.item = id; a.u.set_desc_r.from = from; a.u.set_desc_r.count = d.count; a.u.set_desc_r.step = d.step;
+    a.u.set_desc_r.unit_len = d.unit_len; a.u.set_desc_r.unit = (const uint8_t *)d.unit;
+    a.u.set_desc_r.help_len = d.help_len; a.u.set_desc_r.help = (const uint8_t *)d.help;
+    a.u.set_desc_r.names_len = d.names_len; a.u.set_desc_r.names = d.names;
+    send(&a, seq);
+    return 0;
+}
+
+/* SET_TEXT: a text row's value, with SET_VALUE's TX rule. The table has no text row yet (job 3 adds them and
+ * their setters), so every id gets ERROR 3 for now. */
+int Pmr171Menu_Text(uint16_t id, const uint8_t *text, uint8_t n, int tx_busy, int seq, Pmr171MenuSend send)
+{
+    struct mw_entry e;
+    (void)text; (void)seq; (void)send;
+    if (!mw_all_find(get, NULL, MODEL, id, &e) || e.row < 0)
+        return MW_ERR_BAD;
+    const int r = mw_row_text((unsigned)e.row, tx_busy != 0, n);
+    return r ? r : MW_ERR_BAD;
+}
+
 int Pmr171Menu_Get(uint16_t id, int seq, Pmr171MenuSend send)
 {
     struct mw_entry e;
-    if (!mw_find(get, NULL, id, &e))
+    if (!mw_all_find(get, NULL, MODEL, id, &e))
         return MW_ERR_BAD;
     struct look o;
     look_at(&e, MENU_RENDER_ONLY, 0, &o);
@@ -308,8 +384,10 @@ int Pmr171Menu_Step(uint16_t id, int8_t steps, int tx_busy, int seq, Pmr171MenuS
 {
     struct mw_entry e;
     struct look o;
-    if (steps == 0 || !mw_find(get, NULL, id, &e))
+    if (steps == 0 || !mw_all_find(get, NULL, MODEL, id, &e))
         return MW_ERR_BAD;
+    if (e.row != MW_ROW_MENU)
+        return row_change(&e, true, steps, tx_busy, seq, send);
     look_at(&e, MENU_RENDER_ONLY, 0, &o);
     const int r = mw_can_change(o.kind, o.flags, tx_busy != 0);
     if (r)
@@ -324,8 +402,10 @@ int Pmr171Menu_Set(uint16_t id, int32_t value, int tx_busy, int seq, Pmr171MenuS
 {
     struct mw_entry e;
     struct look o;
-    if (!mw_find(get, NULL, id, &e))
+    if (!mw_all_find(get, NULL, MODEL, id, &e))
         return MW_ERR_BAD;
+    if (e.row != MW_ROW_MENU)
+        return row_change(&e, false, value, tx_busy, seq, send);
     look_at(&e, MENU_RENDER_ONLY, 0, &o);
     int r = mw_can_change(o.kind, o.flags, tx_busy != 0);
     if (!r)
@@ -376,8 +456,8 @@ void Pmr171Menu_PushPoll(Pmr171MenuSend send)
     push_ms = now;
     struct mw_entry e;
     for (unsigned k = 0; k < PUSH_PER_PASS; ) {
-        if (!pit_on) { mw_begin(&pit, get, NULL); pit_on = true; }
-        if (!mw_next(&pit, &e)) { pit_on = false; return; }
+        if (!pit_on) { mw_all_begin(&pit, get, NULL, MODEL); pit_on = true; }
+        if (!mw_all_next(&pit, &e)) { pit_on = false; return; }
         if (e.d.kind != MENU_ITEM || e.pos >= PUSH_ITEMS)
             continue;                       /* info lines change all the time: SET_GET reads them */
         k++;

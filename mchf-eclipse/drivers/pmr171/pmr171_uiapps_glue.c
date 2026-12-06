@@ -310,6 +310,17 @@ static const ua_io_t io = { row_get, row_set, NULL };
 
 /* SET's rows for the menu items (ui_menu.c): the same value and the same set as the SET page. */
 int32_t Pmr171UiApps_RowGet(unsigned row) { return row_get(NULL, row); }
+/* The link's set (SET_VALUE, SET_STEP on a table row): 0, 7 (ERROR busy: a TX row while TX is on or asked for)
+ * or 3 (the TX policy refused it). The page's own message is left as it was. */
+int Pmr171UiApps_RowSetLink(unsigned row, int32_t v)
+{
+    const char *keep = refused;
+    const int r = row_set(NULL, row, v);
+    refused = keep;
+    if (r == 0)
+        return 0;
+    return row < ST_ROWS && (st_table[row].flags & ST_F_TX) && (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req) ? 7 : 3;
+}
 void Pmr171UiApps_RowSet(unsigned row, int32_t v) { (void)row_set(NULL, row, v); }
 
 /* ---- Settings (docs/settings-app.md §2): the group list, a group's page and its edits ---- */
@@ -1155,7 +1166,15 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         us_end(c0, false);
         break;
     }
-    case UA_A_VALUE:  sp_load(); sp_row((unsigned)o.arg); set_help(); break;
+    case UA_A_VALUE:
+        sp_load();
+        sp_row((unsigned)o.arg);
+        if ((unsigned)o.arg < sp_n && sp_idx[o.arg] == ST_R_TXRANGE)   /* Region's text follows TX range (review finding 5) */
+            for (unsigned j = 0; j < sp_n; j++)
+                if (sp_idx[j] == ST_R_REGION)
+                    sp_row(j);
+        set_help();
+        break;
     case UA_A_MARKER: swr_graph(); break;
     case UA_A_KEYS:   keys_apply(ks_press(&kscr, key, is_long, arg, HAL_GetTick(), Pmr171Crypt_Io())); break;
     case UA_A_HOME:   home(); return false;
