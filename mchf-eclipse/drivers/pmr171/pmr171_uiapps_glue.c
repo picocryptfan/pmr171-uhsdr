@@ -902,7 +902,7 @@ static void home(void)
  * is up Pmr171UiApps_Up() is true, so nothing behind it draws (the spectrum, the main view's parts
  * and the mode screens hold, as under the Apps grid) and only its seconds line changes. ▶ says yes,
  * any other key no, 30 s no (pmr171_fwupdate_glue.c); the screen under it comes back whole. */
-static bool fu_up, fu_from_set, fu_serial;
+static bool fu_up, fu_from_set, fu_serial, fu_note;   /* fu_note: the notice, not the question */
 static uint32_t fu_ms;
 static unsigned fu_secs;
 static char fu_who[48];
@@ -918,8 +918,8 @@ static void fu_centre(int base, const char *t, uint16_t fg, uint16_t bg, uint8_t
 
 static unsigned fu_left_now(void)
 {
-    const uint32_t gone = HAL_GetTick() - fu_ms;
-    return gone >= FU_TIMEOUT_MS ? 0u : (unsigned)((FU_TIMEOUT_MS - gone + 999u) / 1000u);
+    const uint32_t gone = HAL_GetTick() - fu_ms, all = fu_note ? FU_NOTICE_MS : FU_TIMEOUT_MS;
+    return gone >= all ? 0u : (unsigned)((all - gone + 999u) / 1000u);
 }
 
 static void fu_left_draw(void)
@@ -927,7 +927,7 @@ static void fu_left_draw(void)
     const mv_colours_t *c = C();
     char t[48];
     rect(0, FU_LEFT_Y, W, 240 - FU_LEFT_Y, col(c->bg));
-    snprintf(t, sizeof t, FU_LEFT_FMT, fu_secs);
+    snprintf(t, sizeof t, fu_note ? FU_NOTICE_LEFT_FMT : FU_LEFT_FMT, fu_secs);
     fu_centre(228, t, col(c->dim), col(c->bg), F11);
 }
 
@@ -946,6 +946,16 @@ static void fu_page_draw(void)
     const uint16_t bg = col(c->bg), fg = col(c->fg);
     const char *const *l = fu_serial ? fu_serial_lines : fu_from_set ? fu_apps_lines : fu_link_lines;
     rect(0, 0, W, FU_LEFT_Y, bg);
+    if (fu_note)   /* who asked, what happens next, that a key cancels; no Yes */
+    {
+        const char *const *n = fu_serial ? fu_notice_serial_lines : fu_notice_link_lines;
+        fu_centre(30, fu_notice_title, fg, bg, F17B);
+        fu_centre(64, fu_who, fg, bg, F11);
+        for (unsigned i = 0; i < FU_NOTICE_LINES; i++) { fu_centre(84 + 20 * (int)i, n[i], fg, bg, F11); }
+        fu_key_box(152, fu_notice_key, false, fg, col(c->strip));
+        fu_left_draw();
+        return;
+    }
     fu_centre(30, fu_title, fg, bg, F17B);
     fu_centre(64, fu_who, fg, bg, F11);
     for (unsigned i = 0; i < FU_LINES; i++) { fu_centre(84 + 20 * (int)i, l[i], fg, bg, F11); }
@@ -983,6 +993,18 @@ void Pmr171UiApps_UpdateAsk(void)
         banded(0, 240, fu_page_draw);
 }
 
+void Pmr171UiApps_UpdateNotice(void)
+{
+    fu_note = true;
+    Pmr171UiApps_UpdateAsk();
+}
+
+void Pmr171UiApps_UpdateNoticeSerial(void)
+{
+    fu_serial = true;
+    Pmr171UiApps_UpdateNotice();
+}
+
 void Pmr171UiApps_UpdateAskSerial(void)
 {
     fu_serial = true;
@@ -1000,6 +1022,7 @@ void Pmr171UiApps_Restore(void)
 {
     fu_up = false;
     fu_serial = false;
+    fu_note = false;
     if (up)
     {
         draw();

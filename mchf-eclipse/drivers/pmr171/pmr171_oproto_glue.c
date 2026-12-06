@@ -648,6 +648,11 @@ static void key_msg(struct oproto_link *l, uint8_t seq, const struct oproto_msg 
     else
         ok = code >= 0 && act != OPKA_TURN;
     if (!ok) { send_error(3u, m->type, seq); return; }
+    if (Pmr171Update_Up()) {            /* the update's question: only the radio's own keys answer it */
+        link_keys_off();
+        send_error(7u, m->type, seq);
+        return;
+    }
     if (act == OPKA_TURN)
         lk_turn += m->u.key.steps;
     else if (act == OPKA_PRESS || act == OPKA_HOLD) {
@@ -1071,7 +1076,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         upd_hash_port = (int)(P - ports); upd_hash_seq = seq;   /* a later GET takes over a hash under way */
         upd_hash_poll();
         break;
-    case OP_UPDATE_BEGIN: {                 /* the checks, then the confirm on the radio; its Yes hands off to the writer */
+    case OP_UPDATE_BEGIN: {                 /* the checks, then the notice on the radio; after its 5 s, the writer */
         if (!Pmr171Oproto_InControl((int)(P - ports))) { send_error(OPE_LISTEN_ONLY, m->type, seq); break; }
         fw_begin_t b;
         b.size = m->u.upd_begin.size; memcpy(b.sha256, m->u.upd_begin.sha256, 32);
@@ -1082,10 +1087,10 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         upd_state_to((int)(P - ports), seq, st, why, 0, NULL);
         break;
     }
-    case OP_FW_UPDATE: {                    /* the restart into the USB updater: answered at once, the confirm on the radio */
+    case OP_FW_UPDATE: {                    /* the restart into the USB updater: answered at once, the notice on the radio */
         if (!Pmr171Oproto_InControl((int)(P - ports))) { send_error(OPE_LISTEN_ONLY, m->type, seq); break; }
         struct oproto_msg a = { .type = OP_FW_UPDATE_STATE };
-        a.u.fw_update.answer = Pmr171Update_Request(&a.u.fw_update.why);
+        a.u.fw_update.answer = Pmr171Update_Notice(&a.u.fw_update.why);
         reply_send(&a, seq);
         break;
     }
@@ -1476,6 +1481,8 @@ void Pmr171Oproto_Poll(int connected)
     }
     if (lk_code != KEYS_NONE && (int32_t)(now - lk_until) >= 0)
         lk_code = KEYS_NONE;                /* a press's end, or a hold's 5 s */
+    if (Pmr171Update_Up())
+        link_keys_off();                    /* the update's question: a held link key is let go */
     if (!held)
         link_keys_off();                    /* control ended: let go now */
 #ifndef PMR171_RX_ONLY

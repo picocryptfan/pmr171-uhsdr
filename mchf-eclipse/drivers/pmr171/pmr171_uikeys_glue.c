@@ -39,7 +39,8 @@ _Static_assert((int)UK_FDV_SUB == (int)PMR171_FDV_SUB && (int)UK_FDV_SQL == (int
 static uk_state_t st;
 static bool ready, uhsdr_has, bar_shown;
 static uint32_t last_tick;
-static struct { uint8_t key, is_long; int8_t arg; } q[8];   /* is_long: 0 short, 1 long, 2 double */
+static struct { uint8_t key, is_long; int8_t arg; uint8_t link; } q[8];   /* link: the press was a link's */
+static bool uk_link;   /* is_long: 0 short, 1 long, 2 double */
 static uint8_t qh, qt;
 static mv_key_t bar[4];
 
@@ -51,7 +52,13 @@ static void push(unsigned key, uint8_t is_long, int arg)
     q[qh].key = (uint8_t)key;
     q[qh].is_long = is_long;
     q[qh].arg = (int8_t)(arg > 100 ? 100 : arg < -100 ? -100 : arg);
+    q[qh].link = uk_link;
     qh = n;
+}
+
+void Pmr171UiKeys_FromLink(bool link)
+{
+    uk_link = link;
 }
 
 static void limits(void)
@@ -636,7 +643,10 @@ void Pmr171UiKeys_Poll(void)
         const uint8_t kind = q[qt].is_long;
         const bool l = kind == 1u;
         const int a = q[qt].arg;
+        const bool from_link = q[qt].link != 0;
         qt = (uint8_t)((qt + 1u) & 7u);
+        if (from_link && Pmr171Update_Up())
+            continue;   /* a link's key queued before the update's question came up: dropped */
         if (Pmr171Update_Key(k, l, a))
             continue;   /* the firmware update's confirm takes every key: its own restarts, any other cancels */
         if (ts.menu_mode)

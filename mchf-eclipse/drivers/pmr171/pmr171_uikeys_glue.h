@@ -45,4 +45,8 @@ uint32_t Pmr171UiKeys_MicRaw(void);
  * uk_band_mode): LSB below 10 MHz, USB above, FM on 2 m and 70 cm, AM on the air band. */
 uint8_t Pmr171UiKeys_BandMode(uint32_t hz);
 
+/* The key scan's next events are a link's (true) or the radio's own; the queue keeps it, so a link's
+ * key queued before the update's question came up is dropped there. */
+void Pmr171UiKeys_FromLink(bool link);
+
 #endif
