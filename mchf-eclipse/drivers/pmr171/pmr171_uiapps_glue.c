@@ -279,7 +279,7 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_TUNE_PWR:  return ts.tune_power_level;
     case ST_R_MIC_SRC:   return ts.tx_audio_source;
     case ST_R_MIC_GAIN:  return ts.tx_gain[TX_AUDIO_MIC];
-    case ST_R_LINE_GAIN: return ts.tx_gain[TX_AUDIO_LINEIN_L];
+    case ST_R_LINE_GAIN: return ts.tx_gain[ts.tx_audio_source == TX_AUDIO_MIC ? TX_AUDIO_LINEIN_L : ts.tx_audio_source];
     case ST_R_TX_COMP:   return pmr171_tx_comp;
     case ST_R_TX_BASS:   return ts.dsp.tx_bass_gain;
     case ST_R_TX_TREBLE: return ts.dsp.tx_treble_gain;
@@ -390,10 +390,9 @@ static int row_set(void *ctx, unsigned row, int32_t v)
             if (ts.dmod_mode != DEMOD_CW) UiDriver_RefreshEncoderDisplay();
         }
         break;
-    case ST_R_LINE_GAIN: /* the stored line in gain, and as UHSDR's case the TX gain of the source picked but the mic:
-                          * line in right, USB audio, USB I/Q. A TX row, so never during TX, where the menu also set the codec */
-        ts.tx_gain[TX_AUDIO_LINEIN_L] = (uint8_t)v;
-        if (ts.tx_audio_source != TX_AUDIO_MIC) ts.tx_gain[ts.tx_audio_source] = (uint8_t)v;
+    case ST_R_LINE_GAIN: /* as UHSDR's case, the TX gain of the source picked but the mic, and only it; with the mic,
+                          * line left (the stored line in gain), which UHSDR showed but left. A TX row, so never during TX */
+        ts.tx_gain[ts.tx_audio_source == TX_AUDIO_MIC ? TX_AUDIO_LINEIN_L : ts.tx_audio_source] = (uint8_t)v;
         if (ts.dmod_mode != DEMOD_CW) UiDriver_RefreshEncoderDisplay();
         break;
     case ST_R_TX_COMP: case ST_R_TX_BASS: case ST_R_TX_TREBLE: case ST_R_TX_EQ500: case ST_R_TX_EQ1K: case ST_R_TX_EQ2K:
@@ -443,7 +442,7 @@ int32_t Pmr171UiApps_RowGet(unsigned row) { return row_get(NULL, row); }
 int Pmr171UiApps_RowSetLink(unsigned row, int32_t v)
 {
     const char *keep = refused;
-    const int r = row_set(NULL, row, v), tx = refused == busy;
+    const int r = row_set(NULL, row, v), tx = r && row < ST_ROWS && refused == busy;
     refused = keep;
     return r == 0 ? 0 : tx ? 7 : 3;
 }
@@ -520,7 +519,7 @@ static void sp_row_draw(unsigned i)
     const st_entry_t *t = &st_table[e];
     const bool sel = i == s.row, ed = sel && s.edit;
     const uint16_t bg = sel && !ed ? col(c->amb) : col(c->bg), ink = col(c->bg);
-    const uint16_t vc = ed ? col(c->amb) : sel ? ink : (t->flags & ST_F_TX) ? col(c->amb) : col(c->dim);
+    const uint16_t vc = ed ? col(c->amb) : sel ? ink : ((t->flags & ST_F_TX) || t == &st_table[ST_R_VOX]) ? col(c->amb) : col(c->dim);
     char v[48], u[56];
     st_text(e, row_get(NULL, e), v, sizeof v - 2);
     if (t->flags & ST_F_STORED)
