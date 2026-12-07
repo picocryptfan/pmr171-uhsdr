@@ -8141,7 +8141,7 @@ void UiDriver_TaskHandler_MainTasks()
 					char str[20];
 					snprintf(str,20,"%2u:%02u:%02u",sTime.Hours,sTime.Minutes,sTime.Seconds);
 #ifdef PMR171_BOARD
-					Pmr171MainView_Clock(sTime.Hours, sTime.Minutes);
+					Pmr171MainView_Clock(sTime.Hours, sTime.Minutes, sTime.Seconds);
 #else
 					UiLcdHy28_PrintText(ts.Layout->RTC_IND.x, ts.Layout->RTC_IND.y, str, White, Black, 0);
 #endif

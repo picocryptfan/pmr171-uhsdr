@@ -9,6 +9,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
 #include "mainview.h"
 
 /* Board variant A for the layout lookup; 0 (any) until something reads it. */
@@ -69,8 +70,9 @@ uint16_t Pmr171MainView_VfoFreqMin(void);   /* the first digit's x: nothing of t
 bool Pmr171MainView_Encoder(uint8_t row, uint8_t column, const char* label, bool active, const char* value);
 const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char** label, bool* active);
 /* The RTC's time at the strip's right, left of the volts (only while an RTC runs). */
-void Pmr171MainView_Clock(uint8_t h, uint8_t m);
-bool Pmr171MainView_ClockText(char* out);   /* "hh:mm" in out[6] while a running RTC gives a real time, else false */
+void Pmr171MainView_Clock(uint8_t h, uint8_t m, uint8_t s);
+void Pmr171MainView_VoltsText(char* out, size_t n, bool* warn, uint16_t* colour);   /* "13.8 V", "" before a reading; warn: the low-supply colour */
+bool Pmr171MainView_ClockText(char* out);   /* "hh:mm:ss" in out[9] while a running RTC gives a real time, else false */
 uint8_t Pmr171MainView_SCount(void);        /* the last S-meter count, also while hidden */
 const char* Pmr171MainView_ModeName(void);  /* the strip's mode text */
 #endif

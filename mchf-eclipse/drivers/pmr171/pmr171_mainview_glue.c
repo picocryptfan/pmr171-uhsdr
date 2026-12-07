@@ -42,7 +42,7 @@ static bool keybar_on = true;
 static pmr171_mv_scope_t scope = { Black, White, White, Black, Grey, White, Red };
 static char volts[8] = "";
 static uint16_t volts_col = White;
-static int8_t clk_h = -1, clk_m = -1;
+static int8_t clk_h = -1, clk_m = -1, clk_s = -1;
 static uint16_t step_ul_x;
 static char s_last[16];
 static uint16_t step_end, s_start;   /* the step's text end and the S label's first x on screen: each clears only its own old pixels */
@@ -164,6 +164,74 @@ static const char* mode_name(void)
     }
 }
 
+/* the widest digit of a font: boxes sized by it hold any value of that many digits */
+static uint16_t digit_w(uint8_t f)
+{
+    uint16_t w = 0;
+    char d[2] = { '0', 0 };
+    for (; d[0] <= '9'; d[0]++) { const uint16_t x = Pmr171Font_Width(d, f); if (x > w) { w = x; } }
+    return w;
+}
+
+/* a value right-aligned in a box of fixed width, drawn over in place: the gap left of it filled, never a clear
+   (redrawn once a second with no flash) */
+static void box_text(uint16_t x0, uint16_t w, uint16_t y, uint16_t fh, const char* s, uint16_t fg, uint16_t bg)
+{
+    const uint16_t tw = Pmr171Font_Width(s, MV_F_TOPS);
+    const uint16_t tx = tw < w ? (uint16_t)(x0 + w - tw) : x0;
+    if (tx > x0) { UiLcdHy28_DrawFullRect(x0, y, fh, tx - x0, bg); }
+    if (s[0]) { Pmr171Font_Print(tx, y, s, fg, bg, MV_F_TOPS); }
+}
+
+/* the strip's right: the supply volts always, then the clock (hh:mm:ss) while a running RTC gives a real
+   time, each in its fixed box; returns the left edge */
+static uint16_t strip_right(const mv_layout_t* m, uint16_t y, uint16_t fh)
+{
+    const uint16_t sb = C(strip), dw = digit_w(MV_F_TOPS);
+    uint16_t rx = m->strip.x + m->strip.w - m->pad;
+    char t[12];
+    UiLcdHy28_DrawFullRect(rx, y, fh, m->pad, sb);
+    if (Pmr171MainView_ClockText(t))
+    {
+        const uint16_t w = 6 * dw + 2 * Pmr171Font_Width(":", MV_F_TOPS);
+        rx -= w;
+        box_text(rx, w, y, fh, t, C(dim), sb);
+        rx -= 7;
+        UiLcdHy28_DrawFullRect(rx, y, fh, 7, sb);
+    }
+    bool warn = false;
+    uint16_t vc = 0;
+    Pmr171MainView_VoltsText(t, sizeof t, &warn, &vc);
+    const uint16_t w = 3 * dw + Pmr171Font_Width(". V", MV_F_TOPS);
+    rx -= w;
+    box_text(rx, w, y, fh, t, warn ? vc : C(dim), sb);
+    return rx;
+}
+
+static uint16_t strip_y(const mv_layout_t* m)
+{
+    return text_top(m->strip.y, m->strip.h, (uint8_t)((m->strip.h * 11 + 8) / 16), MV_F_TOPS);
+}
+
+/* the volts and the clock alone, as their values change (the rest of the strip stays) */
+static void strip_right_now(void)
+{
+    if (hidden) return;
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL || ts.Layout != &layout) { return; }
+    (void)strip_right(m, strip_y(m), Pmr171Font_Height(MV_F_TOPS));
+}
+
+void Pmr171MainView_VoltsText(char* out, size_t n, bool* warn, uint16_t* colour)
+{
+    const char* v = volts[0] == ' ' ? volts + 1 : volts;
+    const char* d = strchr(v, '.');
+    const int k = d != NULL && strlen(d) > 2 ? (int)(d - v) + 2 : (int)strlen(v);   /* "13.80" -> "13.8" */
+    if (v[0]) { snprintf(out, n, "%.*s V", k, v); } else if (n) { out[0] = 0; }
+    *warn = volts[0] && volts_col != White;
+    *colour = volts_col;
+}
+
 void Pmr171MainView_Refresh(void)
 {
     if (hidden) return;   /* an apps screen covers the main view */
@@ -181,15 +249,9 @@ void Pmr171MainView_Refresh(void)
     if (x > m->strip.x) { UiLcdHy28_DrawFullRect(m->strip.x, y, fh, x - m->strip.x, C(strip)); }
     const bool vfo_b = get_active_vfo() == VFO_B;
     const uint16_t sb = C(strip);
-    uint16_t rx = s_end - m->pad;   /* the clock, only while a running RTC gives a real time */
-    if (clk_h >= 0 && ts.rtc_present)
-    {
-        snprintf(st, sizeof st, "%02d:%02d", clk_h, clk_m);
-        rx -= Pmr171Font_Width(st, MV_F_TOPS);
-        Pmr171Font_Print(rx, y, st, C(dim), sb, MV_F_TOPS);
-        UiLcdHy28_DrawFullRect(rx + Pmr171Font_Width(st, MV_F_TOPS), y, fh, m->pad, sb);
-    }
-    else { UiLcdHy28_DrawFullRect(rx, y, fh, m->pad, sb); }
+    (void)s_end;
+    const uint16_t rx = strip_right(m, y, fh);   /* the supply volts, then the clock while a running RTC gives a real time */
+    UiLcdHy28_DrawFullRect(rx - 7, y, fh, 7, sb);
     strip_end = rx - 7;
     /* the items placed first, drawn after: when one moves or gets narrower than last time, the text line is
      * cleared once before they're drawn, as a print over part of another's glyphs leaves a mix of both
@@ -498,12 +560,12 @@ void Pmr171MainView_StepMark(void)
 
 void Pmr171MainView_Voltage(const char* digits, uint16_t colour)
 {
-    if (hidden) return;
+    if (strcmp(volts, digits) == 0 && colour == volts_col) { return; }
     snprintf(volts, sizeof volts, "%s", digits);
     volts_col = colour;
-    const mv_layout_t* m = Pmr171MainView_Layout();
-    (void)m;
-    vfo_right();   /* the volts left the strip: the VFO line's right shows them by the meter choice */
+    if (hidden) return;   /* kept while hidden: the apps screens' strip draws them */
+    vfo_right();          /* the VFO line's right shows them too, by the meter choice */
+    strip_right_now();    /* and the strip beside the clock, always */
 }
 
 void Pmr171MainView_NextMeter(void) { meter = (uint8_t)((meter + 1) % 3); vfo_right(); }
@@ -590,18 +652,20 @@ const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char*
     return enc[row][column].value;
 }
 
-void Pmr171MainView_Clock(uint8_t h, uint8_t mi)
+void Pmr171MainView_Clock(uint8_t h, uint8_t mi, uint8_t sec)
 {
-    if (h == clk_h && mi == clk_m) { return; }
-    clk_h = (int8_t)h; clk_m = (int8_t)mi;   /* kept while hidden: the apps screens draw it */
+    if (h == clk_h && mi == clk_m && sec == clk_s) { return; }
+    const bool had = clk_h >= 0;
+    clk_h = (int8_t)h; clk_m = (int8_t)mi; clk_s = (int8_t)sec;   /* kept while hidden: the apps screens draw it */
     if (hidden) return;
-    Pmr171MainView_Refresh();
+    if (had) { strip_right_now(); }       /* once a second: the clock's box alone, drawn over in place */
+    else { Pmr171MainView_Refresh(); }    /* the first time: the strip's items make room
 }
 
 bool Pmr171MainView_ClockText(char* out)
 {
     if (clk_h < 0 || !ts.rtc_present) { out[0] = 0; return false; }
-    snprintf(out, 6, "%02d:%02d", clk_h, clk_m);
+    snprintf(out, 9, "%02d:%02d:%02d", clk_h, clk_m, clk_s < 0 ? 0 : clk_s);
     return true;
 }
 
