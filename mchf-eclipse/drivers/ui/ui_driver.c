@@ -19,6 +19,7 @@
 #include "uhsdr_board.h"
 #ifdef PMR171_BOARD
 #include "pmr171_mainview_glue.h"
+#include "pmr171_uiapps_glue.h"
 #include "pmr171_uimodes_glue.h"
 #include "pmr171_version.h"
 #endif
@@ -1548,6 +1549,13 @@ static void UiDriver_PressHoldStep(uchar is_up)
 	UiDriver_DisplayFreqStepSize();		// update display
 }
 
+/* pmr171: tone squelch is on when receive has a tone to detect, as audio_driver.c decides (tone_det_enabled):
+   the last choice, "no tone", loads 0 Hz and is off, like choice 0 (the part 7 review) */
+bool UiDriver_FmToneSquelchOn(void)
+{
+    return ads.fm_conf.subaudible_tone_det_freq != 0;
+}
+
 void UiDriver_DisplayDemodMode()
 {
 #ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
@@ -1598,7 +1606,7 @@ void UiDriver_DisplayDemodMode()
 				if(ads.fm_conf.squelched == false)
 				{
 					// is audio not squelched?
-					if((ads.fm_conf.subaudible_tone_detected) && (ts.fm_subaudible_tone_det_select))
+					if((ads.fm_conf.subaudible_tone_detected) && UiDriver_FmToneSquelchOn())
 					{
 						// is tone decoding enabled AND a tone being detected?
 						clr_fg =  Black;
@@ -3310,13 +3318,13 @@ static void UiDriver_TimeScheduler()
 		// update the on-screen indicator of squelch/tone detection (the "FM" mode text) if there is a change of state of squelch/tone detection
 		if((old_squelch != ads.fm_conf.squelched)
 				|| (old_tone_det != ads.fm_conf.subaudible_tone_detected)
-				|| (old_tone_det_enable != (bool)ts.fm_subaudible_tone_det_select))       // did the squelch or tone detect state just change?
+				|| (old_tone_det_enable != UiDriver_FmToneSquelchOn()))       // did the squelch or tone detect state just change?
 		{
 
 			UiDriver_DisplayDemodMode();                           // yes - update on-screen indicator to show that squelch is open/closed
 			old_squelch = ads.fm_conf.squelched;
 			old_tone_det = ads.fm_conf.subaudible_tone_detected;
-			old_tone_det_enable = (bool)ts.fm_subaudible_tone_det_select;
+			old_tone_det_enable = UiDriver_FmToneSquelchOn();
 		}
 	}
 
@@ -8100,7 +8108,7 @@ void UiDriver_TaskHandler_MainTasks()
 					char str[20];
 					snprintf(str,20,"%2u:%02u:%02u",sTime.Hours,sTime.Minutes,sTime.Seconds);
 #ifdef PMR171_BOARD
-					Pmr171MainView_Clock(sTime.Hours, sTime.Minutes);
+					{ uint8_t lh = sTime.Hours, lm = sTime.Minutes; Pmr171UiApps_LocalTime(&lh, &lm); Pmr171MainView_Clock(lh, lm); }   /* the time zone row's local time */
 #else
 					UiLcdHy28_PrintText(ts.Layout->RTC_IND.x, ts.Layout->RTC_IND.y, str, White, Black, 0);
 #endif

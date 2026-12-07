@@ -720,7 +720,9 @@ uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save w
 #define EEPROM_PMR171_KOCH_EFF                      666     // PMR-171 Koch spacing as an overall speed, 0 none (default) - 60 wpm
 #define EEPROM_PMR171_OLIVIA_PAIR                   667     // PMR-171 Olivia/Contestia pair: 0-7 Olivia, 8-15 Contestia (pmr171_olivia_glue.h), default 6 (Olivia 32/1000)
 #define EEPROM_PMR171_OLIVIA_CENTRE                 668     // PMR-171 Olivia/Contestia audio centre, 500-2500 Hz, default 1500
-#define EEPROM_FIRST_UNUSED                         669		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_TZ                            669     // PMR-171 SET: time zone, quarter hours from UTC, -48 to 56, default 0 (UTC)
+#define EEPROM_PMR171_METER                         670     // PMR-171 main view: the meter choice, 0 S units (default), 1 dBm, 2 supply
+#define EEPROM_FIRST_UNUSED                         671		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

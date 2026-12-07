@@ -11,13 +11,18 @@
 #include <stdint.h>   /* bool: UHSDR's own, from uhsdr_board.h before this header */
 
 /* SET's new settings (ui_configuration.c, EEPROM_PMR171_KEY_LABELS to _CLOCK_SRC) */
-extern uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_apps_order, pmr171_clock_src;
+extern uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_apps_order, pmr171_clock_src, pmr171_meter;
+extern int32_t pmr171_tz;   /* the time zone row, in quarter hours from UTC */
+/* settings-finish: the RTC's UTC hours and minutes to the time zone row's local time, for the clock shown */
+void Pmr171UiApps_LocalTime(uint8_t* h, uint8_t* m);
 extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layout, config id 561 */
 
 /* A SET row's value (settings.h ST_R_*), read and set as the SET page does: the menu items use these. */
 int32_t Pmr171UiApps_RowGet(unsigned row);
 void Pmr171UiApps_RowSet(unsigned row, int32_t v);
 int Pmr171UiApps_RowSetLink(unsigned row, int32_t v);
+/* The link's SET_TEXT on a text row: 0, 7 (busy) or 3 (refused). */
+int Pmr171UiApps_TextSetLink(unsigned row, const char *t);
 bool Pmr171UiApps_Up(void);      /* one of our screens covers the main view */
 void Pmr171UiApps_Open(void);    /* hold MENU on the main screen */
 /* A key while Up(): true when the linked view closed and the key does its main-screen job too. */

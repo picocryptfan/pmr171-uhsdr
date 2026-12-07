@@ -147,7 +147,6 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_USB_SDR, NULL, "USB/SDR", UiMenuDesc("What the radio sends the PC over USB audio in receive: USB sends the receive audio (the default), SDR sends I/Q. Independent of the TX audio source. The stock firmware has it on a long press of RF.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RS232, NULL, "RS-232 CAT", UiMenuDesc("CAT on the RS-232 jack, the same commands as over USB, 8N1. STOCK is the stock firmware's 9600 baud, the default. OFF frees the port.") },
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FDV_SQL, NULL, "FreeDV Squelch", UiMenuDesc("FreeDV's squelch off or on, as the FreeDV panel's Squelch sets it. On uses the panel's Squelch level.") },
 #endif
 #ifdef PMR171_CAT
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_IMPORT, NULL, "Import Channels", UiMenuDesc("Copies the stock firmware's channels in again, replacing every channel stored now. Press DEFLT to do it. Sector 14 is only read. Not during TX.") },
@@ -457,7 +456,6 @@ const MenuDescriptor pmr171SetGroup[] UHSDR_MENU_ROM =
 {
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_TEMP, NULL, "FAN-EN-TEMP", UiMenuDesc("The PA temperature the fan starts at, 30-70 C, 45 by default; it stops 2 C below. With no temperature reading the fan runs.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_AUTO, NULL, "FAN-AUTO", UiMenuDesc("On (the default): the fan's speed follows the temperature. Off: full speed whenever it runs.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FT8_STATION, NULL, "FT8 STATION", UiMenuDesc("The callsign and grid FT8 and FT4 send, set from the link; read only here. With no callsign nothing sends.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS, NULL, "GPS", UiMenuDesc("The GPS module read: position, grid and UTC on the screen and the link. On by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_CLOCK, NULL, "GPS CLOCK", UiMenuDesc("With a fix, the clock set to GPS UTC, at most once a minute and only when 2 s or more off. On by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_GRID, NULL, "GPS GRID", UiMenuDesc("With a fix, FT8 and FT4 send the GPS grid instead of the stored one; the stored grid is never changed. On by default.") },
@@ -550,8 +548,6 @@ const MenuDescriptor debugGroup[] UHSDR_MENU_ROM =
     { MENU_DEBUG, MENU_ITEM, MENU_DEBUG_HMC1023_DRVR, &hmc1023.present,"HMC1023 Driver Bias", UiMenuDesc("Debug Setting: Set HMC1023 Driver Bias") },
     { MENU_DEBUG, MENU_ITEM, MENU_DEBUG_TWINPEAKS_CORR_RUN, NULL,"Trigger Twinpeaks Corr.", UiMenuDesc("Trigger Twinpeaks Correction Manually if IQ Auto Correction is enabled, otherwise you will see 'Not Possible'") },
     { MENU_DEBUG, MENU_ITEM, CONFIG_RESET_SER_EEPROM_SIGNATURE, NULL, "Rst Conf EEPROM", UiMenuDesc("Clear the EEPROMi signature but keep all config values. This is mainly for debugging purposes).") },
-    { MENU_DEBUG, MENU_ITEM, MENU_DEBUG_FREEDV_MODE, NULL, "FreeDV Mode", UiMenuDesc("Change active FreeDV mode. Please note, you have to reboot to activate new mode") },
-    { MENU_DEBUG, MENU_ITEM, MENU_DEBUG_FREEDV_SQL_THRESHOLD, NULL, "FreeDV Squelch threshold", UiMenuDesc("If not OFF, FreeDV will squelch if detected SNR is below set value.") },
     { MENU_DEBUG, MENU_ITEM, MENU_DEBUG_SMOOTH_DYN_TUNE, NULL, "Smooth dynamic tune", UiMenuDesc("Activate smooth dynamic tune.") },
 
 	{ MENU_DEBUG, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }

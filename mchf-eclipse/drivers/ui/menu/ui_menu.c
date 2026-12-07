@@ -2313,18 +2313,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         ua_row_text(row, Pmr171UiApps_RowGet(row), options, 32);
         break;
     }
-    case CONFIG_PMR171_FDV_SQL:     // FreeDV squelch off or on, as the FreeDV panel's Squelch (PMR171_FDV_SQL)
-    {
-#ifdef USE_FREEDV
-        uint8_t v = Pmr171Fdv_PanelGet(PMR171_FDV_SQL) ? 1 : 0;
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &v, 0, 1, 0, 1);
-        if (var_change) { Pmr171Fdv_PanelSet(PMR171_FDV_SQL, v); }
-        snprintf(options, 32, "%s", Pmr171Fdv_PanelGet(PMR171_FDV_SQL) ? "ON" : "OFF");
-#else
-        snprintf(options, 32, "n/a");
-#endif
-        break;
-    }
     case CONFIG_PMR171_SCAN_PRIO:
     {
         uint32_t t = pmr171_scan_prio;
@@ -2381,13 +2369,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     case CONFIG_PMR171_FAN_AUTO:
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_fan_auto, LIGHTS_FAN_AUTO_DEFAULT, options, &clr);
-        break;
-    case CONFIG_PMR171_FT8_STATION: // read only: set from the link
-        Pmr171Ft8_StationText(options, 32);
-        if (options[0] == 0)
-        {
-            txt_ptr = "NONE";
-        }
         break;
     case CONFIG_PMR171_GPS:         // the GPS module read, on by default
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_gps_en, PMR171_GPS_EN_DEFAULT, options, &clr);
@@ -2639,38 +2620,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
                                    );
         snprintf(options,32, "%3ums", ts.txrx_switch_audio_muting_timing*10);
         break;
-    case CONFIG_LCD_AUTO_OFF_MODE:  // LCD auto-off mode control
-        temp_var_u8 = ts.lcd_backlight_blanking;        // get control variable
-        temp_var_u8 &= LCD_BLANKING_TIMEMASK;                           // mask off upper nybble
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &temp_var_u8,
-                                              0,
-                                              LCD_BLANKING_TIMEMASK,
-                                              BACKLIGHT_BLANK_TIMING_DEFAULT,
-                                              1
-                                             );
-        if(var_change)                              // timing has been changed manually
-        {
-            if(temp_var_u8)                 // is the time non-zero?
-            {
-                ts.lcd_backlight_blanking = temp_var_u8;    // yes, copy current value into variable
-                ts.lcd_backlight_blanking |= LCD_BLANKING_ENABLE;       // set MSB to enable auto-blanking
-            }
-            else
-            {
-                ts.lcd_backlight_blanking = 0;          // zero out variable
-            }
-            UiDriver_LcdBlankingStartTimer();       // update the LCD timing parameters
-        }
-        //
-        if(ts.lcd_backlight_blanking & LCD_BLANKING_ENABLE)         // timed auto-blanking enabled?
-#ifdef PMR171_BOARD   // AUTO-SLEEP: 10 s per unit, as the stock's
-            snprintf(options,32,"%3u sec",(unsigned)(ts.lcd_backlight_blanking & LCD_BLANKING_TIMEMASK) * 10u);
-#else
-            snprintf(options,32,"%02d sec",ts.lcd_backlight_blanking & LCD_BLANKING_TIMEMASK);  // yes - Update screen indicator with number of seconds
-#endif
-        else
-            snprintf(options,32,"   OFF");                      // Or if turned off
-        break;
     case CONFIG_VOLTMETER_CALIBRATION:      // Voltmeter calibration
         var_change = UiDriverMenuItemChangeUInt32(var, mode, &ts.voltmeter_calibrate,
                                                POWER_VOLTMETER_CALIBRATE_MIN,
@@ -2735,35 +2684,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
 #endif
     //
-    case CONFIG_BEEP_VOLUME:    // beep loudness
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.beep_loudness,
-                                              0,
-                                              MAX_BEEP_LOUDNESS,
-                                              DEFAULT_BEEP_LOUDNESS,
-                                              1);
-        if(var_change)
-        {
-            if(ts.beep_loudness)
-            {
-                ts.flags2 |= FLAGS2_KEY_BEEP_ENABLE;
-                AudioManagement_KeyBeepPrepare();
-                AudioManagement_KeyBeep();      // make beep to demonstrate loudness
-            }
-            else
-            {
-                ts.flags2 &= ~FLAGS2_KEY_BEEP_ENABLE;
-            }
-        }
-
-        if(ts.beep_loudness)
-        {
-            snprintf(options,32, "    %u", ts.beep_loudness);
-        }
-        else
-        {
-            snprintf(options,32, "%s", "OFF");
-        }
-        break;
     case CONFIG_FREQUENCY_CALIBRATE:        // Frequency Calibration
         if(var >= 1)        // setting increase?
         {
@@ -4424,47 +4344,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             break;
 
 
-#ifdef USE_FREEDV
-        case MENU_DEBUG_FREEDV_MODE:
-            temp_var_u8 = freedv_conf.mode;
-            var_change = UiDriverMenuItemChangeUInt8(var, mode, &temp_var_u8,
-                    0,
-                    freedv_modes_num-1,
-                    0,
-                    1);
-            if (var_change)
-            {
-                if (FreeDV_SetMode(temp_var_u8, false) == false)
-                {
-                    clr = Red;
-                }
-            }
-
-            txt_ptr = freedv_modes[freedv_conf.mode].name;
-            break;
-
-        case MENU_DEBUG_FREEDV_SQL_THRESHOLD:
-            var_change = UiDriverMenuItemChangeUInt8(var, mode, &freedv_conf.squelch_snr_thresh,
-                    FDV_SQUELCH_OFF,
-                    FDV_SQUELCH_MAX,
-                    FDV_SQUELCH_DEFAULT,
-                    1);
-
-            if (var_change)
-            {
-                FreeDV_Squelch_Update(&freedv_conf);
-            }
-
-            if (FreeDV_Is_Squelch_Enable(&freedv_conf))
-            {
-                snprintf(options,32,"     %ld",FreeDV_Get_Squelch_SNR(&freedv_conf));
-            }
-            else
-            {
-                txt_ptr = "OFF";
-            }
-            break;
-#endif
         case MENU_DEBUG_SMOOTH_DYN_TUNE:
             var_change = UiDriverMenuItemChangeEnableOnOffFlag(var, mode, &ts.expflags1,0,options,&clr, EXPFLAGS1_SMOOTH_DYNAMIC_TUNE);
             clr = White;

@@ -28,6 +28,7 @@
 #include "pmr171_vox_glue.h"
 #include "cw_decoder.h"   /* cw_decoder_config */
 #include "pmr171_ft8_glue.h"   /* pmr171_ft8_mode, _wd */
+#include "pmr171_fdv.h"   /* FreeDV's panel controls: the table's FreeDV rows */
 #include "pmr171_olivia_glue.h"
 #include "pmr171_dec_glue.h"   /* pmr171_decoder, _wefax_lpm, _ioc */
 #include "codec.h"
@@ -90,7 +91,9 @@ static uint32_t bottom_ms, links_ms, last_ms, linked_hz;
 static bool bottom_on;
 static ua_links_t links;
 static const char *refused;   /* SET's message when the TX policy refused a value */
-static const char busy[] = "Not while transmitting";   /* the link's ERROR 7 rule */
+static const char busy[] ST_BANK2 = "Not while transmitting";   /* sectors 8-9, as the messages below (settings-move-9) */
+static const char no_build[] ST_BANK2 = "Not in this build", bad_station[] ST_BANK2 = "A callsign, a space, a 4-character grid",
+    bad_range[] ST_BANK2 = "The TX policy refused that range", bad_region[] ST_BANK2 = "The TX policy refused that region";   /* the link's ERROR 7 rule */
 static char clock_shown[6];   /* the strip's clock as drawn, "" when none */
 static uint8_t linked_s, linked_af;
 static ks_state_t kscr;        /* the Keys screen (firmware/keyscreen) */
@@ -307,6 +310,8 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_VOX:       return pmr171_vox_en;
     case ST_R_VOX_LEVEL: return pmr171_vox_threshold;
     case ST_R_CLOCK:     return pmr171_clock_src;
+    case ST_R_TZ:        return pmr171_tz;
+    case ST_R_METER:     return pmr171_meter;
     case ST_R_CW_SPEED:      return ts.cw_keyer_speed;
     case ST_R_CW_KEYER_MODE: return ts.cw_keyer_mode;
     case ST_R_CW_WEIGHT:     return ts.cw_keyer_weight;
@@ -321,6 +326,12 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_FM_TONE_TX:    return (int32_t)ts.fm_subaudible_tone_gen_select;
     case ST_R_FM_TONE_RX:    return (int32_t)ts.fm_subaudible_tone_det_select;
     case ST_R_FM_BURST:      return ts.fm_tone_burst_mode;
+    case ST_R_CW_PRACTICE:   return pmr171_cw_practice;   /* settings-move-8 */
+#ifdef USE_FREEDV
+    case ST_R_FDV_MODE:      return Pmr171Fdv_PanelGet(PMR171_FDV_SUB);
+    case ST_R_FDV_SQL:       return Pmr171Fdv_PanelGet(PMR171_FDV_SQL);
+    case ST_R_FDV_LVL:       return Pmr171Fdv_PanelGet(PMR171_FDV_LVL);
+#endif
     case ST_R_FT8:           return pmr171_ft8_mode;
     case ST_R_FT8_WD:        return pmr171_ft8_wd;
     case ST_R_OLIVIA_PAIR:   return pmr171_olivia_pair;
@@ -430,6 +441,16 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         ads.fm_conf.tone_burst_active = 0;
         AudioManagement_LoadToneBurstMode();
         break;
+    /* settings-move-8: CW practice stored only; FreeDV through its panel's setter, as UHSDR's menu and the panel set it */
+    case ST_R_CW_PRACTICE:   pmr171_cw_practice = (uint8_t)v; break;
+#ifdef USE_FREEDV
+    case ST_R_FDV_MODE:      /* a TX row; FreeDV_SetMode, as the menu's FreeDV mode; one this build lacks stays as it was */
+        Pmr171Fdv_PanelSet(PMR171_FDV_SUB, v);
+        if (Pmr171Fdv_PanelGet(PMR171_FDV_SUB) != v) { refused = no_build; return 1; }
+        break;
+    case ST_R_FDV_SQL:       Pmr171Fdv_PanelSet(PMR171_FDV_SQL, v); break;   /* FreeDV_Squelch_Update, the level kept */
+    case ST_R_FDV_LVL:       Pmr171Fdv_PanelSet(PMR171_FDV_LVL, v); break;
+#endif
     /* settings-move-7: as UHSDR's menu set them, the value alone; each runner reads it in the main loop */
     case ST_R_FT8:           pmr171_ft8_mode = (uint8_t)v; break;
     case ST_R_FT8_WD:        pmr171_ft8_wd = (uint8_t)v; break;          /* a TX row */
@@ -517,21 +538,51 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_SCAN_LEVEL:  pmr171_scan_slevel = (uint8_t)v; break;
     case ST_R_SCAN_PRIO:   pmr171_scan_prio = (uint16_t)v; break;
     case ST_R_TXRANGE:
-        if (Pmr171TxPolicy_SetTxRange((uint8_t)v) != TXP_OK) { refused = "The TX policy refused that range"; return 1; }
+        if (Pmr171TxPolicy_SetTxRange((uint8_t)v) != TXP_OK) { refused = bad_range; return 1; }
         break;
     case ST_R_REGION:
-        if (Pmr171TxPolicy_SetRegion((uint8_t)v) != TXP_OK) { refused = "The TX policy refused that region"; return 1; }
+        if (Pmr171TxPolicy_SetRegion((uint8_t)v) != TXP_OK) { refused = bad_region; return 1; }
         break;
     case ST_R_CLOCK:     /* GPS's clock setting follows: on only for "from GPS" */
         pmr171_clock_src = (uint8_t)v;
         pmr171_gps_clock = v == 0 ? 1 : 0;
         break;
+    case ST_R_TZ:        pmr171_tz = v; break;   /* the clock shown only: the RTC, GPS, FT8 and logs keep UTC */
+    case ST_R_METER:     pmr171_meter = (uint8_t)v; break;          /* the main view draws it when shown again */
     default:             return 1;
     }
     return 0;
 }
 
-static const ua_io_t io = { row_get, row_set, NULL };
+/* settings-move-8: a text row's value and its set (the page's text entry and the link's SET_TEXT) */
+void st_text_value(unsigned row, char *buf, size_t n)
+{
+    if (n)
+        buf[0] = 0;
+    if (row == ST_R_FT8_STATION)
+        Pmr171Ft8_StationText(buf, n);
+}
+
+static int text_set(void *ctx, unsigned row, const char *t)
+{
+    (void)ctx;
+    refused = NULL;
+    if (row != ST_R_FT8_STATION)
+        return 1;
+    if (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req)   /* a TX row: refused while on or asked for */
+    {
+        refused = busy;
+        return 1;
+    }
+    if (Pmr171Ft8_SetStation((const uint8_t *)t, (uint16_t)strlen(t)) != 0)   /* a new station stops what FT8 runs */
+    {
+        refused = bad_station;
+        return 1;
+    }
+    return 0;
+}
+
+static const ua_io_t io = { row_get, row_set, NULL, text_set };
 
 /* SET's rows for the menu items (ui_menu.c): the same value and the same set as the SET page. */
 int32_t Pmr171UiApps_RowGet(unsigned row) { return row_get(NULL, row); }
@@ -545,6 +596,13 @@ int Pmr171UiApps_RowSetLink(unsigned row, int32_t v)
     return r == 0 ? 0 : tx ? 7 : 3;
 }
 void Pmr171UiApps_RowSet(unsigned row, int32_t v) { (void)row_set(NULL, row, v); }
+int Pmr171UiApps_TextSetLink(unsigned row, const char *t)
+{
+    const char *keep = refused;
+    const int r = text_set(NULL, row, t), tx = r && refused == busy;
+    refused = keep;
+    return r == 0 ? 0 : tx ? 7 : 3;
+}
 
 /* ---- Settings (docs/settings-app.md §2): the group list, a group's page and its edits ---- */
 #define SG_RH    24     /* a group: 8 rows from y 16 in the 17 px bold font */
@@ -624,9 +682,11 @@ static void sp_row_draw(unsigned i)
         strcat(v, " *");
     if (e == ST_R_REGION && pmr171_tx_range == TXP_RANGE_REGIONAL && pmr171_region == TXP_REGION_NONE)
         snprintf(v, sizeof v, "no region: TX refused");
-    if (ed)
+    if (ed && t->kind == ST_TEXT)
+        ua_text_shown(&s, v, sizeof v);   /* the text entry: its place in brackets */
+    else if (ed)
         snprintf(u, sizeof u, "\xe2\x97\x80 %s \xe2\x96\xb6", v);
-    const char *vt = ed ? u : v;
+    const char *vt = ed && t->kind != ST_TEXT ? u : v;
     const uint8_t f = sel ? F16B : F16;
     uint8_t vf = f;
     if (6 + Pmr171Font_Width(t->label, f) + 8 + Pmr171Font_Width(vt, vf) > xr)
@@ -1518,4 +1578,9 @@ void Pmr171UiApps_Poll(bool home_free)
             if (s.view == UA_V_LINKED) cover(); else home();
         }
     }
+}
+
+void Pmr171UiApps_LocalTime(uint8_t* h, uint8_t* m)
+{
+    st_local_hm(pmr171_tz, h, m);
 }

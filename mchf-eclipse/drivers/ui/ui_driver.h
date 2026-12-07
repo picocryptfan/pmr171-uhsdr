@@ -242,6 +242,7 @@ void Codec_RestartI2S(void);
 uint32_t UiDriver_GetActiveDSPFunctions(void);
 void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode);
 bool UiDriver_CheckTouchRegion(const UiArea_t* tr_p);
+bool UiDriver_FmToneSquelchOn(void);   /* pmr171: receive has a tone to detect (not off, not "no tone") */
 void UiDriver_Power2String(char* txt, size_t txt_len,uint32_t power_mW);
 
 uint32_t UiDriver_GetNBColor(void);
