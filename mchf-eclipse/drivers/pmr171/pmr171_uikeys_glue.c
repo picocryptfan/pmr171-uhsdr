@@ -636,6 +636,18 @@ static bool tx_watch(uint32_t dt, bool key)
 }
 #endif
 
+/* Any key, on any route, ends a carrier or a panel FT8 run before it does anything else (merge-review 1:
+ * a BAND hold went straight to channel mode, stopped nothing, and every key after it went there too).
+ * Called from the key scan, in the main loop as Poll is. True when the key was the stop. */
+bool Pmr171UiKeys_TxStop(void)
+{
+#ifndef PMR171_RX_ONLY
+    return tx_watch(0u, true);
+#else
+    return false;
+#endif
+}
+
 static void apply(unsigned key, uint8_t kind, int arg)
 {
     st.asleep = ts.lcd_blanking_flag;

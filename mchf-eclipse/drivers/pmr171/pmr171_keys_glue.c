@@ -227,7 +227,8 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
                        : Pmr171UiKeys_Who(stable);
     const bool held = ev.kind == KEYS_EV_LONG || ev.kind == KEYS_EV_REPEAT;   /* a repeat acts as the hold */
     Pmr171UiKeys_FromLink(ev.kind != KEYS_EV_NONE && !keys_from_panel(&km_state, ev.code));
-    if (ev.kind != KEYS_EV_NONE)
+    const bool was_stop = ev.kind != KEYS_EV_NONE && Pmr171UiKeys_TxStop();   /* the key ended a carrier or FT8 run: nothing else */
+    if (ev.kind != KEYS_EV_NONE && !was_stop)
         switch (uk_route(who, ev.code, held)) {
         case UK_R_CHAN: Pmr171ChanUi_KeyEvent((uint8_t)ev.kind, ev.code); break;
         case UK_R_CHAN_MAP: Pmr171UiKeys_ChanKey(held, ev.code); break;

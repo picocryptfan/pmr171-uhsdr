@@ -23,6 +23,7 @@ int UiDriver_Pmr171Action(int action);   /* 0: not one of UHSDR's */
 unsigned Pmr171UiKeys_Who(uint32_t stable);
 /* A key event from the scan (stock code). */
 void Pmr171UiKeys_Event(bool is_long, uint8_t code);
+bool Pmr171UiKeys_TxStop(void);   /* a key ends a carrier or a panel FT8 run first: true when it was the stop */
 /* Channel mode's MODE and BW (uikeys.h UK_R_CHAN_MAP): their row of uk_map(UK_SCR_CHAN). */
 void Pmr171UiKeys_ChanKey(bool is_long, uint8_t code);
 /* A double press (keys_double), for the codes Pmr171UiKeys_DoubleCodes gave: the main
