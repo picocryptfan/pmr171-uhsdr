@@ -25,6 +25,7 @@ const char *Pmr171Tuner_Key(int is_long);
 /* The main loop's 10 ms tick, before txprotect's.  Returns a text to show once
  * (the end of a tune, in plain words), else NULL. */
 const char *Pmr171Tuner_Tick(uint32_t ms);
+int         Pmr171Tuner_Busy(void);   /* 1 while a tune runs or waits for its relays */
 void        Pmr171Tuner_Reading(float fwd_w, float rev_w);   /* the meter's result */
 /* The meter's band trim gate (tun_trim_applies); 1 with no tuner row. */
 int         Pmr171Tuner_TrimApplies(int keyed);

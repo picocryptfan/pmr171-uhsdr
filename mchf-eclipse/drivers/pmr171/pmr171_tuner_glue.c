@@ -375,6 +375,8 @@ const char *Pmr171Tuner_StatusText(void)
     return status;
 }
 
+int Pmr171Tuner_Busy(void) { return tuning || pend_start; }
+
 int Pmr171Tuner_State(uint8_t *state, uint8_t *band, uint16_t *swr_x100, uint16_t *readings, uint8_t *end)
 {
     if (!layout() || !inited)
@@ -432,6 +434,7 @@ void Pmr171Tuner_LoadMatches(void)
 
 const char *Pmr171Tuner_Key(int is_long) { (void)is_long; return "The tune transmits: off in this receive-only image"; }
 const char *Pmr171Tuner_Tick(uint32_t ms) { (void)ms; return NULL; }
+int         Pmr171Tuner_Busy(void) { return 0; }
 void        Pmr171Tuner_Reading(float fwd_w, float rev_w) { (void)fwd_w; (void)rev_w; }
 int         Pmr171Tuner_TrimApplies(int keyed) { (void)keyed; return 1; }
 const char *Pmr171Tuner_StatusText(void) { return layout() ? "Off in this image" : "No tuner"; }

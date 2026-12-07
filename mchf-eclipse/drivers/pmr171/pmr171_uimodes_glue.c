@@ -306,7 +306,7 @@ static void ft_send(uint8_t what)
     }
     const int e = Pmr171Ft8_Send(-1, act, s.odd, hz, (const uint8_t *)t, (uint16_t)strlen(t));
     s.msg = e ? "Send refused: FT8 or FT4 in USB with DIG audio needed"
-              : what == UM_SEND_ANSWER ? "Answering the picked line" : "Calling CQ";
+              : what == UM_SEND_ANSWER ? "Answering: any key stops" : "Calling CQ: any key stops";
 }
 #endif
 
@@ -687,6 +687,16 @@ void Pmr171UiModes_Poll(bool home_free)
         {
             bar_on = false;
             s.msg = NULL;
+            bar_draw();
+        }
+    }
+    {
+        const char *end = Pmr171Ft8_PanelEnded();   /* the panel's FT8 run ended: why, in place of its "Calling CQ" */
+        if (end != NULL)
+        {
+            s.msg = end;
+            bar_on = true;
+            bar_ms = UK_BAR_MS;
             bar_draw();
         }
     }
