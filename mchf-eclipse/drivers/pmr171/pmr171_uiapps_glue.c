@@ -55,6 +55,9 @@
 #include "fwupdate.h"
 #include "pmr171_crypt_glue.h"
 #include "pmr171_swrsweep_glue.h"
+#include "pmr171_about_glue.h"
+#include "pmr171_version.h"   /* Pmr171_FirmwareName */
+#include "rfp_board.h"         /* rfp_board_name */
 #include <stdio.h>
 #include <string.h>
 
@@ -892,6 +895,44 @@ static void draw_links(void)
     links_bottom();
 }
 
+/* ---- ABOUT: the build, the board found, the serial number, the calibration, the source and licence ---- */
+#ifndef PMR171_MAIN_COMMIT
+#define PMR171_MAIN_COMMIT ""   /* the Makefile sets it from the main repository's git */
+#endif
+#define AB_TOP 48   /* the list's first row, under the title */
+#define AB_RH  22   /* UA_ABOUT_SHOWN rows: 48-223 */
+static void draw_about(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint);
+    ua_about_t in;
+    ua_about_row_t r[UA_ABOUT_ROWS];
+    memset(&in, 0, sizeof in);
+    in.release = Pmr171_FirmwareName();
+    in.main_commit = PMR171_MAIN_COMMIT;
+    in.fork_commit = PMR171_FORK_COMMIT;
+    in.built = __DATE__ " " __TIME__;
+    in.board = rfp_board_name(&pmr171_board);
+    Pmr171About_Uid(in.uid);
+    in.cal = Pmr171About_Cal();
+    const unsigned n = ua_about_rows(&in, r);
+    strip("About", NULL, NULL);
+    text(6, mid(16, AB_TOP - 16, F17B), "OpenPMR", col(c->amb), bg, F17B, 0);
+    for (unsigned k = 0; k < UA_ABOUT_SHOWN && s.about_top + k < n; k++)
+    {
+        const unsigned i = s.about_top + k;
+        const int y = AB_TOP + (int)k * AB_RH, base = mid(y, AB_RH, F11);
+        char v[UA_ABOUT_VALUE];
+        const int lx = text(6, base, r[i].label, dim, bg, F11, 0);
+        text(W - 10, base, fit(r[i].value, F11, W - 10 - lx - 8, v, sizeof v), fg, bg, F11, 2);
+        rect(6, y + AB_RH - 1, W - 16, 1, faint);
+    }
+    /* the scroll's mark: where the rows shown sit in the list */
+    const int th = (int)UA_ABOUT_SHOWN * AB_RH;
+    rect(W - 4, AB_TOP, 2, th, faint);
+    rect(W - 4, AB_TOP + th * (int)s.about_top / (int)n, 2, th * (int)UA_ABOUT_SHOWN / (int)n, col(c->amb));
+}
+
 /* ---- VSWR (vSwr): the sweep's curve (none in the receive image) ---- */
 static void swr_band(void)
 {
@@ -1277,6 +1318,7 @@ static void draw_page(void)
     case UA_V_APP:    draw_app(); break;
     case UA_V_LINKED: draw_linked(); break;
     case UA_V_KEYS:   draw_keys(); break;
+    case UA_V_ABOUT:  draw_about(); break;
     default: break;
     }
 }
