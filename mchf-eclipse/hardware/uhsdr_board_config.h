@@ -169,7 +169,9 @@
 // multiple oscillators may be enabled, but only the first detected oscillator is issued
 // i.e. there is currently only support for a single oscillator in a TRX.
 // Support for LO based on SI570
+#ifndef PMR171_BOARD // legacy-guard: the PMR-171 has a Si5351-class part only (H1)
 #define USE_OSC_SI570
+#endif
 // Support for LO based on SI5351
 #define USE_OSC_SI5351A
 // Support for DUC/DDC board
