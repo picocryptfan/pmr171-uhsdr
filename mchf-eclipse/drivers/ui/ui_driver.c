@@ -7985,6 +7985,7 @@ static void UiDriver_HandleUSB_Keyboard()
                             UiAction_PlayKeyerBtn3();
                         }
                         break;
+#if !defined(PMR171_BOARD) // legacy-keys: K1, the actions are out of the PMR-171 build
                     case KEY_F8:
                         if (k_pinfo->lshift)
                         {
@@ -7995,6 +7996,7 @@ static void UiDriver_HandleUSB_Keyboard()
                             UiAction_ToggleKeyerMode();
                         }
                       break;
+#endif
 
                     }
 
