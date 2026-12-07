@@ -1592,6 +1592,43 @@ void Pmr171UiApps_Restore(void)
     Pmr171UiKeys_Uncover();
 }
 
+/* The FT8 tile (app-ft8): the mode and dial before it, put back when FT8 ends (firmware/uiapps ua_ft8_end) */
+static ua_ft8_t ft8t;
+static bool ft8_open(void)
+{
+    const unsigned m = Pmr171ModeKey_Now();
+    const uint32_t hz = df.tune_new;
+    if (!Pmr171ModeKey_Set(UK_MD_FT8))
+        return false;   /* sending or tuning */
+    const uint32_t dial = uk_ft8_dial(hz);   /* the band's FT8 dial; none leaves it */
+    if (dial && dial != df.tune_new)
+    {
+        df.tune_new = dial;
+        UiDriver_FrequencyUpdateLOandDisplay(true);
+    }
+    ua_ft8_begin(&ft8t, m, hz, df.tune_new);
+    return true;
+}
+/* FT8 ends at the apps (MENU held) or a mode change; while sending or tuning, after it */
+static void ft8_back(bool apps)
+{
+    if (!ft8t.on || ts.tune || ts.txrx_mode != TRX_MODE_RX)
+        return;
+    const unsigned now = Pmr171ModeKey_Now();
+    if (!apps && now == UK_MD_FT8)
+        return;
+    unsigned m;
+    uint32_t hz;
+    if (!ua_ft8_end(&ft8t, now, df.tune_new, &m, &hz))
+        return;
+    if (m < UK_MODES)
+        (void)Pmr171ModeKey_Set(m);
+    if (hz)
+    {
+        df.tune_new = hz;
+        UiDriver_FrequencyUpdateLOandDisplay(true);
+    }
+}
 bool Pmr171UiApps_Up(void) { return up || fu_up; }
 
 void Pmr171UiApps_Open(void)
@@ -1664,6 +1701,16 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         home();
         Pmr171UiKeys_OpenPanel(UK_P_CW);
         return false;
+    case UA_A_FT8:   /* the FT8 tile: FT8 and the band's FT8 dial; the modes glue opens FT8's screen */
+        if (!ft8_open())
+        {
+            s.view = UA_V_APPS;
+            s.msg = "Not while sending or tuning";
+            draw();
+            break;
+        }
+        home();
+        return false;
     case UA_A_UHSDR_MENU:
         home();
         UiDriver_Pmr171Action(P171_UA_MENU);
@@ -1702,6 +1749,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
 void Pmr171UiApps_Poll(bool home_free)
 {
     init_once();
+    ft8_back(up);
     Pmr171Update_Poll();   /* the confirm's 30 s */
     const uint32_t now = HAL_GetTick(), dt = now - last_ms;
     last_ms = now;
