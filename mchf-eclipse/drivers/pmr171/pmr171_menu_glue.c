@@ -7,6 +7,7 @@
 #include "uhsdr_board.h"
 #include "radio_management.h"
 #include "ui_driver.h"
+#include "dspctl.h"
 #include "ui_menu.h"
 #include "ui_menu_internal.h"
 bool UiMenu_IsEnabled(const MenuDescriptor *entry);   /* ui_menu_internal.c; UHSDR's bool, before <stdbool.h> */
@@ -98,9 +99,8 @@ int32_t Pmr171Menu_ModeGet(unsigned ctl)
     case UK_MENU_NOTCH_F: return (int32_t)ts.dsp.notch_frequency;
     case UK_MENU_NOTCH_W: return pmr171_notch_bw_hz;
     case UK_MENU_DSP_MODE: return ts.dsp.mode;
-    case UK_MENU_ANOTCH:  return ts.dsp.mode == DSP_SWITCH_NOTCH || ts.dsp.mode == DSP_SWITCH_NR_AND_NOTCH;
-    case UK_MENU_MNOTCH:  return ts.dsp.mode == DSP_SWITCH_NOTCH_MANUAL;
-    case UK_MENU_PEAK:    return ts.dsp.mode == DSP_SWITCH_PEAK_FILTER;
+    case UK_MENU_ANOTCH: case UK_MENU_MNOTCH: case UK_MENU_PEAK: case UK_MENU_NR:
+        return dspctl_is_on(ctl - UK_MENU_ANOTCH, ts.dsp.mode);
     default:              return 0;
     }
 }
@@ -117,15 +117,17 @@ static const char *mode_item(unsigned ctl, int dir, char *options)
     return txt != NULL ? txt : options;
 }
 
-static bool dsp_state(unsigned ctl) { return ctl == UK_MENU_ANOTCH || ctl == UK_MENU_MNOTCH || ctl == UK_MENU_PEAK; }
+_Static_assert(UK_MENU_MNOTCH - UK_MENU_ANOTCH == DSPCTL_I_MNOTCH && UK_MENU_PEAK - UK_MENU_ANOTCH == DSPCTL_I_PEAK
+               && UK_MENU_NR - UK_MENU_ANOTCH == DSPCTL_I_NR, "dspctl rows in uk_menu_item order");
+_Static_assert(DSP_SWITCH_NR == DSPCTL_NR && DSP_SWITCH_NOTCH == DSPCTL_NOTCH && DSP_SWITCH_NR_AND_NOTCH == DSPCTL_NR_NOTCH
+               && DSP_SWITCH_NOTCH_MANUAL == DSPCTL_MNOTCH && DSP_SWITCH_PEAK_FILTER == DSPCTL_PEAK, "dspctl states as UHSDR's");
 
-/* The DSP key's state that turns one of them on or off: auto notch keeps NR as it is. */
+static bool dsp_state(unsigned ctl) { return ctl >= UK_MENU_ANOTCH && ctl <= UK_MENU_NR; }
+
+/* The DSP key's state that turns one of them on or off: NR and the auto notch keep each other. */
 static int32_t dsp_mode_for(unsigned ctl, bool on)
 {
-    const bool nr = ts.dsp.mode == DSP_SWITCH_NR || ts.dsp.mode == DSP_SWITCH_NR_AND_NOTCH;
-    if (ctl == UK_MENU_ANOTCH)
-        return on ? (nr ? DSP_SWITCH_NR_AND_NOTCH : DSP_SWITCH_NOTCH) : (nr ? DSP_SWITCH_NR : DSP_SWITCH_OFF);
-    return on ? (ctl == UK_MENU_MNOTCH ? DSP_SWITCH_NOTCH_MANUAL : DSP_SWITCH_PEAK_FILTER) : DSP_SWITCH_OFF;
+    return (int32_t)dspctl_mode_for(ctl - UK_MENU_ANOTCH, ts.dsp.mode, on);
 }
 
 void Pmr171Menu_ModeSet(unsigned ctl, int32_t v)
