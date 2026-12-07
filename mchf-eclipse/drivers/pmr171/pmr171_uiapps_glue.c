@@ -55,6 +55,10 @@
 #include "fwupdate.h"
 #include "pmr171_crypt_glue.h"
 #include "pmr171_swrsweep_glue.h"
+#include "pmr171_about_glue.h"
+#include "pmr171_version.h"   /* Pmr171_FirmwareName */
+#include "rfp_board.h"         /* rfp_board_name */
+#include <math.h>   /* the GPS rose */
 #include <stdio.h>
 #include <string.h>
 
@@ -892,6 +896,122 @@ static void draw_links(void)
     links_bottom();
 }
 
+/* ---- ABOUT: the build, the board found, the serial number, the calibration, the source and licence ---- */
+#ifndef PMR171_MAIN_COMMIT
+#define PMR171_MAIN_COMMIT ""   /* the Makefile sets it from the main repository's git */
+#endif
+#define AB_TOP 48   /* the list's first row, under the title */
+#define AB_RH  22   /* UA_ABOUT_SHOWN rows: 48-223 */
+static void draw_about(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint);
+    ua_about_t in;
+    ua_about_row_t r[UA_ABOUT_ROWS];
+    memset(&in, 0, sizeof in);
+    in.release = Pmr171_FirmwareName();
+    in.main_commit = PMR171_MAIN_COMMIT;
+    in.fork_commit = PMR171_FORK_COMMIT;
+    in.built = __DATE__ " " __TIME__;
+    in.board = rfp_board_name(&pmr171_board);
+    Pmr171About_Uid(in.uid);
+    in.cal = Pmr171About_Cal();
+    const unsigned n = ua_about_rows(&in, r);
+    strip("About", NULL, NULL);
+    text(6, mid(16, AB_TOP - 16, F17B), "OpenPMR", col(c->amb), bg, F17B, 0);
+    for (unsigned k = 0; k < UA_ABOUT_SHOWN && s.about_top + k < n; k++)
+    {
+        const unsigned i = s.about_top + k;
+        const int y = AB_TOP + (int)k * AB_RH, base = mid(y, AB_RH, F11);
+        char v[UA_ABOUT_VALUE];
+        const int lx = text(6, base, r[i].label, dim, bg, F11, 0);
+        text(W - 10, base, fit(r[i].value, F11, W - 10 - lx - 8, v, sizeof v), fg, bg, F11, 2);
+        rect(6, y + AB_RH - 1, W - 16, 1, faint);
+    }
+    /* the scroll's mark: where the rows shown sit in the list */
+    const int th = (int)UA_ABOUT_SHOWN * AB_RH;
+    rect(W - 4, AB_TOP, 2, th, faint);
+    rect(W - 4, AB_TOP + th * (int)s.about_top / (int)n, 2, th * (int)UA_ABOUT_SHOWN / (int)n, col(c->amb));
+}
+
+/* ---- GPS (DIR in the stock): the fix, the clock, the sun, the rose and the locator ---- */
+#define GP_TOP  17    /* UA_GPS_ROWS rows of GP_RH: 17-226 */
+#define GP_RH   21
+#define GP_COLW 204   /* the rows' right edge; the rose right of it */
+#define GP_CX   262
+#define GP_CY   92
+#define GP_R    54    /* the rose: 108 px across */
+static ua_gps_t gps_in;
+static uint32_t gps_ms;
+static void gps_read(void)
+{
+#if (defined(PMR171_BOARD) && defined(PMR171_CAT)) || defined(PMR171_PANELSIM)
+    Pmr171Gps_Screen(&gps_in);
+#else
+    memset(&gps_in, 0, sizeof gps_in);
+    gps_in.line_age_ms = 0xFFFFFFFFu;
+    gps_in.sun = -1;
+#endif
+    gps_in.clock_src = pmr171_clock_src;
+    gps_ms = HAL_GetTick();
+}
+static void gps_dot(int deg10, int r, int sz, uint16_t c)
+{
+    const float a = (float)deg10 * 0.0017453293f;
+    rect(GP_CX + (int)lrintf((float)r * sinf(a)) - sz / 2, GP_CY - (int)lrintf((float)r * cosf(a)) - sz / 2, sz, sz, c);
+}
+static void gps_body(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint), amb = col(c->amb);
+    ua_about_row_t r[UA_GPS_ROWS];
+    char v[UA_ABOUT_VALUE];
+    int dd;
+    const int data = ua_gps_data(&gps_in);
+    rect(0, 16, W, 212, bg);
+    const unsigned n = ua_gps_rows(&gps_in, r);
+    for (unsigned i = 0; i < n; i++)
+    {
+        const int y = GP_TOP + (int)i * GP_RH, base = mid(y, GP_RH, F11);
+        const int lx = text(6, base, r[i].label, dim, bg, F11, 0);
+        text(GP_COLW - 4, base, fit(r[i].value, F11, GP_COLW - 4 - lx - 6, v, sizeof v), i == 0 && !data ? amb : fg, bg, F11, 2);
+        rect(6, y + GP_RH - 1, GP_COLW - 10, 1, faint);
+    }
+    /* the rose: a dot every 5 degrees, a tick every 45, N E S W, the heading's needle from the centre */
+    for (int a = 0; a < 3600; a += 50)
+        gps_dot(a, GP_R, 2, faint);
+    for (int a = 0; a < 3600; a += 450)
+        for (int k = 1; k <= (a % 900 ? 3 : 6); k++)
+            gps_dot(a, GP_R - k, 2, dim);
+    static const char *const nesw[] = { "N", "E", "S", "W" };
+    for (int i = 0; i < 4; i++)
+    {
+        const int d = GP_R - 18, x = GP_CX + (i == 1 ? d : i == 3 ? -d : 0), y = GP_CY + (i == 0 ? -d : i == 2 ? d : 0);
+        text(x - (int)Pmr171Font_Width(nesw[i], F11) / 2, mid(y - 8, 16, F11), nesw[i], i == 0 ? amb : dim, bg, F11, 0);
+    }
+    const int hd = ua_gps_heading(&gps_in, &dd);
+    rect(GP_CX - 2, GP_CY - 2, 4, 4, dim);
+    if (hd != UA_HD_NONE)
+        for (int k = 6; k <= GP_R - 28; k += 2)
+            gps_dot(dd, k, 3, amb);
+    const char *cap = hd == UA_HD_COURSE ? "GPS course" : hd == UA_HD_COMPASS ? "Compass" : "No compass";
+    text(GP_CX - (int)Pmr171Font_Width(cap, F11) / 2, mid(GP_CY + GP_R + 4, 18, F11), cap, hd == UA_HD_NONE ? dim : fg, bg, F11, 0);
+    /* the locator, 6 characters, under the rose */
+    char gr[7] = "------";
+    if (data && gps_in.fix && gps_in.grid[0])
+    {
+        memcpy(gr, gps_in.grid, 6);
+        gr[6] = 0;
+    }
+    text(GP_CX - (int)Pmr171Font_Width(gr, F17B) / 2, mid(GP_CY + GP_R + 24, 30, F17B), gr, gr[0] == '-' ? dim : amb, bg, F17B, 0);
+}
+static void draw_gps(void)
+{
+    gps_read();
+    strip("GPS", NULL, NULL);
+    gps_body();
+}
+
 /* ---- VSWR (vSwr): the sweep's curve (none in the receive image) ---- */
 static void swr_band(void)
 {
@@ -1277,6 +1397,8 @@ static void draw_page(void)
     case UA_V_APP:    draw_app(); break;
     case UA_V_LINKED: draw_linked(); break;
     case UA_V_KEYS:   draw_keys(); break;
+    case UA_V_ABOUT:  draw_about(); break;
+    case UA_V_GPS:    draw_gps(); break;
     default: break;
     }
 }
@@ -1623,6 +1745,11 @@ void Pmr171UiApps_Poll(bool home_free)
     const ua_links_t was = links;
     links_read();
     const bool changed = memcmp(&was, &links, sizeof links) != 0;
+    if (up && s.view == UA_V_GPS && now - gps_ms >= 1000u)   /* the GPS screen, once a second */
+    {
+        gps_read();
+        banded(16, 212, gps_body);
+    }
     if (Pmr171SwrSweep_TakeChanged() && up && s.view == UA_V_SWR)
         draw_swr();
     if (up && s.view == UA_V_LINKS && changed)
