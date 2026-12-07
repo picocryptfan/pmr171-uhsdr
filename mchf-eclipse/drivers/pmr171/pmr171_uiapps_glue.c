@@ -935,8 +935,8 @@ static void draw_about(void)
 }
 
 /* ---- GPS (DIR in the stock): the fix, the clock, the sun, the rose and the locator ---- */
-#define GP_TOP  20    /* UA_GPS_ROWS rows of GP_RH: 20-217 */
-#define GP_RH   22
+#define GP_TOP  17    /* UA_GPS_ROWS rows of GP_RH: 17-226 */
+#define GP_RH   21
 #define GP_COLW 204   /* the rows' right edge; the rose right of it */
 #define GP_CX   262
 #define GP_CY   92
