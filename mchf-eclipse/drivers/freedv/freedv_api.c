@@ -127,6 +127,7 @@ struct freedv *freedv_open_advanced(int mode, struct freedv_advanced *adv) {
     if (f == NULL)
         return NULL;
 
+    f->tx_bits = f->rx_bits = NULL;   /* pmr171: the 700D path's CALLOC failure frees them before they are set */
     f->mode = mode;
     f->verbose = 0;
     f->test_frames = f->smooth_symbols = 0;
