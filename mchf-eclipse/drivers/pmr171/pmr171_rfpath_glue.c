@@ -6,6 +6,8 @@
 #include "uhsdr_board.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_eepromcal_glue.h"
+#define PMR171_DBM_STOCK_NOMINAL (-25)   /* the stock's default for id 379 (docs/reports/calib-format.md) */
 #include "rfpath.h"
 #include "rfp_exp4.h"
 
@@ -141,5 +143,10 @@ int32_t Pmr171RfPath_DbmOffset(void);
 int32_t Pmr171RfPath_DbmOffset(void)
 {
     const unsigned m = (unsigned)pmr171_board.model;
-    return m < 8 ? dbm_offset[m] : -12;
+    const int32_t off = m < 8 ? dbm_offset[m] : -12;
+    /* -12 was measured with ts.dbm_constant at UHSDR's 0. The import sets it to the unit's own
+     * dBm calibration (id 379), which the stock centres on its default, -25: so the offset moves
+     * by +25, the floor stays where it was at the nominal value and moves by the unit's own
+     * difference from it (tx-enable report). */
+    return Pmr171EepromCal_Loaded() ? off - PMR171_DBM_STOCK_NOMINAL : off;
 }

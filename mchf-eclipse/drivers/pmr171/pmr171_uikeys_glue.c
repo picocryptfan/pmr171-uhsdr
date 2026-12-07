@@ -24,6 +24,8 @@
 #include "pmr171_menu_glue.h"
 #include "ui_menu.h"
 #include "uikeys.h"
+#include "txpolicy.h"
+#include "pmr171_txpolicy_glue.h"
 #include "pmr171_fdv.h"
 _Static_assert((int)UK_FDV_SUB == (int)PMR171_FDV_SUB && (int)UK_FDV_SQL == (int)PMR171_FDV_SQL && (int)UK_FDV_LVL == (int)PMR171_FDV_LVL, "FreeDV's panel rows");
 #include "rxpanel.h"
@@ -560,6 +562,34 @@ void Pmr171UiKeys_Uncover(void) { uncover(); }
 
 static int32_t mute_vol = -1;   /* the speaker volume AF hold muted */
 
+#ifndef PMR171_RX_ONLY
+/* DOT held: UHSDR's tune carrier at the tune power, keyed through RadioManagement_Tune and
+ * the TX switch, so the TX policy (TX range, TX lock, the calibration) and every protection
+ * apply as for PTT. Held again, or while it runs, it stops. */
+static const char *carrier(void)
+{
+    if (ts.tune)
+    {
+        ts.tune = RadioManagement_Tune(false);
+        return "Carrier off";
+    }
+    if (ts.txrx_mode == TRX_MODE_TX)
+        return "No carrier while sending";
+    const txp_result_t r = Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode);
+    if (r == TXP_REFUSED_NO_CALIB)
+        return UK_MSG_NO_CAL;
+    if (r != TXP_OK)
+        return txp_reason(r);
+    ts.tune = RadioManagement_Tune(true);
+    if (ts.tune && ts.txrx_mode != TRX_MODE_TX)
+    {
+        ts.tune = RadioManagement_Tune(false);   /* the TX switch refused: nothing left half on */
+        return "Carrier refused";
+    }
+    return ts.tune ? "Carrier on: hold DOT to stop" : "Carrier refused";
+}
+#endif
+
 static void apply(unsigned key, uint8_t kind, int arg)
 {
     st.asleep = ts.lcd_blanking_flag;
@@ -577,8 +607,10 @@ static void apply(unsigned key, uint8_t kind, int arg)
         uncover();
     else if (o.closed == 2)
         UiDriver_FrequencyUpdateLOandDisplay(true);
+#ifdef PMR171_RX_ONLY
     if (o.tx)
-        return;   /* nothing sends in this image: the key line says so */
+        return;   /* nothing sends in the receive-only image: the key line says so */
+#endif
     switch (o.act)
     {
     case UK_A_TUNE:   /* ◀ ▶: one step, as the stock; the knob tunes through UHSDR's own dial path */
@@ -621,6 +653,10 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_METER:       Pmr171MainView_NextMeter(); break;
     case UK_A_TUNER:       st.msg = Pmr171Tuner_Key(0); break;   /* TUNE: the tuner on or off, or stops a tune */
     case UK_A_TUNE_TX:     st.msg = Pmr171Tuner_Key(1); break;   /* long TUNE: a tune (the stock's), or stops one */
+#ifndef PMR171_RX_ONLY
+    case UK_A_CARRIER:     st.msg = carrier(); break;   /* long DOT: the carrier on, or off */
+    case UK_A_AUTOCALL:    st.msg = "Auto-call: no texts stored yet"; break;   /* long 1-4: nothing to send until the texts are built */
+#endif
     case UK_A_SCAN:        Pmr171ChanUi_KeyEvent(KEYS_EV_LONG, o.arg > 0 ? KEY_RIGHT : KEY_LEFT); break;   /* the scan engine (chanui) */
     case UK_A_MUTE:
         if (o.arg) { mute_vol = Pmr171Cat_RxGet(RXP_SVOL); Pmr171Cat_RxSet(RXP_SVOL, 0); st.msg = "Muted: hold AF"; }

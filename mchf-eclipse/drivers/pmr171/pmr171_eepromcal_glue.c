@@ -13,6 +13,15 @@
 
 volatile uint8_t pmr171_eepromcal_result = PMR171_EEPROMCAL_NOT_RUN;
 volatile uint8_t pmr171_eepromcal_flagged;
+volatile uint8_t pmr171_eepromcal_head[8];    /* bytes 0-7 of the last read: type, in-use state, ids 1-3 (no calibration) */
+volatile uint16_t pmr171_eepromcal_got;       /* bytes the last read returned, of EEPROMCAL_IMAGE_LEN */
+volatile uint8_t pmr171_eepromcal_tries;      /* reads made: the second and third at a quarter of the bus speed */
+volatile uint8_t pmr171_eepromcal_source;     /* PMR171_EEPROMCAL_SRC_* */
+
+int Pmr171EepromCal_Loaded(void)
+{
+    return pmr171_eepromcal_result == PMR171_EEPROMCAL_IMPORTED || pmr171_eepromcal_result == PMR171_EEPROMCAL_ALREADY;
+}
 static uint8_t pmr171_eepromcal_img[EEPROMCAL_IMAGE_LEN];
 
 uint8_t Pmr171EepromCal_Plan(void)
@@ -45,12 +54,30 @@ void __attribute__((noinline)) Pmr171EepromCal_Import(void)
     if (ConfigStorage_ReadVariable(EEPROM_PMR171_CALIB_IMPORTED, &done) == 0 && done == 1)
     {
         pmr171_eepromcal_result = PMR171_EEPROMCAL_ALREADY;
+        pmr171_eepromcal_source = PMR171_EEPROMCAL_SRC_STORE;
         return;
     }
-    size_t got = Pmr171I2c_EepromRead(pmr171_eepromcal_img, sizeof pmr171_eepromcal_img);
+    /* the serial EEPROM at 7-bit 0x54 on the PH7/PH8 soft bus, read only. A failed check reads
+     * again (up to three reads, the later two slower): a read is harmless, a lost import is not. */
+    size_t got = 0;
+    eepromcal_status_t st = EEPROMCAL_BADARG;
+    for (uint8_t t = 0; t < 3u && st != EEPROMCAL_OK; t++)
+    {
+        pmr171_i2c_slow = t > 0 ? 1u : 0u;
+        memset(pmr171_eepromcal_img, 0xFF, sizeof pmr171_eepromcal_img);
+        got = Pmr171I2c_EepromRead(pmr171_eepromcal_img, sizeof pmr171_eepromcal_img);
+        st = eepromcal_check(pmr171_eepromcal_img, got);
+        pmr171_eepromcal_tries = (uint8_t)(t + 1u);
+    }
+    pmr171_i2c_slow = 0;
+    for (unsigned k = 0; k < sizeof pmr171_eepromcal_head; k++)
+    {
+        pmr171_eepromcal_head[k] = pmr171_eepromcal_img[k];
+    }
+    pmr171_eepromcal_got = (uint16_t)got;
     eepromcal_value_t v[EEPROMCAL_COUNT];
     unsigned flagged = EEPROMCAL_COUNT;
-    eepromcal_status_t st = eepromcal_extract(pmr171_eepromcal_img, got, v, &flagged);
+    st = eepromcal_extract(pmr171_eepromcal_img, got, v, &flagged);
     eepromcal_bands_t bands;
     unsigned band_flagged = EEPROMCAL_BAND_IDS;
     eepromcal_extract_bands(pmr171_eepromcal_img, got, &bands, &band_flagged);
@@ -94,6 +121,7 @@ void __attribute__((noinline)) Pmr171EepromCal_Import(void)
     if (failed == 0 && ConfigStorage_WriteVariable(EEPROM_PMR171_CALIB_IMPORTED, 1) == 0)
     {
         pmr171_eepromcal_result = PMR171_EEPROMCAL_IMPORTED;
+        pmr171_eepromcal_source = PMR171_EEPROMCAL_SRC_EEPROM;
     }
     else
     {

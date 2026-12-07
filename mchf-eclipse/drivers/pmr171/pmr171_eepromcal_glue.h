@@ -28,6 +28,16 @@ extern uint8_t pmr171_calib_imported;             /* EEPROM_PMR171_CALIB_IMPORTE
                                                      with its descriptor in ui_configuration.c */
 extern volatile uint8_t pmr171_eepromcal_result;  /* one of the above */
 extern volatile uint8_t pmr171_eepromcal_flagged; /* ids out of range: UHSDR's default kept */
+/* pmr171_eepromcal_source, for an SWD read: where the calibration in use came from */
+#define PMR171_EEPROMCAL_SRC_NONE   0x00 /* none: TX refused (TXP_REFUSED_NO_CALIB) */
+#define PMR171_EEPROMCAL_SRC_EEPROM 0x01 /* read this boot from the serial EEPROM (0x54) */
+#define PMR171_EEPROMCAL_SRC_STORE  0x02 /* our flash store, imported on an earlier boot */
+extern volatile uint8_t pmr171_eepromcal_head[8];
+extern volatile uint16_t pmr171_eepromcal_got;
+extern volatile uint8_t pmr171_eepromcal_tries;
+extern volatile uint8_t pmr171_eepromcal_source;
+/* 1 once the calibration is in our store (imported now or before): TX needs it */
+int Pmr171EepromCal_Loaded(void);
 
 void Pmr171EepromCal_Import(void);
 /* The stock's per-band trims and TX level (EEPROM_PMR171_FWD_TRIM, _SWR_TRIM,

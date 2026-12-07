@@ -39,6 +39,8 @@ int Pmr171Si5351_Write(uint8_t reg, const uint8_t *val, size_t len);
 size_t Pmr171I2c_EepromRead(uint8_t *img, size_t len);
 /* The stock's saved model (setting 63) as read at start-up: 0-7, or 0xFF not readable. */
 extern volatile uint8_t pmr171_saved_model;
+extern volatile uint8_t pmr171_saved_head[2];
+extern volatile uint8_t pmr171_i2c_slow;
 int Pmr171Si5351_Ready(void);
 /* The broadcast FM chip on the same bus, random access at 7-bit 0x11 only
  * (firmware/fmchip): a write, and a write then read. 0 when every byte was

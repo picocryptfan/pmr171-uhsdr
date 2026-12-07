@@ -102,7 +102,7 @@ static int Pmr171I2c_Read(void *ctx)
 static void Pmr171I2c_Delay(void *ctx)
 {
     (void)ctx;
-    const uint32_t n = SystemCoreClock / 1000000u * PMR171_I2C_HALF_US;
+    const uint32_t n = SystemCoreClock / 1000000u * PMR171_I2C_HALF_US * (pmr171_i2c_slow ? 4u : 1u);
     const uint32_t t0 = DWT->CYCCNT;
     /* Each pass reads the counter, a cycle at least, so a running counter ends the wait
      * within n passes. The cap, 4 n passes, ends it when the counter has stopped. */
@@ -149,6 +149,8 @@ int Pmr171Codec_BusFree(void)
 }
 
 volatile uint8_t pmr171_saved_model = EEPROMCAL_MODEL_NONE;
+volatile uint8_t pmr171_saved_head[2];   /* bytes 0-1 (type, in-use) of the start-up read, for an SWD read */
+volatile uint8_t pmr171_i2c_slow;        /* 1: a quarter of the bus speed (the import's later reads) */
 
 void Pmr171Expander_Init(void)
 {
@@ -164,6 +166,8 @@ void Pmr171Expander_Init(void)
         uint8_t head[EEPROMCAL_MODEL_READ_LEN];
         size_t got = Pmr171I2c_EepromRead(head, sizeof head);
         pmr171_saved_model = eepromcal_saved_model(head, got);
+        pmr171_saved_head[0] = got > 0 ? head[0] : 0xFFu;
+        pmr171_saved_head[1] = got > 1 ? head[1] : 0xFFu;
     }
     /* the board identity, before any key-up: variant A (row 0, up to three reads), the
      * expanders that answered and the saved model; anything the table lacks, or a saved
