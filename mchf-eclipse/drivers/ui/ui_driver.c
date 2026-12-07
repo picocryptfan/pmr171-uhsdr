@@ -161,7 +161,9 @@ static void     UiDriver_PowerDownCleanup(bool saveConfiguration);
 static void UiDriver_HandlePowerLevelChange(const BandInfo* band, uint8_t power_level);
 static void UiDriver_HandleBandButtons(uint16_t button);
 
+#if !defined(PMR171_BOARD) // legacy-keys: K5
 static void UiDriver_KeyTestScreen();
+#endif
 
 static bool UiDriver_SaveConfiguration();
 
@@ -520,6 +522,7 @@ bool UiDriver_ProcessTouchActions(const touchaction_list_descr_t* tld, bool is_l
  * @returns: true, if a match for the keycode was found and a function (which can be a "no operation") has been executed.
  */
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 bool UiDriver_ProcessKeyActions(const keyaction_list_descr_t* kld)
 {
 	bool retval = false;
@@ -542,6 +545,7 @@ bool UiDriver_ProcessKeyActions(const keyaction_list_descr_t* kld)
 
 	return retval;
 }
+#endif
 
 static void UiDriver_DisplayMessageStart()
 {
@@ -1014,10 +1018,14 @@ void UiDriver_Init()
 
 	UiLcdHy28_TouchscreenInit(mirtemp);
 
+#if !defined(PMR171_BOARD) // legacy-keys: K5
 	if (run_keytest)
 	{
 		UiDriver_KeyTestScreen();
 	}
+#else
+	(void)run_keytest;   // no start-up key test on the PMR-171
+#endif
 
 
 	osc->setPPM((float)ts.freq_cal/10.0);
@@ -3061,13 +3069,16 @@ static void UiDriver_WaitForButtonPressed(uint32_t button_num)
 
 void UiDriver_KeyboardProcessOldClicks()
 {
+#if !defined(PMR171_BOARD) // legacy-keys: K1
     static uchar press_hold_release_delay = 0;
+#endif
 
     Keypad_Scan(); // update all key states
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     void Pmr171UiKeys_Poll(void);   // pmr171_uikeys_glue.h
     Pmr171UiKeys_Poll();   // our key map acts on the main screen (pmr171_uikeys_glue.c)
 #endif
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 
     // State machine - processing old click
     if(ks.button_processed == false)
@@ -3148,6 +3159,7 @@ void UiDriver_KeyboardProcessOldClicks()
             UiDriver_DisplayFreqStepSize();
         }
     }
+#endif
 }
 
 
@@ -3760,6 +3772,7 @@ static bool UiDriver_CheckFrequencyEncoder()
 //* Output Parameters   :
 //* Functions called    :
 //*----------------------------------------------------------------------------
+#if !defined(PMR171_BOARD) // legacy-keys: K3
 static void UiDriver_CheckEncoderOne()
 {
 	int32_t pot_diff = UiDriverEncoderRead(ENC1);
@@ -3805,6 +3818,7 @@ static void UiDriver_CheckEncoderOne()
 		}
 	}
 }
+#endif
 //
 //*----------------------------------------------------------------------------
 //* Function Name       : UiDriverCheckEncoderTwo
@@ -3813,6 +3827,7 @@ static void UiDriver_CheckEncoderOne()
 //* Output Parameters   :
 //* Functions called    :
 //*----------------------------------------------------------------------------
+#if !defined(PMR171_BOARD) // legacy-keys: K3
 static void UiDriver_CheckEncoderTwo()
 {
 	int32_t pot_diff = UiDriverEncoderRead(ENC2);
@@ -4079,6 +4094,7 @@ static void UiDriver_CheckEncoderTwo()
 		}
 	}
 }
+#endif
 
 //
 //*----------------------------------------------------------------------------
@@ -4088,6 +4104,7 @@ static void UiDriver_CheckEncoderTwo()
 //* Output Parameters   :
 //* Functions called    :
 //*----------------------------------------------------------------------------
+#if !defined(PMR171_BOARD) // legacy-keys: K3
 static void UiDriver_CheckEncoderThree()
 {
 	int 	pot_diff;
@@ -4168,7 +4185,9 @@ static void UiDriver_CheckEncoderThree()
 		}
 	}
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K3
 static bool UiDriver_IsApplicableEncoderOneMode(uint8_t mode)
 {
 	bool retval = true;
@@ -4187,6 +4206,7 @@ static bool UiDriver_IsApplicableEncoderOneMode(uint8_t mode)
 	}
 	return retval;
 }
+#endif
 
 
 static void UiDriver_DisplayEncoderOneMode()
@@ -4223,6 +4243,7 @@ static void UiDriver_DisplayEncoderOneMode()
 	}
 }
 
+#if !defined(PMR171_BOARD) // legacy-keys: K3
 static bool UiDriver_IsApplicableEncoderTwoMode(uint8_t mode)
 {
 	bool retval = true;
@@ -4241,6 +4262,7 @@ static bool UiDriver_IsApplicableEncoderTwoMode(uint8_t mode)
 	}
 	return retval;
 }
+#endif
 
 
 static void UiDriver_DisplayEncoderTwoMode()
@@ -4291,6 +4313,7 @@ static void UiDriver_DisplayEncoderTwoMode()
 }
 
 
+#if !defined(PMR171_BOARD) // legacy-keys: K3
 static bool UiDriver_IsApplicableEncoderThreeMode(uint8_t mode)
 {
 	bool retval = true;
@@ -4309,6 +4332,7 @@ static bool UiDriver_IsApplicableEncoderThreeMode(uint8_t mode)
 	}
 	return retval;
 }
+#endif
 
 
 static void UiDriver_DisplayEncoderThreeMode()
@@ -4352,6 +4376,7 @@ static void UiDriver_DisplayEncoderThreeMode()
  * Handles the execution of the change encoder logic for the 3 encoders
  */
 
+#if !defined(PMR171_BOARD) // legacy-keys: K3
 static void UiDriver_ChangeEncoderMode(volatile uint8_t* mode_ptr, uint8_t num_modes, bool (*is_applicable_f)(uint8_t), void(*display_encoder_f)())
 {
 	if(ts.menu_mode == false)   // changes only when not in menu mode
@@ -4369,21 +4394,28 @@ static void UiDriver_ChangeEncoderMode(volatile uint8_t* mode_ptr, uint8_t num_m
 		}
 	}
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K3
 static void UiDriver_ChangeEncoderOneMode()
 {
 	UiDriver_ChangeEncoderMode(&ts.enc_one_mode, ENC_ONE_NUM_MODES, UiDriver_IsApplicableEncoderOneMode, UiDriver_DisplayEncoderOneMode);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K3
 static void UiDriver_ChangeEncoderTwoMode()
 {
 	UiDriver_ChangeEncoderMode(&ts.enc_two_mode, ENC_TWO_NUM_MODES, UiDriver_IsApplicableEncoderTwoMode, UiDriver_DisplayEncoderTwoMode);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K3
 static void UiDriver_ChangeEncoderThreeMode()
 {
 	UiDriver_ChangeEncoderMode(&ts.enc_thr_mode, ENC_THREE_NUM_MODES, UiDriver_IsApplicableEncoderThreeMode, UiDriver_DisplayEncoderThreeMode);
 }
+#endif
 
 /**
  * @brief Displays audio speaker volume
@@ -5619,6 +5651,7 @@ typedef enum
 } CONFIG_DEFAULTS;
 
 
+#if !defined(PMR171_BOARD) // legacy-keys: K5
 static void UiDriver_WaitForBandMAndBandPorPWR()
 {
     while((((UiDriver_IsButtonPressed(BUTTON_BNDM_PRESSED)) && (UiDriver_IsButtonPressed(BUTTON_BNDP_PRESSED))) == false) && UiDriver_IsButtonPressed(BUTTON_PWR_PRESSED) == false)
@@ -5627,6 +5660,7 @@ static void UiDriver_WaitForBandMAndBandPorPWR()
         Keypad_Scan();
     }
 }
+#endif
 
 
 /*
@@ -5695,7 +5729,9 @@ static bool UiDriver_LoadSavedConfigurationAtStartup()
 				"Press BAND+ and BAND-\n"
 				"to confirm loading",clr_fg,clr_bg,0);
 
+#if !defined(PMR171_BOARD) // legacy-keys: K5
 		UiDriver_WaitForBandMAndBandPorPWR();
+#endif
 
 		const char* txp;
 
@@ -5750,6 +5786,7 @@ static bool UiDriver_LoadSavedConfigurationAtStartup()
 //  Comments            : is being pressed.  If multiple keys are being pressed, only the one with the highest precedence is displayed.  The order of decreasing
 //  Comments            : precedence is:  M2, G3, G2, BNDM, G4, M3, STEPM, STEPP, M1, M3, F1, F2, F4, BNDP, F5, G1 and POWER.  [KA7OEI October, 2015]
 //*----------------------------------------------------------------------------
+#if !defined(PMR171_BOARD) // legacy-keys: K5
 static void UiDriver_KeyTestScreen()
 {
 	ushort p_o_state = 0, rb_state = 0, new_state = 0;
@@ -5964,6 +6001,7 @@ static void UiDriver_KeyTestScreen()
 		}
 	}
 }
+#endif
 //cross size definitions, must be odd
 #define CrossSizeH 11
 #define CrossSizeV 11
@@ -6116,7 +6154,9 @@ static bool UiDriver_TouchscreenCalibration()
                 UiLcdHy28_PrintTextCentered(2, 195, MAX_X-4, "Press BAND+ and BAND-\n"
                         "to start calibration",clr_fg,clr_bg,0);
 
+#if !defined(PMR171_BOARD) // legacy-keys: K5
                 UiDriver_WaitForBandMAndBandPorPWR();
+#endif
 
                 if (UiDriver_IsButtonPressed(BUTTON_PWR_PRESSED))
                 {
@@ -6172,7 +6212,9 @@ static bool UiDriver_TouchscreenCalibration()
 	            "to run drawing on screen\n"
 	            "or POWER to boot",clr_fg,clr_bg,0);
 
+#if !defined(PMR171_BOARD) // legacy-keys: K5
 	    UiDriver_WaitForBandMAndBandPorPWR();
+#endif
 
 	    if (UiDriver_IsButtonPressed(BUTTON_PWR_PRESSED))
 	    {
@@ -6665,6 +6707,7 @@ void UiDriver_StartUpScreenFinish()
 // function only in certain modes of operation through the modes tables.
 
 // TODO: Make Atomic
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ChangeLowerMeterDownOrSnap()
 {
 
@@ -6675,6 +6718,7 @@ static void UiAction_ChangeLowerMeterDownOrSnap()
 //	UiDriver_DeleteMeters();
 //	UiDriver_CreateMeters();    // redraw meter
 }
+#endif
 
 void UiAction_ChangeLowerMeterUp()
 {
@@ -6776,6 +6820,7 @@ void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode)
 	UiDriver_DisplayEncoderTwoMode();         // DSP control is mapped to column 2
 }
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ChangeToNextDspMode()
 {
 	if(ts.dmod_mode != DEMOD_FM)	  // allow selection/change of DSP only if NOT in FM
@@ -6792,6 +6837,7 @@ static void UiAction_ChangeToNextDspMode()
 		UiDriver_UpdateDSPmode(ts.dsp.mode + 1);
 	}
 }
+#endif
 
 
 void UiAction_ChangeSpectrumSize()
@@ -6893,6 +6939,7 @@ void UiAction_ChangeBandUpOrDown()
 	UiDriver_HandleBandButtons(BUTTON_BNDP);
 }
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_SaveConfigurationToMemory()
 {
 	if(ts.txrx_mode == TRX_MODE_RX)	 				// only allow EEPROM write in receive mode
@@ -6906,6 +6953,7 @@ static void UiAction_SaveConfigurationToMemory()
 		UiDriver_DisplayFButton_F1MenuExit();
 	}
 }
+#endif
 
 static void UiDriver_DrawGraticule_Rect(bool show)
 {
@@ -7039,21 +7087,28 @@ static void UiAction_ChangeFilterBW()
 	}
 }
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ChangeTuningStepDownOrUp()
 {
 	UiDriver_ChangeTuningStep(ts.freq_step_config & FREQ_STEP_SWAP_BTN? true: false);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ChangeTuningStepUpOrDown()
 {
 	UiDriver_ChangeTuningStep(ts.freq_step_config & FREQ_STEP_SWAP_BTN? false: true);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ChangeBacklightBrightness()
 {
 	incr_wrap_uint8(&ts.lcd_backlight_brightness,LCD_DIMMING_LEVEL_MIN,LCD_DIMMING_LEVEL_MAX);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ToggleTxDisable()
 {
 	if(ts.txrx_mode == TRX_MODE_RX)			// do NOT allow mode change in TUNE mode or transmit mode
@@ -7069,6 +7124,7 @@ static void UiAction_ToggleTxDisable()
 		UiDriver_FButton_F5Tune();
 	}
 }
+#endif
 
 static void UiAction_ToggleVfoMem()
 {
@@ -7076,6 +7132,7 @@ static void UiAction_ToggleVfoMem()
 	UiDriver_FButton_F3MemSplit();
 }
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ToggleDspEnable()
 {
 	if(ts.dmod_mode != DEMOD_FM)	 		// do not allow change of mode when in FM
@@ -7099,6 +7156,7 @@ static void UiAction_ToggleDspEnable()
 		UiDriver_DisplayEncoderTwoMode();
 	}
 }
+#endif
 
 // TODO: Split into separate actions and a composition
 static void UiAction_ChangeRxFilterOrFmToneBurst()
@@ -7119,19 +7177,24 @@ static void UiAction_ChangeRxFilterOrFmToneBurst()
 	}
 }
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ToggleNoiseblanker()
 {
 	ts.dsp.active ^= DSP_NB_ENABLE;	// toggle whether or not DSP or NB is to be displayed
 	UiDriver_DisplayEncoderTwoMode();
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ToggleTuneMode()
 {
 	ts.tune = RadioManagement_Tune(!ts.tune);
 	UiDriver_DisplayPowerLevel();           // tuning may change power level temporarily
 	UiDriver_FButton_F5Tune();
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_PlayKeyerBtnN(int8_t n)
 {
 	uint8_t* pmacro;
@@ -7195,22 +7258,30 @@ static void UiAction_PlayKeyerBtnN(int8_t n)
 	}
 	UiDriver_CreateFunctionButtons( false );
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_PlayKeyerBtn1()
 {
 	UiAction_PlayKeyerBtnN(KEYER_BUTTON_1);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_PlayKeyerBtn2()
 {
 	UiAction_PlayKeyerBtnN(KEYER_BUTTON_2);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_PlayKeyerBtn3()
 {
 	UiAction_PlayKeyerBtnN(KEYER_BUTTON_3);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_RecordKeyerBtnN(int8_t n)
 {
 	if (ts.keyer_mode.button_recording == KEYER_BUTTON_NONE
@@ -7229,28 +7300,38 @@ static void UiAction_RecordKeyerBtnN(int8_t n)
 		UiDriver_CreateFunctionButtons(false);
 	}
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_RecordKeyerBtn1()
 {
 	UiAction_RecordKeyerBtnN(KEYER_BUTTON_1);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_RecordKeyerBtn2()
 {
 	UiAction_RecordKeyerBtnN(KEYER_BUTTON_2);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_RecordKeyerBtn3()
 {
 	UiAction_RecordKeyerBtnN(KEYER_BUTTON_3);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ToggleBufferedTXMode()
 {
 	ts.buffered_tx = ! ts.buffered_tx;
 	UiDriver_FButton_F5Tune();
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ToggleTxRx()
 {
 	if(ts.txrx_mode == TRX_MODE_RX)
@@ -7263,7 +7344,9 @@ static void UiAction_ToggleTxRx()
 	}
 	UiDriver_FButton_F5Tune();
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ToggleSplitModeOrToggleMemMode()
 {
 	if(!ts.vfo_mem_flag)	 		// update screen if in VFO (not memory) mode
@@ -7280,6 +7363,7 @@ static void UiAction_ToggleSplitModeOrToggleMemMode()
 		}
 	}
 }
+#endif
 
 static void UiAction_ToggleMenuMode()
 {
@@ -7322,12 +7406,15 @@ static void UiAction_ToggleMenuMode()
 	}
 }
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ToggleKeyerMode()
 {
 	ts.keyer_mode.active = !ts.keyer_mode.active;
 	UiDriver_CreateFunctionButtons(false);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_BandMinusHold()
 {
 	if(UiDriver_IsButtonPressed(BUTTON_PWR_PRESSED))	 	// and POWER button pressed-and-held at the same time?
@@ -7349,7 +7436,9 @@ static void UiAction_BandMinusHold()
         }
     }
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_BandPlusHold()
 {
 	if(UiDriver_IsButtonPressed(BUTTON_BNDM_PRESSED))	 	// and BAND-DOWN pressed at the same time?
@@ -7371,7 +7460,9 @@ static void UiAction_BandPlusHold()
         }
     }
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_PowerHold()
 {
 	if(UiDriver_IsButtonPressed(BUTTON_BNDM_PRESSED))	 	// was keyPin BAND- pressed at the same time?
@@ -7387,7 +7478,9 @@ static void UiAction_PowerHold()
 		}
 	}
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_StepMinusHold()
 {
 	if(UiDriver_IsButtonPressed(BUTTON_STEPP_PRESSED))	 	// was keyPin STEP+ pressed at the same time?
@@ -7408,22 +7501,30 @@ static void UiAction_StepMinusHold()
 		}
 	}
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_MenuSetDefaultValue()
 {
 	UiMenu_RenderMenu(MENU_PROCESS_VALUE_SETDEFAULT);
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_MenuRenderPrevScreen()
 {
     UiMenu_RenderPrevScreen();
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_MenuRenderNextScreen()
 {
     UiMenu_RenderNextScreen();
 }
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_StepPlusHold()
 {
 	if(UiDriver_IsButtonPressed(BUTTON_STEPM_PRESSED))	 	// was keyPin STEP- pressed at the same time?
@@ -7444,6 +7545,7 @@ static void UiAction_StepPlusHold()
 		}
 	}
 }
+#endif
 
 #ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 static bool UiDriver_Process_WFscope_RatioChange()
@@ -7549,6 +7651,7 @@ static void UiDriver_HandleTouchScreenLongPress(bool is_long_press)
 }
 #endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static const keyaction_descr_t keyactions_normal[] =
 {
 #ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
@@ -7596,7 +7699,9 @@ static const keyaction_list_descr_t key_sets[] =
 		{ keyactions_menu, sizeof(keyactions_menu)/sizeof(*keyactions_menu) },
 		{ keyactions_keyer, sizeof(keyactions_keyer)/sizeof(*keyactions_keyer) },
 };
+#endif
 
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiDriver_HandleKeyboard()
 {
 	if(ks.button_processed)
@@ -7625,6 +7730,7 @@ static void UiDriver_HandleKeyboard()
 		ks.debounce_time	= 0;
 	}
 }
+#endif
 
 
 typedef enum {
@@ -8039,9 +8145,11 @@ void UiDriver_TaskHandler_MainTasks()
 		// Remember to keep this as short as possible since this is executed in addition
 		// to all other processing below.
 	    RadioManagement_TxRxSwitching_Disable();
+#if !defined(PMR171_BOARD) // legacy-keys: K3
 		UiDriver_CheckEncoderOne();
 		UiDriver_CheckEncoderTwo();
 		UiDriver_CheckEncoderThree();
+#endif
 		UiDriver_CheckFrequencyEncoder();
 		UiDriver_KeyboardProcessOldClicks();
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
@@ -8235,7 +8343,9 @@ void UiDriver_TaskHandler_MainTasks()
 			}
 			break;
 		case STATE_PROCESS_KEYBOARD:
+#if !defined(PMR171_BOARD) // legacy-keys: K1
 			UiDriver_HandleKeyboard();
+#endif
 			break;
 		case STATE_DISPLAY_SAM_CARRIER:
 			if (UiDriver_TimerExpireAndRewind(SCTimer_SAM,now,25))
@@ -8377,6 +8487,7 @@ int UiDriver_Pmr171Action(int action)
     case P171_UA_COPY:     UiAction_CopyVfoAB(); break;
     case P171_UA_VFOMEM:   UiAction_ToggleVfoMem(); break;
     case P171_UA_DISPLAY:  Pmr171MainView_NextDisplay(); break;   /* the five layouts, config id 561 */
+    case P171_UA_BURST:    UiAction_ChangeRxFilterOrFmToneBurst(); break;   /* channel mode's BW held */
     default: return 0;
     }
     return 1;

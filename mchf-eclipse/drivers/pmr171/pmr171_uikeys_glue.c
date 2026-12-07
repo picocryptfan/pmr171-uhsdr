@@ -99,6 +99,20 @@ void Pmr171UiKeys_Event(bool is_long, uint8_t code)
         push(k, is_long ? 1u : 0u, a);
 }
 
+void Pmr171UiKeys_ChanKey(bool is_long, uint8_t code)
+{
+    int a = 0;
+    const uk_entry_t *e = uk_map(UK_SCR_CHAN, uk_key_of_code(code, &a));
+    switch (e ? (is_long ? e->l : e->s) : UK_A_NONE)
+    {
+    case UK_A_NEXT_MODE:   UiDriver_Pmr171Action(P171_UA_MODE); break;
+    case UK_A_SIDEBAND:    UiDriver_Pmr171Action(P171_UA_SIDEBAND); break;
+    case UK_A_NEXT_FILTER: UiDriver_Pmr171Action(P171_UA_FILTER); break;
+    case UK_A_TONE_BURST:  UiDriver_Pmr171Action(P171_UA_BURST); break;
+    default: break;
+    }
+}
+
 void Pmr171UiKeys_Double(uint8_t code)
 {
     if (ts.menu_mode)
@@ -667,7 +681,7 @@ static void apply(unsigned key, uint8_t kind, int arg)
 }
 
 /* UHSDR's menu, until ui-apps: our keys as its encoders 2 and 3 and its F1 (uikeys.h
- * uk_menu_key); its own button reads get nothing (uk_uhsdr_mask). */
+ * uk_menu_key); its own button reads get nothing (pmr171_keys_glue.c). */
 static void menu_key(unsigned k, bool is_long, int a)
 {
     int d = 0;

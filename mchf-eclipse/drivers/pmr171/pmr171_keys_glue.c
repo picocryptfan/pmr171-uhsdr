@@ -106,15 +106,6 @@ static uint32_t km_last_event;
 
 /* Stock key code to UHSDR button: only names the trace backs (likely); the rest
  * stay unmapped until the SWD read with keys held. */
-static const struct { uint8_t code, button; } km_buttons[] = {
-    { KEY_MENU,  BUTTON_F1_PRESSED },     /* menu */
-    { KEY_BAND,  BUTTON_BNDP_PRESSED },   /* band up */
-    { KEY_MODE,  BUTTON_G1_PRESSED },     /* demodulation mode */
-    { KEY_BW,    BUTTON_G4_PRESSED },     /* filter bandwidth */
-    { KEY_LEFT,  BUTTON_STEPM_PRESSED },
-    { KEY_RIGHT, BUTTON_STEPP_PRESSED },
-};
-
 void Pmr171Keys_Init(void)
 {
     GPIO_InitTypeDef g = { 0 };
@@ -143,7 +134,7 @@ int Pmr171Keys_MenuHeldAtStart(void)
     Pmr171Keys_Init();
     const uint32_t bits = keys_scan_raw(&km_hooks, keys_pmr171_matrix, keys_pmr171_matrix_count,
                                         keys_pmr171_direct, KEYS_DIRECT);
-    return (bits >> KEY_MENU) & 1u;
+    return ((bits >> KEY_MENU) | (bits >> KEY_KNOB)) & 1u;   /* MENU or the knob press */
 }
 
 /* The SWD key (tools/swd/run.py row key; keys.h keys_swd_step), for scripted device runs: one word at
@@ -227,40 +218,34 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
         km_last_event = now;
         pmr171_keylog.timing = (held > 0xffffu ? 0xffffu : held) | (since > 0xffffu ? 0xffffu : since) << 16;
     }
-    uint32_t stable = km_state.stable, buttons = 0, pass = 0xffffffffu, uh = 0;
-    for (unsigned i = 0; i < sizeof km_buttons / sizeof km_buttons[0]; i++)
-        uh |= 1ul << km_buttons[i].code;
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    /* Each event goes to one handler (uikeys.h uk_route): our map on the main screen,
-     * channel mode, or UHSDR's buttons in its menu. */
+    /* Each event goes to one handler (uikeys.h uk_route): our map on the main screen and in
+     * UHSDR's menu, or channel mode. UHSDR's own buttons get nothing. */
+    const uint32_t stable = km_state.stable;
     const unsigned who = Pmr171ChanUi_Scanning() ? (unsigned)UK_S_SCAN
                        : Pmr171ChanUi_OwnsKeys() ? (Pmr171ChanUi_ListUp() ? (unsigned)UK_S_LIST : (unsigned)UK_S_CHAN)
                        : Pmr171UiKeys_Who(stable);
     const bool held = ev.kind == KEYS_EV_LONG || ev.kind == KEYS_EV_REPEAT;   /* a repeat acts as the hold */
     Pmr171UiKeys_FromLink(ev.kind != KEYS_EV_NONE && !keys_from_panel(&km_state, ev.code));
     if (ev.kind != KEYS_EV_NONE)
-        switch (uk_route(who, ev.code, held, uh)) {
+        switch (uk_route(who, ev.code, held)) {
         case UK_R_CHAN: Pmr171ChanUi_KeyEvent((uint8_t)ev.kind, ev.code); break;
+        case UK_R_CHAN_MAP: Pmr171UiKeys_ChanKey(held, ev.code); break;
         case UK_R_OURS:
             if (ev.kind == KEYS_EV_DOUBLE) Pmr171UiKeys_Double(ev.code);
             else Pmr171UiKeys_Event(held, ev.code);
             break;
-        default: break;   /* UHSDR reads its buttons below; the rest do nothing */
+        default: break;   /* the rest do nothing */
         }
     Pmr171UiKeys_FromLink(false);
-    pass = uk_uhsdr_mask(who, uh);
 #else
     (void)ev;
 #endif
-    for (unsigned i = 0; i < sizeof km_buttons / sizeof km_buttons[0]; i++)
-        if (stable & pass & (1ul << km_buttons[i].code))
-            buttons |= 1ul << km_buttons[i].button;
-    /* UHSDR's raw key read (UiDriver_IsButtonPressed, Keypad_IsKeyPressed) takes key bits
-     * as button numbers: given the stock codes, code 10 read as F1 and opened its menu on
-     * every MENU or knob press. It gets the buttons instead, so both reads agree. */
+    /* UHSDR's raw key reads (UiDriver_IsButtonPressed, Keypad_IsKeyPressed) see no key:
+     * every key is ours (legacy-keys). */
     if (raw)
-        *raw = buttons;
-    return buttons;
+        *raw = 0;
+    return 0;
 }
 
 /* The encoder: a full-state decoder (firmware/keys), one step per detent (one whole
