@@ -138,12 +138,14 @@
 // if you just define EXTERNAL_USE_GFX_CONFIG and no USE_GFX_...
 // you will get a headless system using a dummy display driver
 #ifndef EXTERNAL_USE_GFX_CONFIG
+#ifndef PMR171_BOARD // legacy-guard: the PMR-171 has an ST7789V on SPI only (D5)
     #define USE_GFX_ILI932x
+#endif
     #define USE_GFX_ILI9486
     // SSD1289 support is not yet working, also requires USE_GFX_ILI932x to be enabled for now.
     // #define USE_GFX_SSD1289
     #define USE_DISP_480_320
-    #if defined(STM32F7) || defined(STM32H7)
+    #if (defined(STM32F7) || defined(STM32H7)) && !defined(PMR171_BOARD)   // legacy-guard (D5)
       #define USE_GFX_RA8875
     #endif
 #endif
