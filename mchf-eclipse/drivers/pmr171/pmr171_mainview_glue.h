@@ -9,7 +9,6 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include <stdbool.h>
 #include "mainview.h"
 
 /* Board variant A for the layout lookup; 0 (any) until something reads it. */
