@@ -104,6 +104,7 @@ void Pmr171RfPath_Exp4Rx(uint32_t hz)
     // expander 2 bits 3-4 (bits 1-4 on model 3), as the stock's frequency set (docs/reports/rx-bandsel.md)
     if (rfp_exp2_rx(hz, &v, &mask, &value) == RFP_OK)
     {
+        value &= (uint16_t)~(1u << 3);   // smeter-ab, test only, never merged: bit 3 low in receive as before rx-bandsel (0x1840)
         expander_set(&pmr171_expanders, 2, mask, value);
     }
 }
