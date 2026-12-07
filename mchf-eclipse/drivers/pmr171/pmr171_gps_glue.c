@@ -7,6 +7,7 @@
 #include "uhsdr_rtc.h"
 #include "pmr171_full_pins.h"
 #include "gps.h"
+#include "uiapps.h"   /* ua_gps_t, after gps.h: both portable */
 #include "pmr171_gps_glue.h"
 #include "pmr171_crypt_glue.h"
 
@@ -47,6 +48,10 @@ static volatile uint32_t tx_head, tx_tail;        /* head: main loop; tail: the 
 static volatile uint32_t line_errors;
 static struct gps G;
 static uint8_t running, pcas_due;
+static uint32_t line_ms;      /* the tick at the last NMEA line, good or bad */
+static uint8_t have_line;
+_Static_assert(UA_GPS_F_POS == GPS_F_POS && UA_GPS_F_ALT == GPS_F_ALT && UA_GPS_F_SPEED == GPS_F_SPEED
+               && UA_GPS_F_COURSE == GPS_F_COURSE && UA_GPS_F_DATE == GPS_F_DATE, "the screen's flags are gps.h's");
 static uint32_t clock_set_ms, soft_utc, soft_tick;
 static uint8_t clock_set, soft_ok;
 
@@ -232,7 +237,10 @@ void Pmr171Gps_Tick(void)
     for (uint32_t i = 0; i < GPS_SLICE && rx_tail != rx_head; i++) {
         const uint8_t c = rx_buf[rx_tail];
         rx_tail = (rx_tail + 1u) % GPS_RX_SIZE;
-        gps_feed(&G, c, now);
+        if (gps_feed(&G, c, now) != GPS_NONE) {
+            line_ms = now;
+            have_line = 1;
+        }
     }
     clock_tick(now);
 }
@@ -307,5 +315,39 @@ void Pmr171Gps_StatusText(char *out, size_t n)
     } else {
         snprintf(out, n, "NO FIX %2u SAT", f.sats);
     }
+}
+/* the sun's times, worked out again only for a new date or a move of 0.01 degree */
+static struct { int32_t la, lo; uint16_t y; uint8_t m, d, ok; int8_t st; int16_t r, s; } sun_c;
+
+void Pmr171Gps_Screen(struct ua_gps *g)
+{
+    struct gps_fix f;
+    memset(g, 0, sizeof *g);
+    g->line_age_ms = running && have_line ? HAL_GetTick() - line_ms : UINT32_MAX;
+    if (Pmr171Gps_Now(&f, g->grid) != 8)
+        g->grid[0] = 0;
+    g->fix = f.fix;
+    g->sats = f.sats;
+    g->flags = f.flags;
+    g->lat_e7 = f.lat_e7;
+    g->lon_e7 = f.lon_e7;
+    g->alt_dm = f.alt_dm;
+    g->speed_dkmh = f.speed_dkmh;
+    g->course_dd = f.course_dd;
+    g->year = f.year;
+    g->month = f.month;
+    g->day = f.day;
+    g->utc_ok = Pmr171Gps_UtcMs(&g->utc_ms) ? 1u : 0u;
+    g->sun = GPS_SUN_BAD;
+    if (!f.fix || (f.flags & (GPS_F_POS | GPS_F_DATE)) != (GPS_F_POS | GPS_F_DATE))
+        return;
+    const int32_t la = f.lat_e7 / 100000, lo = f.lon_e7 / 100000;
+    if (!sun_c.ok || sun_c.la != la || sun_c.lo != lo || sun_c.y != f.year || sun_c.m != f.month || sun_c.d != f.day) {
+        sun_c.st = (int8_t)gps_sun(f.lat_e7, f.lon_e7, f.year, f.month, f.day, &sun_c.r, &sun_c.s);
+        sun_c.la = la; sun_c.lo = lo; sun_c.y = f.year; sun_c.m = f.month; sun_c.d = f.day; sun_c.ok = 1;
+    }
+    g->sun = sun_c.st;
+    g->rise_min = sun_c.r;
+    g->set_min = sun_c.s;
 }
 #endif
