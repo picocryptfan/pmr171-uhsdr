@@ -150,7 +150,7 @@ int Pmr171Codec_BusFree(void)
 
 volatile uint8_t pmr171_saved_model = EEPROMCAL_MODEL_NONE;
 volatile uint8_t pmr171_saved_head[2];   /* bytes 0-1 (type, in-use) of the start-up read, for an SWD read */
-volatile uint8_t pmr171_i2c_slow;        /* 1: a quarter of the bus speed (the import's later reads) */
+volatile uint8_t pmr171_i2c_slow;        /* 1: a quarter of the bus speed (unused since tx-enable-2: the slow reads served nothing) */
 
 void Pmr171Expander_Init(void)
 {
