@@ -225,7 +225,8 @@ void Pmr171ChanUi_KeyEvent(uint8_t kind, uint8_t code)
     case KEY_DOWN:  k = lg ? CUI_K_DOWN_LONG : CUI_K_DOWN; break;
     case KEY_LEFT:  k = lg ? CUI_K_LEFT_LONG : CUI_K_LEFT; break;
     case KEY_RIGHT: k = lg ? CUI_K_RIGHT_LONG : CUI_K_RIGHT; break;
-    case KEY_MENU:  k = lg ? CUI_K_MENU_LONG : CUI_K_MENU; break;   /* the knob press too (code 10) */
+    case KEY_MENU:
+    case KEY_KNOB:  k = lg ? CUI_K_MENU_LONG : CUI_K_MENU; break;   /* MENU and the knob press */
     case KEY_AB:    if (!lg) k = CUI_K_AB; break;   /* A/B: back to the VFO; held does nothing here */
     default:        k = CUI_K_OTHER; break;   /* only while scanning (uk_route): stops it */
     }

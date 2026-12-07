@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * PMR-171: our key map on the main screen (firmware/uikeys). Key events come from the
  * key scan (pmr171_keys_glue.c), are queued, and are acted on in the main loop
- * (UiDriver_KeyboardProcessOldClicks). UHSDR's own buttons get the keys only while its
- * menu is open (MENU held opens it, until the apps screen exists).
+ * (UiDriver_KeyboardProcessOldClicks). UHSDR's own key path is gone (legacy-keys): its menu
+ * gets our keys through uk_menu_key, and channel mode's MODE and BW go through Pmr171UiKeys_ChanKey.
  */
 #ifndef PMR171_UIKEYS_GLUE_H
 #define PMR171_UIKEYS_GLUE_H
@@ -14,7 +14,7 @@
 /* UHSDR's own actions, run in ui_driver.c (its static UiAction functions). */
 enum {
     P171_UA_MENU = 1, P171_UA_MODE, P171_UA_SIDEBAND, P171_UA_FILTER, P171_UA_SWAP,
-    P171_UA_COPY, P171_UA_VFOMEM, P171_UA_DISPLAY
+    P171_UA_COPY, P171_UA_VFOMEM, P171_UA_DISPLAY, P171_UA_BURST
 };
 int UiDriver_Pmr171Action(int action);   /* 0: not one of UHSDR's */
 
@@ -23,6 +23,8 @@ int UiDriver_Pmr171Action(int action);   /* 0: not one of UHSDR's */
 unsigned Pmr171UiKeys_Who(uint32_t stable);
 /* A key event from the scan (stock code). */
 void Pmr171UiKeys_Event(bool is_long, uint8_t code);
+/* Channel mode's MODE and BW (uikeys.h UK_R_CHAN_MAP): their row of uk_map(UK_SCR_CHAN). */
+void Pmr171UiKeys_ChanKey(bool is_long, uint8_t code);
 /* A double press (keys_double), for the codes Pmr171UiKeys_DoubleCodes gave: the main
  * screen's keys with a double action (uikeys.h uk_double_codes), none elsewhere. */
 void Pmr171UiKeys_Double(uint8_t code);
