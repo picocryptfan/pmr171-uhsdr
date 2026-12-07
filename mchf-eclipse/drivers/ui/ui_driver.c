@@ -814,6 +814,10 @@ void UiDriver_FrequencyUpdateLOandDisplay(bool full_update)
 
 void UiDriver_DebugInfo_DisplayEnable(bool enable)
 {
+#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
+	(void)enable;
+	return;
+#endif
 
 	UiLcdHy28_PrintText(ts.Layout->DEBUG_X,ts.Layout->LOADANDDEBUG_Y,enable?"enabled":"       ",Green,Black,0);
 
@@ -1979,6 +1983,10 @@ static void UiDriver_CreateDesktop()
 
 static void UiDriver_DrawSMeter(uint16_t color)
 {
+#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
+	(void)color;
+	return;
+#endif
 	// Draw top line
 	UiLcdHy28_DrawStraightLineDouble((ts.Layout->SM_IND.x +  18),(ts.Layout->SM_IND.y + 20),92,LCD_DIR_HORIZONTAL,color);
 	// Draw s markers on top white line
@@ -2013,17 +2021,26 @@ static void UiDriver_DrawSMeter(uint16_t color)
 //*----------------------------------------------------------------------------
 static void UiDriver_DeleteMeters()
 {
+#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
+	return;
+#endif
 	UiLcdHy28_DrawFullRect(ts.Layout->SM_IND.x+1,ts.Layout->SM_IND.y+1,ts.Layout->SM_IND.h ,ts.Layout->SM_IND.w,Black);
 }
 
 static void UiDriver_DeleteSMeterLabels()
 {
+#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
+	return;
+#endif
 	UiLcdHy28_DrawFullRect(ts.Layout->SM_IND.x+1,ts.Layout->SM_IND.y+1,21,ts.Layout->SM_IND.w,Black);
 }
 
 
 static void UiDriver_DrawPowerMeterLabels()
 {
+#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
+	return;
+#endif
 
     const uint16_t y_pos = (ts.Layout->SM_IND.y + 5);
     const uint16_t x_pos = (ts.Layout->SM_IND.x + 18);
@@ -2090,6 +2107,9 @@ static void UiDriver_DrawPowerMeterLabels()
 }
 static void UiDriver_DrawSMeterLabels()
 {
+#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
+	return;
+#endif
 	uchar   i,v_s;
 	char    num[20];
 
@@ -2299,6 +2319,10 @@ static MeterState meters[METER_NUM];
  */
 static void UiDriver_UpdateMeter(uchar val, uchar warn, uint32_t color_norm, uint8_t meterId)
 {
+#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
+    (void)val; (void)warn; (void)color_norm; (void)meterId;
+    return;
+#endif
     assert(meterId < METER_NUM);
 
 	uint8_t from_warn = 255;
@@ -3164,6 +3188,9 @@ static void UiDriver_TxRxUiSwitch(enum TRX_States_t state)
 		if(state == TRX_STATE_RX_TO_TX)
 		{
 
+#ifdef PMR171_BOARD
+			Pmr171MainView_MeterMode(true);   // smeter-fix: the bar shows forward power
+#endif
 			UiDriver_DeleteSMeterLabels();
 			UiDriver_DrawPowerMeterLabels();
 
@@ -3203,6 +3230,9 @@ static void UiDriver_TxRxUiSwitch(enum TRX_States_t state)
 		else if (state == TRX_STATE_TX_TO_RX)
 		{
 
+#ifdef PMR171_BOARD
+			Pmr171MainView_MeterMode(false);   // smeter-fix: the bar shows the S-meter again
+#endif
 			UiDriver_DeleteSMeterLabels();
 			UiDriver_DrawSMeterLabels();
 			if((ts.flags1 & FLAGS1_TX_AUTOSWITCH_UI_DISABLE) == false)                // If auto-switch on TX/RX is enabled
@@ -4822,6 +4852,9 @@ static void UiDriver_DisplayPowerLevel()
 
 static void UiDriver_DisplayDbm()
 {
+#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
+    return;   // Pmr171MainView_Dbm shows it
+#endif
     // TODO: Move to UI Driver
     bool display_something = false;
     static long oldVal=99999;
@@ -5032,7 +5065,9 @@ static void UiDriver_HandleTXMeters()
 			}
 			if (txp != NULL)
 			{
+#ifndef PMR171_BOARD // smeter-fix: the old power number would draw over whatever screen is up
 				UiLcdHy28_PrintText(ts.Layout->PWR_NUM_IND.x, ts.Layout->PWR_NUM_IND.y,txp,Grey,Black,0);
+#endif
 			}
 		}
 
@@ -5078,7 +5113,11 @@ static void UiDriver_HandleTXMeters()
 		}
 
 		// calculate and display RF power reading
+#ifdef PMR171_BOARD
+		Pmr171MainView_TxPower(swrm.fwd_pwr);   // smeter-fix: watts, red, in the S-meter's bar
+#else
 		UiDriver_UpdateTopMeterA(swrm.fwd_pwr * 3);
+#endif
 		// show selected bottom meter value
 		UiDriver_UpdateBtmMeter(btm_mtr_val, btm_mtr_red_level);   // update the meter, setting the "red" threshold
 	}
@@ -8092,7 +8131,9 @@ void UiDriver_TaskHandler_MainTasks()
 				snprintf(str,20,"L%3u%%",(unsigned int)load);
 				if(ts.show_debug_info)
 				{
+#ifndef PMR171_BOARD // smeter-fix: the old load figure would draw over whatever screen is up
 					UiLcdHy28_PrintText(ts.Layout->LOAD_X,ts.Layout->LOADANDDEBUG_Y,str,White,Black,0);
+#endif
 				}
 #endif
 			}
@@ -8108,7 +8149,7 @@ void UiDriver_TaskHandler_MainTasks()
 					char str[20];
 					snprintf(str,20,"%2u:%02u:%02u",sTime.Hours,sTime.Minutes,sTime.Seconds);
 #ifdef PMR171_BOARD
-					{ uint8_t lh = sTime.Hours, lm = sTime.Minutes; Pmr171UiApps_LocalTime(&lh, &lm); Pmr171MainView_Clock(lh, lm); }   /* the time zone row's local time */
+					{ uint8_t lh = sTime.Hours, lm = sTime.Minutes; Pmr171UiApps_LocalTime(&lh, &lm); Pmr171MainView_Clock(lh, lm, sTime.Seconds); }   /* the time zone row's local time, with seconds */
 #else
 					UiLcdHy28_PrintText(ts.Layout->RTC_IND.x, ts.Layout->RTC_IND.y, str, White, Black, 0);
 #endif

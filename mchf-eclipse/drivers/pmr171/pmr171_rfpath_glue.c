@@ -132,3 +132,14 @@ uint8_t Pmr171RfPath_LowPass(void)
 {
     return rfp_lpf_setting(&pmr171_rfpath);
 }
+
+/* smeter-fix: dB added to UHSDR's S-meter constant (ui_spectrum.c, slope 19.8 and -225, measured on the mcHF), by model
+ * identity 0-7. The PMR-171's front end has about 12 dB more gain: with no antenna test.6 read S3 (-109 dBm) at 7.1 MHz
+ * where a sound receiver reads S0-S1 (-121 or less), the owner, 7 Dec 2026. The other models copy it until measured. */
+static const int8_t dbm_offset[8] = { -12, -12, -12, -12, -12, -12, -12, -12 };
+int32_t Pmr171RfPath_DbmOffset(void);
+int32_t Pmr171RfPath_DbmOffset(void)
+{
+    const unsigned m = (unsigned)pmr171_board.model;
+    return m < 8 ? dbm_offset[m] : -12;
+}

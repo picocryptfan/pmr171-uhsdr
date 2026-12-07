@@ -94,7 +94,7 @@ static const char *refused;   /* SET's message when the TX policy refused a valu
 static const char busy[] ST_BANK2 = "Not while transmitting";   /* sectors 8-9, as the messages below (settings-move-9) */
 static const char no_build[] ST_BANK2 = "Not in this build", bad_station[] ST_BANK2 = "A callsign, a space, a 4-character grid",
     bad_range[] ST_BANK2 = "The TX policy refused that range", bad_region[] ST_BANK2 = "The TX policy refused that region";   /* the link's ERROR 7 rule */
-static char clock_shown[6];   /* the strip's clock as drawn, "" when none */
+static char clock_shown[32];   /* the strip's volts and clock as drawn, "" when none */
 static uint8_t linked_s, linked_af;
 static ks_state_t kscr;        /* the Keys screen (firmware/keyscreen) */
 static unsigned keys_pct;      /* the percent drawn on the making page */
@@ -174,32 +174,86 @@ static void us_end(uint32_t c0, bool page)
 #endif
 }
 
+#define TILE_H 58   /* three rows of tiles, then the two help lines */
 #define SB 13   /* the strip's baseline: the 14 px text (ascent 13, 16 rows) fills the 16 px strip */
 /* the strip's clock at its right, as the main view draws it: only while the RTC runs */
-static void clock_draw(void)
+/* a value right-aligned in a fixed box on the strip, drawn over in place (no clear, no flash) */
+static void box11(int x0, int w, const char *t, uint16_t fg, uint16_t bg)
+{
+    const int tw = Pmr171Font_Width(t, F11), tx = tw < w ? x0 + w - tw : x0;
+    rect(x0, 0, tx - x0, 16, bg);
+    if (t[0])
+        text(tx, SB, t, fg, bg, F11, 0);
+}
+
+/* the widths of the strip's clock (hh:mm:ss) and volts boxes; the volts box holds "--.- V" too */
+static void right_w(int *cw, int *vw)
+{
+    int dw = 0;
+    for (char d[2] = { '0', 0 }; d[0] <= '9'; d[0]++)
+        if (Pmr171Font_Width(d, F11) > dw)
+            dw = Pmr171Font_Width(d, F11);
+    *cw = 6 * dw + 2 * Pmr171Font_Width(":", F11);
+    *vw = 3 * dw + Pmr171Font_Width(". V", F11);
+    if (Pmr171Font_Width("--.- V", F11) > *vw)
+        *vw = Pmr171Font_Width("--.- V", F11);
+}
+
+/* the strip's right, as the main view draws it: the supply volts always, the clock (hh:mm:ss) while
+ * the RTC runs, each in a box of fixed width; redrawn only when a value changes (force: the strip's own) */
+static void clock_draw_if(bool force)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->strip);
-    char t[6];
+    char t[12], v[12], now[sizeof clock_shown];
+    bool warn = false;
+    uint16_t vc = 0;
     Pmr171MainView_ClockText(t);
-    if (clock_shown[0])
-        rect(W - 4 - Pmr171Font_Width(clock_shown, F11), 0, Pmr171Font_Width(clock_shown, F11), 16, bg);
+    Pmr171MainView_VoltsText(v, sizeof v, &warn, &vc);
+    snprintf(now, sizeof now, "%s|%s|%d%04x", v, t, (int)warn, (unsigned)vc);
+    if (!force && strcmp(now, clock_shown) == 0)
+        return;
+    int cw, vw;
+    right_w(&cw, &vw);
+    if (!force && (clock_shown[0] && strstr(clock_shown, "||") == NULL) != (t[0] != 0))
+        rect(W - 4 - cw - 7 - vw, 0, cw + 7 + vw, 16, bg);   /* the clock came or went: the volts move */
+    int r = W - 4;
+    rect(r, 0, 4, 16, bg);
     if (t[0])
-        text(W - 4, SB, t, col(c->dim), bg, F11, 2);
-    memcpy(clock_shown, t, sizeof clock_shown);
+    {
+        box11(r - cw, cw, t, col(c->dim), bg);
+        r -= cw + 7;
+        rect(r, 0, 7, 16, bg);
+    }
+    box11(r - vw, vw, v, warn ? vc : col(c->dim), bg);
+    memcpy(clock_shown, now, sizeof clock_shown);
 }
 
-/* the mockup's strip(): its segments in 11 px, 7 px apart */
+static void clock_draw(void) { clock_draw_if(true); }
+
+/* a strip item cut to end by lim */
+static int strip_item(int x, int lim, const char *t, uint16_t fg, uint16_t bg)
+{
+    char b[64];
+    return text(x, SB, fit(t, F11, lim - x, b, sizeof b), fg, bg, F11, 0);
+}
+
+/* the mockup's strip(): its segments in 11 px, 7 px apart, cut to end 7 px left of the volts box */
 static void strip(const char *a, const char *b, const char *c3)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->strip);
+    char t[12];
+    int cw, vw;
+    right_w(&cw, &vw);
+    Pmr171MainView_ClockText(t);
+    const int lim = W - 4 - (t[0] ? cw + 7 : 0) - vw - 7;
     rect(0, 0, W, 16, bg);
-    int x = text(4, SB, a, col(c->amb), bg, F11, 0) + 7;
-    if (b && b[0])
-        x = text(x, SB, b, col(c->dim), bg, F11, 0) + 7;
-    if (c3 && c3[0])
-        text(x, SB, c3, col(c->fg), bg, F11, 0);
+    int x = strip_item(4, lim, a, col(c->amb), bg) + 7;
+    if (b && b[0] && x < lim)
+        x = strip_item(x, lim, b, col(c->dim), bg) + 7;
+    if (c3 && c3[0] && x < lim)
+        strip_item(x, lim, c3, col(c->fg), bg);
     clock_shown[0] = 0;
     clock_draw();
 }
@@ -209,19 +263,17 @@ static void tile(unsigned i)
 {
     const mv_colours_t *c = C();
     const unsigned pg = s.app / UA_PER_PAGE, n = pg * UA_PER_PAGE + i;
-    const int x = (int)(i % 4) * 80, y = 16 + (int)(i / 4) * 64;
+    const int x = (int)(i % 4) * 80, y = 16 + (int)(i / 4) * TILE_H;
     if (n >= UA_APPS)
         return;
     const bool sel = n == s.app;
     const uint16_t bg = sel ? col(c->amb) : col(c->panel), ink = col(c->bg);
-    rect(x + 2, y + 2, 76, 60, bg);
-    if (i < 9)
-    {
-        char d[2] = { (char)('1' + i), 0 };
-        text(x + 7, y + 15, d, sel ? ink : col(c->dim), bg, F11, 0);
-    }
-    text(x + 40, y + 38, ua_apps[n].code, sel ? ink : col(c->fg), bg, F17B, 1);
-    text(x + 40, y + 55, ua_apps[n].name, sel ? ink : col(c->dim), bg, F10, 1);
+    rect(x + 2, y + 2, 76, TILE_H - 4, bg);
+    char d[4];   /* every tile numbered; the number keys open 1 to 9, the knob reaches 10 to 12 */
+    snprintf(d, sizeof d, "%u", i + 1u);
+    text(x + 7, y + 15, d, sel ? ink : col(c->dim), bg, F11, 0);
+    text(x + 40, y + 35, ua_apps[n].code, sel ? ink : col(c->fg), bg, F17B, 1);
+    text(x + 40, y + 51, ua_apps[n].name, sel ? ink : col(c->dim), bg, sel ? F11B : F10, 1);   /* bold on amber: readable */
 }
 
 static void apps_bottom(void)
@@ -229,8 +281,23 @@ static void apps_bottom(void)
     const mv_colours_t *c = C();
     char t[96];
     snprintf(t, sizeof t, "%s: %s", ua_apps[s.app].name, ua_apps[s.app].what);
-    rect(0, 208, W, 16, col(c->strip));
-    text(4, 221, t, col(c->fg), col(c->strip), F11, 0);
+    const int top = 16 + 3 * TILE_H;   /* two lines under the grid: the help is never cut */
+    rect(0, top, W, 224 - top, col(c->strip));
+    size_t cut = strlen(t);   /* the first line ends at the last space that fits */
+    while (cut > 0)
+    {
+        char a[96];
+        memcpy(a, t, cut);
+        a[cut] = 0;
+        if ((t[cut] == ' ' || t[cut] == 0) && Pmr171Font_Width(a, F11) <= W - 8)
+            break;
+        cut--;
+    }
+    char l2[96];
+    snprintf(l2, sizeof l2, "%s", t[cut] ? t + cut + 1 : "");
+    t[cut] = 0;
+    text(4, top + 13, t, col(c->fg), col(c->strip), F11, 0);
+    text(4, top + 29, l2, col(c->fg), col(c->strip), F11, 0);
 }
 
 static void draw_apps(void)
@@ -1566,10 +1633,7 @@ void Pmr171UiApps_Poll(bool home_free)
         linked_meters();
     if (up && s.view != UA_V_NONE)
     {
-        char t[6];
-        Pmr171MainView_ClockText(t);
-        if (strcmp(t, clock_shown) != 0)
-            clock_draw();
+        clock_draw_if(false);   /* once a second: the clock's seconds, and the volts as they change */
     }
     if ((up && s.view == UA_V_LINKED) || (!up && home_free))
     {

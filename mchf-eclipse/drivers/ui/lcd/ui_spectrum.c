@@ -2365,7 +2365,12 @@ static void UiSpectrum_CalculateDBm()
     if( ts.txrx_mode == TRX_MODE_RX)
     {
         const float32_t slope = 19.8; // 19.6; --> empirical values derived from measurements by DL8MBY, 2016/06/30, Thanks!
+#ifdef PMR171_BOARD
+        extern int32_t Pmr171RfPath_DbmOffset(void);   // pmr171_rfpath_glue.c: this front end's gain against UHSDR's scale
+        const float32_t cons = ts.dbm_constant - 225 - (sd.fft_iq_len == 1024?3:0) + Pmr171RfPath_DbmOffset();
+#else
         const float32_t cons = ts.dbm_constant - 225 - (sd.fft_iq_len == 1024?3:0);
+#endif
         // the last term is for correcting the dbm value when a twice as large fft is being used (512 vs. 256)
         const int buff_len_int = sd.fft_iq_len;
         const float32_t buff_len = buff_len_int;
