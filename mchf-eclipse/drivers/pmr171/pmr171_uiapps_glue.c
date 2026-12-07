@@ -183,6 +183,19 @@ static void box11(int x0, int w, const char *t, uint16_t fg, uint16_t bg)
         text(tx, SB, t, fg, bg, F11, 0);
 }
 
+/* the widths of the strip's clock (hh:mm:ss) and volts boxes; the volts box holds "--.- V" too */
+static void right_w(int *cw, int *vw)
+{
+    int dw = 0;
+    for (char d[2] = { '0', 0 }; d[0] <= '9'; d[0]++)
+        if (Pmr171Font_Width(d, F11) > dw)
+            dw = Pmr171Font_Width(d, F11);
+    *cw = 6 * dw + 2 * Pmr171Font_Width(":", F11);
+    *vw = 3 * dw + Pmr171Font_Width(". V", F11);
+    if (Pmr171Font_Width("--.- V", F11) > *vw)
+        *vw = Pmr171Font_Width("--.- V", F11);
+}
+
 /* the strip's right, as the main view draws it: the supply volts always, the clock (hh:mm:ss) while
  * the RTC runs, each in a box of fixed width; redrawn only when a value changes (force: the strip's own) */
 static void clock_draw_if(bool force)
@@ -197,11 +210,8 @@ static void clock_draw_if(bool force)
     snprintf(now, sizeof now, "%s|%s|%d%04x", v, t, (int)warn, (unsigned)vc);
     if (!force && strcmp(now, clock_shown) == 0)
         return;
-    int dw = 0;
-    for (char d[2] = { '0', 0 }; d[0] <= '9'; d[0]++)
-        if (Pmr171Font_Width(d, F11) > dw)
-            dw = Pmr171Font_Width(d, F11);
-    const int cw = 6 * dw + 2 * Pmr171Font_Width(":", F11), vw = 3 * dw + Pmr171Font_Width(". V", F11);
+    int cw, vw;
+    right_w(&cw, &vw);
     if (!force && (clock_shown[0] && strstr(clock_shown, "||") == NULL) != (t[0] != 0))
         rect(W - 4 - cw - 7 - vw, 0, cw + 7 + vw, 16, bg);   /* the clock came or went: the volts move */
     int r = W - 4;
@@ -218,17 +228,29 @@ static void clock_draw_if(bool force)
 
 static void clock_draw(void) { clock_draw_if(true); }
 
-/* the mockup's strip(): its segments in 11 px, 7 px apart */
+/* a strip item cut to end by lim */
+static int strip_item(int x, int lim, const char *t, uint16_t fg, uint16_t bg)
+{
+    char b[64];
+    return text(x, SB, fit(t, F11, lim - x, b, sizeof b), fg, bg, F11, 0);
+}
+
+/* the mockup's strip(): its segments in 11 px, 7 px apart, cut to end 7 px left of the volts box */
 static void strip(const char *a, const char *b, const char *c3)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->strip);
+    char t[12];
+    int cw, vw;
+    right_w(&cw, &vw);
+    Pmr171MainView_ClockText(t);
+    const int lim = W - 4 - (t[0] ? cw + 7 : 0) - vw - 7;
     rect(0, 0, W, 16, bg);
-    int x = text(4, SB, a, col(c->amb), bg, F11, 0) + 7;
-    if (b && b[0])
-        x = text(x, SB, b, col(c->dim), bg, F11, 0) + 7;
-    if (c3 && c3[0])
-        text(x, SB, c3, col(c->fg), bg, F11, 0);
+    int x = strip_item(4, lim, a, col(c->amb), bg) + 7;
+    if (b && b[0] && x < lim)
+        x = strip_item(x, lim, b, col(c->dim), bg) + 7;
+    if (c3 && c3[0] && x < lim)
+        strip_item(x, lim, c3, col(c->fg), bg);
     clock_shown[0] = 0;
     clock_draw();
 }

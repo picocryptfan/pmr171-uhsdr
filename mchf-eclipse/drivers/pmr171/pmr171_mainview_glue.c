@@ -175,11 +175,13 @@ static uint16_t digit_w(uint8_t f)
 
 /* a value right-aligned in a box of fixed width, drawn over in place: the gap left of it filled, never a clear
    (redrawn once a second with no flash) */
-static void box_text(uint16_t x0, uint16_t w, uint16_t y, uint16_t fh, const char* s, uint16_t fg, uint16_t bg)
+static uint16_t clock_lw = 0xFFFFu, volts_lw = 0xFFFFu;   /* each box's text width as last drawn */
+static void box_text(uint16_t x0, uint16_t w, uint16_t y, uint16_t fh, const char* s, uint16_t fg, uint16_t bg, uint16_t* lw)
 {
     const uint16_t tw = Pmr171Font_Width(s, MV_F_TOPS);
     const uint16_t tx = tw < w ? (uint16_t)(x0 + w - tw) : x0;
-    if (tx > x0) { UiLcdHy28_DrawFullRect(x0, y, fh, tx - x0, bg); }
+    if (tw != *lw) { UiLcdHy28_DrawFullRect(x0, y, fh, w, bg); *lw = tw; }   /* the width changed: the whole box once, as vfo_right does */
+    else if (tx > x0) { UiLcdHy28_DrawFullRect(x0, y, fh, tx - x0, bg); }
     if (s[0]) { Pmr171Font_Print(tx, y, s, fg, bg, MV_F_TOPS); }
 }
 
@@ -195,16 +197,17 @@ static uint16_t strip_right(const mv_layout_t* m, uint16_t y, uint16_t fh)
     {
         const uint16_t w = 6 * dw + 2 * Pmr171Font_Width(":", MV_F_TOPS);
         rx -= w;
-        box_text(rx, w, y, fh, t, C(dim), sb);
+        box_text(rx, w, y, fh, t, C(dim), sb, &clock_lw);
         rx -= 7;
         UiLcdHy28_DrawFullRect(rx, y, fh, 7, sb);
     }
     bool warn = false;
     uint16_t vc = 0;
     Pmr171MainView_VoltsText(t, sizeof t, &warn, &vc);
-    const uint16_t w = 3 * dw + Pmr171Font_Width(". V", MV_F_TOPS);
+    const uint16_t wd = 3 * dw + Pmr171Font_Width(". V", MV_F_TOPS), wn = Pmr171Font_Width("--.- V", MV_F_TOPS);
+    const uint16_t w = wd > wn ? wd : wn;   /* digits, or "--.- V" with no reading */
     rx -= w;
-    box_text(rx, w, y, fh, t, warn ? vc : C(dim), sb);
+    box_text(rx, w, y, fh, t, warn ? vc : C(dim), sb, &volts_lw);
     return rx;
 }
 
