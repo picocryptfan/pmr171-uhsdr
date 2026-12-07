@@ -659,7 +659,7 @@ void Pmr171MainView_Clock(uint8_t h, uint8_t mi, uint8_t sec)
     clk_h = (int8_t)h; clk_m = (int8_t)mi; clk_s = (int8_t)sec;   /* kept while hidden: the apps screens draw it */
     if (hidden) return;
     if (had) { strip_right_now(); }       /* once a second: the clock's box alone, drawn over in place */
-    else { Pmr171MainView_Refresh(); }    /* the first time: the strip's items make room
+    else { Pmr171MainView_Refresh(); }    /* the first time: the strip's items make room */
 }
 
 bool Pmr171MainView_ClockText(char* out)
