@@ -138,12 +138,14 @@
 // if you just define EXTERNAL_USE_GFX_CONFIG and no USE_GFX_...
 // you will get a headless system using a dummy display driver
 #ifndef EXTERNAL_USE_GFX_CONFIG
+#ifndef PMR171_BOARD // legacy-guard: the PMR-171 has an ST7789V on SPI only (D5)
     #define USE_GFX_ILI932x
+#endif
     #define USE_GFX_ILI9486
     // SSD1289 support is not yet working, also requires USE_GFX_ILI932x to be enabled for now.
     // #define USE_GFX_SSD1289
     #define USE_DISP_480_320
-    #if defined(STM32F7) || defined(STM32H7)
+    #if (defined(STM32F7) || defined(STM32H7)) && !defined(PMR171_BOARD)   // legacy-guard (D5)
       #define USE_GFX_RA8875
     #endif
 #endif
@@ -169,7 +171,9 @@
 // multiple oscillators may be enabled, but only the first detected oscillator is issued
 // i.e. there is currently only support for a single oscillator in a TRX.
 // Support for LO based on SI570
+#ifndef PMR171_BOARD // legacy-guard: the PMR-171 has a Si5351-class part only (H1)
 #define USE_OSC_SI570
+#endif
 // Support for LO based on SI5351
 #define USE_OSC_SI5351A
 // Support for DUC/DDC board

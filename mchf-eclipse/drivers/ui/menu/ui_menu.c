@@ -3778,7 +3778,9 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeEnableOnOffBool(var, mode, &ts.show_debug_info,0,options,&clr);
         if(var_change)
         {
+#ifndef PMR171_BOARD // legacy-guard: no UHSDR debug line (M1)
             UiDriver_DebugInfo_DisplayEnable(ts.show_debug_info);
+#endif
         }
         break;
 #ifdef USE_TWO_CHANNEL_AUDIO

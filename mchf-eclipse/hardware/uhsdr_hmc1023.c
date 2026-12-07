@@ -11,9 +11,9 @@
 #include "uhsdr_board.h"
 #include "uhsdr_hmc1023.h"
 
+#ifdef USE_HMC1023   // legacy-guard: the state too, so nothing of it links where it is off (H2)
 HMC1023_t hmc1023;
 
-#ifdef USE_HMC1023
 
 #define HMC1023_CS_PIN GPIO_PIN_9
 #define HMC1023_CS_PORT GPIOG

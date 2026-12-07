@@ -150,6 +150,7 @@
 #define R320240_DIGMODE_IND_W					58
 //------------------------------------------------------------------------------------------------------------------------------------------
 //Touchscreen definitions for 480x320
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 static const touchaction_descr_t R480320_touchactions_normal[] =
 {
 		{ {R480320_SM_IND_X,R480320_SM_IND_Y,R480320_SM_IND_W,R480320_SM_IND_H}, UiAction_ChangeLowerMeterUp,             NULL },  // Lower Meter: Meter Toggle
@@ -216,6 +217,7 @@ static const touchaction_list_descr_t R320240__touch_regions[] =
 		{ R320240_touchactions_normal, sizeof(R320240_touchactions_normal)/sizeof(*R320240_touchactions_normal) },
 		{ R320240_touchactions_menu, sizeof(R320240_touchactions_menu)/sizeof(*R320240_touchactions_menu) },
 };
+#endif
 //------------------------------------------------------------------------------------------------------------------------------------------
 const LcdLayout LcdLayouts[LcdLayoutsCount]=
 {
@@ -285,7 +287,9 @@ const LcdLayout LcdLayouts[LcdLayoutsCount]=
 				.MENU_CURSOR_X=311,
 				.MENU_TEXT_SIZE_MAX=34,
 
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 				.touchaction_list=R320240__touch_regions
+#endif
 		},
 
 		//-----------------------------------------------------------------
@@ -359,7 +363,9 @@ const LcdLayout LcdLayouts[LcdLayoutsCount]=
 				.MENU_CURSOR_X=360,
 				.MENU_TEXT_SIZE_MAX=40,
 
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 				.touchaction_list=R480320_touch_regions
+#endif
 		},
 		//-----------------------------------------------------------------
 		{		//800x480
@@ -432,7 +438,9 @@ const LcdLayout LcdLayouts[LcdLayoutsCount]=
 				.MENU_CURSOR_X=360,
 				.MENU_TEXT_SIZE_MAX=40,
 
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 				.touchaction_list=R480320_touch_regions
+#endif
 		}
 
 };
