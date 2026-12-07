@@ -93,12 +93,14 @@
 
 static void     UiDriver_CreateMainFreqDisplay();
 
+#ifndef PMR171_BOARD // legacy-guard: the old meters; the main view (pmr171_mainview_glue.c) draws its own (M1)
 static void     UiDriver_CreateMeters();
 static void     UiDriver_DeleteMeters();
 static void 	UiDriver_DrawSMeter(ushort color);
 //
 static void 	UiDriver_UpdateTopMeterA(uchar val);
 static void 	UiDriver_UpdateBtmMeter(float val, uchar warn);
+#endif
 
 static void 	UiDriver_InitFrequency();
 //
@@ -812,12 +814,9 @@ void UiDriver_FrequencyUpdateLOandDisplay(bool full_update)
 	}
 }
 
+#ifndef PMR171_BOARD // legacy-guard: UHSDR debug line, nothing shows it on the PMR-171 (M1)
 void UiDriver_DebugInfo_DisplayEnable(bool enable)
 {
-#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
-	(void)enable;
-	return;
-#endif
 
 	UiLcdHy28_PrintText(ts.Layout->DEBUG_X,ts.Layout->LOADANDDEBUG_Y,enable?"enabled":"       ",Green,Black,0);
 
@@ -829,6 +828,7 @@ void UiDriver_DebugInfo_DisplayEnable(bool enable)
 	ts.show_debug_info = enable;
 
 }
+#endif
 
 void UiDriver_SpectrumChangeLayoutParameters()
 {
@@ -1948,7 +1948,11 @@ static void UiDriver_CreateDesktop()
 	UiDriver_CreateFunctionButtons(true);
 
 	// S-meter
+#ifdef PMR171_BOARD
+	Pmr171MainView_SMeterScale();   // legacy-guard: the main view draws its own scale (M1)
+#else
 	UiDriver_CreateMeters();
+#endif
 
 	if (UiDriver_GetSpectrumMode() == SPECTRUM_BLANK)
 	{
@@ -1981,12 +1985,9 @@ static void UiDriver_CreateDesktop()
 }
 
 
+#ifndef PMR171_BOARD // legacy-guard: the old meters; the main view (pmr171_mainview_glue.c) draws its own (M1)
 static void UiDriver_DrawSMeter(uint16_t color)
 {
-#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
-	(void)color;
-	return;
-#endif
 	// Draw top line
 	UiLcdHy28_DrawStraightLineDouble((ts.Layout->SM_IND.x +  18),(ts.Layout->SM_IND.y + 20),92,LCD_DIR_HORIZONTAL,color);
 	// Draw s markers on top white line
@@ -2021,26 +2022,17 @@ static void UiDriver_DrawSMeter(uint16_t color)
 //*----------------------------------------------------------------------------
 static void UiDriver_DeleteMeters()
 {
-#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
-	return;
-#endif
 	UiLcdHy28_DrawFullRect(ts.Layout->SM_IND.x+1,ts.Layout->SM_IND.y+1,ts.Layout->SM_IND.h ,ts.Layout->SM_IND.w,Black);
 }
 
 static void UiDriver_DeleteSMeterLabels()
 {
-#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
-	return;
-#endif
 	UiLcdHy28_DrawFullRect(ts.Layout->SM_IND.x+1,ts.Layout->SM_IND.y+1,21,ts.Layout->SM_IND.w,Black);
 }
 
 
 static void UiDriver_DrawPowerMeterLabels()
 {
-#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
-	return;
-#endif
 
     const uint16_t y_pos = (ts.Layout->SM_IND.y + 5);
     const uint16_t x_pos = (ts.Layout->SM_IND.x + 18);
@@ -2107,9 +2099,6 @@ static void UiDriver_DrawPowerMeterLabels()
 }
 static void UiDriver_DrawSMeterLabels()
 {
-#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
-	return;
-#endif
 	uchar   i,v_s;
 	char    num[20];
 
@@ -2165,10 +2154,6 @@ static void UiDriver_DrawSMeterLabels()
 
 static void UiDriver_CreateMeters()
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
-    Pmr171MainView_SMeterScale();
-    return;
-#endif
 	uchar 	i;
 	char	num[20];
 	int		col;
@@ -2319,10 +2304,6 @@ static MeterState meters[METER_NUM];
  */
 static void UiDriver_UpdateMeter(uchar val, uchar warn, uint32_t color_norm, uint8_t meterId)
 {
-#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
-    (void)val; (void)warn; (void)color_norm; (void)meterId;
-    return;
-#endif
     assert(meterId < METER_NUM);
 
 	uint8_t from_warn = 255;
@@ -2412,11 +2393,6 @@ static void UiDriver_UpdateMeter(uchar val, uchar warn, uint32_t color_norm, uin
 
 static void UiDriver_UpdateTopMeterA(uchar val)
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
-    Pmr171MainView_Dbm((int)sm.dbm);
-    Pmr171MainView_SMeter(val);
-    return;
-#endif
 	ulong clr;
 	UiMenu_MapColors(ts.meter_colour_up,NULL,&clr);
 	UiDriver_UpdateMeter(val,0,clr,METER_TOP);
@@ -2441,6 +2417,7 @@ static void UiDriver_UpdateBtmMeter(float val, uchar warn)
 	}
 	UiDriver_UpdateMeter(val,warn,clr,METER_BTM);
 }
+#endif
 
 // FIXME: Move to RadioManagement()
 void UiDriver_InitBandSet()
@@ -3190,9 +3167,10 @@ static void UiDriver_TxRxUiSwitch(enum TRX_States_t state)
 
 #ifdef PMR171_BOARD
 			Pmr171MainView_MeterMode(true);   // smeter-fix: the bar shows forward power
-#endif
+#else
 			UiDriver_DeleteSMeterLabels();
 			UiDriver_DrawPowerMeterLabels();
+#endif
 
 			if((ts.flags1 & FLAGS1_TX_AUTOSWITCH_UI_DISABLE) == false)                // If auto-switch on TX/RX is enabled
 			{
@@ -3232,9 +3210,10 @@ static void UiDriver_TxRxUiSwitch(enum TRX_States_t state)
 
 #ifdef PMR171_BOARD
 			Pmr171MainView_MeterMode(false);   // smeter-fix: the bar shows the S-meter again
-#endif
+#else
 			UiDriver_DeleteSMeterLabels();
 			UiDriver_DrawSMeterLabels();
+#endif
 			if((ts.flags1 & FLAGS1_TX_AUTOSWITCH_UI_DISABLE) == false)                // If auto-switch on TX/RX is enabled
 			{
 				ts.enc_one_mode = enc_one_mode;
@@ -3247,7 +3226,9 @@ static void UiDriver_TxRxUiSwitch(enum TRX_States_t state)
 		}
 	}
 
+#ifndef PMR171_BOARD
 	UiDriver_UpdateBtmMeter(0,0);        // clear bottom meter of any outstanding indication when going back to RX
+#endif
 	if((ts.menu_mode))              // update menu when we are (or WERE) in MENU mode
 	{
 		UiMenu_RenderMenu(MENU_RENDER_ONLY);
@@ -4850,11 +4831,9 @@ static void UiDriver_DisplayPowerLevel()
 	UiLcdHy28_PrintTextCentered((ts.Layout->PW_IND.x),(ts.Layout->PW_IND.y),ts.Layout->PW_IND.w,txt,fg_clr,bg_clr,0);
 }
 
+#ifndef PMR171_BOARD // legacy-guard: the old meters; the main view (pmr171_mainview_glue.c) draws its own (M1)
 static void UiDriver_DisplayDbm()
 {
-#ifdef PMR171_BOARD // smeter-fix: UHSDR's old meter would draw over whatever screen is up; the main view has its own
-    return;   // Pmr171MainView_Dbm shows it
-#endif
     // TODO: Move to UI Driver
     bool display_something = false;
     static long oldVal=99999;
@@ -4897,6 +4876,7 @@ static void UiDriver_DisplayDbm()
         oldVal=99999;   //some value that will enforce refresh when user enable display dbm
     }
 }
+#endif
 
 /**
  * Handles calculation of SMeter values and also handles the input gain adjustment to keep input inside good range
@@ -4974,7 +4954,9 @@ static void UiDriver_HandleSMeter()
 			{
 				if(!clip_indicate)	 	// have we seen it clip before?
 				{
+#ifndef PMR171_BOARD
 					UiDriver_DrawSMeter(Red);		// No, make the first portion of the S-meter red to indicate A/D overload
+#endif
 					clip_indicate = true;		// set flag indicating that we saw clipping and changed the screen (prevent continuous redraw)
 				}
 				ads.adc_clip = false;		// reset clip detect flag
@@ -4983,14 +4965,21 @@ static void UiDriver_HandleSMeter()
 			{
 				if(clip_indicate)	 	// had clipping occurred since we last visited this code?
 				{
+#ifndef PMR171_BOARD
 					UiDriver_DrawSMeter(White);					// yes - restore the S meter to a white condition
+#endif
 					clip_indicate = false;							// clear the flag that indicated that clipping had occurred
 				}
 			}
 
 			// make sure that the S meter always reads something!
+#ifdef PMR171_BOARD // legacy-guard: the main view's S-meter, as UiDriver_UpdateTopMeterA did (M1)
+            Pmr171MainView_Dbm((int)sm.dbm);
+            Pmr171MainView_SMeter((uchar)((s_count>0) ? s_count : 1));
+#else
 			UiDriver_UpdateTopMeterA((s_count>0) ? s_count : 1);
             UiDriver_DisplayDbm();
+#endif
 		}
 	}
 }
@@ -5119,7 +5108,11 @@ static void UiDriver_HandleTXMeters()
 		UiDriver_UpdateTopMeterA(swrm.fwd_pwr * 3);
 #endif
 		// show selected bottom meter value
+#ifdef PMR171_BOARD
+		(void)btm_mtr_val; (void)btm_mtr_red_level;   // legacy-guard: no lower meter (M1)
+#else
 		UiDriver_UpdateBtmMeter(btm_mtr_val, btm_mtr_red_level);   // update the meter, setting the "red" threshold
+#endif
 	}
 }
 
@@ -6672,8 +6665,12 @@ static void UiAction_ChangeLowerMeterDownOrSnap()
 void UiAction_ChangeLowerMeterUp()
 {
 	incr_wrap_uint8(&ts.tx_meter_mode,0,METER_MAX-1);
+#ifdef PMR171_BOARD
+	Pmr171MainView_SMeterScale();   // legacy-guard (M1)
+#else
 	UiDriver_DeleteMeters();
 	UiDriver_CreateMeters();	// redraw meter
+#endif
 }
 
 /**
@@ -7000,7 +6997,9 @@ void UiAction_ChangeDynamicTuning()
 
 void UiAction_ChangeDebugInfoDisplay()
 {
+#ifndef PMR171_BOARD
 	UiDriver_DebugInfo_DisplayEnable(!ts.show_debug_info);
+#endif
 }
 
 static void UiAction_ChangeFilterBW()
