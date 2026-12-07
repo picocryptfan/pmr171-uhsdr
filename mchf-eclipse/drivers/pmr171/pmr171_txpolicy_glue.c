@@ -53,6 +53,8 @@ __attribute__((noinline, used)) void Pmr171TxPolicy_RxOnlyRefuse(void)
 }
 #endif
 
+int Pmr171EepromCal_Loaded(void);   /* pmr171_eepromcal_glue.c: 1 once the stock's calibration is in our store */
+
 txp_result_t Pmr171TxPolicy_CheckTx(uint32_t dial_freq, uint8_t dmod_mode, uint8_t *pa)
 {
 #ifdef PMR171_RX_ONLY
@@ -66,8 +68,9 @@ txp_result_t Pmr171TxPolicy_CheckTx(uint32_t dial_freq, uint8_t dmod_mode, uint8
     const int known = Pmr171RfPath_Selection(dial_freq, &sel.bpf_entry, &lpf);
     sel.lpf = lpf > 7 ? TXP_LPF_NONE : lpf;
     Pmr171TxPolicy_GetSettings(&s);
-    /* an unknown board (pmr171_board) refuses every key-up: TXP_REFUSED_BOARD_UNKNOWN */
-    return txp_check_tx_board(rfp_board_known(&pmr171_board), &s, dial_freq, Pmr171TxPolicy_Mode(dmod_mode), known ? &sel : NULL, pa);
+    /* an unknown board (pmr171_board) refuses every key-up: TXP_REFUSED_BOARD_UNKNOWN; so does
+     * a calibration that never loaded (pmr171_eepromcal_glue.c): TXP_REFUSED_NO_CALIB */
+    return txp_check_tx_cal(rfp_board_known(&pmr171_board), Pmr171EepromCal_Loaded(), &s, dial_freq, Pmr171TxPolicy_Mode(dmod_mode), known ? &sel : NULL, pa);
 #endif
 }
 

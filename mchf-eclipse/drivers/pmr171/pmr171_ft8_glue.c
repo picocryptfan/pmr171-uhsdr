@@ -45,7 +45,9 @@ static uint8_t pushed_mode = 0xFFu;     /* FT8_STATE pushed when the mode change
 #ifndef PMR171_RX_ONLY
 #define FT8_TX_LEVEL 16384.0f           /* the send's peak, int16 full scale -6 dB, as USB audio at -6 dBFS */
 static struct fx_run RUN;
-static int run_port = -1;               /* the link port that started it */
+static int run_port = -1;               /* the link port that started it; -1 the panel */
+static uint8_t panel_on;                /* a run the panel started, its end not yet told */
+#define FT8_PANEL_CQ_MAX 5u             /* the panel's CQ: calls before it stops */
 static struct fx_tx *volatile tx_buf;   /* set while the samples go out (the audio interrupt reads it) */
 static volatile uint8_t tx_audio;       /* 0 off, 1 keyed for a send: silence, 2 the samples */
 static volatile uint8_t tx_done;        /* the samples are all out */
@@ -163,6 +165,8 @@ int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const 
     return OPE_RX_ONLY;
 }
 int Pmr171Ft8_TxMsg(struct oproto_msg *m) { (void)m; return false; }
+int Pmr171Ft8_PanelStop(void) { return 0; }
+const char *Pmr171Ft8_PanelEnded(void) { return NULL; }
 #else
 int Pmr171Ft8_SetStation(const uint8_t *t, uint16_t n)
 {
@@ -200,11 +204,33 @@ int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const 
     else memcpy(c.mycall, st, strlen(st));
     { char g[9]; if (Pmr171Gps_Grid(g, 4) == 4) memcpy(c.mygrid, g, 4); }   /* GPS GRID: RAM only */
     c.retries = 3;
-    c.cq_max = 0;                                   /* the watchdog bounds it */
+    c.cq_max = port < 0 ? FT8_PANEL_CQ_MAX : 0u;   /* the link's: the watchdog bounds it */
     if (fx_run_start(&RUN, &c, open_mode == 2u ? FX_FT4 : FX_FT8, action, parity, hz, text, pmr171_ft8_wd, HAL_GetTick()))
         return OPE_BAD_VALUE;
     run_port = port;
+    panel_on = port < 0;
     return 0;
+}
+
+int Pmr171Ft8_PanelStop(void)
+{
+    if (!panel_on || RUN.run == FXR_IDLE)
+        return 0;
+    fx_run_stop(&RUN, FXR_S_LINK);
+    return 1;
+}
+
+const char *Pmr171Ft8_PanelEnded(void)
+{
+    if (!panel_on || RUN.run != FXR_IDLE)
+        return NULL;
+    panel_on = 0;
+    switch (RUN.stop) {
+    case FXR_S_LINK:     return "FT8 send stopped";
+    case FXR_S_REFUSED:  return "FT8 send refused by the TX check";
+    case FXR_S_WATCHDOG: return "FT8 send stopped by the watchdog";
+    default:             return "FT8 send ended";
+    }
 }
 
 int Pmr171Ft8_TxMsg(struct oproto_msg *m)
@@ -275,7 +301,7 @@ static void send_tick(uint32_t now, int64_t utc)
         fx_run_stop(&RUN, FXR_S_MODE);
     const struct fx_run_in in = {
         .utc_ms = utc, .ms = now, .tx_on = ts.txrx_mode == TRX_MODE_TX, .pending = ts.ptt_req, .audio_done = tx_done,
-        .other = other_tx(), .link_up = (uint8_t)Pmr171Oproto_InControl(run_port), .decoding = dec_busy,
+        .other = other_tx(), .link_up = (uint8_t)(run_port < 0 || Pmr171Oproto_InControl(run_port)), .decoding = dec_busy,
         .other_tx = other_holds(),
     };
     uint32_t lead = 0;

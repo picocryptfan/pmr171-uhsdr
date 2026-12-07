@@ -27,6 +27,10 @@
 #include "mainview.h"
 #include "uikeys.h"
 #include "uimodes.h"
+#include <string.h>
+#ifndef PMR171_RX_ONLY
+#include "oproto.h"
+#endif
 #include "fx.h"
 #include "pmr171_fdv.h"
 #include <stdio.h>
@@ -279,6 +283,32 @@ static void draw_dec(void)
     dec_stats(true);
     dec_rows();
 }
+
+#ifndef PMR171_RX_ONLY
+/* The TX image's FT8 sends from the panel (ENC answers the picked line, MENU calls CQ),
+ * through the link's FT8_SEND path, so the TX policy and every protection apply. */
+#define FT_CQ_HZ 1500u   /* the audio offset of a panel CQ */
+static void ft_send(uint8_t what)
+{
+    if ((pmr171_ft8_mode != 1u && pmr171_ft8_mode != 2u) || Pmr171Js8Ui_On() || Pmr171WsprUi_On())
+    {
+        s.msg = "Sends from here: FT8 and FT4 only";
+        return;
+    }
+    uint8_t act = OPROTO_FT8_CQ;
+    uint16_t hz = FT_CQ_HZ;
+    const char *t = "";
+    if (what == UM_SEND_ANSWER)
+    {
+        if (s.sel >= ft_n) { s.msg = "Pick a line to answer first"; return; }
+        const um_ft8_line_t *l = &ft_l[ft_idx[s.sel]];
+        act = OPROTO_FT8_ANSWER, hz = l->hz, t = l->text;
+    }
+    const int e = Pmr171Ft8_Send(-1, act, s.odd, hz, (const uint8_t *)t, (uint16_t)strlen(t));
+    s.msg = e ? "Send refused: FT8 or FT4 in USB with DIG audio needed"
+              : what == UM_SEND_ANSWER ? "Answering: any key stops" : "Calling CQ: any key stops";
+}
+#endif
 
 /* ---- the FT8 screen (vFt8) ---- */
 /* FreeDV, as the mockup's vFdv: the strip, the frequency, the spectrum, the status line,
@@ -574,7 +604,10 @@ bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
         if (s.sort != sort_was) { um_ft8_order(ft_l, ft_n, s.sort, ft_idx); const um_slot_t sl = slot_now(); ft_strip(&sl); }
         ft_list();
         break;
-    default: break;   /* UM_A_MSG: a key that sends did nothing; the key line says so */
+#ifndef PMR171_RX_ONLY
+    case UM_A_SEND: ft_send(o.send); break;
+#endif
+    default: break;   /* UM_A_MSG: the key line's message */
     }
     if (s.odd != odd_was && s.home == UM_H_FT8)
         ft_tx();   /* A/B: the slot sends would use */
@@ -654,6 +687,16 @@ void Pmr171UiModes_Poll(bool home_free)
         {
             bar_on = false;
             s.msg = NULL;
+            bar_draw();
+        }
+    }
+    {
+        const char *end = Pmr171Ft8_PanelEnded();   /* the panel's FT8 run ended: why, in place of its "Calling CQ" */
+        if (end != NULL)
+        {
+            s.msg = end;
+            bar_on = true;
+            bar_ms = UK_BAR_MS;
             bar_draw();
         }
     }

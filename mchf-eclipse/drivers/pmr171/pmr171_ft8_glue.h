@@ -20,6 +20,8 @@ void Pmr171Ft8_StationText(char *out, size_t cap);                  /* "CALL GRI
 int  Pmr171Ft8_SetStation(const uint8_t *t, uint16_t n);           /* the link's FT8_STATION: 0 or an ERROR code */
 int  Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const uint8_t *t, uint16_t n);  /* FT8_SEND: 0 or a code */
 int  Pmr171Ft8_TxMsg(struct oproto_msg *m);                         /* FT8_TX now; false on a receive-only image */
+int  Pmr171Ft8_PanelStop(void);                                     /* stops the panel's run: 1 when one ran */
+const char *Pmr171Ft8_PanelEnded(void);                             /* the panel's run ended: its text, once, else NULL */
 void Pmr171Ft8_StateMsg(struct oproto_msg *m);                      /* FT8_STATE now */
 void Pmr171Ft8_Tick(void);
 struct arena *Pmr171Ft8_Arena(void);                               /* the mode arena once it is up, else NULL (SSTV claims it too) */

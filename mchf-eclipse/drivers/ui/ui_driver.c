@@ -6417,9 +6417,13 @@ static void Pmr171_StartupChecks(void)
     case PMR171_EEPROMCAL_ALREADY:  Pmr171_StartupSet(SU_EEPROM, "ok", SU_DIM); break;
     case PMR171_EEPROMCAL_IMPORTED: Pmr171_StartupSet(SU_EEPROM, "calibration read", SU_DIM); break;
     case PMR171_EEPROMCAL_NOT_RUN:  Pmr171_StartupSet(SU_EEPROM, "not read", SU_DIM); break;
-    default:                        Pmr171_StartupSet(SU_EEPROM, "calibration not read", SU_AMB); break;
+    default:                        Pmr171_StartupSet(SU_EEPROM, "not found", SU_RED); break;
     }
     for (int i = 0; i < SU_CHECKS; i++) { Pmr171_StartupRow(SU_ROW0 + 16 * i, su_label[i], su_status[i], su_clr[i]); }
+    if (!Pmr171EepromCal_Loaded())
+    {
+        Pmr171_StartupLine("No calibration found: TX off", "", SU_RED);   /* TX refused: TXP_REFUSED_NO_CALIB */
+    }
 }
 #endif
 void UiDriver_StartupScreen_LogIfProblem(bool isProblem, const char* txt)

@@ -22,12 +22,25 @@
 #define PMR171_EEPROMCAL_ALREADY      0x02 /* the setting was set: nothing read */
 #define PMR171_EEPROMCAL_NO_STORE     0x03 /* the flash store isn't working */
 #define PMR171_EEPROMCAL_STORE_FAILED 0x04 /* a flash write failed: setting left unset */
-#define PMR171_EEPROMCAL_CHECK        0x10 /* + eepromcal_status_t: short, type, in use */
+#define PMR171_EEPROMCAL_CHECK        0x10 /* + eepromcal_status_t: short, type, in use; 0x15 a value out
+                                              of range on a blank-type chip (pmr171_eepromcal_bad_id) */
 
 extern uint8_t pmr171_calib_imported;             /* EEPROM_PMR171_CALIB_IMPORTED, 0 or 1; kept
                                                      with its descriptor in ui_configuration.c */
 extern volatile uint8_t pmr171_eepromcal_result;  /* one of the above */
 extern volatile uint8_t pmr171_eepromcal_flagged; /* ids out of range: UHSDR's default kept */
+/* pmr171_eepromcal_source, for an SWD read: where the calibration in use came from */
+#define PMR171_EEPROMCAL_SRC_NONE   0x00 /* none: TX refused (TXP_REFUSED_NO_CALIB) */
+#define PMR171_EEPROMCAL_SRC_EEPROM 0x01 /* read this boot from the serial EEPROM (0x54) */
+#define PMR171_EEPROMCAL_SRC_STORE  0x02 /* our flash store, imported on an earlier boot */
+extern volatile uint8_t pmr171_eepromcal_head[8];
+extern volatile uint16_t pmr171_eepromcal_got;
+extern volatile uint8_t pmr171_eepromcal_tries;
+extern volatile uint8_t pmr171_eepromcal_source;
+extern volatile uint16_t pmr171_eepromcal_bad_id; /* the stock id out of range (result 0x15), else 0 */
+extern volatile uint8_t pmr171_eepromcal_type;    /* the type used: byte 0, or the board table's for a blank one */
+/* 1 once the calibration is in our store (imported now or before): TX needs it */
+int Pmr171EepromCal_Loaded(void);
 
 void Pmr171EepromCal_Import(void);
 /* The stock's per-band trims and TX level (EEPROM_PMR171_FWD_TRIM, _SWR_TRIM,

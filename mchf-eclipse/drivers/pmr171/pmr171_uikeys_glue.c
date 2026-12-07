@@ -14,6 +14,9 @@
 #include "pmr171_uiapps_glue.h"
 #include "pmr171_fwupdate_glue.h"
 #include "pmr171_uimodes_glue.h"
+#include "pmr171_ft8_glue.h"
+#include "pmr171_cwtext_glue.h"
+#include "pmr171_swrsweep_glue.h"
 #include "pmr171_modekey_glue.h"
 #if defined(PMR171_CAT)
 #include "pmr171_oproto_glue.h"
@@ -24,6 +27,8 @@
 #include "pmr171_menu_glue.h"
 #include "ui_menu.h"
 #include "uikeys.h"
+#include "txpolicy.h"
+#include "pmr171_txpolicy_glue.h"
 #include "pmr171_fdv.h"
 _Static_assert((int)UK_FDV_SUB == (int)PMR171_FDV_SUB && (int)UK_FDV_SQL == (int)PMR171_FDV_SQL && (int)UK_FDV_LVL == (int)PMR171_FDV_LVL, "FreeDV's panel rows");
 #include "rxpanel.h"
@@ -560,6 +565,63 @@ void Pmr171UiKeys_Uncover(void) { uncover(); }
 
 static int32_t mute_vol = -1;   /* the speaker volume AF hold muted */
 
+#ifndef PMR171_RX_ONLY
+/* DOT held: UHSDR's tune carrier at the tune power, keyed through RadioManagement_Tune and
+ * the TX switch, so the TX policy (TX range, TX lock, the calibration) and every protection
+ * apply as for PTT. Any key or a PTT press ends it, and its own 30 s limit (carrier_watch). */
+static uk_carrier_t car;   /* the carrier the DOT hold started */
+static const char *carrier(void)
+{
+    if (Pmr171Tuner_Busy())
+        return "No carrier while the tuner tunes";
+    const sws_t *w = Pmr171SwrSweep_State();
+    if (w && sws_running(w))
+        return "No carrier during an SWR sweep";
+    if (ts.tune)
+    {
+        ts.tune = RadioManagement_Tune(false);
+        return "Carrier off";
+    }
+    if (ts.txrx_mode == TRX_MODE_TX)
+        return "No carrier while sending";
+    const txp_result_t r = Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode);
+    if (r == TXP_REFUSED_NO_CALIB)
+        return UK_MSG_NO_CAL;
+    if (r != TXP_OK)
+        return txp_reason(r);
+    ts.tune = RadioManagement_Tune(true);
+    if (ts.tune && ts.txrx_mode != TRX_MODE_TX)
+    {
+        ts.tune = RadioManagement_Tune(false);   /* the TX switch refused: nothing left half on */
+        return "Carrier refused";
+    }
+    if (ts.tune)
+        uk_carrier_start(&car, Pmr171Ptt_Presses());
+    return ts.tune ? "Carrier on: any key or PTT stops it" : "Carrier refused";
+}
+
+/* The DOT hold's carrier ends at any key (taken as the stop), a PTT press or 30 s; the panel's
+ * FT8 run at any key. True when it ended one. */
+static bool tx_watch(uint32_t dt, bool key)
+{
+    const int why = uk_carrier_tick(&car, dt, Pmr171Ptt_Presses(), key, ts.tune != 0);
+    if (why != UK_CAR_KEEP && why != UK_CAR_GONE)
+    {
+        ts.tune = RadioManagement_Tune(false);
+        if (why == UK_CAR_PTT)
+            ts.ptt_req = false;   /* the press was the stop: no key-up after it */
+        st.msg = why == UK_CAR_TIME ? "Carrier off: 30 s limit" : "Carrier off";
+        return true;
+    }
+    if (key && Pmr171Ft8_PanelStop())
+    {
+        st.msg = "FT8 send stopped";
+        return true;
+    }
+    return false;
+}
+#endif
+
 static void apply(unsigned key, uint8_t kind, int arg)
 {
     st.asleep = ts.lcd_blanking_flag;
@@ -577,8 +639,10 @@ static void apply(unsigned key, uint8_t kind, int arg)
         uncover();
     else if (o.closed == 2)
         UiDriver_FrequencyUpdateLOandDisplay(true);
+#ifdef PMR171_RX_ONLY
     if (o.tx)
-        return;   /* nothing sends in this image: the key line says so */
+        return;   /* nothing sends in the receive-only image: the key line says so */
+#endif
     switch (o.act)
     {
     case UK_A_TUNE:   /* ◀ ▶: one step, as the stock; the knob tunes through UHSDR's own dial path */
@@ -621,6 +685,10 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_METER:       Pmr171MainView_NextMeter(); break;
     case UK_A_TUNER:       st.msg = Pmr171Tuner_Key(0); break;   /* TUNE: the tuner on or off, or stops a tune */
     case UK_A_TUNE_TX:     st.msg = Pmr171Tuner_Key(1); break;   /* long TUNE: a tune (the stock's), or stops one */
+#ifndef PMR171_RX_ONLY
+    case UK_A_CARRIER:     st.msg = carrier(); break;   /* long DOT: the carrier on, or off */
+    case UK_A_AUTOCALL:    st.msg = "Auto-call: no texts stored yet"; break;   /* long 1-4: nothing to send until the texts are built */
+#endif
     case UK_A_SCAN:        Pmr171ChanUi_KeyEvent(KEYS_EV_LONG, o.arg > 0 ? KEY_RIGHT : KEY_LEFT); break;   /* the scan engine (chanui) */
     case UK_A_MUTE:
         if (o.arg) { mute_vol = Pmr171Cat_RxGet(RXP_SVOL); Pmr171Cat_RxSet(RXP_SVOL, 0); st.msg = "Muted: hold AF"; }
@@ -649,9 +717,14 @@ void Pmr171UiKeys_Poll(void)
 {
     init_once();
     const uint32_t now = HAL_GetTick();
-    uk_tick(&st, now - last_tick);
+    const uint32_t dt = now - last_tick;
+    uk_tick(&st, dt);
     last_tick = now;
+#ifndef PMR171_RX_ONLY
+    bool pressed = tx_watch(dt, false);
+#else
     bool pressed = false;
+#endif
     while (qt != qh)
     {
         const unsigned k = q[qt].key;
@@ -660,6 +733,13 @@ void Pmr171UiKeys_Poll(void)
         const int a = q[qt].arg;
         const bool from_link = q[qt].link != 0;
         qt = (uint8_t)((qt + 1u) & 7u);
+#ifndef PMR171_RX_ONLY
+        if (tx_watch(0u, true))
+        {
+            pressed = true;
+            continue;   /* the key was the stop */
+        }
+#endif
         if (from_link && Pmr171Update_Up())
             continue;   /* a link's key queued before the update's question came up: dropped */
         if (Pmr171Update_Key(k, l, a))

@@ -588,6 +588,10 @@ bool RadioManagement_Tune(bool tune)
             // to our temporarily changed level
 
             retval = (ts.txrx_mode == TRX_MODE_TX);
+            if (retval == false && ts.tune_power_level != PA_LEVEL_TUNE_KEEP_CURRENT)
+            {
+                ts.power_level = ts.power_temp;   // the TX switch refused the tune: the user's level back
+            }
 #endif
         }
         else
