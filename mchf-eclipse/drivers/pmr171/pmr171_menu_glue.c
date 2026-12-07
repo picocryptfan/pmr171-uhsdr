@@ -119,8 +119,9 @@ static const char *mode_item(unsigned ctl, int dir, char *options)
 
 _Static_assert(UK_MENU_MNOTCH - UK_MENU_ANOTCH == DSPCTL_I_MNOTCH && UK_MENU_PEAK - UK_MENU_ANOTCH == DSPCTL_I_PEAK
                && UK_MENU_NR - UK_MENU_ANOTCH == DSPCTL_I_NR, "dspctl rows in uk_menu_item order");
-_Static_assert(DSP_SWITCH_NR == DSPCTL_NR && DSP_SWITCH_NOTCH == DSPCTL_NOTCH && DSP_SWITCH_NR_AND_NOTCH == DSPCTL_NR_NOTCH
-               && DSP_SWITCH_NOTCH_MANUAL == DSPCTL_MNOTCH && DSP_SWITCH_PEAK_FILTER == DSPCTL_PEAK, "dspctl states as UHSDR's");
+_Static_assert((int)DSP_SWITCH_NR == (int)DSPCTL_NR && (int)DSP_SWITCH_NOTCH == (int)DSPCTL_NOTCH
+               && (int)DSP_SWITCH_NR_AND_NOTCH == (int)DSPCTL_NR_NOTCH && (int)DSP_SWITCH_NOTCH_MANUAL == (int)DSPCTL_MNOTCH
+               && (int)DSP_SWITCH_PEAK_FILTER == (int)DSPCTL_PEAK, "dspctl states as UHSDR's");
 
 static bool dsp_state(unsigned ctl) { return ctl >= UK_MENU_ANOTCH && ctl <= UK_MENU_NR; }
 
