@@ -7194,7 +7194,6 @@ static void UiAction_ToggleTuneMode()
 }
 #endif
 
-#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_PlayKeyerBtnN(int8_t n)
 {
 	uint8_t* pmacro;
@@ -7258,30 +7257,22 @@ static void UiAction_PlayKeyerBtnN(int8_t n)
 	}
 	UiDriver_CreateFunctionButtons( false );
 }
-#endif
 
-#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_PlayKeyerBtn1()
 {
 	UiAction_PlayKeyerBtnN(KEYER_BUTTON_1);
 }
-#endif
 
-#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_PlayKeyerBtn2()
 {
 	UiAction_PlayKeyerBtnN(KEYER_BUTTON_2);
 }
-#endif
 
-#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_PlayKeyerBtn3()
 {
 	UiAction_PlayKeyerBtnN(KEYER_BUTTON_3);
 }
-#endif
 
-#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_RecordKeyerBtnN(int8_t n)
 {
 	if (ts.keyer_mode.button_recording == KEYER_BUTTON_NONE
@@ -7300,28 +7291,21 @@ static void UiAction_RecordKeyerBtnN(int8_t n)
 		UiDriver_CreateFunctionButtons(false);
 	}
 }
-#endif
 
-#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_RecordKeyerBtn1()
 {
 	UiAction_RecordKeyerBtnN(KEYER_BUTTON_1);
 }
-#endif
 
-#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_RecordKeyerBtn2()
 {
 	UiAction_RecordKeyerBtnN(KEYER_BUTTON_2);
 }
-#endif
 
-#if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_RecordKeyerBtn3()
 {
 	UiAction_RecordKeyerBtnN(KEYER_BUTTON_3);
 }
-#endif
 
 #if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ToggleBufferedTXMode()
