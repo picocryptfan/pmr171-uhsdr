@@ -48,6 +48,8 @@ static char s_last[16];
 static uint16_t step_end, s_start;   /* the step's text end and the S label's first x on screen: each clears only its own old pixels */
 static uint16_t s_last_col;
 static bool hidden;   /* Pmr171MainView_Hide: an apps screen covers the main view */
+static bool tx_meter; /* Pmr171MainView_MeterMode: the bar shows forward power (transmit) */
+#define TX_FULL_W 25u   /* the power scale, 0-25 W in every PA range, as the stock (the owner, 7 Dec 2026) */
 static bool popup;    /* Pmr171MainView_Popup: a popup is up; hidden too, but its key bar draws */
 static uint8_t meter, s_count;   /* the VFO line's right (vfoLine): 0 S units, 1 dBm, 2 supply */
 static int16_t s_dbm = -127;
@@ -253,6 +255,22 @@ void Pmr171MainView_SMeterScale(void)
     if (m == NULL) { return; }
     const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y;
     UiLcdHy28_DrawFullRect(m->smeter.x, y, m->smeter.h, m->smeter.w, Black);
+    if (tx_meter)   /* smeter-fix: on transmit the bar is forward power in watts, red */
+    {
+        Pmr171Font_Print(m->smeter.x, text_top(y, m->smeter.h, 21, MV_F_SCALE), "W", C(red), Black, MV_F_SCALE);
+        const uint16_t ty = text_top(y, m->smeter.h, 11, MV_F_SCALE);
+        for (unsigned wv = 0; wv <= TX_FULL_W; wv += 5)
+        {
+            char t[4];
+            snprintf(t, sizeof t, "%u", wv);
+            const uint16_t xx = x0 + (uint16_t)(mv_txpower_milli(wv * 1000u, TX_FULL_W) * w / 1000u);
+            const uint16_t tw = Pmr171Font_Width(t, MV_F_SCALE);
+            Pmr171Font_Print(xx + tw > 320 ? 320 - tw : (xx > tw / 2 ? xx - tw / 2 : xx), ty, t, C(dim), Black, MV_F_SCALE);
+            UiLcdHy28_DrawFullRect(xx > 319 ? 319 : xx, y + 13, 1, 1, C(faint));
+        }
+        Pmr171MainView_TxPower(0.0f);
+        return;
+    }
     Pmr171Font_Print(m->smeter.x, text_top(y, m->smeter.h, 21, MV_F_SCALE), "S", C(dim), Black, MV_F_SCALE);   /* baseline 48, the frequency's */
     const uint16_t ly = text_top(y, m->smeter.h, 11, MV_F_SCALE);   /* the font's ascent 13 is over 11, so the cell sits at the band's top: baseline y + 13 (row 40), the digits end on y + 12 */
     int last_end = -1;
@@ -303,10 +321,29 @@ static void vfo_right(void)
     s_start = Pmr171Font_PrintRight(r, sy, s, c, Black, MV_F_VFOB);   /* its own box: never over the step */
 }
 
+/* smeter-fix: RX gets the S-meter, TX the power meter in the same bar, switched at the RX/TX change */
+void Pmr171MainView_MeterMode(bool tx)
+{
+    tx_meter = tx;   /* kept while hidden: the main view's next scale draws by it */
+    Pmr171MainView_SMeterScale();
+}
+
+void Pmr171MainView_TxPower(float watts)
+{
+    if (hidden || !tx_meter) return;
+    const mv_layout_t* m = Pmr171MainView_Layout();
+    if (m == NULL) { return; }
+    const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y + 14;
+    const unsigned mw = watts <= 0.0f ? 0u : watts >= 100.0f ? 100000u : (unsigned)(watts * 1000.0f);
+    const uint16_t all = (uint16_t)(mv_txpower_milli(mw, TX_FULL_W) * w / 1000u);
+    if (all) { UiLcdHy28_DrawFullRect(x0, y, 6, all, C(red)); }
+    if (w > all) { UiLcdHy28_DrawFullRect(x0 + all, y, 6, w - all, C(faint)); }
+}
+
 void Pmr171MainView_SMeter(uint8_t count)
 {
     s_count = count;   /* kept while hidden: the linked view reads it */
-    if (hidden) return;
+    if (hidden || tx_meter) return;
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL) { return; }
     const uint16_t x0 = m->smeter.x + 8, w = m->smeter.w - 8, y = m->smeter.y + 14;

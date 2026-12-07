@@ -3180,6 +3180,9 @@ static void UiDriver_TxRxUiSwitch(enum TRX_States_t state)
 		if(state == TRX_STATE_RX_TO_TX)
 		{
 
+#ifdef PMR171_BOARD
+			Pmr171MainView_MeterMode(true);   // smeter-fix: the bar shows forward power
+#endif
 			UiDriver_DeleteSMeterLabels();
 			UiDriver_DrawPowerMeterLabels();
 
@@ -3219,6 +3222,9 @@ static void UiDriver_TxRxUiSwitch(enum TRX_States_t state)
 		else if (state == TRX_STATE_TX_TO_RX)
 		{
 
+#ifdef PMR171_BOARD
+			Pmr171MainView_MeterMode(false);   // smeter-fix: the bar shows the S-meter again
+#endif
 			UiDriver_DeleteSMeterLabels();
 			UiDriver_DrawSMeterLabels();
 			if((ts.flags1 & FLAGS1_TX_AUTOSWITCH_UI_DISABLE) == false)                // If auto-switch on TX/RX is enabled
@@ -5099,7 +5105,11 @@ static void UiDriver_HandleTXMeters()
 		}
 
 		// calculate and display RF power reading
+#ifdef PMR171_BOARD
+		Pmr171MainView_TxPower(swrm.fwd_pwr);   // smeter-fix: watts, red, in the S-meter's bar
+#else
 		UiDriver_UpdateTopMeterA(swrm.fwd_pwr * 3);
+#endif
 		// show selected bottom meter value
 		UiDriver_UpdateBtmMeter(btm_mtr_val, btm_mtr_red_level);   // update the meter, setting the "red" threshold
 	}
