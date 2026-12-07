@@ -51,6 +51,7 @@
 #include "pmr171_cwtext_glue.h"
 #include "pmr171_koch_glue.h"
 #include "pmr171_lmsnr.h"
+#include "dspctl.h"
 #include "pmr171_notch.h"
 #include "pmr171_afx.h"
 #include "pmr171_nb.h"
@@ -1405,6 +1406,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &on, 0, options, &clr);
         if (var_change)
         {
+            if (on) { ts.dsp.nb_setting = dspctl_nb_on_level(ts.dsp.nb_setting); }   // pmr171: on at level 0 it blanks nothing
             ts.dsp.active = on ? (ts.dsp.active | DSP_NB_ENABLE) : (ts.dsp.active & ~DSP_NB_ENABLE);   // the main view reads it
         }
         break;

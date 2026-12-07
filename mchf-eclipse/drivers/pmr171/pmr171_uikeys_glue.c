@@ -432,11 +432,12 @@ static void panel_load(void)
 }
 
 /* A value changed: applied as CAT applies it; a row with nothing behind it is stored only. */
-static void panel_set(unsigned i)
+/* Returns true when other rows may have changed with it (the DSP states, NB on): redraw them all. */
+static bool panel_set(unsigned i)
 {
     const uk_panel_t* p = uk_panel(st.panel);
     if (p == NULL || i >= p->nrows)
-        return;
+        return false;
     const uk_row_t* r = &p->row[i];
     if (r->src == UK_SRC_RX)
         Pmr171Cat_RxSet(r->ctl, st.val[st.panel][i]);
@@ -452,7 +453,13 @@ static void panel_set(unsigned i)
     {
         Pmr171Menu_ModeSet(r->ctl, st.val[st.panel][i]);
         st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Menu_ModeGet(r->ctl), 0);   /* what UHSDR took */
+        if (r->ctl == UK_MENU_NB_ON || r->ctl >= UK_MENU_ANOTCH)
+        {
+            panel_load();
+            return true;
+        }
     }
+    return false;
 }
 
 /* The band list or the Modes list, as the mockup's drawPop for a list. At most
@@ -587,7 +594,15 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_SET_FREQ: case UK_A_SET_BAND: band_to(o.hz); break;
     case UK_A_LIST_ROW: draw_list(); break;
     case UK_A_PANEL_ROW: draw_panel(-1); break;
-    case UK_A_PANEL_SET: panel_set((unsigned)o.arg); draw_panel((int)o.arg); break;
+    case UK_A_PANEL_SET: draw_panel(panel_set((unsigned)o.arg) ? -1 : (int)o.arg); break;
+    case UK_A_NR:          /* NR key: NR on or off, the auto notch kept (none in FM) */
+        Pmr171Menu_ModeSet(UK_MENU_NR, !Pmr171Menu_ModeGet(UK_MENU_NR));
+        st.msg = Pmr171Menu_ModeGet(UK_MENU_NR) ? "NR on" : "NR off";
+        break;
+    case UK_A_NR_OFF:      /* long DSP: NR and the notches off */
+        Pmr171Menu_ModeSet(UK_MENU_DSP_MODE, 0);   /* DSP_SWITCH_OFF */
+        st.msg = "DSP off";
+        break;
     case UK_A_PANEL:
         if (st.panel == UK_P_BAND || st.panel == UK_P_MODES) { list_drawn = -1; draw_list(); }   /* opened: the whole list */
         else if (uk_panel(st.panel)) { list_drawn = -1; panel_load(); draw_panel(-1); }
