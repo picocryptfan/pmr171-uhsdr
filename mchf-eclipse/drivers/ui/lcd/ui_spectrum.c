@@ -1899,9 +1899,8 @@ void UiSpectrum_CalculateDisplayFilterBW(float32_t* width_pixel_, float32_t* lef
  */
 void UiSpectrum_DisplayFilterBW()
 {
-#ifdef PMR171_BOARD
-    if (Pmr171MainView_Active()) { return; }   // drawSpec marks the passband in the trace, no bar
-#endif
+#ifdef PMR171_BOARD   // legacy-draws (D7): drawSpec marks the passband in the trace, no bar
+#else
 
     if((ts.menu_mode == 0) && (ts.VirtualKeysShown_flag == 0))
     {// bail out if in menu mode
@@ -1920,6 +1919,7 @@ void UiSpectrum_DisplayFilterBW()
         // draw line
         UiLcdHy28_DrawStraightLineDouble(((float32_t)slayout.graticule.x + roundf(left_filter_border_pos)), pos_bw_y, roundf(width_pixel), LCD_DIR_HORIZONTAL, clr);
     }
+#endif
 }
 
 /**
@@ -1961,7 +1961,8 @@ static void UiSpectrum_DrawFrequencyBar()
         shown_y = y;
         return;
     }
-#endif
+    // legacy-draws (D7): off the main view, no kHz bar
+#else
 
     if (ts.spectrum_freqscale_colour != SPEC_BLACK)     // don't bother updating frequency scale if it is black (invisible)!
     {
@@ -2052,6 +2053,7 @@ static void UiSpectrum_DrawFrequencyBar()
             }
         }
     }
+#endif
 }
 
 
@@ -2141,9 +2143,9 @@ void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint1
 //void ui_spectrum_init_cw_snap_display (bool visible)
 void UiSpectrum_InitCwSnapDisplay (bool visible)
 {
-#ifdef PMR171_BOARD
-	if (!Pmr171UiModes_LegacyFree()) { return; }   /* its box lies over our main view and screens (screen-fixes) */
-#endif
+#ifdef PMR171_BOARD   // legacy-draws (D7): no CW snap box over the main view and screens
+    (void)visible;
+#else
 	int color = Green;
 	if(!visible)
 	{
@@ -2183,10 +2185,14 @@ void UiSpectrum_InitCwSnapDisplay (bool visible)
             8,
             LCD_DIR_VERTICAL,
             color);
+#endif
 }
 
 void UiSpectrum_CwSnapDisplay (float32_t delta)
 {
+#ifdef PMR171_BOARD   // legacy-draws (D7): no CW snap marker over the main view and screens
+    (void)delta;
+#else
 #define max_delta 140.0
 #define divider 5.0
 #define alpha 0.7
@@ -2234,6 +2240,7 @@ void UiSpectrum_CwSnapDisplay (float32_t delta)
 #endif
 		old_delta_p = delta_p;
 	}
+#endif
 }
 
 
