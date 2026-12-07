@@ -1068,7 +1068,7 @@ void UiDriver_DrawFButtonLabel(uint8_t button_num, const char* label, uint32_t l
 }
 
 void UiDriver_EncoderDisplay(const uint8_t row, const uint8_t column, const char *label, bool encoder_active,
-		const char temp[5], uint32_t color)
+		const char *temp, uint32_t color)
 {
 #ifdef PMR171_BOARD
 	if (Pmr171MainView_Encoder(row, column, label, encoder_active, temp)) { return; }   // no encoder boxes in the main view
