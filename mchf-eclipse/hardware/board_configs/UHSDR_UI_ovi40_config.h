@@ -43,7 +43,9 @@
 #endif // STM32H7
 
 #define USE_TWO_CHANNEL_AUDIO
+#ifndef PMR171_BOARD // legacy-guard: no HMC1023 on the PMR-171 (H2)
 #define USE_HMC1023
+#endif
 
 #if defined(STM32F7)
     #ifndef TRX_NAME
