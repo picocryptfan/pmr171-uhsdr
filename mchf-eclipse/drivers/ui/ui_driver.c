@@ -19,6 +19,7 @@
 #include "uhsdr_board.h"
 #ifdef PMR171_BOARD
 #include "pmr171_mainview_glue.h"
+#include "pmr171_uiapps_glue.h"
 #include "pmr171_uimodes_glue.h"
 #include "pmr171_version.h"
 #endif
@@ -8107,7 +8108,7 @@ void UiDriver_TaskHandler_MainTasks()
 					char str[20];
 					snprintf(str,20,"%2u:%02u:%02u",sTime.Hours,sTime.Minutes,sTime.Seconds);
 #ifdef PMR171_BOARD
-					Pmr171MainView_Clock(sTime.Hours, sTime.Minutes);
+					{ uint8_t lh = sTime.Hours, lm = sTime.Minutes; Pmr171UiApps_LocalTime(&lh, &lm); Pmr171MainView_Clock(lh, lm); }   /* the time zone row's local time */
 #else
 					UiLcdHy28_PrintText(ts.Layout->RTC_IND.x, ts.Layout->RTC_IND.y, str, White, Black, 0);
 #endif

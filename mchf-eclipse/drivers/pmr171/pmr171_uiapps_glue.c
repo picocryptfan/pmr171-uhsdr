@@ -310,6 +310,8 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_VOX:       return pmr171_vox_en;
     case ST_R_VOX_LEVEL: return pmr171_vox_threshold;
     case ST_R_CLOCK:     return pmr171_clock_src;
+    case ST_R_TZ:        return pmr171_tz;
+    case ST_R_METER:     return pmr171_meter;
     case ST_R_CW_SPEED:      return ts.cw_keyer_speed;
     case ST_R_CW_KEYER_MODE: return ts.cw_keyer_mode;
     case ST_R_CW_WEIGHT:     return ts.cw_keyer_weight;
@@ -545,6 +547,8 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         pmr171_clock_src = (uint8_t)v;
         pmr171_gps_clock = v == 0 ? 1 : 0;
         break;
+    case ST_R_TZ:        pmr171_tz = v; break;   /* the clock shown only: the RTC, GPS, FT8 and logs keep UTC */
+    case ST_R_METER:     pmr171_meter = (uint8_t)v; break;          /* the main view draws it when shown again */
     default:             return 1;
     }
     return 0;
@@ -1574,4 +1578,9 @@ void Pmr171UiApps_Poll(bool home_free)
             if (s.view == UA_V_LINKED) cover(); else home();
         }
     }
+}
+
+void Pmr171UiApps_LocalTime(uint8_t* h, uint8_t* m)
+{
+    st_local_hm(pmr171_tz, h, m);
 }

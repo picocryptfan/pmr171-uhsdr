@@ -49,7 +49,9 @@ static uint16_t step_end, s_start;   /* the step's text end and the S label's fi
 static uint16_t s_last_col;
 static bool hidden;   /* Pmr171MainView_Hide: an apps screen covers the main view */
 static bool popup;    /* Pmr171MainView_Popup: a popup is up; hidden too, but its key bar draws */
-static uint8_t meter, s_count;   /* the VFO line's right (vfoLine): 0 S units, 1 dBm, 2 supply */
+extern uint8_t pmr171_meter;   /* settings-finish: the meter choice is the saved setting (EEPROM_PMR171_METER) */
+#define meter pmr171_meter
+static uint8_t s_count;   /* the VFO line's right (vfoLine): 0 S units, 1 dBm, 2 supply */
 static int16_t s_dbm = -127;
 static void vfo_left(void);
 static struct { char label[8]; char value[8]; bool active; } enc[2][3];   /* UHSDR's encoder values, for ui-keys' panels */
