@@ -2,7 +2,7 @@
  * PMR-171: what the About screen reads. The calibration's state is read here, in one place, so a change to
  * the import (pmr171_eepromcal_glue.c) changes only Pmr171About_Cal. */
 #include "uhsdr_board.h"
-#include "uhsdr_mcu.h"
+#include "stm32h7xx_hal.h"   /* HAL_GetUIDw0-2: the MCU's 96-bit id */
 #include "pmr171_eepromcal_glue.h"
 #include "pmr171_about_glue.h"
 #include "uiapps.h"
@@ -23,8 +23,7 @@ uint8_t Pmr171About_Cal(void)
 
 void Pmr171About_Uid(uint32_t w[3])
 {
-    const volatile uint32_t *u = (const volatile uint32_t *)STM32_UUID;
-    w[0] = u[0];
-    w[1] = u[1];
-    w[2] = u[2];
+    w[0] = HAL_GetUIDw0();
+    w[1] = HAL_GetUIDw1();
+    w[2] = HAL_GetUIDw2();
 }
