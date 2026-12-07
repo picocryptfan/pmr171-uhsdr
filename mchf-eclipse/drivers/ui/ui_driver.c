@@ -317,6 +317,7 @@ ui_driver_mode_t ui_driver_state = { .dmod_mode = 255, .digital_mode = 255 }; //
 bool filter_path_change = false;
 
 // check if touched point is within rectangle of valid action
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 bool UiDriver_CheckTouchRegion(const UiArea_t* tr_p)
 {
 	return ((ts.tp->hr_x <= (tr_p->x+tr_p->w)) &&
@@ -325,6 +326,7 @@ bool UiDriver_CheckTouchRegion(const UiArea_t* tr_p)
 				(ts.tp->hr_y >= (tr_p->y));
 
 }
+#endif
 
 
 int32_t change_and_limit_int(volatile int32_t val, int32_t change, int32_t min, int32_t max)
@@ -396,10 +398,12 @@ void decr_wrap_uint16(volatile uint16_t* ptr, uint16_t min, uint16_t max )
 	*ptr = (change_and_wrap_uint(*ptr,-1,min,max))&0xff;
 }
 
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 bool is_touchscreen_pressed()
 {
 	return (ts.tp->state == TP_DATASETS_VALID);	// touchscreen data available
 }
+#endif
 
 bool is_vfo_b()
 {
@@ -478,6 +482,7 @@ typedef struct
  * @brief find the matching region in a list of region and associated function
  * @returns: true, if a match for the touch coordinates region was found.
  */
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 bool UiDriver_ProcessTouchActions(const touchaction_list_descr_t* tld, bool is_long_press)
 {
 	bool retval = false;
@@ -508,6 +513,7 @@ bool UiDriver_ProcessTouchActions(const touchaction_list_descr_t* tld, bool is_l
 	}
 	return retval;
 }
+#endif
 
 /*
  * @brief find the matching keycode in a list of keycodes and associated functions
@@ -5976,6 +5982,7 @@ static void DrawCross(int16_t* coord,uint16_t color)
 #define ARM_MATH_MATRIX_CHECK
 #define Touch_ShowTestscreen
 
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 static void UiDriver_TouchscreenCalibrationRun()
 {
     UiLcdHy28_TouchscreenReadCoordinates();
@@ -6067,6 +6074,7 @@ static void UiDriver_TouchscreenCalibrationRun()
         ts.tp->cal[m+3]=mDEF[m]*65536;
     }
 }
+#endif
 
 static bool UiDriver_TouchscreenCalibration()
 {
@@ -6153,7 +6161,9 @@ static bool UiDriver_TouchscreenCalibration()
 	    UiLcdHy28_PrintTextCentered(2,100,MAX_X-4,"Wait one moment please...",Yellow,clr_bg,0);
 	    HAL_Delay(1000);
 
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 	    UiDriver_TouchscreenCalibrationRun();
+#endif
 
 	    UiLcdHy28_LcdClear(clr_bg);
 
@@ -6914,6 +6924,7 @@ static void UiDriver_DrawGraticule_Rect(bool show)
 /*
  * Special actions for long pressed spectrum/waterfall area
  */
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 void UiAction_CheckSpectrumTouchActions()
 {
 	//UiArea_t* ScGRAT_area=UiSpectrum_GetSpectrumGraticule();	//fetch the current scope graticule area pointer
@@ -6972,6 +6983,7 @@ void UiAction_ChangeFrequencyByTouch()
 		UiDriver_FrequencyUpdateLOandDisplay(true);
 	}
 }
+#endif
 
 void UiAction_ChangeDigitalMode()
 {
@@ -7429,6 +7441,7 @@ static void UiAction_StepPlusHold()
 	}
 }
 
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 static bool UiDriver_Process_WFscope_RatioChange()
 {
 	bool TouchProcessed=false;
@@ -7530,10 +7543,13 @@ static void UiDriver_HandleTouchScreenLongPress(bool is_long_press)
 {
     UiDriver_HandleTouchScreen(true);
 }
+#endif
 
 static const keyaction_descr_t keyactions_normal[] =
 {
+#ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 		{ TOUCHSCREEN_ACTIVE, 	UiDriver_HandleTouchScreenShortPress,       UiDriver_HandleTouchScreenLongPress },
+#endif
 		{ BUTTON_F1_PRESSED, 	UiAction_ToggleMenuMode, 					UiAction_SaveConfigurationToMemory },
 		{ BUTTON_F2_PRESSED, 	UiAction_ChangeLowerMeterDownOrSnap, 		UiAction_ChangeLowerMeterUp },
 		{ BUTTON_F3_PRESSED, 	UiAction_ToggleSplitModeOrToggleMemMode, 	UiAction_ToggleVfoMem },
