@@ -55,7 +55,7 @@ void Pmr171PttPin_Init(void)
     row = r;
 }
 
-bool Pmr171PttPin_Held(pttpin_line_t line)
+_Bool Pmr171PttPin_Held(pttpin_line_t line)
 {
     if (row == NULL)
         return false;                        /* an unset pin reads 0, which would be "held" */
