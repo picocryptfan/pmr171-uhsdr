@@ -464,8 +464,6 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_CWD_SNAP:  return cw_decoder_config.snap_enable;
     case ST_R_CWD_LED:   return cw_decoder_config.show_CW_LED;
     case ST_R_TX_FILTER: return ts.tx_filter;
-    case ST_R_TCXO:      return df.temp_enabled & TCXO_MODE_MASK;
-    case ST_R_TCXO_UNIT: return (df.temp_enabled & TCXO_UNIT_MASK) != 0;
     case ST_R_LOWV_ON:   return (ts.low_power_config & LOW_POWER_ENABLE_MASK) == LOW_POWER_ENABLE;
     case ST_R_LOWV_AT:   return (ts.low_power_config & LOW_POWER_THRESHOLD_MASK) + LOW_POWER_THRESHOLD_OFFSET;   /* 0.1 V */
     case ST_R_MODEL_ASK: return pmr171_model_ask;
@@ -941,8 +939,6 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_CWD_SNAP:  cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x10u) | (v ? 0x10u : 0)); break;   /* bit 4 */
     case ST_R_CWD_LED:   cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x20u) | (v ? 0x20u : 0)); break;   /* bit 5 */
     case ST_R_TX_FILTER: ts.tx_filter = (uint8_t)v; AudioDriver_SetProcessingChain(ts.dmod_mode, false); break;   /* TxProcessor_Set, as UHSDR's menu did */
-    case ST_R_TCXO:      df.temp_enabled = (uint8_t)((df.temp_enabled & ~TCXO_MODE_MASK) | ((uint32_t)v & TCXO_MODE_MASK)); break;
-    case ST_R_TCXO_UNIT: df.temp_enabled = (uint8_t)((df.temp_enabled & ~TCXO_UNIT_MASK) | (v ? TCXO_UNIT_F : TCXO_UNIT_C)); break;
     case ST_R_LOWV_ON:   /* LOW_POWER_CONFIG: its enable bit alone */
         if (v) ts.low_power_config |= LOW_POWER_ENABLE; else ts.low_power_config &= (uint8_t)~LOW_POWER_ENABLE;
         break;
