@@ -1609,13 +1609,24 @@ static bool ft8_open(void)
     ua_ft8_begin(&ft8t, m, hz, df.tune_new);
     return true;
 }
-/* FT8 ends at the apps (MENU held) or a mode change; while sending or tuning, after it */
+/* The TEXT tile (app-text): the last text mode heard (CW, RTTY or PSK31; CW when none) and its text screen,
+ * the dial kept; put back as FT8's is (ft8_back) */
+static uint8_t last_text = UK_MD_CW;
+static bool text_open(void)
+{
+    const unsigned m = Pmr171ModeKey_Now(), to = ua_text_mode(last_text);
+    if (!Pmr171ModeKey_Set(to))
+        return false;   /* sending or tuning */
+    ua_text_begin(&ft8t, to, m, df.tune_new);
+    return true;
+}
+/* FT8 (or TEXT's mode) ends at the apps (MENU held) or a mode change; while sending or tuning, after it */
 static void ft8_back(bool apps)
 {
     if (!ft8t.on || ts.tune || ts.txrx_mode != TRX_MODE_RX)
         return;
     const unsigned now = Pmr171ModeKey_Now();
-    if (!apps && now == UK_MD_FT8)
+    if (!apps && now == ft8t.to)
         return;
     unsigned m;
     uint32_t hz;
@@ -1711,6 +1722,16 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         }
         home();
         return false;
+    case UA_A_TEXT:   /* the TEXT tile: the last text mode; the modes glue opens its text screen */
+        if (!text_open())
+        {
+            s.view = UA_V_APPS;
+            s.msg = "Not while sending or tuning";
+            draw();
+            break;
+        }
+        home();
+        return false;
     case UA_A_UHSDR_MENU:
         home();
         UiDriver_Pmr171Action(P171_UA_MENU);
@@ -1750,6 +1771,11 @@ void Pmr171UiApps_Poll(bool home_free)
 {
     init_once();
     ft8_back(up);
+    {
+        const unsigned m = Pmr171ModeKey_Now();
+        if (ua_text_mode(m) == m)
+            last_text = (uint8_t)m;   /* the TEXT tile's mode */
+    }
     Pmr171Update_Poll();   /* the confirm's 30 s */
     const uint32_t now = HAL_GetTick(), dt = now - last_ms;
     last_ms = now;
