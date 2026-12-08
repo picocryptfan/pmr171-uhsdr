@@ -20,4 +20,7 @@ void Pmr171Lights_Tick(void);
 void Pmr171Lights_Poll(void);
 /* PG12 (the fan) as an output, low: from main() right after the GPIO set-up */
 void Pmr171Lights_Early(void);
+/* The start-up row found the PA's NTC failed: the fan's failed-sensor rule from now on
+ * (until a reading comes), before the start-up screen's hold (legacy-temp-2). */
+void Pmr171Lights_StartupFailed(void);
 #endif
