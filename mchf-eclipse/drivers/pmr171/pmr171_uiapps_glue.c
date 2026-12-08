@@ -254,7 +254,7 @@ static void clock_draw_if(bool force)
         r -= cw + 7;
         rect(r, 0, 7, 16, bg);
     }
-    box11(r - vw, vw, v, warn ? vc : col(c->dim), bg);
+    box11(r - vw, vw, v, vc, bg);   /* the volts in their level's colour (battery-colour) */
     memcpy(clock_shown, now, sizeof clock_shown);
 }
 

@@ -53,6 +53,7 @@ static bool keybar_on = true;
 static pmr171_mv_scope_t scope = { Black, White, White, Black, Grey, White, Red };
 static char volts[8] = "";
 static uint16_t volts_col = White;
+static mv_bat_t volts_level = MV_BAT_NONE;   /* battery-colour: the reading's green, yellow or red */
 static int8_t clk_h = -1, clk_m = -1, clk_s = -1;
 static uint16_t step_ul_x;
 static char s_last[16];
@@ -216,7 +217,7 @@ static uint16_t strip_right(const mv_layout_t* m, uint16_t y, uint16_t fh)
     const uint16_t wd = 3 * dw + Pmr171Font_Width(". V", MV_F_TOPS), wn = Pmr171Font_Width("--.- V", MV_F_TOPS);
     const uint16_t w = wd > wn ? wd : wn;   /* digits, or "--.- V" with no reading */
     rx -= w;
-    box_text(rx, w, y, fh, t, warn ? vc : C(dim), sb, &volts_lw);
+    box_text(rx, w, y, fh, t, vc, sb, &volts_lw);   /* green, yellow or red (battery-colour) */
     const int ti = Pmr171Tuner_Icon();   /* the stock's T: off dim grey, on white, matched green, a failed tune grey */
     tun_drawn = ti;
     if (ti != 0)
@@ -251,8 +252,8 @@ void Pmr171MainView_VoltsText(char* out, size_t n, bool* warn, uint16_t* colour)
     const char* d = strchr(v, '.');
     const int k = d != NULL && strlen(d) > 2 ? (int)(d - v) + 2 : (int)strlen(v);   /* "13.80" -> "13.8" */
     if (v[0]) { snprintf(out, n, "%.*s V", k, v); } else if (n) { out[0] = 0; }
-    *warn = volts[0] && volts_col != White;
-    *colour = volts_col;
+    *warn = volts[0] && volts_level == MV_BAT_RED;
+    *colour = volts_level == MV_BAT_NONE && M != NULL ? C(dim) : volts_col;   /* the level's colour, dim with no reading */
 }
 
 void Pmr171MainView_Refresh(void)
@@ -385,14 +386,14 @@ static void vfo_right(void)
     if (m == NULL || ts.Layout != &layout) { return; }
     char s[16];
     uint16_t c = C(fg);
-    const bool warn = volts[0] && volts_col != White;
+    const bool warn = volts[0] && volts_level == MV_BAT_RED;   /* red takes the S label's place */
     if (warn || meter == 2)
     {
         const char* v = volts[0] == ' ' ? volts + 1 : volts;
         const char* d = strchr(v, '.');
         const int n = d != NULL && strlen(d) > 2 ? (int)(d - v) + 2 : (int)strlen(v);   /* "13.80" -> "13.8" */
         snprintf(s, sizeof s, "%.*s V", n, v);
-        if (warn) { c = volts_col; }
+        if (volts_level != MV_BAT_NONE) { c = volts_col; }
     }
     else if (meter == 1) { snprintf(s, sizeof s, s_dbm <= -100 ? "%ddBm" : "%d dBm", s_dbm); }   /* 7 characters at most */
     else { mv_s_label_count(s_count, s); }
@@ -583,9 +584,14 @@ void Pmr171MainView_StepMark(void)
 
 void Pmr171MainView_Voltage(const char* digits, uint16_t colour)
 {
-    if (strcmp(volts, digits) == 0 && colour == volts_col) { return; }
+    /* battery-colour: the colour is the main view's, from the reading and the low-voltage row (mv_bat_level);
+       UHSDR's own is kept only for its blink (black) while a low-voltage shut-off is pending */
+    const mv_bat_t lv = digits[0] == '-' ? MV_BAT_NONE : mv_bat_level(pwmt.voltage, ts.low_power_config);
+    const uint16_t c = colour == Black ? Black : mv_rgb565(mv_bat_rgb(lv));
+    if (strcmp(volts, digits) == 0 && c == volts_col && lv == volts_level) { return; }
     snprintf(volts, sizeof volts, "%s", digits);
-    volts_col = colour;
+    volts_col = c;
+    volts_level = lv;
     if (hidden) return;   /* kept while hidden: the apps screens' strip draws them */
     vfo_right();          /* the VFO line's right shows them too, by the meter choice */
     strip_right_now();    /* and the strip beside the clock, always */
