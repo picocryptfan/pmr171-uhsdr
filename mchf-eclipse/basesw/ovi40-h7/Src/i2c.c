@@ -56,10 +56,13 @@
 
 /* USER CODE END 0 */
 
+#ifndef PMR171_BOARD // legacy-temp: PB6/PB7 are USART1 on the PMR-171, the Bluetooth module's (pmr171_bt_glue.c)
 I2C_HandleTypeDef hi2c1;
+#endif
 I2C_HandleTypeDef hi2c2;
 I2C_HandleTypeDef hi2c4;
 
+#ifndef PMR171_BOARD // legacy-temp: PB6/PB7 are USART1 on the PMR-171, the Bluetooth module's (pmr171_bt_glue.c)
 /* I2C1 init function */
 void MX_I2C1_Init(void)
 {
@@ -93,6 +96,7 @@ void MX_I2C1_Init(void)
   }
 
 }
+#endif
 /* I2C2 init function */
 void MX_I2C2_Init(void)
 {
