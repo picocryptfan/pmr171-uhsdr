@@ -20,6 +20,7 @@
 #include "pmr171_font.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_gps_glue.h"
+#include "pmr171_hop_glue.h"   /* the HFSS app: Pmr171Hop_Screen, _Ui */
 #include "pmr171_chanui_glue.h"
 #include "pmr171_lights_glue.h"
 #include "pmr171_cat_glue.h"   /* pmr171_hvol */
@@ -1012,6 +1013,42 @@ static void draw_gps(void)
     gps_body();
 }
 
+/* ---- HFSS: the hopping screen, its rows twice a second ---- */
+#define HP_TOP  17    /* UA_HOP_ROWS rows of HP_RH: 17-223 */
+#define HP_RH   23
+static ua_hop_t hop_in;
+static uint32_t hop_ms;
+static void hop_read(void)
+{
+    Pmr171Hop_Screen(&hop_in);
+    hop_ms = HAL_GetTick();
+}
+static void hop_body(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint), amb = col(c->amb);
+    ua_about_row_t r[UA_HOP_ROWS];
+    char v[UA_ABOUT_VALUE];
+    rect(0, 16, W, 212, bg);
+    const unsigned n = ua_hop_rows(&hop_in, r);
+    for (unsigned i = 0; i < n; i++)
+    {
+        const int y = HP_TOP + (int)i * HP_RH, base = mid(y, HP_RH, F11);
+        const int lx = text(6, base, r[i].label, dim, bg, F11, 0);
+        /* amber: a refused start, a missing key, and hopping with no sync */
+        const bool warn = (i == 0 && !hop_in.on && hop_in.note) || (i == 5 && !hop_in.key_ok)
+                       || (i == 6 && hop_in.running && hop_in.sync != UA_HS_SYNCED);
+        text(W - 6, base, fit(r[i].value, F11, W - 6 - lx - 10, v, sizeof v), warn ? amb : fg, bg, F11, 2);
+        rect(6, y + HP_RH - 1, W - 12, 1, faint);
+    }
+}
+static void draw_hop(void)
+{
+    hop_read();
+    strip("HFSS", NULL, NULL);
+    hop_body();
+}
+
 /* ---- VSWR (vSwr): the sweep's curve (none in the receive image) ---- */
 static void swr_band(void)
 {
@@ -1399,6 +1436,7 @@ static void draw_page(void)
     case UA_V_KEYS:   draw_keys(); break;
     case UA_V_ABOUT:  draw_about(); break;
     case UA_V_GPS:    draw_gps(); break;
+    case UA_V_HOP:    draw_hop(); break;
     default: break;
     }
 }
@@ -1756,6 +1794,11 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         if (refused)
             s.msg = refused;
         break;
+    case UA_A_HOP:   /* HFSS: the Hop row changed as the menu changes it; a refused start says why on the bottom line */
+        s.msg = Pmr171Hop_Ui(o.arg);
+        hop_read();
+        banded(16, 212, hop_body);
+        break;
     default: break;
     }
     if (s.view != UA_V_NONE && s.view != UA_V_LINKED)
@@ -1823,6 +1866,11 @@ void Pmr171UiApps_Poll(bool home_free)
     {
         gps_read();
         banded(16, 212, gps_body);
+    }
+    if (up && s.view == UA_V_HOP && now - hop_ms >= 500u)   /* the HFSS screen: sync and the current hop, twice a second */
+    {
+        hop_read();
+        banded(16, 212, hop_body);
     }
     if (Pmr171SwrSweep_TakeChanged() && up && s.view == UA_V_SWR)
         draw_swr();
