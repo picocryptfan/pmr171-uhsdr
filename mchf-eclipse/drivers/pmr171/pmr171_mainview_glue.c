@@ -35,7 +35,7 @@
 uint8_t pmr171_mainview_variant_a;
 static LcdLayout layout;
 /* The PMR-171's LcdLayout (legacy-layouts, D1): UHSDR's table (ui_lcd_layouts.c) is out of this build.
-   Only what code still linked reads: the panel size; until the menu leaves (N1) its geometry; the
+   Only what code still linked reads: the panel size (menu-out: no menu geometry); the
    channel line and label while no main view is up (pmr171_chanui_glue.c); the text buffer's length.
    Pmr171MainView_ApplyLayout adds the frequency and spectrum positions from mv_layout. */
 const LcdLayout pmr171_base_layout = {
@@ -43,7 +43,6 @@ const LcdLayout pmr171_base_layout = {
     .TextMsgLine = { 5, 92 },
     .TextMsg_buffer_max = 44,
     .MEMORYLABEL = { 161 + SMALL_FONT_WIDTH * 11 + 4, 64 },   /* the channel label, right of the frequency's old spot */
-    .MENUSIZE = 7, .MENU_IND = { 60, 128 }, .MENU_CHANGE_X = 244, .MENU_CURSOR_X = 311, .MENU_TEXT_SIZE_MAX = 34,
 };
 static const mv_layout_t* M;
 uint8_t pmr171_mv_disp = MV_DISP_TWO_FIFTHS;               /* the layout (mainview.h mv_disp), config id 561; NR hold steps it */

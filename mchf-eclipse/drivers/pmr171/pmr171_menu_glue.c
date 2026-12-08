@@ -6,6 +6,7 @@
 #include "uhsdr_board.h"
 #include "radio_management.h"
 #include "ui_driver.h"
+#include "audio_management.h"
 #include "dspctl.h"
 #include "pmr171_menu_glue.h"
 #include "pmr171_uiapps_glue.h"
@@ -13,7 +14,6 @@
 #include "oproto.h"
 #include "uikeys.h"
 #include "audio_driver.h"
-#include "audio_management.h"
 #include "pmr171_lmsnr.h"
 #include "pmr171_notch.h"
 #include <stdio.h>
