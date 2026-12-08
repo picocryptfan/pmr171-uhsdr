@@ -726,7 +726,12 @@ uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save w
 #define EEPROM_PMR171_WATT_ON                       672     // PMR-171 TX protection: the watt limit on (1, default) or off (power-limit)
 #define EEPROM_PMR171_WATT_HF                       673     // PMR-171 TX protection: the HF watt limit, 1-50 W, default 21
 #define EEPROM_PMR171_WATT_VU                       674     // PMR-171 TX protection: the VHF/UHF watt limit, 1-50 W, default 6
-#define EEPROM_FIRST_UNUSED                         675		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_ACL_MODE                      675     // PMR-171 A-CALL: 0 CW (default), 1 RTTY, 2 PSK31
+#define EEPROM_PMR171_ACL_COUNT                     676     // PMR-171 A-CALL: sends per press, 1-99, default 1 (the stock's stored id 492)
+#define EEPROM_PMR171_ACL_DELAY                     677     // PMR-171 A-CALL: seconds between sends, 1-60, default 3 (the stock's stored id 493)
+#define EEPROM_PMR171_ACL_ON                        678     // PMR-171 A-CALL: 678-685 slot 1-8 on, default 1 for 1-4, 0 for 5-8
+#define EEPROM_PMR171_ACL_TEXT                      686     // PMR-171 A-CALL: 686-813 the slots' texts, 16 ids each, 2 characters an id, low byte first (empty)
+#define EEPROM_FIRST_UNUSED                         814		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

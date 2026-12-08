@@ -29,6 +29,9 @@ void Pmr171CwText_State(uint8_t target, struct oproto_msg *a);
 int  Pmr171CwText_Poll(uint32_t now, struct oproto_msg *a);
 /* Key up within one keyer tick, the queue emptied. */
 void Pmr171CwText_Cancel(void);
+/* acall: a send's text still going out (any target); and whether TX dropped under a send since the last call */
+int  Pmr171CwText_Busy(void);
+int  Pmr171CwText_TakeDrop(void);
 /* The QRSS or DFCW beacon: the station call, over and over, through the same sender with no owning
  * port. Start: NULL, or why it can't (shown on the menu row). It stops on the operator's PTT, a mode
  * change, TX dropping under it (any protection) and the TX policy, checked before each pass. */

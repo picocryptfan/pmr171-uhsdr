@@ -21,6 +21,7 @@
 #include "pmr171_font.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_gps_glue.h"
+#include "pmr171_acall_glue.h"   /* the A-CALL app (acall) */
 #include "pmr171_hop_glue.h"   /* the HFSS app: Pmr171Hop_Screen, _Ui */
 #include "pmr171_chanui_glue.h"
 #include "pmr171_lights_glue.h"
@@ -353,6 +354,8 @@ static int32_t row_get(void *ctx, unsigned row)
     switch (row)
     {
     case ST_R_BRIGHT:    return ts.lcd_backlight_brightness;
+    case ST_R_ACL_MODE: case ST_R_ACL_COUNT: case ST_R_ACL_DELAY:
+                         return Pmr171Acall_Get(row - ST_R_ACL_MODE);
     case ST_R_SLEEP:     return (ts.lcd_backlight_blanking & LCD_BLANKING_ENABLE) ? (ts.lcd_backlight_blanking & LCD_BLANKING_TIMEMASK) : 0;
     case ST_R_KEYLABELS: return pmr171_key_labels;
     case ST_R_LAYOUT:    return pmr171_mv_disp;
@@ -593,6 +596,11 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         return 1;
     v = st_clamp(row, v);
     refused = NULL;
+    if (row == ST_R_ACL_COUNT || row == ST_R_ACL_DELAY)   /* acall: no TX check; the mode row is a TX row as below */
+    {
+        Pmr171Acall_Set(row - ST_R_ACL_MODE, v);
+        return 0;
+    }
     if (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req)   /* on or asked for */
     {   /* VOX and its level: only arming it is refused, never off or down */
         const int arms = row == ST_R_VOX ? v && !pmr171_vox_en
@@ -1544,6 +1552,30 @@ static void draw_aprs(void)
     aprs_body();
 }
 
+/* ---- A-CALL (acall): the fields, the eight slots and the run's state ---- */
+#define AC_TOP 17
+#define AC_RH  16
+static void acall_body(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), amb = col(c->amb);
+    char line[48], v[48];
+    rect(0, 16, W, 212, bg);
+    for (unsigned i = 0; i < PMR171_ACL_LINES; i++)
+    {
+        const int y = AC_TOP + (int)i * AC_RH + (i == PMR171_ACL_LINES - 1u ? 4 : 0), base = mid(y, AC_RH, F11);
+        Pmr171Acall_Line(i, line, sizeof line);
+        const bool pick = i == s.acl_row;
+        text(6, base, fit(line, F11, W - 12, v, sizeof v), pick ? amb : i >= 3 ? fg : dim, bg, F11, 0);
+    }
+}
+
+static void draw_acall(void)
+{
+    strip("A-CALL", NULL, NULL);
+    acall_body();
+}
+
 static void draw_hop(void)
 {
     hop_read();
@@ -1939,6 +1971,7 @@ static void draw_page(void)
     case UA_V_ABOUT:  draw_about(); break;
     case UA_V_GPS:    draw_gps(); break;
     case UA_V_HOP:    draw_hop(); break;
+    case UA_V_ACALL:  draw_acall(); break;
     case UA_V_APRS:   draw_aprs(); break;
     default: break;
     }
@@ -2397,6 +2430,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         if (refused)
             s.msg = refused;
         break;
+    case UA_A_ACALL:  Pmr171Acall_Ui((int)o.arg, s.acl_row); banded(16, 212, acall_body); break;
     case UA_A_HOP:   /* HFSS: the Hop row changed as the menu changes it; a refused start says why on the bottom line */
         s.msg = Pmr171Hop_Ui(o.arg);
         hop_read();
@@ -2481,6 +2515,8 @@ void Pmr171UiApps_Poll(bool home_free)
         if (ap_changes != was || now - ap_drawn >= 10000u)
             banded(16, 212, aprs_body);
     }
+    if (Pmr171Acall_Poll(up && s.view == UA_V_ACALL) && up && s.view == UA_V_ACALL)   /* acall: the run, and its line */
+        banded(16, 212, acall_body);
     if (up && s.view == UA_V_HOP && now - hop_ms >= 500u)   /* the HFSS screen: sync and the current hop, twice a second */
     {
         hop_read();

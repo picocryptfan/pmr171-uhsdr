@@ -37,6 +37,7 @@ static uint32_t ct_wait_ms, ct_push_ms;
 static uint8_t ct_had;               /* the last push saw text: one more when the queue empties */
 static uint8_t ct_inited;
 static volatile uint8_t bc_on;       /* the beacon runs; the interrupt reads it */
+static volatile uint8_t any_drop;   /* acall: TX dropped under a send, cleared by Pmr171CwText_TakeDrop */
 static volatile uint8_t ct_dropped;  /* the interrupt saw TX drop under a send */
 static volatile uint8_t ct_keyed;    /* the send keyed an element since it asked for TX */
 static uint8_t ct_asked;             /* the send asked for TX and hasn't let it go */
@@ -105,6 +106,7 @@ int Pmr171CwText_Tick(void)
             cwt_cancel(&snd);
             ct_state = CT_IDLE;
             ct_dropped = 1;
+            any_drop = 1;
         }
         return -1;
     }
@@ -118,6 +120,14 @@ int Pmr171CwText_Tick(void)
     }
     return o.down ? (o.tone ? 2 : 1) : 0;
 }
+
+int Pmr171CwText_TakeDrop(void)
+{
+    const int d = any_drop;
+    any_drop = 0;
+    return d;
+}
+
 
 int Pmr171CwText_Send(int port, uint8_t target, uint8_t flags, const uint8_t *text, uint16_t len)
 {
@@ -372,6 +382,7 @@ static void dt_cancel(bool drop)
         if (dt_asked && drop)
             RadioManagement_Request_TxOff();
         dt_drop = 1;
+        any_drop = 1;
     }
     dt_on = 0;
     dt_state = CT_IDLE;
@@ -546,3 +557,5 @@ void Pmr171Ptt_Press(void)
 }
 
 uint32_t Pmr171Ptt_Presses(void) { return ptt_presses; }
+
+int Pmr171CwText_Busy(void) { return cwt_sending(&snd) || ct_state != CT_IDLE || dt_on || dt_state != CT_IDLE; }

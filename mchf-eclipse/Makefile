@@ -275,6 +275,8 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_lmsnr.c   # UHSDR's leaky LMS NR, moved out of audio_driver.c, a choice beside the spectral one
     SRC += drivers/pmr171/pmr171_cwtext_glue.c $(PMR171_FW)/cwtext/cwtext.c   # typed CW on the keyer, TEXT_SEND target 1 (cw-glue); empty in the receive-only image
     INC_DIRS += -I$(PMR171_FW)/cwtext
+    SRC += drivers/pmr171/pmr171_acall_glue.c $(PMR171_FW)/acall/acall.c   # the A-CALL app's store and run (acall); both images, the receive-only one refuses sends
+    INC_DIRS += -I$(PMR171_FW)/acall
     SRC += drivers/pmr171/pmr171_koch_glue.c   # the Koch sender, sidetone only (cw-glue-2); both images
     SRC += drivers/pmr171/pmr171_kbdrx_glue.c   # the CW, RTTY and PSK decoders' text to the link (TEXT, stream 4; kbd-rx); both images
     CONFIGFLAGS += -DUSE_LEAKY_LMS
