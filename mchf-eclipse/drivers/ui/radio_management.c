@@ -413,6 +413,7 @@ float32_t RadioManagement_CalculatePowerFactorScale(float32_t powerMw)
 /**
  *
  * Depends on globals: ts.pwr_adj, ts.power_level, df.tune_old, ts.flags2 & FLAGS2_LOW_BAND_BIAS_REDUCE
+ *                     (PMR171_BOARD, in a band and outside every band: the TX frequency, RadioManagement_GetTXDialFrequency)
  * Impacts globals:    ts.tx_power_factor
  * @param band
  * @return true if the power factor value differs from previous
@@ -429,7 +430,9 @@ static bool RadioManagement_SetBandPowerFactor(const BandInfo* band, int32_t pow
      * UHSDR's straight line from 80 m to 10 m, which ran past both ends (VHF, UHF) and over a neighbour in between. */
     if (RadioManagement_IsGenericBand(band))
     {
-        const uint32_t f = df.tune_old;
+        /* menu-out-fix-8: the TX frequency, not df.tune_old: at a split key-up RadioManagement_ChangeFrequency can skip
+         * the LO change (within 5 ticks of the last), leaving tune_old at the RX frequency */
+        const uint32_t f = RadioManagement_GetTXDialFrequency();
         const BandInfo* below = NULL;
         const BandInfo* above = NULL;
         for (int idx = 0; idx < MAX_BANDS; idx++)
@@ -487,7 +490,13 @@ static bool RadioManagement_SetBandPowerFactor(const BandInfo* band, int32_t pow
     else
     {
         pf_bandvalue = ts.pwr_adj[power == 0?ADJ_FULL_POWER:ADJ_REF_PWR][band->band_mode];
+#ifdef PMR171_BOARD
+        /* menu-out-fix-9: the scale from the TX frequency's side of 8 MHz, as between bands (fix-8): at a split key-up
+         * df.tune_old can still be the RX frequency, on the other side */
+        pf_bandvalue /= RadioManagement_IsPowerFactorReduce(RadioManagement_GetTXDialFrequency())? 400: 100;
+#else
         pf_bandvalue /= RadioManagement_IsPowerFactorReduce(df.tune_old)? 400: 100;
+#endif
     }
 
     float32_t power_factor_scale = 1.0 ;
