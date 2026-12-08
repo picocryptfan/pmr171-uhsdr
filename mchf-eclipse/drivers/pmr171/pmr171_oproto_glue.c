@@ -538,6 +538,19 @@ void Pmr171Oproto_TxRefused(uint8_t txcheck)
     }
 }
 
+void Pmr171Oproto_TxRefusedAll(uint8_t txcheck, int listeners)
+{
+    if (!inited)
+        return;
+    for (int i = 0; i < OP_PORTS; i++) {
+        P = &ports[i];
+        if (P->ctl.ptt)
+            run(opctl_refused(&P->ctl, &P->link, txcheck, HAL_GetTick()));
+        else if (listeners && P->link.hello)   /* not keyed: told, nothing else changes */
+            oproto_link_ptt_result(&P->link, -1, false, OPP_TX_CHECK, txcheck, HAL_GetTick());
+    }
+}
+
 static void on_ptt_drop(void *ctx, struct oproto_link *l, uint8_t reason)
 {
     (void)l;

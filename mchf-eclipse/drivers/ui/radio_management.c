@@ -62,6 +62,7 @@
 #include "pmr171_hop_glue.h"
 #include "pmr171_crypt_clear.h"
 #endif
+#include "pmr171_txrefuse_glue.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
@@ -615,6 +616,7 @@ static bool RadioManagement_FmRefuse(void)
         return false;
     }
     pmr171_fm_tx_refusals++;
+    Pmr171TxRefuse_Note(TXR_FM_OPEN); // tune, PTT, CAT, the link: the screen and the links say why
     return true;
 }
 #endif
@@ -1101,9 +1103,9 @@ void RadioManagement_Pmr171TxRecheck(void)
         return;
     }
     ts.ptt_req = false;
+    Pmr171TxRefuse_Note(txr_from_txp(txp)); // the screen and the links say why (tx-indicator)
 #ifdef PMR171_CAT
     CatDriver_DropPtt(); // a CAT program's key-up ends too; its next PTT on meets the TX check
-    Pmr171Oproto_TxRefused((uint8_t)txp);
 #endif
     if (ts.tune)
     {
@@ -1146,6 +1148,10 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 #ifdef PMR171_BOARD
     if (__get_IPSR() != 0)
     {
+        if (txrx_mode != TRX_MODE_RX)
+        {
+            Pmr171TxRefuse_Note(TXR_BUSY);
+        }
         return; // never from an interrupt: the soft I2C bus has no lock against one
     }
     if (txrx_mode != TRX_MODE_RX && RadioManagement_FmRefuse())
@@ -1203,6 +1209,9 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
     {
         // FIXME: Not very robust code, make sure Validate always returns TUNE_IMPOSSIBLE in case of issues
         tx_ok = RadioManagement_ValidateFrequencyForTX(tune_new) != OSC_TUNE_IMPOSSIBLE;
+#ifdef PMR171_BOARD
+        uint8_t why = tx_ok ? TXR_NONE : TXR_FREQ; // tx-indicator: the reason a refusal shows, the policy's first
+#endif
 
 
         // this code handles the ts.tx_disable
@@ -1218,6 +1227,12 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             {
                 // in any other case, it is not okay to transmit with ts.tx_disable == true
                 tx_ok = false;
+#ifdef PMR171_BOARD
+                if (why == TXR_NONE)
+                {
+                    why = TXR_TX_DISABLED; // TX lock itself: the policy's TXP_REFUSED_TX_LOCK below
+                }
+#endif
             }
         }
 
@@ -1227,10 +1242,12 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         // The TX protection (SWR, PA temperature, battery, TX timer) is part of the
         // hardware-bound stage: after the bound, before TX lock and region lock.
         const txp_result_t txp = Pmr171TxPolicy_KeyUp(tune_new, ts.dmod_mode); // sets pmr171_tx_pa from the row
+        int txpr = TXPR_OK; // the protection is asked as before: not after the bound or an unknown mode
         if (txp == TXP_REFUSED_HW_BOUND || txp == TXP_REFUSED_BAD_MODE
-                || Pmr171TxProtect_KeyUp() != 0 || txp != TXP_OK)
+                || (txpr = Pmr171TxProtect_KeyUp()) != 0 || txp != TXP_OK)
         {
             tx_ok = false;
+            why = txpr != TXPR_OK ? txr_from_txpr((txpr_reason_t)txpr) : txr_from_txp(txp);
         }
 #ifdef PMR171_CAT
         else if (Pmr171Hop_TxRefuse()) // Hop on: no TX hops yet (PMR171_HOP_TX_REASON in the strip); nothing keys
@@ -1238,7 +1255,7 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             tx_ok = false;
             ts.ptt_req = false;
             CatDriver_DropPtt();
-            Pmr171Oproto_TxRefused((uint8_t)TXP_RESULT_COUNT); // no txpolicy reason: the app sees HOP_STATE on
+            why = TXR_HOP; // the app sees HOP_STATE on too
         }
         else if (ts.dmod_mode == DEMOD_DIGI && Pmr171Crypt_ClearRefuse(
 #ifdef USE_FREEDV
@@ -1249,9 +1266,13 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             tx_ok = false;
             ts.ptt_req = false;
             CatDriver_DropPtt();
-            Pmr171Oproto_TxRefused((uint8_t)TXP_RESULT_COUNT); // the reason in the strip
+            why = TXR_CRYPT; // the reason in the strip
         }
 #endif
+        if (!tx_ok)
+        {
+            Pmr171TxRefuse_Note(why); // the screen and the links say why (tx-indicator)
+        }
 #endif
 
         if (is_demod_psk())
@@ -1702,6 +1723,7 @@ void RadioManagement_Request_TxOn()
 {
 #ifdef PMR171_RX_ONLY
     Pmr171TxPolicy_RxOnlyRefuse(); // PTT, CAT, the link, CW keying: no TX request is taken
+    Pmr171TxRefuse_Note(TXR_RX_ONLY);
 #else
 #ifdef PMR171_BOARD
     if (RadioManagement_FmRefuse())
@@ -1753,6 +1775,12 @@ void RadioManagement_HandlePttOnOff()
                 RadioManagement_SwitchTxRx(TRX_MODE_TX,false);
 #endif
             }
+#ifdef PMR171_BOARD
+            else if (ts.txrx_mode == TRX_MODE_RX) // TX disabled outside CW: dropped here, before the TX switch's check
+            {
+                Pmr171TxRefuse_Note(Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode) == TXP_REFUSED_TX_LOCK ? TXR_TX_LOCK : TXR_TX_DISABLED);
+            }
+#endif
 
             // if we have a ptt request, all stop requests are cancelled
             ts.tx_stop_req = false;

@@ -141,10 +141,12 @@ static uint16_t text_top(uint16_t y0, uint16_t h, uint8_t base, uint8_t f)
     return (uint16_t)(top < (int)y0 ? y0 : top);
 }
 
-#define STRIP_MAX  10u       /* VFO, mode, lock, hop, hop note, width, AGC, NR/NB, PA, last receive */
+#define STRIP_MAX  11u       /* TX, VFO, mode, lock, hop, hop note, width, AGC, NR/NB, PA, last receive */
 #define STRIP_NONE 0xFFFFu    /* an item not drawn: empty, or past strip_end */
 typedef struct { const char* s[STRIP_MAX]; uint16_t c[STRIP_MAX], x[STRIP_MAX], w[STRIP_MAX]; unsigned n; uint16_t at; } strip_items_t;
 static strip_items_t strip_last;   /* the items as last drawn: only their places and widths are read */
+static mv_box_t tx_box;            /* tx-indicator: the strip's TX mark, where it is or would be */
+static bool tx_drawn;              /* and whether it is drawn */
 
 /* an item's place, as it will be drawn: dropped when empty or when it would pass strip_end */
 static void strip_add(strip_items_t* it, const char* s, uint16_t c)
@@ -280,6 +282,10 @@ void Pmr171MainView_Refresh(void)
      * cleared once before they're drawn, as a print over part of another's glyphs leaves a mix of both
      * (textexit: USB over CW's 500). Items in their old places draw over in place, with no flash. */
     strip_items_t it = { .n = 0, .at = x };
+    const bool tx = ts.txrx_mode == TRX_MODE_TX;
+    strip_add(&it, tx ? "TX" : "", C(red));   /* tx-indicator: red TX first while transmitting, gone in receive */
+    tx_box = (mv_box_t){ x, y, (uint16_t)Pmr171Font_Width("TX", MV_F_TOPS), fh };
+    tx_drawn = tx && it.x[0] != STRIP_NONE;
     strip_add(&it, vfo_b ? "VFO B" : "VFO A", C(fg));
     strip_add(&it, mode_name(), C(amb));
     char lock[28], crx[40];   /* lock: or the reason a sender was refused with Crypt on */
@@ -411,6 +417,7 @@ void Pmr171MainView_MeterMode(bool tx)
 {
     tx_meter = tx;   /* kept while hidden: the main view's next scale draws by it */
     Pmr171MainView_SMeterScale();
+    Pmr171MainView_Refresh();   /* tx-indicator: the strip's TX mark at the RX/TX change */
 }
 
 void Pmr171MainView_TxPower(float watts)
@@ -688,6 +695,12 @@ void Pmr171MainView_Clock(uint8_t h, uint8_t mi, uint8_t sec)
 void Pmr171MainView_TunerIcon(void)
 {
     if (Pmr171Tuner_Icon() != tun_drawn) { strip_right_now(); }   /* the T alone with the volts and clock, drawn over in place */
+}
+
+bool Pmr171MainView_TxMark(mv_box_t* b)
+{
+    *b = tx_box;
+    return tx_drawn;
 }
 
 bool Pmr171MainView_TunerBox(mv_box_t* b)

@@ -34,6 +34,10 @@ int  Pmr171Oproto_MenuPort(void);        /* the port whose SET_VALUE or SET_STEP
 int  Pmr171Oproto_PortClaimed(void);
 /* TX left the TX policy's bound after the key-up (RadioManagement_ChangeFrequency): the link's key-up ends. */
 void Pmr171Oproto_TxRefused(uint8_t txcheck);
+/* tx-indicator: a refused key-up from any source.  A keyed port is released as
+ * Pmr171Oproto_TxRefused does; with listeners, every other port past HELLO gets
+ * PTT_STATE off, reason 1 (the TX check), with txcheck. */
+void Pmr171Oproto_TxRefusedAll(uint8_t txcheck, int listeners);
 /* Bluetooth (pmr171_bt_glue.c, main loop): a byte of ours from USART1, 1 while a frame is open. */
 int  Pmr171Oproto_BtHold(void);   /* our Bluetooth link is at its pass cap: leave the bytes in the ring */
 int  Pmr171Oproto_BtFeed(uint8_t b);

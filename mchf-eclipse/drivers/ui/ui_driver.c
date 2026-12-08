@@ -2930,6 +2930,7 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 
 #ifdef PMR171_BOARD
 #include "pmr171_txprotect_glue.h"
+#include "pmr171_txrefuse_glue.h"
 #include "pmr171_swrsweep_glue.h"
 #include "uitime.h"
 void Pmr171Cat_ServiceMid(void);   // pmr171_cat_glue.c (parity-fix-2)
@@ -8131,6 +8132,11 @@ void UiDriver_TaskHandler_MainTasks()
 	        if (txt != NULL)
 	        {
 	            UiDriver_ShowTxProtect(txt);
+	        }
+	        const char *why = Pmr171TxRefuse_Tick(); // tx-indicator: a refused key-up's reason, PTT_STATE to the links
+	        if (why != NULL)
+	        {
+	            UiDriver_ShowTxProtect(why);
 	        }
 #ifdef PMR171_CAT // the channel store comes with the PMR-171 CAT
 	        if (ts.txrx_mode != TRX_MODE_TX)   // the note's 1 s display waits for RX
