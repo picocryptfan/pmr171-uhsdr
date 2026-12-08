@@ -27,6 +27,20 @@ txp_mode_t Pmr171TxPolicy_Mode(uint8_t dmod_mode)
     }
 }
 
+/* store-v2-fix-3 1: TX off because no settings loaded (the store closed or not moved) says so */
+static txp_result_t store_why(txp_result_t r)
+{
+    return r == TXP_REFUSED_TX_LOCK && (ts.tx_disable & TX_DISABLE_ALWAYS) == 0
+           && ts.configstore_in_use != CONFIGSTORE_IN_USE_FLASH ? TXP_REFUSED_STORE : r;
+}
+
+int Pmr171TxPolicy_LockOn(void)
+{
+    txp_settings_t s;
+    Pmr171TxPolicy_GetSettings(&s);
+    return s.tx_lock ? 1 : 0;
+}
+
 void Pmr171TxPolicy_GetSettings(txp_settings_t *s)
 {
     txp_settings_default(s);
@@ -71,7 +85,7 @@ txp_result_t Pmr171TxPolicy_CheckTx(uint32_t dial_freq, uint8_t dmod_mode, uint8
     Pmr171TxPolicy_GetSettings(&s);
     /* an unknown board (pmr171_board) refuses every key-up: TXP_REFUSED_BOARD_UNKNOWN; so does
      * a calibration that never loaded (pmr171_eepromcal_glue.c): TXP_REFUSED_NO_CALIB */
-    return txp_check_tx_cal(rfp_board_known(&pmr171_board), Pmr171EepromCal_Loaded(), &s, dial_freq, Pmr171TxPolicy_Mode(dmod_mode), known ? &sel : NULL, pa);
+    return store_why(txp_check_tx_cal(rfp_board_known(&pmr171_board), Pmr171EepromCal_Loaded(), &s, dial_freq, Pmr171TxPolicy_Mode(dmod_mode), known ? &sel : NULL, pa));
 #endif
 }
 
@@ -97,7 +111,7 @@ txp_result_t Pmr171TxPolicy_DmrPtt(uint32_t hz)
 #else
     txp_settings_t s;
     Pmr171TxPolicy_GetSettings(&s);
-    return txp_check_dmr(&s, hz);
+    return store_why(txp_check_dmr(&s, hz));
 #endif
 }
 

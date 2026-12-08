@@ -365,7 +365,7 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_BT_MIC:    return pmr171_bt_mic;
     case ST_R_BT_MUSIC:  return pmr171_bt_music_vol;
 #endif
-    case ST_R_TXLOCK:    return (ts.tx_disable & TX_DISABLE_ALWAYS) ? 1 : 0;
+    case ST_R_TXLOCK:    return Pmr171TxPolicy_LockOn();   /* store-v2-fix-3 1: on also while no settings loaded */
     case ST_R_TXRANGE:   return pmr171_tx_range;
     case ST_R_REGION:    return pmr171_region;
     case ST_R_SWR:       return ts.vswr_protection_threshold;

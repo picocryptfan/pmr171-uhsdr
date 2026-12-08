@@ -105,6 +105,13 @@ static int v1_key(void *c, uint8_t slot, uint8_t rec[48]) { (void)c; return Pmr1
 static struct chanimport mig_im;
 static struct chs2_v1 mig_src = { NULL, v1_setting, v1_key, NULL, &mig_im };
 
+/* store-v2-fix-3 2: the fault path's store mark over every use of the store, not only its open
+ * (Flash_Init's settings, the keys, the channel loads, Poll's flush): a fault in one before the
+ * boot gets through (15 s) counts toward closing it. A use inside another marks once. */
+static uint8_t store_depth;
+static void store_in(void) { if (store_depth++ == 0u) Pmr171Fault_StoreBegin(); }
+static void store_out(void) { if (store_depth != 0u && --store_depth == 0u) Pmr171Fault_StoreEnd(); }
+
 static void chan_open(void)
 {
     cs_open = chs2_open(&cs, &flash_ops, CHANSTORE_SECTOR_A, CHANSTORE_SECTOR_B,
@@ -121,7 +128,7 @@ static void chan_open(void)
             mig_src.chan = chanimport_src;
         }
         if (chs2_migrate(&cs, &mig_src, true) != CHS_OK)
-            note = "STORE NOT MOVED";            /* the old stores stay whole: tried again at the next boot */
+            note = "STORE NOT MOVED, TX OFF: RESTART";   /* the old stores stay whole: the next boot tries again */
         import_skipped = mig_im.skipped;
     }
     (void)chs2_service(&cs, may_erase());   /* boot: an erase left from the last session */
@@ -137,9 +144,28 @@ void Pmr171Chan_Init(void)
         note = "STORE CLOSED, TX OFF";
         return;
     }
-    Pmr171Fault_StoreBegin();
+    store_in();
     chan_open();
-    Pmr171Fault_StoreEnd();
+    store_out();
+}
+
+int Pmr171Chan_Closed(void)
+{
+    return cs_closed ? 1 : 0;
+}
+
+/* store-v2-fix-3 5: the way out of a closed store, the user's choice after a confirm. Only sectors
+ * 12 and 13 are erased; the store's fault count is cleared, so the restart the caller makes opens
+ * the store and migrates the settings and keys from 10-11 (only read) and the stock channels
+ * again. 0: not closed, in TX, or an erase failed (the store stays closed). */
+int Pmr171Chan_ResetStore(void)
+{
+    if (!cs_closed || !may_erase())
+        return 0;
+    if (Pmr171Flash_ChanErase(CHANSTORE_SECTOR_A) != 0 || Pmr171Flash_ChanErase(CHANSTORE_SECTOR_B) != 0)
+        return 0;
+    Pmr171Fault_StoreClear();
+    return 1;
 }
 
 int Pmr171Chan_ImportStock(void)
@@ -147,7 +173,10 @@ int Pmr171Chan_ImportStock(void)
     if (!cs_open || !may_erase() || !import_ready())
         return 0;                                /* no import: the waiting saves stay */
     n_waiting = 0;
-    return import_stock() ? 1 : 0;
+    store_in();
+    const bool ok = import_stock();
+    store_out();
+    return ok ? 1 : 0;
 }
 
 static void c_load(uint16_t idx, chan_record_t *r)
@@ -229,18 +258,22 @@ void Pmr171Chan_Poll(void)
         boot_ok = true;
         Pmr171Fault_BootDone();
     }
+    store_in();
     if (cs_open && n_waiting && may_erase())
         flush(true);
     if (cs_open)
         pmr171_chan_erase_stuck = chs2_erase_stuck(&cs);
+    store_out();
 }
 
 void Pmr171Chan_PowerOff(void)
 {
     if (!cs_open)
         return;
+    store_in();
     flush(true);
     (void)chs2_service(&cs, true);
+    store_out();
 }
 
 int Pmr171Chan_FirstStart(void)
@@ -260,7 +293,11 @@ const char *Pmr171Chan_Note(void)
     return n;
 }
 
-static const struct chan_backend backend = { c_load, c_store, NULL, c_load_ext, c_store_ext };
+static void m_load(uint16_t idx, chan_record_t *r) { store_in(); c_load(idx, r); store_out(); }
+static int m_store(uint16_t idx, const chan_record_t *r) { store_in(); const int e = c_store(idx, r); store_out(); return e; }
+static bool m_load_ext(uint16_t idx, uint8_t ext[CHAN_EXT_SIZE]) { store_in(); const bool ok = c_load_ext(idx, ext); store_out(); return ok; }
+static int m_store_ext(uint16_t idx, const uint8_t ext[CHAN_EXT_SIZE]) { store_in(); const int e = c_store_ext(idx, ext); store_out(); return e; }
+static const struct chan_backend backend = { m_load, m_store, NULL, m_load_ext, m_store_ext };
 
 const struct chan_backend *Pmr171Chan_Backend(void)
 {
@@ -276,17 +313,26 @@ int Pmr171Store_Open(void)
 
 int Pmr171Store_SetGet(uint16_t id, uint16_t *value)
 {
-    return cs_open && chs2_set_get(&cs, id, value) ? 1 : 0;
+    store_in();
+    const int r = cs_open && chs2_set_get(&cs, id, value) ? 1 : 0;
+    store_out();
+    return r;
 }
 
 int Pmr171Store_SetPut(uint16_t id, uint16_t value)
 {
-    return cs_open && chs2_set_put(&cs, &id, &value, 1, may_erase()) == CHS_OK ? 0 : -1;
+    store_in();
+    const int r = cs_open && chs2_set_put(&cs, &id, &value, 1, may_erase()) == CHS_OK ? 0 : -1;
+    store_out();
+    return r;
 }
 
 int Pmr171Store_SetPutN(const uint16_t *ids, const uint16_t *values, uint32_t n)
 {
-    return cs_open && chs2_set_put(&cs, ids, values, n, may_erase()) == CHS_OK ? 0 : -1;
+    store_in();
+    const int r = cs_open && chs2_set_put(&cs, ids, values, n, may_erase()) == CHS_OK ? 0 : -1;
+    store_out();
+    return r;
 }
 int Pmr171Store_KeyGet(uint8_t slot, uint8_t rec[48])
 {
@@ -294,12 +340,18 @@ int Pmr171Store_KeyGet(uint8_t slot, uint8_t rec[48])
         memset(rec, 0, 48);
         return -1;
     }
-    return chs2_key_get(&cs, slot, rec);
+    store_in();
+    const int r = chs2_key_get(&cs, slot, rec);
+    store_out();
+    return r;
 }
 
 int Pmr171Store_KeyPut(uint8_t slot, const uint8_t rec[48])
 {
-    return cs_open && chs2_key_put(&cs, slot, rec, may_erase()) == CHS_OK ? 0 : -1;
+    store_in();
+    const int r = cs_open && chs2_key_put(&cs, slot, rec, may_erase()) == CHS_OK ? 0 : -1;
+    store_out();
+    return r;
 }
 
 /* a save may write any number of settings: a full log is copied on the way (never in TX) */

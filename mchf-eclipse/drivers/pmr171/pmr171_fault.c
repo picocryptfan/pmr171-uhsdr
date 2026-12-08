@@ -107,6 +107,7 @@ static void wdg_set(uint32_t pr)
 void Pmr171Fault_WdgBoot(void)
 {
     WDG_KICK();                           /* what is left of the fault path's timeout, if it runs */
+    FAULT_WORDS[4] = 0u;                  /* store-v2-fix-3 2: a mark left by a watchdog reset in the store is not this boot's */
     if (guarded_read(&FAULT_WORDS[3]) == WDG_MAGIC)
     {
         wdg_set(WDG_LONG);                /* the fault path started it: about 32 s from here */
@@ -165,11 +166,6 @@ void Pmr171Fault_Reset(void)
     }
 }
 
-uint32_t Pmr171Fault_BootFaults(void)
-{
-    return count_get();
-}
-
 void Pmr171Fault_BootDone(void)
 {
     boot_done = true;
@@ -180,6 +176,10 @@ void Pmr171Fault_BootDone(void)
 uint32_t Pmr171Fault_StoreFaults(void)
 {
     return store_get();
+}
+void Pmr171Fault_StoreClear(void)
+{
+    store_set(0u);                        /* store-v2-fix-3 5: Reset store, before its restart */
 }
 void Pmr171Fault_StoreBegin(void)
 {
