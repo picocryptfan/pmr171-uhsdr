@@ -2989,7 +2989,21 @@ static void UiDriver_ShowTxProtect(const char *txt)
 {
     UiDriver_DisplayMessageStart();
     const uint16_t scope_middle_y = sd.Slayout->full.h/2+sd.Slayout->full.y;
-    UiLcdHy28_PrintTextCentered(sd.Slayout->full.x, scope_middle_y-6, sd.Slayout->full.w,txt,Red,Black,0);
+    const char *nl = strchr(txt, '\n');   // power-limit: the watt trip's message is two lines
+    if (nl != NULL)
+    {
+        char first[33];
+        const size_t k = (size_t)(nl - txt) < sizeof first - 1 ? (size_t)(nl - txt) : sizeof first - 1;
+        const uint16_t h = UiLcdHy28_TextHeight(0);
+        memcpy(first, txt, k);
+        first[k] = 0;
+        UiLcdHy28_PrintTextCentered(sd.Slayout->full.x, scope_middle_y-6-h/2-1, sd.Slayout->full.w,first,Red,Black,0);
+        UiLcdHy28_PrintTextCentered(sd.Slayout->full.x, scope_middle_y-6+h/2+1, sd.Slayout->full.w,nl+1,Red,Black,0);
+    }
+    else
+    {
+        UiLcdHy28_PrintTextCentered(sd.Slayout->full.x, scope_middle_y-6, sd.Slayout->full.w,txt,Red,Black,0);
+    }
     uitime_note_show(&ui_note, HAL_GetTick(), UI_NOTE_HOLD_MS);
 }
 // parity-fix: audio half-transfers seen to stop (ts.sysclock still for 100 ms) and the

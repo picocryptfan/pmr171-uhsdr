@@ -14,16 +14,25 @@
 #define PMR171_TXPROTECT_GLUE_H
 
 #include <stdint.h>
+#include "txprotect.h"
 
 /* EEPROM_PMR171_TOT_TIMER: TOT-TIMER, 40-60 s, 61 off; 60 by default */
 extern uint8_t pmr171_tot_timer;
 #define PMR171_TOT_DEFAULT 60u
+/* EEPROM_PMR171_WATT_ON, _HF, _VU: the watt limit (power-limit), on by default, 21 W HF, 6 W VHF/UHF */
+extern uint8_t pmr171_watt_on;
+extern uint8_t pmr171_watt_w[2];
 
 /* 0: a key-up is allowed; else the refusal's reason (txpr_reason_t), its text shown
  * once by the next tick.  While keyed only a trip refuses. */
 int         Pmr171TxProtect_KeyUp(void);
 /* A new SWR result (from the meters glue). */
-void        Pmr171TxProtect_SwrResult(float swr);
+void        Pmr171TxProtect_SwrResult(float swr, float fwd_w);   /* and its forward power, W */
+/* For the link's TX_STATE (power-limit): the last result's untrimmed SWR, and the watt limit at hz
+ * (0: off) and its band (0 HF, 1 VHF/UHF, by the protection's split; 0xff: no row for the model). */
+float       Pmr171TxProtect_SwrLast(void);
+uint8_t     Pmr171TxProtect_WattLimit(uint32_t hz);
+uint8_t     Pmr171TxProtect_Band(uint32_t hz);
 /* The tick, every 10 ms of HAL_GetTick() (ms): feeds the module and does the trip
  * actions.  Returns a status text to show in the TX status area, or NULL. */
 const char *Pmr171TxProtect_Tick(uint32_t ms);

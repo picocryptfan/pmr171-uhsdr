@@ -79,7 +79,7 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     float shown = Pmr171Tuner_TrimApplies(ts.txrx_mode == TRX_MODE_TX)
                 ? eepromcal_swr_trimmed(m->pwr.swr, eepromcal_swr_trim(&pmr171_cal_bands, band), band) : m->pwr.swr;
     swrm.vswr = shown >= 1.0f ? shown : 1.0f;   /* clamped only for the bar and UHSDR's uses */
-    Pmr171TxProtect_SwrResult(m->pwr.swr);  /* the SWR trip counts results; NaN counts as over */
+    Pmr171TxProtect_SwrResult(m->pwr.swr, m->pwr.fwd_w);  /* the SWR and watt trips count results; NaN counts as over */
     Pmr171SwrSweep_Reading(m->pwr.fwd_w, m->pwr.rev_w);
     Pmr171Tuner_Reading(m->pwr.fwd_w, m->pwr.rev_w);
     return true;
