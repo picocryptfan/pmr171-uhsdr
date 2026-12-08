@@ -449,6 +449,23 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_TUNER_ACCEPT: return pmr171_tuner_accept;
     case ST_R_TUNER_TIME: return pmr171_tuner_time;
     case ST_R_TUNER_STEPS: return pmr171_tuner_steps;
+    /* menu-out-fix-5: the last ROW_NEXT fields; a bit field's row reads its own bits */
+    case ST_R_TXLINE_COL: return ts.spectrum_centre_line_colour;
+    case ST_R_FREQ_FONT: return ts.FreqDisplayFont;
+    case ST_R_SM_ATTACK: return sm.config.alphaSplit.AttackAlpha;
+    case ST_R_SM_DECAY:  return sm.config.alphaSplit.DecayAlpha;
+    case ST_R_TX_METER:  return ts.tx_meter_mode;
+    case ST_R_AM_ON:     return (ts.demod_mode_disable & DEMOD_AM_DISABLE) == 0;
+    case ST_R_CW_ON:     return (ts.demod_mode_disable & DEMOD_CW_DISABLE) == 0;
+    case ST_R_DIGI_ON:   return (ts.demod_mode_disable & DEMOD_DIGI_DISABLE) == 0;
+    case ST_R_CWD_NOISE: return cw_decoder_config.noisecancel_enable;
+    case ST_R_CWD_SPIKE: return cw_decoder_config.spikecancel;
+    case ST_R_CWD_3G:    return cw_decoder_config.use_3_goertzels;
+    case ST_R_CWD_SNAP:  return cw_decoder_config.snap_enable;
+    case ST_R_CWD_LED:   return cw_decoder_config.show_CW_LED;
+    case ST_R_TX_FILTER: return ts.tx_filter;
+    case ST_R_TCXO:      return df.temp_enabled & TCXO_MODE_MASK;
+    case ST_R_TCXO_UNIT: return (df.temp_enabled & TCXO_UNIT_MASK) != 0;
     case ST_R_LOWV_ON:   return (ts.low_power_config & LOW_POWER_ENABLE_MASK) == LOW_POWER_ENABLE;
     case ST_R_LOWV_AT:   return (ts.low_power_config & LOW_POWER_THRESHOLD_MASK) + LOW_POWER_THRESHOLD_OFFSET;   /* 0.1 V */
     case ST_R_MODEL_ASK: return pmr171_model_ask;
@@ -909,6 +926,23 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_TUNER_ACCEPT: pmr171_tuner_accept = (uint8_t)v; break;
     case ST_R_TUNER_TIME: pmr171_tuner_time = (uint8_t)v; break;
     case ST_R_TUNER_STEPS: pmr171_tuner_steps = (uint8_t)v; break;
+    /* menu-out-fix-5: each bit field or half of a pair changes only its own bits */
+    case ST_R_TXLINE_COL: ts.spectrum_centre_line_colour = (uint8_t)v; break;
+    case ST_R_FREQ_FONT: ts.FreqDisplayFont = (uint8_t)v; break;
+    case ST_R_SM_ATTACK: sm.config.alphaSplit.AttackAlpha = (uint8_t)v; break;
+    case ST_R_SM_DECAY:  sm.config.alphaSplit.DecayAlpha = (uint8_t)v; break;
+    case ST_R_TX_METER:  ts.tx_meter_mode = (uint8_t)v; break;
+    case ST_R_AM_ON:     ts.demod_mode_disable = (uint16_t)((ts.demod_mode_disable & ~DEMOD_AM_DISABLE) | (v ? 0 : DEMOD_AM_DISABLE)); break;
+    case ST_R_CW_ON:     ts.demod_mode_disable = (uint16_t)((ts.demod_mode_disable & ~DEMOD_CW_DISABLE) | (v ? 0 : DEMOD_CW_DISABLE)); break;
+    case ST_R_DIGI_ON:   ts.demod_mode_disable = (uint16_t)((ts.demod_mode_disable & ~DEMOD_DIGI_DISABLE) | (v ? 0 : DEMOD_DIGI_DISABLE)); break;
+    case ST_R_CWD_NOISE: cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x01u) | (v ? 0x01u : 0)); break;   /* bit 0 */
+    case ST_R_CWD_SPIKE: cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x06u) | (((uint32_t)v & 3u) << 1)); break;   /* bits 1-2 */
+    case ST_R_CWD_3G:    cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x08u) | (v ? 0x08u : 0)); break;   /* bit 3 */
+    case ST_R_CWD_SNAP:  cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x10u) | (v ? 0x10u : 0)); break;   /* bit 4 */
+    case ST_R_CWD_LED:   cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x20u) | (v ? 0x20u : 0)); break;   /* bit 5 */
+    case ST_R_TX_FILTER: ts.tx_filter = (uint8_t)v; AudioDriver_SetProcessingChain(ts.dmod_mode, false); break;   /* TxProcessor_Set, as UHSDR's menu did */
+    case ST_R_TCXO:      df.temp_enabled = (uint8_t)((df.temp_enabled & ~TCXO_MODE_MASK) | ((uint32_t)v & TCXO_MODE_MASK)); break;
+    case ST_R_TCXO_UNIT: df.temp_enabled = (uint8_t)((df.temp_enabled & ~TCXO_UNIT_MASK) | (v ? TCXO_UNIT_F : TCXO_UNIT_C)); break;
     case ST_R_LOWV_ON:   /* LOW_POWER_CONFIG: its enable bit alone */
         if (v) ts.low_power_config |= LOW_POWER_ENABLE; else ts.low_power_config &= (uint8_t)~LOW_POWER_ENABLE;
         break;
