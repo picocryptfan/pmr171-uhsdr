@@ -134,7 +134,9 @@ int main(void)
   MX_ADC3_Init();
   MX_DAC_Init();
   MX_FMC_Init();
+#ifndef PMR171_BOARD // legacy-temp: PB6/PB7 are USART1 on the PMR-171, the Bluetooth module's (pmr171_bt_glue.c)
   MX_I2C1_Init();
+#endif
   MX_I2C2_Init();
   MX_I2C4_Init();
   MX_RTC_Init();

@@ -107,5 +107,7 @@ void Osc_Init()
 		OscDummy_Init();
 	}
 
+#ifndef PMR171_BOARD // legacy-temp: no LO temperature sensor (MCP9801) on the PMR-171
 	SoftTcxo_Init();
+#endif
 }

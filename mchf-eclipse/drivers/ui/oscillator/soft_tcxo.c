@@ -33,6 +33,7 @@
 #include "radio_management.h"
 #include "uhsdr_hw_i2c.h"
 
+#ifndef PMR171_BOARD // legacy-temp: no LO temperature sensor (MCP9801) on the PMR-171
 LoTcxo lo;
 
 // -------------------------------------------------------------------------------------
@@ -327,3 +328,4 @@ bool SoftTcxo_HandleLoTemperatureDrift()
     }
     return retval;
 }
+#endif // PMR171_BOARD
