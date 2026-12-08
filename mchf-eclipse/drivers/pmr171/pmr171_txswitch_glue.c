@@ -72,6 +72,30 @@ unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops)
     return n;
 }
 
+#ifndef PMR171_RX_ONLY
+/* As the stock: push-pull, pull-down, low first.  Its own function, with constants, so
+ * tools/check-pmr171-pins.py resolves the set-ups (a TX function there, called only
+ * from RadioManagement_SwitchTxRx). */
+__attribute__((noinline)) void Pmr171TxSwitch_PinsInit(void)
+{
+    GPIO_InitTypeDef g = { 0 };
+    g.Pin = PMR171_FULL_TX_HF_PIN;
+    g.Mode = GPIO_MODE_OUTPUT_PP;
+    g.Pull = GPIO_PULLDOWN;
+    g.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_WritePin(PMR171_FULL_TX_HF_PORT, PMR171_FULL_TX_HF_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_Init(PMR171_FULL_TX_HF_PORT, &g);
+    GPIO_InitTypeDef v = { 0 };
+    v.Pin = PMR171_FULL_TX_VU_PIN;
+    v.Mode = GPIO_MODE_OUTPUT_PP;
+    v.Pull = GPIO_PULLDOWN;
+    v.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_WritePin(PMR171_FULL_TX_VU_PORT, PMR171_FULL_TX_VU_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_Init(PMR171_FULL_TX_VU_PORT, &v);
+    pmr171_txsw_pins_up = 1;
+}
+#endif
+
 void Pmr171TxSwitch_Other(const txsw_op_t *o)
 {
     switch (o->kind)

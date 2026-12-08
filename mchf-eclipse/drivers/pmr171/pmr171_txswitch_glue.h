@@ -17,6 +17,7 @@ unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops);  /* step 10 */
 unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops);  /* the unkey's steps; none unless keyed */
 void     Pmr171TxSwitch_Other(const txsw_op_t *o); /* a tuner, expander or DAC step */
 extern uint8_t pmr171_txsw_pins_up;
+void     Pmr171TxSwitch_PinsInit(void);        /* only from RadioManagement_SwitchTxRx, first RF key-up */
 
 #ifndef PMR171_RX_ONLY
 static inline __attribute__((always_inline)) void Pmr171TxSwitch_Pin(GPIO_TypeDef *port, uint32_t pin, uint16_t level)
@@ -27,14 +28,7 @@ static inline __attribute__((always_inline)) void Pmr171TxSwitch_Pin(GPIO_TypeDe
         {
             return;                              /* never set up: nothing to drop */
         }
-        /* as the stock: push-pull, pull-down, low first; one constant struct each for the pin check */
-        GPIO_InitTypeDef hf = { .Pin = PMR171_FULL_TX_HF_PIN, .Mode = GPIO_MODE_OUTPUT_PP, .Pull = GPIO_PULLDOWN, .Speed = GPIO_SPEED_FREQ_LOW };
-        GPIO_InitTypeDef vu = { .Pin = PMR171_FULL_TX_VU_PIN, .Mode = GPIO_MODE_OUTPUT_PP, .Pull = GPIO_PULLDOWN, .Speed = GPIO_SPEED_FREQ_LOW };
-        HAL_GPIO_WritePin(PMR171_FULL_TX_HF_PORT, PMR171_FULL_TX_HF_PIN, GPIO_PIN_RESET);
-        HAL_GPIO_Init(PMR171_FULL_TX_HF_PORT, &hf);
-        HAL_GPIO_WritePin(PMR171_FULL_TX_VU_PORT, PMR171_FULL_TX_VU_PIN, GPIO_PIN_RESET);
-        HAL_GPIO_Init(PMR171_FULL_TX_VU_PORT, &vu);
-        pmr171_txsw_pins_up = 1;
+        Pmr171TxSwitch_PinsInit();               /* PB1 and PA9 as outputs, low */
     }
     HAL_GPIO_WritePin(port, pin, level ? GPIO_PIN_SET : GPIO_PIN_RESET);
 }
