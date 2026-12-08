@@ -242,6 +242,7 @@ static const scope_scaling_info_t scope_scaling_factors[SCOPE_SCALE_NUM+1] =
 
 #ifdef PMR171_BOARD
 #include "pmr171_mainview_glue.h"
+#include "pmr171_scope_glue.h"   /* scope-draw: the scope and waterfall from firmware/scope */
 #include "pmr171_uimodes_glue.h"
 #include "mainview.h"   // mv_wf_colour_rows
 #include "pmr171_power_glue.h"
@@ -702,6 +703,9 @@ static void UiSpectrum_CreateDrawArea()
     UiSpectrum_DrawFrequencyBar();
     //show highlighted filter bandwidth on the spectrum
     sd.old_left_filter_border_pos=slayout.scope.x;
+#ifdef PMR171_BOARD
+    Pmr171Scope_Forget(0, SPECTRUM_WIDTH_MAX);
+#endif
     sd.old_right_filter_border_pos=slayout.scope.w+slayout.scope.x;
 }
 
@@ -710,6 +714,7 @@ void UiSpectrum_Clear()
     UiLcdHy28_DrawFullRect(slayout.full.x, slayout.full.y, slayout.full.h, slayout.full.w, Black);
 #ifdef PMR171_BOARD
     UiLcdHy28_DrawFullRect(slayout.scope.x, slayout.scope.y, slayout.scope.h, slayout.scope.w, SCOPE_BG);
+    Pmr171Scope_Forget(0, SPECTRUM_WIDTH_MAX);
     if (Pmr171MainView_KeyBarOn()) { Pmr171MainView_SetKeyBar(true); }   // the key line sits over the waterfall's last rows
 #endif
     // Clear screen under spectrum scope by drawing a single, black block (faster with SPI!)
@@ -763,6 +768,7 @@ void UiSpectrum_Pmr171Repaint(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
         sd.Old_PosData[c - sx] = sd.scope_ystart + sd.scope_size;
         PMR171_TRACE_RESET(c - sx);
     }
+    Pmr171Scope_Forget(x0 - sx, x1 - sx);
 }
 #endif
 
@@ -1266,7 +1272,7 @@ static void UiSpectrum_DrawWaterfall()
 #ifdef PMR171_BOARD
     // the mockup's PAL mapping: a column's colour is its trace height in the scope, bottom 0, top the last colour;
     // the waterfall-only view (no scope) measures it against the default view's scope, not 1 row (all white)
-    arm_scale_f32(sd.FFT_Samples, (float32_t)(NUMBER_WATERFALL_COLOURS - 1) / (float32_t)mv_wf_colour_rows(sd.scope_size, slayout.wfall.h), sd.FFT_Samples, sd.spec_len);
+    if (pmr171_scope_old) arm_scale_f32(sd.FFT_Samples, (float32_t)(NUMBER_WATERFALL_COLOURS - 1) / (float32_t)mv_wf_colour_rows(sd.scope_size, slayout.wfall.h), sd.FFT_Samples, sd.spec_len);
 #else
     arm_scale_f32(sd.FFT_Samples, sd.wfall_contrast, sd.FFT_Samples, sd.spec_len);
 #endif
@@ -1285,6 +1291,10 @@ static void UiSpectrum_DrawWaterfall()
     //for(uint16_t i = 0; i < sd.spec_len; i++)
     uint8_t  * const waterfallline_ptr = &sd.waterfall[sd.wfall_line*slayout.wfall.w];
 
+#ifdef PMR171_BOARD
+    if (!pmr171_scope_old) { Pmr171Scope_WfLine(sd.FFT_Samples, slayout.wfall.w, waterfallline_ptr); }
+    else
+#endif
     for(uint16_t i = 0; i < slayout.wfall.w; i++)
     {
         if(sd.FFT_Samples[i] >= NUMBER_WATERFALL_COLOURS)   // is there an illegal color value?
@@ -1348,6 +1358,10 @@ static void UiSpectrum_DrawWaterfall()
             // if our old_center is lower than cur_center_hz -> find start idx in waterfall_line, end_idx is line end, and pad with black pixels;
             // if our old_center is higher than cur_center_hz -> find start pixel x in end_idx is line end, first pad with black pixels until this point and then use pixel buffer;
             // if identical -> well, no padding.
+#ifdef PMR171_BOARD
+            if (!pmr171_scope_old) { Pmr171Scope_WfRow(waterfallline_ptr, slayout.wfall.w, line_center_hz, cur_center_hz, spectrum_pixel_buf); }
+            else {
+#endif
             const int32_t diff_centers = (line_center_hz - cur_center_hz);
             int32_t offset_pixel = diff_centers/sd.hz_per_pixel;
             uint16_t pixel_start, pixel_count, left_padding_count, right_padding_count;
@@ -1405,6 +1419,9 @@ static void UiSpectrum_DrawWaterfall()
             {
                 *pixel_buf_ptr++ = pad_colour;
             }
+#ifdef PMR171_BOARD
+            }
+#endif
 
             for (uint16_t idx = 0; idx < sd.marker_num; idx ++)
             {
@@ -1732,6 +1749,11 @@ static void UiSpectrum_RedrawSpectrum()
     case 4:
     	if (is_RedrawActive)		//this is needed for overwrite prevention if menu was drawn when sd.state>4
     	{
+#ifdef PMR171_BOARD
+    	  if (!pmr171_scope_old) { Pmr171Scope_Columns(sd.FFT_AVGData, sd.spec_len, sd.FFT_Samples); }
+    	  else
+#endif
+    	  {
     		float32_t	min1=100000;
     		// De-linearize data with dB/division
     		// Transfer data to the waterfall display circular buffer, putting the bins in frequency-sequential order!
@@ -1756,6 +1778,7 @@ static void UiSpectrum_RedrawSpectrum()
 #else
 		sd.display_offset -= sd.agc_rate*min1/5;
 #endif
+    	  }
     	}
     	sd.state++;
     	break;
@@ -1763,8 +1786,23 @@ static void UiSpectrum_RedrawSpectrum()
     case 5:	// rescale waterfall horizontally, apply brightness/contrast, process pallate and put vertical line on screen, if enabled.
     	if (is_RedrawActive)		//this is needed for overwrite prevention if menu was drawn when sd.state>4
     	{
+#ifdef PMR171_BOARD
+    		static uint8_t drawn_old = 0;
+    		if (pmr171_scope_old != drawn_old)
+    		{   // the other drawing takes over the whole box: both start from the background
+    			drawn_old = pmr171_scope_old;
+    			UiSpectrum_Pmr171Repaint(slayout.scope.x, slayout.scope.y, slayout.scope.w, slayout.scope.h);
+    			sd.old_left_filter_border_pos = slayout.scope.x;
+    			sd.old_right_filter_border_pos = slayout.scope.x + slayout.scope.w - 1;
+    		}
+    		Pmr171Scope_FrameStart();
+#endif
     		if((sd.RedrawType&Redraw_SCOPE) && SPECTRUM_DRAWS)
     		{
+#ifdef PMR171_BOARD
+    			if (!pmr171_scope_old) { UiSpectrum_UpdateSpectrumPixelParameters(); Pmr171Scope_Draw(sd.FFT_Samples); }
+    			else
+#endif
     			UiSpectrum_DrawScope(sd.Old_PosData, sd.FFT_Samples);
 #ifdef PMR171_BOARD
     			if (Pmr171MainView_Active()) { UiSpectrum_DrawFrequencyBar(); Pmr171MainView_AlertDraw(true); }   // the edge labels and the alert lie on the trace: after it
@@ -1778,6 +1816,9 @@ static void UiSpectrum_RedrawSpectrum()
     			if (Pmr171MainView_Active()) { Pmr171MainView_AlertDraw(false); }   // with no scope the alert lies on the waterfall's top
 #endif
     		}
+#ifdef PMR171_BOARD
+    		Pmr171Scope_FrameEnd();
+#endif
 
 
     		if(((ts.waterfall.speed == 0)
