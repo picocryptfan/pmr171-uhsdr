@@ -37,7 +37,7 @@ static void check_fill(uint8_t st)
     /* the model as Pmr171EepromCal_BandIndex takes it: the PMR-171's row while none is set */
     const uint8_t model = pmr171_rfpath_model == PMR171_RFPATH_MODEL_UNSET ? TXSW_PMR171 : pmr171_rfpath_model;
     txsw_cal_check_fill(&k, txsw_row(model, TXSW_ANY_VARIANT), &pmr171_txcal, 14200000u,
-                        Pmr171EepromCal_BandIndex(14200000u), st);
+                        Pmr171EepromCal_BandIndex(14200000u), Pmr171EepromCal_Plan(), st);
     memcpy((void *)&pmr171_txcal_check, &k, sizeof k);
 }
 _Static_assert(EEPROMCAL_TX_SLOTS == TXSW_CAL_SLOTS && EEPROMCAL_BIAS_SLOTS == TXSW_LEVEL_SLOTS
