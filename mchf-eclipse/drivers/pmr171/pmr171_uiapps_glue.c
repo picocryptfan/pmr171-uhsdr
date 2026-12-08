@@ -77,7 +77,8 @@
 #include "pmr171_fm_glue.h"     /* menu-out-fix: the broadcast FM rows */
 #include "pmr171_koch_glue.h"   /* the Koch rows */
 #include "pmr171_cwtext_glue.h" /* the CW beacon rows */
-#include "osc_interface.h"      /* osc->setPPM: frequency calibration */
+#include "osc_interface.h"
+#include "ui_spectrum.h"      /* menu-out-fix-2: sd, SPECTRUM_AGC_SCALING */      /* osc->setPPM: frequency calibration */
 #include <math.h>   /* the GPS rose */
 #include <stdio.h>
 #include <string.h>
@@ -476,6 +477,28 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_XVTR_MULT: return (int32_t)(ts.xverter_mode & 0xfu);
     case ST_R_IQ_AUTO:   return ts.iq_auto_correction;
     case ST_R_RXIQ0 ... ST_R_RXIQ3: case ST_R_TXIQ0 ... ST_R_TXIQ19: return *iq_row(row);
+    /* menu-out-fix-2: the fields UHSDR's menu set that the image still reads */
+    case ST_R_SCOPE_FILT: return (int32_t)ts.spectrum_filter;
+    case ST_R_SCOPE_AGC: return (int32_t)ts.spectrum_agc_rate;
+    case ST_R_WF_CONTRAST: return (int32_t)ts.waterfall.contrast;
+    case ST_R_WF_STEP: return (int32_t)ts.waterfall.vert_step_size;
+    case ST_R_AGC_HANG: return (int32_t)agc_wdsp_conf.hang_enable;
+    case ST_R_AGC_SLOPE: return (int32_t)agc_wdsp_conf.slope;
+    case ST_R_AGC_DEC0: return (int32_t)agc_wdsp_conf.tau_decay[0];
+    case ST_R_AGC_DEC1: return (int32_t)agc_wdsp_conf.tau_decay[1];
+    case ST_R_AGC_DEC2: return (int32_t)agc_wdsp_conf.tau_decay[2];
+    case ST_R_AGC_DEC3: return (int32_t)agc_wdsp_conf.tau_decay[3];
+    case ST_R_AGC_DEC4: return (int32_t)agc_wdsp_conf.tau_decay[4];
+    case ST_R_AGC_HANG_DEC: return (int32_t)agc_wdsp_conf.tau_hang_decay;
+    case ST_R_NOTCH_MU: return (int32_t)ts.dsp.notch_mu;
+    case ST_R_SAM_RANGE: return (int32_t)ads.pll_fmax_int;
+    case ST_R_SAM_ZETA: return (int32_t)ads.zeta_int;
+    case ST_R_SAM_BW: return (int32_t)ads.omegaN_int;
+    case ST_R_SAM_FADE: return (int32_t)ads.fade_leveler;
+    case ST_R_LSB_USB: return (int32_t)ts.lsb_usb_auto_select;
+    case ST_R_CW_BLOCK: return (int32_t)cw_decoder_config.blocksize;
+    case ST_R_RTC_CAL: return (int32_t)ts.rtc_calib;
+    case ST_R_CAT_XLAT: return (int32_t)ts.xlat;
 #ifdef PMR171_CAT
     case ST_R_SAT_TRACK: return Pmr171Sat_On();
 #endif
@@ -694,6 +717,28 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         *iq_row(row) = v;
         AudioManagement_CalcIqPhaseGainAdjust(ts.tune_freq);
         break;
+    /* menu-out-fix-2: each with the call UHSDR's menu item made */
+    case ST_R_SCOPE_FILT: ts.spectrum_filter = (__typeof__(ts.spectrum_filter))v; break;
+    case ST_R_SCOPE_AGC: ts.spectrum_agc_rate = (__typeof__(ts.spectrum_agc_rate))v; sd.agc_rate = (float32_t)ts.spectrum_agc_rate / SPECTRUM_AGC_SCALING; break;
+    case ST_R_WF_CONTRAST: ts.waterfall.contrast = (__typeof__(ts.waterfall.contrast))v; sd.wfall_contrast = (float)ts.waterfall.contrast / 100.0f; break;
+    case ST_R_WF_STEP: ts.waterfall.vert_step_size = (__typeof__(ts.waterfall.vert_step_size))v; break;
+    case ST_R_AGC_HANG: agc_wdsp_conf.hang_enable = (__typeof__(agc_wdsp_conf.hang_enable))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_SLOPE: agc_wdsp_conf.slope = (__typeof__(agc_wdsp_conf.slope))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_DEC0: agc_wdsp_conf.tau_decay[0] = (__typeof__(agc_wdsp_conf.tau_decay[0]))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_DEC1: agc_wdsp_conf.tau_decay[1] = (__typeof__(agc_wdsp_conf.tau_decay[1]))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_DEC2: agc_wdsp_conf.tau_decay[2] = (__typeof__(agc_wdsp_conf.tau_decay[2]))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_DEC3: agc_wdsp_conf.tau_decay[3] = (__typeof__(agc_wdsp_conf.tau_decay[3]))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_DEC4: agc_wdsp_conf.tau_decay[4] = (__typeof__(agc_wdsp_conf.tau_decay[4]))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_HANG_DEC: agc_wdsp_conf.tau_hang_decay = (__typeof__(agc_wdsp_conf.tau_hang_decay))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_NOTCH_MU: ts.dsp.notch_mu = (__typeof__(ts.dsp.notch_mu))v; AudioDriver_SetProcessingChain(ts.dmod_mode, false); break;
+    case ST_R_SAM_RANGE: ads.pll_fmax_int = (__typeof__(ads.pll_fmax_int))v; AudioDriver_SetSamPllParameters(); break;
+    case ST_R_SAM_ZETA: ads.zeta_int = (__typeof__(ads.zeta_int))v; AudioDriver_SetSamPllParameters(); break;
+    case ST_R_SAM_BW: ads.omegaN_int = (__typeof__(ads.omegaN_int))v; AudioDriver_SetSamPllParameters(); break;
+    case ST_R_SAM_FADE: ads.fade_leveler = (__typeof__(ads.fade_leveler))v; break;
+    case ST_R_LSB_USB: ts.lsb_usb_auto_select = (__typeof__(ts.lsb_usb_auto_select))v; break;
+    case ST_R_CW_BLOCK: cw_decoder_config.blocksize = (__typeof__(cw_decoder_config.blocksize))v; CwDecode_Filter_Set(); break;
+    case ST_R_RTC_CAL: ts.rtc_calib = (__typeof__(ts.rtc_calib))v; if (ts.rtc_present) Rtc_SetPpm(ts.rtc_calib); break;
+    case ST_R_CAT_XLAT: ts.xlat = (__typeof__(ts.xlat))v; break;
     /* settings-move-6: the CW decoder and FM, each as UHSDR's menu did */
     case ST_R_CW_DECODER:    /* the mode's display again in CW; the decoder's red LED off */
         ts.cw_decoder_enable = (uint8_t)v;
