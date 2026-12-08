@@ -391,22 +391,24 @@ int Pmr171Tuner_SwrHeld(void) { return inited && tun_swr_trip_held(&tn); }
 
 #ifdef PMR171_PANELSIM
 /* panelsim's T scenes: 1 on; 2 on, the band's match recalled; 3 on, after a tune that found none (stopped) */
-void Pmr171Tuner_SimState(int s)
+int Pmr171Tuner_SimState(int s)
 {
     if (!setup())
-        return;
+        return -1;
     const uint32_t hz = df.tune_new;
     const uint8_t b = tun_band(hz);
     tun_out_t o;
     pmr171_tuner_on = s != 0;
     if (s == 2 && b != TUN_NO_BAND)
         tn.match[b] = (tun_match_t){ .stored = 1, .swr_x100 = 130 };
-    if (s == 3 && tun_start(&tn, hz) == TUN_RES_NONE)
+    const int r = s == 3 ? (int)tun_start(&tn, hz) : -1;
+    if (r == TUN_RES_NONE)
         tun_bypass(&tn, &o);
     if (s == 2)
         (void)tun_recall(&tn, hz, &o);
     last_on = pmr171_tuner_on;
     last_band = b;
+    return r;
 }
 #endif
 

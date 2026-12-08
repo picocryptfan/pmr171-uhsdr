@@ -31,7 +31,7 @@ int         Pmr171Tuner_Icon(void);
 /* 1 while a tune runs: txprotect's SWR trip held for it, as the stock's (the TX timer still ends it). */
 int         Pmr171Tuner_SwrHeld(void);
 #ifdef PMR171_PANELSIM
-void        Pmr171Tuner_SimState(int s);
+int         Pmr171Tuner_SimState(int s);   /* 3: tun_start's result (tuner.h), else -1 */
 #endif
 void        Pmr171Tuner_Reading(float fwd_w, float rev_w);   /* the meter's result */
 /* The meter's band trim gate (tun_trim_applies); 1 with no tuner row. */
