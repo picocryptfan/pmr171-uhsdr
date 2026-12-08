@@ -47,6 +47,7 @@
 #include "pmr171_uart_glue.h"   /* pmr171_rs232 */
 #include "pmr171_gps_glue.h"    /* settings-g7-10: pmr171_gps_en, _grid */
 #include "ui_menu.h"            /* settings-g11: UiMenu_GetSystemInfo, the System rows' text */
+#include "uhsdr_rtc.h"          /* settings-time: Rtc_GetTime, hrtc */
 #include "pmr171_sat_glue.h"
 #include "pmr171_chan_glue.h"
 #include "pmr171_eepromcal_glue.h"   /* pmr171_calib_imported */
@@ -400,6 +401,12 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_VOX:       return pmr171_vox_en;
     case ST_R_VOX_LEVEL: return pmr171_vox_threshold;
     case ST_R_CLOCK:     return pmr171_clock_src;
+    case ST_R_TIME_H: case ST_R_TIME_M: case ST_R_TIME_S:   /* settings-time: the RTC, as UHSDR's RTC Hour, Min, Seconds */
+    {
+        RTC_TimeTypeDef t;
+        Rtc_GetTime(&hrtc, &t, RTC_FORMAT_BIN);
+        return row == ST_R_TIME_H ? t.Hours : row == ST_R_TIME_M ? t.Minutes : t.Seconds;
+    }
     case ST_R_TZ:        return pmr171_tz;
     case ST_R_GPS:       return pmr171_gps_en;
     case ST_R_GPS_CLOCK: return pmr171_gps_clock;
@@ -707,6 +714,20 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         pmr171_gps_clock = v == 0 ? 1 : 0;
         break;
     case ST_R_TZ:        pmr171_tz = v; break;
+    case ST_R_TIME_H: case ST_R_TIME_M: case ST_R_TIME_S:   /* settings-time: UHSDR's RTC Hour, Min, Seconds: the RTC set on a change alone */
+    {
+        RTC_TimeTypeDef t;
+        Rtc_GetTime(&hrtc, &t, RTC_FORMAT_BIN);
+        t.DayLightSaving = RTC_DAYLIGHTSAVING_NONE;
+        t.StoreOperation = RTC_STOREOPERATION_SET;
+        uint8_t *f = row == ST_R_TIME_H ? &t.Hours : row == ST_R_TIME_M ? &t.Minutes : &t.Seconds;
+        if (*f != (uint8_t)v)
+        {
+            *f = (uint8_t)v;
+            HAL_RTC_SetTime(&hrtc, &t, RTC_FORMAT_BIN);
+        }
+        break;
+    }
     /* settings-g7-10, group 7: UHSDR's menu set the value alone; the GPS and APRS glue read each where it is used */
     case ST_R_GPS:       pmr171_gps_en = (uint8_t)v; break;
     case ST_R_GPS_CLOCK: pmr171_gps_clock = (uint8_t)v; break;
@@ -805,6 +826,7 @@ static int text_set(void *ctx, unsigned row, const char *t)
     return 0;
 }
 
+int32_t st_clock_src(void) { return pmr171_clock_src; }   /* settings-time: settings.c's weak one replaced; the Time rows shown by hand alone */
 int32_t st_hop_step_khz(void) { return pmr171_hop_step ? pmr171_hop_step : 25; }   /* settings-g7-10: settings.c's weak one replaced */
 
 static const ua_io_t io = { row_get, row_set, NULL, text_set };

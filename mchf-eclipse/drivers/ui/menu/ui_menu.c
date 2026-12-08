@@ -3425,64 +3425,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
 		}
         break;
 #endif
-    case CONFIG_RTC_HOUR:
-    {
-        RTC_TimeTypeDef rtc;
-        Rtc_GetTime(&hrtc, &rtc, RTC_FORMAT_BIN);
-        rtc.DayLightSaving = RTC_DAYLIGHTSAVING_NONE;
-        rtc.StoreOperation = RTC_STOREOPERATION_SET;
-
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &rtc.Hours,
-                                              0,
-                                              23,
-                                              0,
-                                              1);
-        if(var_change)      // did something change?
-        {
-            HAL_RTC_SetTime(&hrtc, &rtc, RTC_FORMAT_BIN);
-        }
-        snprintf(options,32, "  %2u", rtc.Hours);
-        break;
-    }
-    case CONFIG_RTC_MIN:
-    {
-        RTC_TimeTypeDef rtc;
-        Rtc_GetTime(&hrtc, &rtc, RTC_FORMAT_BIN);
-        rtc.DayLightSaving = RTC_DAYLIGHTSAVING_NONE;
-        rtc.StoreOperation = RTC_STOREOPERATION_SET;
-
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &rtc.Minutes,
-                                              0,
-                                              59,
-                                              0,
-                                              1);
-        if(var_change)      // did something change?
-        {
-            HAL_RTC_SetTime(&hrtc, &rtc, RTC_FORMAT_BIN);
-        }
-        snprintf(options,32, "  %2u", rtc.Minutes);
-        break;
-    }
-    case CONFIG_RTC_SEC:
-    {
-        RTC_TimeTypeDef rtc;
-        Rtc_GetTime(&hrtc, &rtc, RTC_FORMAT_BIN);
-        rtc.DayLightSaving = RTC_DAYLIGHTSAVING_NONE;
-        rtc.StoreOperation = RTC_STOREOPERATION_SET;
-
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &rtc.Seconds,
-                                              0,
-                                              59,
-                                              0,
-                                              1);
-        if(var_change)      // did something change?
-        {
-            HAL_RTC_SetTime(&hrtc, &rtc, RTC_FORMAT_BIN);
-        }
-        snprintf(options,32, "  %2u", rtc.Seconds);
-        break;
-    }
-
     case CONFIG_RTC_CALIB:
      {
          var_change = UiDriverMenuItemChangeInt16(var, mode, &ts.rtc_calib,
