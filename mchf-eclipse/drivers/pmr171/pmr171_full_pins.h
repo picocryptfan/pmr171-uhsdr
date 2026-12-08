@@ -112,6 +112,22 @@
 #define PMR171_FULL_SAI2_SD_B_PORT    GPIOA
 #define PMR171_FULL_SAI2_SD_B_PIN     GPIO_PIN_0
 
+/* The wired PTT and key lines (firmware/pttpin's table): inputs with pull-up, EXTI on
+ * the falling edge, set up only by the pttpin glue. */
+#define PMR171_FULL_PTT_PORT          GPIOG
+#define PMR171_FULL_PTT_PIN           GPIO_PIN_10
+#define PMR171_FULL_KEY_DAH_PORT      GPIOC
+#define PMR171_FULL_KEY_DAH_PIN       GPIO_PIN_2
+#define PMR171_FULL_KEY_DIT_PORT      GPIOB
+#define PMR171_FULL_KEY_DIT_PIN       GPIO_PIN_8
+/* The TX switch (firmware/txswitch's table): PB1 HF, PA9 VHF/UHF, set up and written
+ * only in RadioManagement_SwitchTxRx, after every TX check, and only once every value
+ * the band needs is known. */
+#define PMR171_FULL_TX_HF_PORT        GPIOB
+#define PMR171_FULL_TX_HF_PIN         GPIO_PIN_1
+#define PMR171_FULL_TX_VU_PORT        GPIOA
+#define PMR171_FULL_TX_VU_PIN         GPIO_PIN_9
+
 /* Not here on purpose: every pin of docs/pin-map.md's TX-side list (PB1 TX/RX, PA9,
  * the DAC on PA4/PA5, PF0-PF2 and the rest): the OVI40 TX switching
  * (Board_EnableTXSignalPath) is cut off from them until an SWD read confirms the

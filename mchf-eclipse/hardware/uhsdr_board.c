@@ -17,6 +17,7 @@
 #include "pmr171_full_pins.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_pttpin_glue.h"
 #include "pmr171_pll_glue.h"
 #include "pmr171_bk4819_glue.h"
 #endif
@@ -744,6 +745,13 @@ void Board_SetPaBiasValue(uint16_t bias)
     {
         return; // DAC1 not set up yet (the TX-drive job starts it): no write through a NULL handle
     }
+    if (bias != 0)
+    {
+        return; // UHSDR's own bias value isn't ours: step 10's values come from firmware/txswitch
+    }
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_12B_R, 0); // the stock's step 1: both channels 0
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_12B_R, 0);
+    return;
 #endif
     // Set DAC Channel 1 DHR12L register
     // DAC_SetChannel2Data(DAC_Align_8b_R,bias);
@@ -817,8 +825,8 @@ void Board_BlueLed(ledstate_t state)
 void Board_EnableTXSignalPath(bool tx_enable)
 {
 #ifdef PMR171_BOARD
-    // PMR-171: no TX switching: PB1 and PA9 are on docs/pin-map.md's TX-side list,
-    // driven only once an SWD read confirms their roles
+    // PMR-171: the TX switching runs in RadioManagement_SwitchTxRx (pmr171_txswitch_glue.h),
+    // the one place tools/check-pmr171-pins.py lets PB1 and PA9 be written
     (void)tx_enable;
     return;
 #endif
@@ -852,8 +860,8 @@ void Board_EnableTXSignalPath(bool tx_enable)
  */
 bool Board_PttDahLinePressed() {
 #ifdef PMR171_BOARD
-    // PMR-171: PE0 is not a key line here, and an unset pin reads 0 (pressed)
-    return false;
+    // PMR-171: the stock's "PTT held": the mic PTT or the straight-key line low (firmware/pttpin)
+    return Pmr171PttPin_Held(PTTPIN_LINE_PTT) || Pmr171PttPin_Held(PTTPIN_LINE_DAH);
 #endif
     return  !HAL_GPIO_ReadPin(PADDLE_DAH_PIO,PADDLE_DAH);
 }
@@ -863,8 +871,8 @@ bool Board_PttDahLinePressed() {
  */
 bool Board_DitLinePressed() {
 #ifdef PMR171_BOARD
-    // PMR-171: PE1 is not a key line here, and an unset pin reads 0 (pressed)
-    return false;
+    // PMR-171: the other paddle (firmware/pttpin)
+    return Pmr171PttPin_Held(PTTPIN_LINE_DIT);
 #endif
     return  !HAL_GPIO_ReadPin(PADDLE_DIT_PIO,PADDLE_DIT);
 }

@@ -65,12 +65,23 @@
 
 #include "uhsdr_flash.h" // only for EEPROM_START_ADDRESS
 #include "drivers/ui/radio_management.h"
+#ifdef PMR171_BOARD
+#include "pmr171_pttpin_glue.h"
+#endif
 //
 
 #include "misc/TestCPlusPlusInterface.h"
 
 void HAL_GPIO_EXTI_Callback (uint16_t GPIO_Pin)
 {
+#ifdef PMR171_BOARD
+    // PMR-171: the PTT and key lines come from the model table (firmware/pttpin)
+    if (ts.paddles_active != false)
+    {
+        Pmr171PttPin_Exti(GPIO_Pin);
+    }
+    return;
+#endif
     if (ts.paddles_active != false)
     {
         switch(GPIO_Pin)
@@ -466,6 +477,9 @@ int mchfMain(void)
 
 
     // now enable paddles/ptt, i.e. external input
+#ifdef PMR171_BOARD
+    Pmr171PttPin_Init(); // the model is loaded by now
+#endif
     ts.paddles_active = true;
 
     Board_RedLed(LED_STATE_OFF);

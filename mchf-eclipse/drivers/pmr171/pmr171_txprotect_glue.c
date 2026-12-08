@@ -53,6 +53,16 @@ int Pmr171TxProtect_KeyUp(void)
     return (int)r;
 }
 
+/* Another check's refusal (txswitch), shown and latched as the protection's own */
+void Pmr171TxProtect_Refused(int reason)
+{
+    req_seen = 1;
+    if (!shown)
+    {
+        pending = (txpr_reason_t)reason;
+    }
+}
+
 void Pmr171TxProtect_SwrResult(float swr)
 {
     swr_last = swr;
