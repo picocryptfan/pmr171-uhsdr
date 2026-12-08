@@ -2505,7 +2505,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         if (refused)
             s.msg = refused;
         break;
-    case UA_A_ACALL:  Pmr171Acall_Ui((int)o.arg, s.acl_row); banded(16, 212, acall_body); break;
+    case UA_A_ACALL:  if (!Pmr171Acall_Ui((int)o.arg, s.acl_row)) s.acl_edit = 0; banded(16, 212, acall_body); break;
     case UA_A_FM: {   /* RADIO: a key's change to the saved values, then to the chip */
         fa_saved_t sv;
         const fa_cmd_t c = fa_unpack(o.arg);

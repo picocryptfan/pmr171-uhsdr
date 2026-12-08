@@ -23,7 +23,7 @@ int     Pmr171Acall_RowOn(unsigned row);
 int     Pmr171Acall_RowText(unsigned row, char *buf, size_t n);
 int     Pmr171Acall_RowSetText(unsigned row, const char *t);
 /* The screen's keys (uiapps UA_ACL_*, row the field): a key while a run goes only ends it. */
-void    Pmr171Acall_Ui(int code, unsigned row);
+int     Pmr171Acall_Ui(int code, unsigned row);   /* 1: a slot's text entry is open after it (acall-2) */
 /* The main loop: on_screen false ends a run (the screen was left). True: the screen's lines changed. */
 int     Pmr171Acall_Poll(int on_screen);
 /* The screen's lines: 0 mode, 1 count, 2 delay, 3-10 the slots, 11 the run's state. */
