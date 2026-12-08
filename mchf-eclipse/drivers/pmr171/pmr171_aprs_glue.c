@@ -42,6 +42,9 @@
 #include "txprotect.h"
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_crypt_glue.h"
+#include "pmr171_dec_glue.h"     /* pmr171_decoder: APRS receive on */
+#include "decrx.h"
+#include "aprsapp_rx.h"
 #endif
 #endif
 
@@ -404,3 +407,37 @@ const char *Pmr171Aprs_PathName(uint8_t i)
     return names[i <= APRS_PATH_MAX ? i : 0u];
 }
 const char *Pmr171Aprs_SymbolName(uint8_t i) { const char *s = bcn_symbol_name(i); return s ? s : "CAR"; }
+
+/* ---- the APRS app: frames heard filed, its screen's reads. Receive only: nothing here sends. ---- */
+static aa_store_t app;                          /* zeroed at start: an empty store */
+static void my_call(char *out, size_t n)        /* the beacon's source: FT8 STATION's call and the APRS SSID */
+{
+    char st[17];
+    Pmr171Ft8_StationText(st, sizeof st);
+    char *const sp = strchr(st, ' ');
+    if (sp) *sp = 0;
+    if (pmr171_aprs_ssid) snprintf(out, n, "%s-%u", st, (unsigned)pmr171_aprs_ssid);
+    else snprintf(out, n, "%s", st);
+}
+void Pmr171Aprs_FrameRx(const uint8_t *f, uint16_t n)
+{
+    char me[16];
+    my_call(me, sizeof me);
+    (void)aa_rx(&app, f, n, me, HAL_GetTick() / 1000u);
+}
+void Pmr171Aprs_Screen(aa_screen_t *v)
+{
+    memset(v, 0, sizeof *v);
+    v->now = HAL_GetTick() / 1000u;
+    aa_expire(&app, v->now);
+    v->st = &app;
+    struct gps_fix f;
+    char g[9];
+    (void)Pmr171Gps_Now(&f, g);                 /* fix 0 when stale or off */
+    if (f.fix) { v->fix = 1; v->lat = f.lat_e7 / 10; v->lon = f.lon_e7 / 10; }
+    v->rx_on = pmr171_decoder == DECRX_APRS;
+#ifndef PMR171_RX_ONLY
+    v->beacon_min = pmr171_aprs_int;
+    if (bcn_any) { v->beacon_sent = 1; v->beacon_ago = (HAL_GetTick() - bcn_last) / 1000u; }
+#endif
+}

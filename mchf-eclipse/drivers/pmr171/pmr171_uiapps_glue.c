@@ -57,6 +57,8 @@
 #include "pmr171_crypt_glue.h"
 #include "pmr171_swrsweep_glue.h"
 #include "pmr171_about_glue.h"
+#include "pmr171_aprs_glue.h"  /* the APRS app: Pmr171Aprs_Screen */
+#include "aprsapp.h"
 #include "pmr171_version.h"   /* Pmr171_FirmwareName */
 #include "rfp_board.h"         /* rfp_board_name */
 #include <math.h>   /* the GPS rose */
@@ -1042,6 +1044,114 @@ static void hop_body(void)
         rect(6, y + HP_RH - 1, W - 12, 1, faint);
     }
 }
+/* ---- APRS: the station list, a station's detail, the messages (receive only) ---- */
+#define AP_TOP  17    /* the beacon and messages line: 17-38 */
+#define AP_LH   22
+#define AP_Y0   40    /* UA_APRS_SHOWN rows of two lines: 40-224 */
+#define AP_RH   37
+#define AP_DH   25    /* the detail's rows: 17-216 */
+static aa_screen_t ap;
+static uint8_t ap_ord[AA_STATIONS], ap_mord[AA_MSGS];
+static uint32_t ap_ms, ap_drawn, ap_changes;
+static void aprs_read(void)
+{
+    Pmr171Aprs_Screen(&ap);
+    s.aprs_n = (uint8_t)aa_stations(ap.st, ap_ord);
+    s.aprs_m = (uint8_t)aa_messages(ap.st, ap_mord);
+    if (s.aprs_n && s.aprs_sel >= s.aprs_n) s.aprs_sel = (uint8_t)(s.aprs_n - 1u);
+    if (s.aprs_m && s.aprs_top >= s.aprs_m) s.aprs_top = (uint8_t)(s.aprs_m - 1u);
+    if (s.aprs_view == UA_APRS_DETAIL && !s.aprs_n) s.aprs_view = UA_APRS_LIST;
+    ap_changes = ap.st->changes;
+    ap_ms = HAL_GetTick();
+}
+static void ap_line(int y, const char *l, uint16_t lc, const char *r, uint16_t rc, uint16_t bg)   /* left and right on one line */
+{
+    char v[AA_TEXT + 4];
+    const int base = mid(y, AP_LH, F11), rw = r && r[0] ? Pmr171Font_Width(r, F11) : 0;
+    if (rw) text(W - 6, base, r, rc, bg, F11, 2);
+    text(8, base, fit(l, F11, W - 14 - (rw ? rw + 10 : 0), v, sizeof v), lc, bg, F11, 0);
+}
+static void aprs_body(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint), amb = col(c->amb), pan = col(c->panel);
+    char t[48], u[24];
+    rect(0, 16, W, 212, bg);
+    ap_drawn = HAL_GetTick();
+    if (s.aprs_view == UA_APRS_DETAIL && s.aprs_n)
+    {
+        aa_pair_t r[AA_DETAIL_ROWS];
+        char v[AA_COMMENT + 4];
+        aa_detail_rows(&ap.st->st[ap_ord[s.aprs_sel]], ap.fix, ap.lat, ap.lon, ap.now, r);
+        for (unsigned i = 0; i < AA_DETAIL_ROWS; i++)
+        {
+            const int y = AP_TOP + (int)i * AP_DH, base = mid(y, AP_DH, F11);
+            const int lx = text(6, base, r[i].label, dim, bg, F11, 0);
+            text(W - 6, base, fit(r[i].value, F11, W - 6 - lx - 10, v, sizeof v), fg, bg, F11, 2);
+            rect(6, y + AP_DH - 1, W - 12, 1, faint);
+        }
+        return;
+    }
+    const unsigned un = aa_unread(ap.st);
+    if (s.aprs_view == UA_APRS_MSGS)
+    {
+        snprintf(u, sizeof u, un ? "%u new" : "%u held", un ? un : (unsigned)s.aprs_m);
+        ap_line(AP_TOP, "Messages to you and bulletins", dim, u, un ? amb : dim, bg);
+    }
+    else
+    {
+        aa_beacon_text(ap.beacon_min, ap.beacon_sent, ap.beacon_ago, t, sizeof t);
+        if (un) snprintf(u, sizeof u, "%u new msg%s", un, un == 1u ? "" : "s");
+        else snprintf(u, sizeof u, "%u heard", (unsigned)s.aprs_n);
+        ap_line(AP_TOP, t, dim, u, un ? amb : dim, bg);
+    }
+    rect(6, AP_TOP + AP_LH, W - 12, 1, faint);
+    const bool msgs = s.aprs_view == UA_APRS_MSGS;
+    const unsigned n = msgs ? s.aprs_m : s.aprs_n, first = msgs ? s.aprs_top : ua_aprs_first(s.aprs_sel, n);
+    if (!n)
+    {
+        const char *a = msgs ? "No messages yet" : ap.rx_on ? "No stations heard yet" : "Receive is off";
+        const char *b = msgs ? "Messages to your call and bulletins show here" : ap.rx_on ? "Stations show here as they're heard"
+                                                                               : "Set Text decoder to APRS, on FM";
+        ap_line(90, a, fg, NULL, fg, bg);
+        ap_line(90 + AP_LH, b, dim, NULL, dim, bg);
+        return;
+    }
+    for (unsigned k = 0; k < UA_APRS_SHOWN && first + k < n; k++)
+    {
+        const int y = AP_Y0 + (int)k * AP_RH;
+        const bool sel = !msgs && first + k == s.aprs_sel;
+        const uint16_t rb = sel ? pan : bg;
+        if (sel) { rect(0, y, W, AP_RH - 1, rb); rect(0, y, 3, AP_RH - 1, amb); }
+        if (msgs)
+        {
+            const aa_msg_t *m = &ap.st->msg[ap_mord[first + k]];
+            char a[8];
+            aa_age_text(ap.now - m->heard, a, sizeof a);
+            if (aa_bulletin(m->to)) snprintf(t, sizeof t, "%s to %s", m->from, m->to); else snprintf(t, sizeof t, "%s", m->from);
+            ap_line(y, t, m->unread ? amb : fg, a, dim, rb);
+            ap_line(y + 15, m->text, fg, NULL, fg, rb);
+        }
+        else
+        {
+            aa_row_t r;
+            aa_station_row(&ap.st->st[ap_ord[first + k]], ap.fix, ap.lat, ap.lon, ap.now, &r);
+            snprintf(u, sizeof u, "%s  %s", r.where, r.age);
+            ap_line(y, r.call, fg, u, dim, rb);
+            ap_line(y + 15, r.comment[0] ? r.comment : "-", dim, NULL, dim, rb);
+        }
+        rect(6, y + AP_RH - 1, W - 12, 1, faint);
+    }
+    if (msgs && un) { aa_seen(ap.st); ap_changes = ap.st->changes; }   /* shown: read */
+}
+static void draw_aprs(void)
+{
+    aprs_read();
+    const char *v = s.aprs_view == UA_APRS_MSGS ? "Messages" : s.aprs_view == UA_APRS_DETAIL && s.aprs_n ? ap.st->st[ap_ord[s.aprs_sel]].call : NULL;
+    strip("APRS", ap.rx_on ? "receiving" : "receive off", v);
+    aprs_body();
+}
+
 static void draw_hop(void)
 {
     hop_read();
@@ -1437,6 +1547,7 @@ static void draw_page(void)
     case UA_V_ABOUT:  draw_about(); break;
     case UA_V_GPS:    draw_gps(); break;
     case UA_V_HOP:    draw_hop(); break;
+    case UA_V_APRS:   draw_aprs(); break;
     default: break;
     }
 }
@@ -1699,6 +1810,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     }
     UiDriver_LcdBlankingStartTimer();
     const uint8_t was = s.app, vwas = s.view;
+    if (s.view == UA_V_APRS) aprs_read();   /* the counts the keys hold the pick to */
     const ua_out_t o = ua_press(&s, key, is_long, arg, &io);
     if (s.view == UA_V_KEYS && vwas != UA_V_KEYS)
         ks_open(&kscr, Pmr171Crypt_Io());
@@ -1866,6 +1978,13 @@ void Pmr171UiApps_Poll(bool home_free)
     {
         gps_read();
         banded(16, 212, gps_body);
+    }
+    if (up && s.view == UA_V_APRS && now - ap_ms >= 1000u)   /* APRS: a station or message filed, or the ages every 10 s */
+    {
+        const uint32_t was = ap_changes;
+        aprs_read();
+        if (ap_changes != was || now - ap_drawn >= 10000u)
+            banded(16, 212, aprs_body);
     }
     if (up && s.view == UA_V_HOP && now - hop_ms >= 500u)   /* the HFSS screen: sync and the current hop, twice a second */
     {
