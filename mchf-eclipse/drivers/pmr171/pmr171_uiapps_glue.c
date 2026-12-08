@@ -21,6 +21,7 @@
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_gps_glue.h"
 #include "pmr171_chanui_glue.h"
+#include "pmr171_chan_glue.h"   /* store-v2-fix-4: Reset store */
 #include "pmr171_lights_glue.h"
 #include "pmr171_cat_glue.h"   /* pmr171_hvol */
 #include "pmr171_afx.h"
@@ -685,7 +686,7 @@ int Pmr171UiApps_TextSetLink(unsigned row, const char *t)
 static unsigned sg_top, sp_top, sp_n;
 static uint8_t sp_idx[ST_ROWS];
 
-static void sp_load(void) { sp_n = ua_set_rows(&s, sp_idx); }
+static void sp_load(void) { s.store_closed = (uint8_t)Pmr171Chan_Closed(); sp_n = ua_set_rows(&s, sp_idx); }
 static bool set_page(void) { return s.view == UA_V_SETPAGE; }
 static int mid(int y, int h, uint8_t f) { return y + (h - (int)Pmr171Font_Height(f)) / 2 + (int)Pmr171Font_Ascent(f); }
 
@@ -1592,7 +1593,69 @@ void Pmr171UiApps_Restore(void)
     Pmr171UiKeys_Uncover();
 }
 
-bool Pmr171UiApps_Up(void) { return up || fu_up; }
+/* store-v2-fix-4 1: SET's Reset store row (only while the store is closed) asks this, a page like the
+ * firmware update's over the Settings page. A short RIGHT says yes: Pmr171Chan_ResetStore (sectors 12
+ * and 13 only; refused in TX), then the restart, whose boot migrates from 10-11. Any other key, or
+ * 30 s, says no: the page back, nothing changed. Only the radio's own keys reach it (no link path). */
+static bool rs_up;
+static uint32_t rs_ms;
+static unsigned rs_secs;
+static unsigned rs_left_now(void)
+{
+    const uint32_t gone = HAL_GetTick() - rs_ms;
+    return gone >= FU_TIMEOUT_MS ? 0u : (unsigned)((FU_TIMEOUT_MS - gone + 999u) / 1000u);
+}
+static void rs_left_draw(void)
+{
+    const mv_colours_t *c = C();
+    char t[48];
+    rect(0, FU_LEFT_Y, W, 240 - FU_LEFT_Y, col(c->bg));
+    snprintf(t, sizeof t, FU_LEFT_FMT, rs_secs);
+    fu_centre(228, t, col(c->dim), col(c->bg), F11);
+}
+static void rs_page_draw(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg);
+    rect(0, 0, W, FU_LEFT_Y, bg);
+    fu_centre(30, ua_rs_title, fg, bg, F17B);
+    for (unsigned i = 0; i < UA_RS_LINES; i++) { fu_centre(62 + 20 * (int)i, ua_rs_lines[i], fg, bg, F11); }
+    fu_key_box(128, ua_rs_yes, true, fg, col(c->strip));
+    fu_key_box(168, fu_no, false, fg, col(c->strip));
+    rs_left_draw();
+}
+static void rs_going_draw(void)
+{
+    const mv_colours_t *c = C();
+    rect(0, 0, W, 240, col(c->bg));
+    fu_centre(120, ua_rs_going, col(c->fg), col(c->bg), F17B);
+}
+static void rs_ask(void)
+{
+    rs_up = true;
+    rs_ms = HAL_GetTick();
+    rs_secs = rs_left_now();
+    UiDriver_LcdBlankingStartTimer();   /* a dark screen lights, so the question is seen */
+    if (C() != NULL)
+        banded(0, 240, rs_page_draw);
+}
+static void rs_answer(bool yes)
+{
+    rs_up = false;
+    if (yes && Pmr171Chan_ResetStore())
+    {
+        if (C() != NULL)
+            banded(0, 240, rs_going_draw);
+        Pmr171Chan_Restart();   /* no return on the radio */
+        return;
+    }
+    if (yes)
+        s.msg = ua_rs_refused;
+    draw();
+}
+bool Pmr171UiApps_ResetStoreUp(void) { return rs_up; }
+
+bool Pmr171UiApps_Up(void) { return up || fu_up || rs_up; }
 
 void Pmr171UiApps_Open(void)
 {
@@ -1612,6 +1675,12 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         return false;
     }
     UiDriver_LcdBlankingStartTimer();
+    if (rs_up)   /* Reset store's question: a short RIGHT yes, any other key no */
+    {
+        rs_answer(key == UK_LR && !is_long && arg > 0);
+        return false;
+    }
+    s.store_closed = (uint8_t)Pmr171Chan_Closed();
     const uint8_t was = s.app, vwas = s.view;
     const ua_out_t o = ua_press(&s, key, is_long, arg, &io);
     if (s.view == UA_V_KEYS && vwas != UA_V_KEYS)
@@ -1660,6 +1729,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         if (a == FU_OK) { return false; }   /* the page is up: no key line over it */
         break;
     }
+    case UA_A_RESETSTORE: rs_ask(); return false;   /* store-v2-fix-4: the question over the page */
     case UA_A_CW_PANEL:    /* SET's CW keyer row: the CW keyer panel over the home screen */
         home();
         Pmr171UiKeys_OpenPanel(UK_P_CW);
@@ -1709,6 +1779,13 @@ void Pmr171UiApps_Poll(bool home_free)
     {
         const unsigned left = fu_left_now();
         if (left != fu_secs) { fu_secs = left; banded(FU_LEFT_Y, 240 - FU_LEFT_Y, fu_left_draw); }
+        return;
+    }
+    if (rs_up)   /* Reset store's question: its seconds line, no by itself at 30 s */
+    {
+        const unsigned left = rs_left_now();
+        if (left == 0) { rs_answer(false); return; }
+        if (left != rs_secs) { rs_secs = left; banded(FU_LEFT_Y, 240 - FU_LEFT_Y, rs_left_draw); }
         return;
     }
     if (bottom_on)

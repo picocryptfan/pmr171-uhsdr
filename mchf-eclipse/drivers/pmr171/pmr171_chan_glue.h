@@ -16,6 +16,7 @@ void Pmr171Chan_PowerOff(void);
 /* The menu's import, asked first: replaces every channel with sector 14's. 1 done, 0 not. */
 int Pmr171Chan_ImportStock(void);
 int Pmr171Chan_Closed(void);       /* 1: three store faults at boot, not opened (STORE CLOSED, TX OFF) */
+void Pmr171Chan_Restart(void);   /* store-v2-fix-4: the restart after Reset store (NVIC_SystemReset) */
 int Pmr171Chan_ResetStore(void);   /* closed only: sectors 12-13 erased for a migration at the restart; 1 done */
 
 /* A note for the screen once (a save refused, the store read only or closed), else NULL. */

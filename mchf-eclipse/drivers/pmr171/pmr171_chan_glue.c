@@ -168,6 +168,11 @@ int Pmr171Chan_ResetStore(void)
     return 1;
 }
 
+void Pmr171Chan_Restart(void)
+{
+    NVIC_SystemReset();
+}
+
 int Pmr171Chan_ImportStock(void)
 {
     if (!cs_open || !may_erase() || !import_ready())
