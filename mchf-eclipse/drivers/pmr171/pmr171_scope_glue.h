@@ -1,0 +1,21 @@
+/* The main view's scope and waterfall drawn from firmware/scope (purge D7, scope-draw): pmr171_scope_glue.c. */
+#ifndef PMR171_SCOPE_GLUE_H
+#define PMR171_SCOPE_GLUE_H
+
+#include <stdint.h>
+
+#define SCOPE_H_MAX 320u   /* the tallest scope box: the panel's height */
+
+extern volatile uint8_t  pmr171_scope_old;          /* 1 (over SWD): UHSDR's scope and waterfall code, for the before count */
+extern volatile uint32_t pmr171_scope_cycles;       /* the last scope and waterfall update, CPU cycles */
+extern volatile uint32_t pmr171_scope_cycles_max;
+
+float Pmr171Scope_Columns(const float* avg, uint16_t n, float* cols);   /* heights and the AGC; the lowest level */
+void  Pmr171Scope_Draw(const float* cols);                               /* each column's changed rows */
+void  Pmr171Scope_Forget(uint16_t x0, uint16_t x1);                      /* box columns x0 to x1 - 1 no longer as drawn */
+void  Pmr171Scope_WfLine(const float* cols, uint16_t w, uint8_t* line);  /* the waterfall's new colour line */
+void  Pmr171Scope_WfRow(const uint8_t* line, uint16_t w, int32_t line_hz, int32_t cur_hz, uint16_t* out);   /* a stored line, shifted, as pixels */
+void  Pmr171Scope_FrameStart(void);
+void  Pmr171Scope_FrameEnd(void);
+
+#endif

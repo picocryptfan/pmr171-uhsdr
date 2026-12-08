@@ -250,6 +250,8 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_fm_glue.c $(PMR171_FW)/fmchip/fmchip.c   # broadcast FM, the RDA5807-class chip on the expander bus
     INC_DIRS += -I$(PMR171_FW)/fmchip
     SRC += drivers/pmr171/pmr171_mainview_glue.c $(PMR171_FW)/mainview/mainview.c   # the main view: layout table, strip, S-meter, key labels
+    SRC += drivers/pmr171/pmr171_scope_glue.c $(PMR171_FW)/scope/scope.c   # scope-draw: the scope and waterfall from the model
+    INC_DIRS += -I$(PMR171_FW)/scope
     SRC += drivers/pmr171/pmr171_font.c drivers/pmr171/pmr171_font_tables.c   # the main view's antialiased text (tools/fonts/)
     INC_DIRS += -I$(PMR171_FW)/mainview
     SRC += drivers/pmr171/pmr171_uikeys_glue.c drivers/pmr171/pmr171_modekey_glue.c $(PMR171_FW)/uikeys/uikeys.c drivers/pmr171/pmr171_uiapps_glue.c $(PMR171_FW)/uiapps/uiapps.c $(PMR171_FW)/settings/settings.c drivers/pmr171/pmr171_fwupdate_glue.c $(PMR171_FW)/fwupdate/fwupdate.c $(PMR171_FW)/fwupdate/serupd.c $(PMR171_FW)/fwwriter/fwwriter.c $(PMR171_FW)/keyscreen/keyscreen.c drivers/pmr171/pmr171_uimodes_glue.c $(PMR171_FW)/uimodes/uimodes.c   # the apps screens, our key map on the main screen, the hand mic keys
