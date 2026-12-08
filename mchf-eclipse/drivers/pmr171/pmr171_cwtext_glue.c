@@ -558,4 +558,6 @@ void Pmr171Ptt_Press(void)
 
 uint32_t Pmr171Ptt_Presses(void) { return ptt_presses; }
 
+#ifndef PMR171_RX_ONLY
 int Pmr171CwText_Busy(void) { return cwt_sending(&snd) || ct_state != CT_IDLE || dt_on || dt_state != CT_IDLE; }
+#endif
