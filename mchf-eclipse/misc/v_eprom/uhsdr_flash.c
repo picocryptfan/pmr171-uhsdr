@@ -945,9 +945,21 @@ static int pmr171_key_find(uint8_t page, uint8_t slot, uint8_t rec[PMR171_KEY_RE
 /* store-v2: the settings and key slots live in the combined store in sectors 12-13
  * (firmware/chanstore/chs2.h, through pmr171_chan_glue.c). The page code above only
  * reads, once, for the migration: sectors 10-11 are never written again. */
+/* store-v2-fix 6: a valid page beside a receiving one (a v1 transfer cut): v1's Flash_InitA took the
+ * receive page's records first, as the save that started the transfer is there; so does the migration */
+static uint16_t pmr171_v1_newer(void)
+{
+    const pmr171_page_state_t s0 = pmr171_page_state(PAGE0), s1 = pmr171_page_state(PAGE1);
+    return s0 == PMR171_PG_VALID && s1 == PMR171_PG_RECEIVE ? PAGE1
+         : s1 == PMR171_PG_VALID && s0 == PMR171_PG_RECEIVE ? PAGE0 : NO_VALID_PAGE;
+}
 int Pmr171Flash_V1Setting(uint16_t id, uint16_t* value)
 {
-    const uint16_t page = pmr171_v1_page();
+    const uint16_t page = pmr171_v1_page(), newer = pmr171_v1_newer();
+    if (newer != NO_VALID_PAGE && pmr171_find((uint8_t)newer, Flash_GetVirtAddrForId(id), value))
+    {
+        return 1;
+    }
     return page != NO_VALID_PAGE && pmr171_tab_get((uint8_t)page, Flash_GetVirtAddrForId(id), value) ? 1 : 0;
 }
 
@@ -958,6 +970,12 @@ int Pmr171Flash_V1Key(uint8_t slot, uint8_t rec[48])
     if (slot >= PMR171_KEY_SLOTS || page == NO_VALID_PAGE)
     {
         return -1;
+    }
+    const uint16_t newer = pmr171_v1_newer();
+    const int r = newer != NO_VALID_PAGE ? pmr171_key_find((uint8_t)newer, slot, rec) : -1;
+    if (r >= 0)
+    {
+        return r;
     }
     return pmr171_key_find((uint8_t)page, slot, rec) == 1 ? 1 : 0;
 }
@@ -980,8 +998,33 @@ uint16_t Flash_Init(void)
     return res;
 }
 
+/* store-v2-fix 5: from SaveBegin to SaveEnd a changed setting waits here, and the waiting pairs
+ * go to the store together, up to six a store word (an autosave writes each changed id) */
+#define PMR171_BATCH 48u
+static uint16_t pmr171_batch_id[PMR171_BATCH], pmr171_batch_val[PMR171_BATCH];
+static uint32_t pmr171_batch_n;
+static bool pmr171_batching;
+static uint16_t pmr171_batch_flush(void)
+{
+    uint16_t retval = HAL_OK;
+    if (pmr171_batch_n)
+    {
+        retval = Pmr171Store_SetPutN(pmr171_batch_id, pmr171_batch_val, pmr171_batch_n) == 0 ? HAL_OK : HAL_ERROR;
+        pmr171_store_state[1] = ((pmr171_store_state[1] & 0xFFFF0000u) + 0x10000u) | retval;
+        pmr171_batch_n = 0;
+    }
+    return retval;
+}
 uint16_t Flash_ReadVariable(uint16_t addr, uint16_t* value)
 {
+    for (uint32_t i = pmr171_batch_n; i > 0; i--)
+    {
+        if (pmr171_batch_id[i - 1] == addr)
+        {
+            *value = pmr171_batch_val[i - 1];
+            return 0;
+        }
+    }
     return Pmr171Store_SetGet(addr, value) == 1 ? 0 : 1;
 }
 
@@ -1002,9 +1045,34 @@ uint16_t Flash_UpdateVariable(uint16_t addr, uint16_t value)
 
 uint16_t Flash_WriteVariable(uint16_t addr, uint16_t value)
 {
+    if (pmr171_batching)
+    {
+        for (uint32_t i = 0; i < pmr171_batch_n; i++)
+        {
+            if (pmr171_batch_id[i] == addr)
+            {
+                pmr171_batch_val[i] = value;
+                return HAL_OK;
+            }
+        }
+        pmr171_batch_id[pmr171_batch_n] = addr;
+        pmr171_batch_val[pmr171_batch_n] = value;
+        pmr171_batch_n++;
+        return pmr171_batch_n < PMR171_BATCH ? HAL_OK : pmr171_batch_flush();
+    }
     const uint16_t retval = Pmr171Store_SetPut(addr, value) == 0 ? HAL_OK : HAL_ERROR;
     pmr171_store_state[1] = ((pmr171_store_state[1] & 0xFFFF0000u) + 0x10000u) | retval;
     return retval;
+}
+void Pmr171Flash_SaveBegin(void)
+{
+    (void)pmr171_batch_flush();
+    pmr171_batching = true;
+}
+uint16_t Pmr171Flash_SaveEnd(void)
+{
+    pmr171_batching = false;
+    return pmr171_batch_flush();
 }
 
 int Pmr171Flash_KeyGet(uint8_t slot, uint8_t rec[48])

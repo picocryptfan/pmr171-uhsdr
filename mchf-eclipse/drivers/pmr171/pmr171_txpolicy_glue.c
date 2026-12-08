@@ -30,7 +30,8 @@ txp_mode_t Pmr171TxPolicy_Mode(uint8_t dmod_mode)
 void Pmr171TxPolicy_GetSettings(txp_settings_t *s)
 {
     txp_settings_default(s);
-    s->tx_lock = (ts.tx_disable & TX_DISABLE_ALWAYS) != 0;
+    /* store-v2-fix 1: with the config store not loaded (closed, not moved) TX lock is not known: TX off */
+    s->tx_lock = (ts.tx_disable & TX_DISABLE_ALWAYS) != 0 || ts.configstore_in_use != CONFIGSTORE_IN_USE_FLASH;
     s->tx_range = pmr171_tx_range;
     /* A saved region lock "on" from before the TX range reads back as
      * Regional: the lock is Regional's mirror, cleared by any other choice. */

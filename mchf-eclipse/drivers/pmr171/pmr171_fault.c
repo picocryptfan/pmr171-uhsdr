@@ -56,6 +56,20 @@ static uint32_t count_get(void)
     return m == FAULT_MAGIC && n == ~c && n <= FAULT_MAX ? n : 0u;
 }
 
+/* store-v2-fix 1: FAULT_WORDS[4] marks the store's boot code running; [5] and [6] count the
+ * faults that hit inside it before the boot was done (valid with the count's magic in [0]) */
+#define STORE_MARK 0x53544F52u
+static uint32_t store_get(void)
+{
+    const uint32_t m = guarded_read(&FAULT_WORDS[0]), n = guarded_read(&FAULT_WORDS[5]), c = guarded_read(&FAULT_WORDS[6]);
+    return m == FAULT_MAGIC && n == ~c && n <= FAULT_MAX ? n : 0u;
+}
+static void store_set(uint32_t n)
+{
+    FAULT_WORDS[5] = n;
+    FAULT_WORDS[6] = ~n;
+    __DSB();
+}
 static void count_set(uint32_t n)
 {
     FAULT_WORDS[0] = FAULT_MAGIC;
@@ -139,7 +153,10 @@ void Pmr171Fault_Reset(void)
 #ifndef PMR171_RX_ONLY
     wdg_set(WDG_LONG);                    /* TX is off: time for the bootloader and the boot */
 #endif
-    const uint32_t n = count_get();
+    const uint32_t n = count_get(), sn = store_get();
+    const bool in_store = guarded_read(&FAULT_WORDS[4]) == STORE_MARK;
+    FAULT_WORDS[4] = 0u;
+    store_set(!boot_done && in_store ? (sn < FAULT_MAX ? sn + 1u : sn) : sn);
     count_set(!boot_done ? (n < FAULT_MAX ? n + 1u : n) : n >= PMR171_FAULTS_CLOSE ? n : 0u);
     NVIC_SystemReset();
     for (;;)                              /* the reset is pending; never return to the fault */
@@ -156,8 +173,23 @@ uint32_t Pmr171Fault_BootFaults(void)
 void Pmr171Fault_BootDone(void)
 {
     boot_done = true;
+    store_set(0u);                        /* a boot that got through: the next reset tries the store again */
     if (count_get() < PMR171_FAULTS_CLOSE)
         count_set(0);
+}
+uint32_t Pmr171Fault_StoreFaults(void)
+{
+    return store_get();
+}
+void Pmr171Fault_StoreBegin(void)
+{
+    FAULT_WORDS[4] = STORE_MARK;
+    __DSB();
+}
+void Pmr171Fault_StoreEnd(void)
+{
+    FAULT_WORDS[4] = 0u;
+    __DSB();
 }
 
 #ifndef FAULT_SRC  /* not in firmware/test/test_fault.c: its stubs have no HFSR, BFAR or tick */

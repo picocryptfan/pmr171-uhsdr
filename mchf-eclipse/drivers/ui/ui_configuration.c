@@ -25,6 +25,9 @@ extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layo
 #include "pmr171_bt_glue.h"
 #endif
 #include "config_storage.h"
+#ifdef PMR171_BOARD
+#include "uhsdr_flash.h"                // store-v2-fix 5: Pmr171Flash_SaveBegin, SaveEnd
+#endif
 
 #include "ui_driver.h"
 
@@ -1316,6 +1319,9 @@ uint16_t UiConfiguration_SaveEepromValues(void)
     else
     {
         const uint8_t dmod_mode = ts.dmod_mode;
+#ifdef PMR171_BOARD
+        Pmr171Flash_SaveBegin();               /* store-v2-fix 5: the changed settings, up to six a store word */
+#endif
 
         // TODO: THIS IS UGLY: We are switching to RAM based storage in order to gain speed
         // because we then can bulk write the data into the I2C later.
@@ -1379,6 +1385,15 @@ uint16_t UiConfiguration_SaveEepromValues(void)
             retval = UiWriteSettingEEPROM_Filter();
         }
 
+#ifdef PMR171_BOARD
+        {
+            const uint16_t end = Pmr171Flash_SaveEnd();
+            if (retval == HAL_OK)
+            {
+                retval = end;
+            }
+        }
+#endif
 #ifndef PMR171_BOARD // the serial EEPROM holds the stock's calibration: no writes on the PMR-171
         if(retval == HAL_OK && ts.configstore_in_use == CONFIGSTORE_IN_USE_RAMCACHE)
         {

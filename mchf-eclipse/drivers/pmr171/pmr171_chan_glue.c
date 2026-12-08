@@ -105,15 +105,8 @@ static int v1_key(void *c, uint8_t slot, uint8_t rec[48]) { (void)c; return Pmr1
 static struct chanimport mig_im;
 static struct chs2_v1 mig_src = { NULL, v1_setting, v1_key, NULL, &mig_im };
 
-void Pmr171Chan_Init(void)
+static void chan_open(void)
 {
-    if (cs_open || cs_closed)
-        return;
-    if (Pmr171Fault_BootFaults() >= PMR171_FAULTS_CLOSE) {
-        cs_closed = true;                        /* the store may be what faults: left shut this boot */
-        note = "CH STORE CLOSED";
-        return;
-    }
     cs_open = chs2_open(&cs, &flash_ops, CHANSTORE_SECTOR_A, CHANSTORE_SECTOR_B,
                              CHANSTORE_MODEL_PMR171) == CHS_OK;
     if (!cs_open)
@@ -132,6 +125,21 @@ void Pmr171Chan_Init(void)
         import_skipped = mig_im.skipped;
     }
     (void)chs2_service(&cs, may_erase());   /* boot: an erase left from the last session */
+}
+void Pmr171Chan_Init(void)
+{
+    if (cs_open || cs_closed)
+        return;
+    /* store-v2-fix 1: shut only when faults hit inside the store's own boot code three boots in a
+     * row; the settings then load as defaults, so the TX policy keeps TX off (config store ERROR) */
+    if (Pmr171Fault_StoreFaults() >= PMR171_FAULTS_CLOSE) {
+        cs_closed = true;
+        note = "STORE CLOSED, TX OFF";
+        return;
+    }
+    Pmr171Fault_StoreBegin();
+    chan_open();
+    Pmr171Fault_StoreEnd();
 }
 
 int Pmr171Chan_ImportStock(void)
@@ -276,6 +284,10 @@ int Pmr171Store_SetPut(uint16_t id, uint16_t value)
     return cs_open && chs2_set_put(&cs, &id, &value, 1, may_erase()) == CHS_OK ? 0 : -1;
 }
 
+int Pmr171Store_SetPutN(const uint16_t *ids, const uint16_t *values, uint32_t n)
+{
+    return cs_open && chs2_set_put(&cs, ids, values, n, may_erase()) == CHS_OK ? 0 : -1;
+}
 int Pmr171Store_KeyGet(uint8_t slot, uint8_t rec[48])
 {
     if (!cs_open) {

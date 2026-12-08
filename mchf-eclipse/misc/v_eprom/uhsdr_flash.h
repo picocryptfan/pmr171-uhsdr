@@ -74,6 +74,11 @@
 uint16_t Flash_Init();
 uint16_t Flash_ReadVariable(uint16_t addr, uint16_t* value);
 uint16_t Flash_WriteVariable(uint16_t addr, uint16_t value);
+#ifdef PMR171_BOARD
+/* store-v2-fix 5: a save's settings held from Begin and written at End, up to six a store word */
+void Pmr171Flash_SaveBegin(void);
+uint16_t Pmr171Flash_SaveEnd(void);
+#endif
 uint16_t Flash_UpdateVariable(uint16_t addr, uint16_t value);
 #if defined(PMR171_BOARD)
 /* the channel store's writers, sectors 12-13 only: 0 ok, -1 refused or failed */
