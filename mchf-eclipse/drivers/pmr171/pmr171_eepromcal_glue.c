@@ -31,6 +31,9 @@ volatile uint8_t pmr171_txcal_status = EEPROMCAL_BADARG;
 /* The check without TX (tx-cal-2): the inputs loaded and the DAC values at 14.2 MHz, at this
  * symbol for an SWD read in receive; layout txsw_cal_check_t (txswitch.h), 52 bytes. */
 __attribute__((used)) volatile txsw_cal_check_t pmr171_txcal_check;
+/* The same at 7.1 MHz (the stock's band index 3 in every list, tx-cal-3), to compare with the
+ * stock's keyed HF read, which was on that index. */
+__attribute__((used)) volatile txsw_cal_check_t pmr171_txcal_check40;
 static void check_fill(uint8_t st)
 {
     txsw_cal_check_t k;
@@ -39,6 +42,9 @@ static void check_fill(uint8_t st)
     txsw_cal_check_fill(&k, txsw_row(model, TXSW_ANY_VARIANT), &pmr171_txcal, 14200000u,
                         Pmr171EepromCal_BandIndex(14200000u), Pmr171EepromCal_Plan(), st);
     memcpy((void *)&pmr171_txcal_check, &k, sizeof k);
+    txsw_cal_check_fill(&k, txsw_row(model, TXSW_ANY_VARIANT), &pmr171_txcal, 7100000u,
+                        Pmr171EepromCal_BandIndex(7100000u), Pmr171EepromCal_Plan(), st);
+    memcpy((void *)&pmr171_txcal_check40, &k, sizeof k);
 }
 _Static_assert(EEPROMCAL_TX_SLOTS == TXSW_CAL_SLOTS && EEPROMCAL_BIAS_SLOTS == TXSW_LEVEL_SLOTS
                && EEPROMCAL_BIAS_MAX == TXSW_LEVEL_MAX, "the drive's inputs: the import's slots");
