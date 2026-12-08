@@ -218,6 +218,11 @@ size_t __attribute__((noinline)) Pmr171I2c_EepromRead(uint8_t *img, size_t len)
     return eepromcal_read(&pmr171_i2c, img, len);
 }
 
+size_t __attribute__((noinline)) Pmr171I2c_EepromReadAt(uint16_t addr, uint8_t *buf, size_t len)
+{
+    return eepromcal_read_at(&pmr171_i2c, addr, buf, len);
+}
+
 int Pmr171Si5351_Ready(void)
 {
     return softi2c_write(&pmr171_i2c, PMR171_SI5351_ADDR7, NULL, 0) == SOFTI2C_OK ? 0 : -1;

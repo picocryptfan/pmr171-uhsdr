@@ -48,6 +48,11 @@ int Pmr171EepromCal_Loaded(void);
 extern txsw_cal_t pmr171_txcal;
 extern volatile uint8_t pmr171_txcal_status;     /* eepromcal_status_t of the last load */
 void Pmr171EepromCal_LoadTx(void);
+/* hf-power: 1 and *pf (when not NULL) by the stock's HF power rule (eepromcal_hfp_factor) for this
+ * board at hz and our level's mW (0: full); -1 on the PMR-171's HF path with the rule's inputs not
+ * known (HF key-ups refused as not known); 0 not that path (another model, an unknown board,
+ * VHF/UHF, no TX path): UHSDR's own factor. */
+int Pmr171EepromCal_HfFactor(uint32_t hz, uint32_t mw, float *pf);
 
 void Pmr171EepromCal_Import(void);
 /* The stock's per-band trims and TX level (EEPROM_PMR171_FWD_TRIM, _SWR_TRIM,
