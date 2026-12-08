@@ -1651,6 +1651,64 @@ static void fm_leave(void)   /* leaving RADIO by any way turns the chip off, as 
     }
 }
 
+/* ---- MUSIC (musicapp): a phone's music over Bluetooth to the speaker ---- */
+static mu_screen_t mu_in;
+static uint32_t mu_ms;
+static uint8_t mu_mine;      /* MUSIC turned Bluetooth audio on: leaving ends it */
+static uint8_t mu_err;       /* enum mu_err: the last turn-on's */
+static void mu_read(void)
+{
+    mu_in.on = (uint8_t)Pmr171Bt_MusicOn();
+    mu_in.waiting = (uint8_t)Pmr171Audio_MusicWaiting();
+    mu_in.family = Pmr171Bt_Family();
+    mu_in.link = Pmr171Bt_Link();
+    mu_in.vol = pmr171_bt_music_vol;
+    mu_in.err = mu_err;
+    mu_in.ended = pmr171_music_end;
+    mu_ms = HAL_GetTick();
+}
+static void mu_body(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint), amb = col(c->amb);
+    mu_row_t r[MU_ROWS];
+    char v[MU_VALUE];
+    rect(0, 16, W, 212, bg);
+    const unsigned n = mu_rows(&mu_in, r);
+    for (unsigned i = 0; i < n; i++)
+    {
+        const int y = HP_TOP + (int)i * HP_RH, base = mid(y, HP_RH, F11);
+        const int lx = text(6, base, r[i].label, dim, bg, F11, 0);
+        const bool warn = i == 0 && !mu_in.on && (mu_in.err || mu_in.ended);   /* amber: why it is off */
+        text(W - 6, base, fit(r[i].value, F11, W - 6 - lx - 10, v, sizeof v), warn ? amb : fg, bg, F11, 2);
+        rect(6, y + HP_RH - 1, W - 12, 1, faint);
+    }
+}
+static void draw_mu(void)
+{
+    mu_read();
+    strip("MUSIC", NULL, NULL);
+    mu_body();
+}
+static void mu_on(void)   /* as the stock's MUSIC: on when opened; refused in TX */
+{
+    if (ts.txrx_mode == TRX_MODE_TX)
+    {
+        mu_err = MU_E_TX;
+        return;
+    }
+    const uint8_t f = Pmr171Bt_Family();
+    mu_err = Pmr171Audio_Music(1) < 0 ? (mu_vol_known(f) ? MU_E_ROUTE : MU_E_MODULE) : MU_E_NONE;
+}
+static void mu_leave(void)   /* leaving MUSIC by any way ends it, the phone told to stop (roadmap item 40) */
+{
+    if (mu_mine && s.view != UA_V_MUSIC)
+    {
+        mu_mine = 0;
+        (void)Pmr171Music_End(MU_END_LEAVE);
+    }
+}
+
 /* ---- VSWR (vSwr): the sweep's curve (none in the receive image) ---- */
 static void swr_band(void)
 {
@@ -2041,6 +2099,7 @@ static void draw_page(void)
     case UA_V_HOP:    draw_hop(); break;
     case UA_V_ACALL:  draw_acall(); break;
     case UA_V_FM:     draw_fm(); break;
+    case UA_V_MUSIC:  draw_mu(); break;
     case UA_V_APRS:   draw_aprs(); break;
     default: break;
     }
@@ -2389,6 +2448,12 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         if (!pmr171_fm_open) (void)Pmr171Fm_Open();
     }
     fm_leave();
+    if (s.view == UA_V_MUSIC && vwas != UA_V_MUSIC)   /* MUSIC: Bluetooth audio on; its screen says why when it can't */
+    {
+        mu_mine = 1;
+        mu_on();
+    }
+    mu_leave();
     if (s.view == UA_V_KEYS && vwas != UA_V_KEYS)
         ks_open(&kscr, Pmr171Crypt_Io());
     else if (s.view != UA_V_KEYS && vwas == UA_V_KEYS)
@@ -2506,6 +2571,24 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
             s.msg = refused;
         break;
     case UA_A_ACALL:  if (!Pmr171Acall_Ui((int)o.arg, s.acl_row)) s.acl_edit = 0; banded(16, 212, acall_body); break;
+    case UA_A_MUSIC: {   /* MUSIC: the press turns Bluetooth audio on or off, the knob its volume */
+        const mu_cmd_t c = mu_unpack(o.arg);
+        if (c.op == MU_OP_TOGGLE)
+        {
+            if (Pmr171Audio_MusicOn())
+            {
+                mu_err = Pmr171Audio_Music(0) < 0 ? MU_E_ROUTE : MU_E_NONE;   /* the owner's off: no end shown */
+                pmr171_music_end = MU_END_NONE;
+            }
+            else
+                mu_on();
+        }
+        else if (c.op == MU_OP_VOL && mu_vol_known(Pmr171Bt_Family()))
+            pmr171_bt_music_vol = mu_vol_step(pmr171_bt_music_vol, c.val);   /* the bt glue's poll sends it */
+        mu_read();
+        banded(16, 212, mu_body);
+        break;
+    }
     case UA_A_FM: {   /* RADIO: a key's change to the saved values, then to the chip */
         fa_saved_t sv;
         const fa_cmd_t c = fa_unpack(o.arg);
@@ -2607,6 +2690,12 @@ void Pmr171UiApps_Poll(bool home_free)
     if (Pmr171Acall_Poll(up && s.view == UA_V_ACALL) && up && s.view == UA_V_ACALL)   /* acall: the run, and its line */
         banded(16, 212, acall_body);
     fm_leave();
+    mu_leave();
+    if (up && s.view == UA_V_MUSIC && now - mu_ms >= 500u)   /* MUSIC: the link and an end, twice a second */
+    {
+        mu_read();
+        banded(16, 212, mu_body);
+    }
     if (up && s.view == UA_V_FM && now - fm_ms >= 500u)   /* RADIO: the signal, stereo and a seek's station, twice a second */
     {
         fm_read();

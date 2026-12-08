@@ -218,6 +218,7 @@ void Pmr171Bt_Poll(void)
 uint8_t Pmr171Bt_Family(void) { return bt_family(&bt); }
 int     Pmr171Bt_Music(int open) { return Pmr171Audio_Music(open); }
 int     Pmr171Bt_MusicOn(void) { return bt.music; }
+uint8_t Pmr171Bt_Link(void) { return started ? bt.link : 0; }
 int     Pmr171Bt_MusicOpen(void) { return bt_music(&bt, 1); }
 /* 1 once the route is out, or there is none to put out */
 int     Pmr171Bt_MusicClose(void) { return bt_music(&bt, 0) == 0 || !bt.row || !bt.row->route[0].mask; }

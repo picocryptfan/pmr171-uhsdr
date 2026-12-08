@@ -19,6 +19,7 @@
 #define PMR171_FM_GLUE_H
 #include <stdint.h>
 #include "fmapp.h"
+#include "musicapp.h"
 
 #define PMR171_FM_PRESETS      10u   /* fmapp: keys 1-9 and 0 */
 #define PMR171_FM_FREQ_DEFAULT 9380u  /* 10 kHz units: 93.8 MHz */
@@ -50,7 +51,15 @@ void Pmr171Fm_Screen(fa_screen_t *out);  /* fmapp: what RADIO's screen shows (pr
 void Pmr171Fm_Poll(void); /* main loop: the chip's start-up, STC and status polls */
 /* One audio route at a time (exp 0 bit 14): opening FM or MUSIC closes the other
  * first and waits for that close to finish. 0 done, 1 waiting (the poll opens it), -1 refused. */
-int Pmr171Audio_Music(int open);
+int Pmr171Audio_Music(int open);   /* a close returns -1 while the route's close is owed */
+/* MUSIC (musicapp.h): on while the route is in, wanted or its close owed; waiting for FM's close */
+int Pmr171Audio_MusicOn(void);
+int Pmr171Audio_MusicWaiting(void);
+/* Ends MUSIC for cause (enum mu_end) before anything else: 0 off, go on; 1 the route is still in.
+ * A PTT press since MUSIC opened (Pmr171Ptt_Presses, counted in the interrupt) is its cause, and
+ * the main loop's poll ends it on a press that asked no TX. */
+extern uint8_t pmr171_music_end;
+int Pmr171Music_End(unsigned cause);
 
 /* The menu's FM lines, item 0-6 (on/off, frequency, seek, volume, preset, save,
  * signal); mode 0 render, 1 an encoder step var, 2 DEFLT. 1 when a saved value

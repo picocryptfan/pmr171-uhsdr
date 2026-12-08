@@ -26,6 +26,7 @@ uint8_t Pmr171Bt_Family(void);
  * for FM's close, -1 refused. The raw three are for that owner only. */
 int     Pmr171Bt_Music(int open);
 int     Pmr171Bt_MusicOn(void);
+uint8_t Pmr171Bt_Link(void);    /* the module reported a connection (MUSIC's screen) */
 int     Pmr171Bt_MusicOpen(void);
 int     Pmr171Bt_MusicClose(void);
 /* Queues len bytes for USART1; 0 when the port is off or full, never waits. */
