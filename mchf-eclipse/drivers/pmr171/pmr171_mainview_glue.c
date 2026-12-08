@@ -13,6 +13,7 @@
 #include "pmr171_mainview_glue.h"
 #include "pmr171_font.h"
 #include "pmr171_uikeys_glue.h"
+#include "pmr171_tuner_glue.h"   /* the strip's T */
 #include "pmr171_crypt_glue.h"   /* the lock and the last receive in the strip */
 #include "pmr171_hop_glue.h"     /* the hop mark */
 #pragma weak Pmr171UiKeys_Message   /* panelsim builds the main view without the key map */
@@ -182,7 +183,9 @@ static uint16_t digit_w(uint8_t f)
 
 /* a value right-aligned in a box of fixed width, drawn over in place: the gap left of it filled, never a clear
    (redrawn once a second with no flash) */
-static uint16_t clock_lw = 0xFFFFu, volts_lw = 0xFFFFu;   /* each box's text width as last drawn */
+static uint16_t clock_lw = 0xFFFFu, volts_lw = 0xFFFFu;
+static int tun_drawn = -1;      /* the T's icon as last drawn */
+static mv_box_t tun_box;        /* and its box (w 0: never drawn) */   /* each box's text width as last drawn */
 static void box_text(uint16_t x0, uint16_t w, uint16_t y, uint16_t fh, const char* s, uint16_t fg, uint16_t bg, uint16_t* lw)
 {
     const uint16_t tw = Pmr171Font_Width(s, MV_F_TOPS);
@@ -215,6 +218,17 @@ static uint16_t strip_right(const mv_layout_t* m, uint16_t y, uint16_t fh)
     const uint16_t w = wd > wn ? wd : wn;   /* digits, or "--.- V" with no reading */
     rx -= w;
     box_text(rx, w, y, fh, t, warn ? vc : C(dim), sb, &volts_lw);
+    const int ti = Pmr171Tuner_Icon();   /* the stock's T: off dim grey, on white, matched green, a failed tune grey */
+    tun_drawn = ti;
+    if (ti != 0)
+    {
+        const uint16_t tw = Pmr171Font_Width("T", MV_F_TOPS);
+        rx -= 7;
+        UiLcdHy28_DrawFullRect(rx, y, fh, 7, sb);
+        rx -= tw;
+        Pmr171Font_Print(rx, y, "T", mv_rgb565(mv_tuner_rgb((unsigned)ti)), sb, MV_F_TOPS);
+        tun_box = (mv_box_t){ rx, y, tw, fh };
+    }
     return rx;
 }
 
@@ -670,6 +684,17 @@ void Pmr171MainView_Clock(uint8_t h, uint8_t mi, uint8_t sec)
     if (hidden) return;
     if (had) { strip_right_now(); }       /* once a second: the clock's box alone, drawn over in place */
     else { Pmr171MainView_Refresh(); }    /* the first time: the strip's items make room */
+}
+
+void Pmr171MainView_TunerIcon(void)
+{
+    if (Pmr171Tuner_Icon() != tun_drawn) { strip_right_now(); }   /* the T alone with the volts and clock, drawn over in place */
+}
+
+bool Pmr171MainView_TunerBox(mv_box_t* b)
+{
+    *b = tun_box;
+    return tun_box.w != 0;
 }
 
 bool Pmr171MainView_ClockText(char* out)

@@ -70,6 +70,9 @@ bool Pmr171MainView_Encoder(uint8_t row, uint8_t column, const char* label, bool
 const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char** label, bool* active);
 /* The RTC's time at the strip's right, left of the volts (only while an RTC runs). */
 void Pmr171MainView_Clock(uint8_t h, uint8_t m, uint8_t s);
+/* The strip's T (the tuner: Pmr171Tuner_Icon), redrawn when it changed; its box as last drawn (false: none). */
+void Pmr171MainView_TunerIcon(void);
+bool Pmr171MainView_TunerBox(mv_box_t* b);
 void Pmr171MainView_VoltsText(char* out, size_t n, bool* warn, uint16_t* colour);   /* "13.8 V", "" before a reading; warn: the low-supply colour */
 bool Pmr171MainView_ClockText(char* out);   /* "hh:mm:ss" in out[9] while a running RTC gives a real time, else false */
 uint8_t Pmr171MainView_SCount(void);        /* the last S-meter count, also while hidden */

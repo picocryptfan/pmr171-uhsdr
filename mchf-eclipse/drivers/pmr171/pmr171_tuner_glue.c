@@ -26,6 +26,7 @@
 #include "cat_driver.h"
 #include "config_storage.h"
 #include "ui_configuration.h"
+#include "pmr171_mainview_glue.h"
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_rfpath_glue.h"
@@ -130,7 +131,7 @@ static void rly_step(int allowed)
 /* ---- the tune ---------------------------------------------------------------- */
 static tun_t tn;
 static uint8_t inited, tuning, start_req, stop_req, pend_start, auto_pend, last_on = 0xFF, last_band = TUN_NO_BAND;
-static uint8_t saved_level, rec_dirty;
+static uint8_t saved_level, rec_dirty, recall_req;
 static volatile uint8_t rd_new;
 static volatile float rd_fwd, rd_rev;
 static uint16_t last_swr = TUN_SWR_INF;
@@ -191,26 +192,24 @@ static int sweep_running(void)
     return w && sws_running(w);
 }
 
+/* As the stock's handlers (tun_key): short, the tuner on or off; long, the band's stored match, else a tune
+   (held off until the relays are tested: TUN_RELAYS_ON); any press stops a tune. */
 const char *Pmr171Tuner_Key(int is_long)
 {
-    if (!layout())
-        return "No tuner on this board";
-    if (tuning || pend_start) {
-        stop_req = 1;
-        return "Stopping the tune";
+    if (!setup())
+        return tun_key_text(TUN_KEY_NO_TUNER);
+    const tun_key_in_t k = { .busy = tuning || pend_start, .on = pmr171_tuner_on != 0, .tx = ts.txrx_mode == TRX_MODE_TX,
+                             .sweep = sweep_running() != 0, .allowed = TUN_RELAYS_ON };
+    const tun_key_t a = tun_key(&tn, &k, is_long, df.tune_new);
+    switch (a) {
+    case TUN_KEY_STOP:   stop_req = 1; break;
+    case TUN_KEY_ON:     pmr171_tuner_on = 1; break;
+    case TUN_KEY_OFF:    pmr171_tuner_on = 0; break;
+    case TUN_KEY_RECALL: pmr171_tuner_on = 1; recall_req = 1; break;   /* switched in on the next tick, outside TX */
+    case TUN_KEY_START:  start_req = 1; break;
+    default: break;
     }
-    if (!is_long) {
-        pmr171_tuner_on = !pmr171_tuner_on;
-        return pmr171_tuner_on ? "Tuner on" : "Tuner off: bypassed";
-    }
-    if (sweep_running())
-        return "The SWR sweep is running";
-    if (ts.txrx_mode == TRX_MODE_TX)
-        return "No tune while sending";
-    if (!TUN_RELAYS_ON)
-        return "Tune held off: relays untested";
-    start_req = 1;
-    return "Tuning, lowest power: TUNE stops";
+    return tun_key_text(a);
 }
 
 void Pmr171Tuner_Reading(float fwd_w, float rev_w)
@@ -313,7 +312,8 @@ const char *Pmr171Tuner_Tick(uint32_t ms)
             pend_start = 1;
         } else if (!tx) {
             const uint8_t band = tun_band(hz);
-            if (pmr171_tuner_on != last_on || band != last_band) {
+            if (pmr171_tuner_on != last_on || band != last_band || recall_req) {
+                recall_req = 0;
                 if (pmr171_tuner_on)
                     (void)tun_recall(&tn, hz, &o);
                 else {
@@ -357,6 +357,7 @@ const char *Pmr171Tuner_Tick(uint32_t ms)
         }
     }
 #endif
+    Pmr171MainView_TunerIcon();   /* the strip's T, when it changed */
     return say;
 }
 
@@ -376,6 +377,46 @@ const char *Pmr171Tuner_StatusText(void)
 }
 
 int Pmr171Tuner_Busy(void) { return tuning || pend_start; }
+
+int Pmr171Tuner_Icon(void)
+{
+    if (!layout())
+        return TUN_ICON_NONE;
+    if (!inited)   /* before the first tick: the setting alone */
+        return pmr171_tuner_on ? TUN_ICON_ON : TUN_ICON_OFF;
+    return (int)tun_icon(&tn, pmr171_tuner_on || pend_start);
+}
+
+int Pmr171Tuner_SwrHeld(void) { return inited && tun_swr_trip_held(&tn); }
+
+#ifdef PMR171_PANELSIM
+/* panelsim's T scenes: 1 on; 2 on, the band's match recalled; 3 on, after a tune that found none (stopped) */
+int Pmr171Tuner_SimState(int s)
+{
+    if (!setup())
+        return -1;
+    const uint32_t hz = df.tune_new;
+    const uint8_t b = tun_band(hz);
+    tun_out_t o;
+    pmr171_tuner_on = s != 0;
+    if (s == 2 && b != TUN_NO_BAND)
+        tn.match[b] = (tun_match_t){ .stored = 1, .swr_x100 = 130 };
+    const int r = s == 3 ? (int)tun_start(&tn, hz) : -1;
+    if (r == TUN_RES_NONE)
+        tun_bypass(&tn, &o);
+    if (s == 2)
+        (void)tun_recall(&tn, hz, &o);
+    if (s == 3 && r != TUN_RES_NONE)   /* no tune ran (the sim's TX check refuses: no filter selection, stubs.c):
+                                          the state a tune that found no match leaves, bypassed and failed */
+    {
+        tun_bypass(&tn, &o);
+        tn.failed = 1;
+    }
+    last_on = pmr171_tuner_on;
+    last_band = b;
+    return r;
+}
+#endif
 
 int Pmr171Tuner_State(uint8_t *state, uint8_t *band, uint16_t *swr_x100, uint16_t *readings, uint8_t *end)
 {
@@ -435,6 +476,8 @@ void Pmr171Tuner_LoadMatches(void)
 const char *Pmr171Tuner_Key(int is_long) { (void)is_long; return "The tune transmits: off in this receive-only image"; }
 const char *Pmr171Tuner_Tick(uint32_t ms) { (void)ms; return NULL; }
 int         Pmr171Tuner_Busy(void) { return 0; }
+int         Pmr171Tuner_Icon(void) { return layout() ? TUN_ICON_OFF : TUN_ICON_NONE; }
+int         Pmr171Tuner_SwrHeld(void) { return 0; }
 void        Pmr171Tuner_Reading(float fwd_w, float rev_w) { (void)fwd_w; (void)rev_w; }
 int         Pmr171Tuner_TrimApplies(int keyed) { (void)keyed; return 1; }
 const char *Pmr171Tuner_StatusText(void) { return layout() ? "Off in this image" : "No tuner"; }

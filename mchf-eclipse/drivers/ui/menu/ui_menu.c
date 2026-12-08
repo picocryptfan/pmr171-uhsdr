@@ -2359,19 +2359,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
     }
         break;
-    case CONFIG_PMR171_USB_SDR: // receive audio (USB, the default) or I/Q (SDR) to the PC
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_usb_sdr,
-                PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ, PMR171_USB_SDR_AUDIO, 1);
-        snprintf(options, 32, "%s", pmr171_usb_sdr == PMR171_USB_SDR_IQ ? "SDR (I/Q)" : "USB (audio)");
-        break;
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
-    case CONFIG_PMR171_FAN_TEMP:
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_fan_temp, LIGHTS_FAN_TEMP_MIN, LIGHTS_FAN_TEMP_MAX, LIGHTS_FAN_TEMP_DEFAULT, 1);
-        snprintf(options, 32, "%u C", pmr171_fan_temp);
-        break;
-    case CONFIG_PMR171_FAN_AUTO:
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_fan_auto, LIGHTS_FAN_AUTO_DEFAULT, options, &clr);
-        break;
     case CONFIG_PMR171_GPS:         // the GPS module read, on by default
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_gps_en, PMR171_GPS_EN_DEFAULT, options, &clr);
         break;
@@ -2405,39 +2393,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_kiss_tnc, KISS_TNC_DEFAULT, options, &clr);
         break;
 #endif
-    case CONFIG_PMR171_TUNER:       // the tuner, off by default; no layout row, no tuner
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_tuner_on, 0, options, &clr);
-        if (!Pmr171Tuner_Present())
-        {
-            txt_ptr = "NO TUNER";
-        }
-        break;
-    case CONFIG_PMR171_TUNER_AUTO:  // SWR x10, 14 off (the default), 15-80
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tuner_auto, PMR171_TUNER_AUTO_OFF, 80, PMR171_TUNER_AUTO_OFF, 1);
-        if (pmr171_tuner_auto <= PMR171_TUNER_AUTO_OFF)
-        {
-            txt_ptr = "OFF";
-        }
-        else
-        {
-            snprintf(options, 32, "%u.%u", pmr171_tuner_auto / 10u, pmr171_tuner_auto % 10u);
-        }
-        break;
-    case CONFIG_PMR171_TUNER_ACCEPT: // SWR x10, 15-80, 30
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tuner_accept, 15, 80, 30, 1);
-        snprintf(options, 32, "%u.%u", pmr171_tuner_accept / 10u, pmr171_tuner_accept % 10u);
-        break;
-    case CONFIG_PMR171_TUNER_TIME:  // s, 2-40, 20
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tuner_time, 2, 40, 20, 1);
-        snprintf(options, 32, "%2u s", pmr171_tuner_time);
-        break;
-    case CONFIG_PMR171_TUNER_STEPS: // readings / 10, 2-100, 16
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_tuner_steps, 2, 100, 16, 1);
-        snprintf(options, 32, "%4u", pmr171_tuner_steps * 10u);
-        break;
-    case CONFIG_PMR171_TUNER_STATE: // read only
-        txt_ptr = Pmr171Tuner_StatusText();
-        break;
 #ifdef PMR171_BOARD
     case CONFIG_PMR171_SAT_TRACK: { // on while the app's satellite is tracked; OFF stops it
         uint8_t sat_on = Pmr171Sat_On();
@@ -2547,15 +2502,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         txt_ptr = pmr171_hop_time == 2 ? "BURSTS ONLY" : pmr171_hop_time == 1 ? "GPS ONLY" : "AUTO";
         break;
 #endif
-    case CONFIG_PMR171_RS232:       // RS-232 CAT: OFF, STOCK (9600, the default) or a baud
-    {
-        static const char *const rs232_names[PMR171_RS232_MAX + 1] = {
-            "OFF", "STOCK", "4800", "9600", "19200", "38400", "57600", "115200" };
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_rs232,
-                PMR171_RS232_OFF, PMR171_RS232_MAX, PMR171_RS232_STOCK, 1);
-        txt_ptr = rs232_names[pmr171_rs232 <= PMR171_RS232_MAX ? pmr171_rs232 : 0];
-    }
-        break;
 #ifdef PMR171_CAT
     case CONFIG_PMR171_CHAN_IMPORT: // the stock's channels again, replacing ours: DEFLT asks for it
     {
@@ -2630,34 +2576,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
                                                1
                                               );
         snprintf(options,32, "  %u", (unsigned int)ts.voltmeter_calibrate);
-        break;
-    case MENU_LOW_POWER_SHUTDOWN:   // Auto shutdown when below low voltage threshold
-        temp_var_u8 = (ts.low_power_config & LOW_POWER_ENABLE_MASK) == LOW_POWER_ENABLE? 1 : 0 ;        // get control variable
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &temp_var_u8, 0,options,&clr);
-        if (var_change)
-        {
-            CLR_OR_SET_BITMASK(temp_var_u8, ts.low_power_config, LOW_POWER_ENABLE);
-        }
-        break;
-
-    case CONFIG_LOW_POWER_THRESHOLD:  // Configure low voltage threshold
-
-        temp_var_u8 = ts.low_power_config & LOW_POWER_THRESHOLD_MASK;        // get control variable
-
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &temp_var_u8,
-                                              LOW_POWER_THRESHOLD_MIN,
-                                              LOW_POWER_THRESHOLD_MAX,
-                                              LOW_POWER_THRESHOLD_DEFAULT,
-                                              1
-                                             );
-        if(var_change)
-        {
-            ts.low_power_config = (ts.low_power_config & ~LOW_POWER_THRESHOLD_MASK) | (temp_var_u8 & LOW_POWER_THRESHOLD_MASK);
-
-        }
-
-        snprintf(options,32,"%2d.%dV",(temp_var_u8 + LOW_POWER_THRESHOLD_OFFSET) / 10, (temp_var_u8 + LOW_POWER_THRESHOLD_OFFSET) % 10);
-
         break;
 
     case CONFIG_DISP_FILTER_BANDWIDTH: // Display filter bandwidth
@@ -4258,10 +4176,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
         snprintf(options,32,"     %s",digimodes[ts.digital_mode].label);
         clr = digimodes[ts.digital_mode].enabled?White:Red;
-        break;
-
-    case CONFIG_CAT_PTT_RTS:
-        var_change = UiDriverMenuItemChangeEnableOnOffBool(var, mode, &ts.enable_ptt_rts,0,options,&clr);
         break;
 
     case MENU_DEBUG_OSC_SI5351_PLLRESET:

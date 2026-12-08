@@ -113,7 +113,6 @@ const MenuDescriptor baseGroup[] UHSDR_MENU_ROM =
 #ifdef USE_CONFIGSTORAGE_FLASH
     { MENU_BASE, MENU_ITEM, MENU_BACKUP_CONFIG, NULL, "Backup Config", UiMenuDesc("Backup your I2C Configuration to flash. If you don't have suitable I2C EEPROM installed this function is not available.") },
 #endif
-    { MENU_BASE, MENU_ITEM, MENU_LOW_POWER_SHUTDOWN, NULL, "Low Voltage Shutdown", UiMenuDesc("Shutdown automatically when supply voltage is below threshold for 60 seconds (only in RX).") },
 #ifdef USE_CONFIGSTORAGE_FLASH
     { MENU_BASE, MENU_ITEM, MENU_RESTORE_CONFIG, NULL, "Restore Config", UiMenuDesc("Restore your I2C Configuration from flash. If you don't have suitable I2C EEPROM installed this function is not available.") },
 #endif
@@ -142,10 +141,7 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
     // USB CAT Related
     { MENU_CONF, MENU_ITEM, CONFIG_CAT_IN_SANDBOX, NULL, "CAT Running In Sandbox", UiMenuDesc("If On, frequency Changes made via CAT will not automatically switch bands and affect the manually selected frequencies.") },
     { MENU_CONF, MENU_ITEM, CONFIG_CAT_XLAT, NULL, "CAT-DIQ-FREQ-XLAT", UiMenuDesc("Select which frequency is reported via CAT Interface to the connected PC in Digital IQ Mode. If ON, it reports the displayed frequency. If OFF, it reports the center frequency, which is more useful with SDR programs.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_CAT_PTT_RTS, NULL, "PTT via virtual RTS", UiMenuDesc("The virtual serial port signal RTS can be used to switch to TX. Use with care, many CAT-able programs also set RTS to aktiv and make the TRX go to TX mode.") },
 #ifdef PMR171_BOARD
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_USB_SDR, NULL, "USB/SDR", UiMenuDesc("What the radio sends the PC over USB audio in receive: USB sends the receive audio (the default), SDR sends I/Q. Independent of the TX audio source. The stock firmware has it on a long press of RF.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_RS232, NULL, "RS-232 CAT", UiMenuDesc("CAT on the RS-232 jack, the same commands as over USB, 8N1. STOCK is the stock firmware's 9600 baud, the default. OFF frees the port.") },
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #endif
 #ifdef PMR171_CAT
@@ -184,7 +180,6 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
     // mcHF Setup Calibration (Initial Setup, never to be changed unless HW changes)
 
     { MENU_CONF, MENU_ITEM, CONFIG_VOLTMETER_CALIBRATION, NULL, "Voltmeter Cal.", UiMenuDesc("Adjusts the displayed value of the voltmeter.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_LOW_POWER_THRESHOLD, NULL, "Low Voltage Threshold", UiMenuDesc("Voltage threshold for voltage warning colors and auto shutdown.") },
     { MENU_CONF, MENU_ITEM, CONFIG_FREQUENCY_CALIBRATE, NULL, "Freq. Calibrate", UiMenuDesc("Adjust the frequency correction of the local oscillator. Measure TX frequency and adjust until both match. Or use receive a know reference signal and zero-beat it and then adjust. More information in the Wiki.") },
     { MENU_CONF, MENU_ITEM, CONFIG_FWD_REV_PWR_DISP, NULL, "Pwr. Display mW", UiMenuDesc("Shows the forward and reverse power values in mW, can be used to calibrate the SWR meter.") },
     { MENU_CONF, MENU_ITEM, CONFIG_RF_FWD_PWR_NULL, NULL, "Pwr. Det. Null", UiMenuDesc(" Set the forward and reverse power sensors ADC zero power offset. This setting is enabled ONLY when Disp. Pwr (mW), is enabled. Needs SWR meter hardware modification to work. See Wiki Adjustment and Calibration.") },
@@ -454,19 +449,11 @@ const MenuDescriptor bluetoothGroup[] UHSDR_MENU_ROM =
 
 const MenuDescriptor pmr171SetGroup[] UHSDR_MENU_ROM =
 {
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_TEMP, NULL, "FAN-EN-TEMP", UiMenuDesc("The PA temperature the fan starts at, 30-70 C, 45 by default; it stops 2 C below. With no temperature reading the fan runs.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_FAN_AUTO, NULL, "FAN-AUTO", UiMenuDesc("On (the default): the fan's speed follows the temperature. Off: full speed whenever it runs.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS, NULL, "GPS", UiMenuDesc("The GPS module read: position, grid and UTC on the screen and the link. On by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_CLOCK, NULL, "GPS CLOCK", UiMenuDesc("With a fix, the clock set to GPS UTC, at most once a minute and only when 2 s or more off. On by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_GRID, NULL, "GPS GRID", UiMenuDesc("With a fix, FT8 and FT4 send the GPS grid instead of the stored one; the stored grid is never changed. On by default.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_STATE, NULL, "GPS FIX", UiMenuDesc("Read only: the satellites and the 6-character grid with a fix, NO FIX without one, OFF with GPS off.") },
 #ifndef PMR171_RX_ONLY  /* the tuner's tune: not in the receive-only image */
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER, NULL, "TUNER", UiMenuDesc("The antenna tuner, off by default: off, the relays bypass it; on, each band's stored match is switched in. TUNE turns it on or off; long TUNE tunes at the lowest power step, and a second press stops it.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_AUTO, NULL, "TUNER AUTO", UiMenuDesc("Off by default. Else an SWR, 1.5-8.0: a normal TX over it starts a tune once per band, after the unkey.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_ACCEPT, NULL, "VSWR-TUNER", UiMenuDesc("The SWR a tune accepts as a match, 1.5-8.0, 3.0 by default. A tune that ends above it bypasses the tuner.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_TIME, NULL, "TUNER TIME", UiMenuDesc("The longest a tune keys, 2-40 s, 20 by default; TOT ends it too.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_STEPS, NULL, "TUNER STEPS", UiMenuDesc("The most readings a tune takes, 20-1000, 160 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TUNER_STATE, NULL, "TUNER STATE", UiMenuDesc("Read only: bypassed, matched with its SWR, tuning with its readings, or no tuner on this board.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_SAT_TRACK, NULL, "SAT TRACK", UiMenuDesc("Satellite Doppler tracking, started from the app. OFF stops it; ON tracks the last satellite again.") },
     { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_SAT_LIST, NULL, "SAT LIST", UiMenuDesc("The satellites sent from the app, each with its next pass: the rise in UTC and the peak elevation, or now while it is up. Turn to pick one; DEFLT tracks it, on the dial's frequency (the last one tracked keeps the app's downlink and uplink).") },
 #endif

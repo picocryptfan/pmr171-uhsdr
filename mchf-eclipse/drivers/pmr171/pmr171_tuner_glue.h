@@ -26,6 +26,13 @@ const char *Pmr171Tuner_Key(int is_long);
  * (the end of a tune, in plain words), else NULL. */
 const char *Pmr171Tuner_Tick(uint32_t ms);
 int         Pmr171Tuner_Busy(void);   /* 1 while a tune runs or waits for its relays */
+/* The main view's T: tuner.h's tun_icon_t (0 no tuner, 1 off, 2 on, 3 matched, 4 a failed tune). */
+int         Pmr171Tuner_Icon(void);
+/* 1 while a tune runs: txprotect's SWR trip held for it, as the stock's (the TX timer still ends it). */
+int         Pmr171Tuner_SwrHeld(void);
+#ifdef PMR171_PANELSIM
+int         Pmr171Tuner_SimState(int s);   /* 3: tun_start's result (tuner.h), else -1 */
+#endif
 void        Pmr171Tuner_Reading(float fwd_w, float rev_w);   /* the meter's result */
 /* The meter's band trim gate (tun_trim_applies); 1 with no tuner row. */
 int         Pmr171Tuner_TrimApplies(int keyed);
