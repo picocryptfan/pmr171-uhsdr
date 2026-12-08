@@ -153,7 +153,11 @@ enum LcdLayout_{
 	LcdLayoutsCount		//this is last position enumerated used for layout array definition. Insert new layout name before this one
 };
 
+#ifndef PMR171_BOARD
 extern const LcdLayout LcdLayouts[LcdLayoutsCount];
+#else
+extern const LcdLayout pmr171_base_layout;   // legacy-layouts (D1): ours, in pmr171_mainview_glue.c
+#endif
 extern disp_resolution_t disp_resolution;
 
 #endif /* UI_LCD_LAYOUTS_H_ */

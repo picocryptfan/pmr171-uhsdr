@@ -219,6 +219,7 @@ static const touchaction_list_descr_t R320240__touch_regions[] =
 };
 #endif
 //------------------------------------------------------------------------------------------------------------------------------------------
+#ifndef PMR171_BOARD // legacy-layouts (D1): the PMR-171 has its own, pmr171_base_layout (pmr171_mainview_glue.c)
 const LcdLayout LcdLayouts[LcdLayoutsCount]=
 {
 		//-----------------------------------------------------------------
@@ -444,6 +445,7 @@ const LcdLayout LcdLayouts[LcdLayoutsCount]=
 		}
 
 };
+#endif
 
 
 disp_resolution_t disp_resolution;
