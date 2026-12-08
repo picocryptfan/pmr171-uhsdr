@@ -1085,6 +1085,9 @@ void CW_Decode(void)
 
 void CwDecoder_WpmDisplayClearOrPrepare(bool prepare)
 {
+#ifdef PMR171_BOARD   // legacy-draws (A3): the CW screen shows the decoder's speed (pmr171_uimodes_glue.c)
+    (void)prepare;
+#else
     uint16_t color1 = prepare?White:Black;
     uint16_t color2 = prepare?Green:Black;
 
@@ -1095,10 +1098,14 @@ void CwDecoder_WpmDisplayClearOrPrepare(bool prepare)
     {
         CwDecoder_WpmDisplayUpdate(true);
     }
+#endif
 }
 
 void CwDecoder_WpmDisplayUpdate(bool force_update)
 {
+#ifdef PMR171_BOARD   // legacy-draws (A3): the CW screen shows the decoder's speed (pmr171_uimodes_glue.c)
+    (void)force_update;
+#else
 	static uint8_t old_speed = 0;
 
 	if(cw_decoder_config.speed != old_speed || force_update == true)
@@ -1109,5 +1116,6 @@ void CwDecoder_WpmDisplayUpdate(bool force_update)
 
 		UiLcdHy28_PrintText(ts.Layout->CW_DECODER_WPM.x, ts.Layout->CW_DECODER_WPM.y, WPM_str,White,Black,0);
 	}
+#endif
 }
 

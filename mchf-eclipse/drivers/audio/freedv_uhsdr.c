@@ -14,7 +14,6 @@
 #include "ui_driver.h"
 #ifdef PMR171_BOARD
 #include "pmr171_uimodes_glue.h"
-#define FDV_LEGACY_FREE() Pmr171UiModes_LegacyFree()   /* never over our screens (screen-fixes) */
 #else
 #define FDV_LEGACY_FREE() true
 #endif
@@ -51,7 +50,9 @@ typedef struct {
     int32_t count;
 } flex_buffer;
 
+#ifndef PMR171_BOARD   // legacy-draws (A5)
 static uint16_t freedv_display_x_offset;
+#endif
 
 /**
  * Returns the internal UHSDR  configuration value in the value range for display and use with the freedv_api
@@ -98,6 +99,8 @@ void FreeDV_Squelch_Update(freedv_conf_t* freedv_conf_p)
 
 static void FreeDv_DisplayBer()
 {
+#ifdef PMR171_BOARD   // legacy-draws (A5): the FreeDV screen shows SNR and BER (Pmr171Fdv_Get)
+#else
     int ber = 0;
     char ber_string[12];
 
@@ -107,10 +110,13 @@ static void FreeDv_DisplayBer()
     snprintf(ber_string,12,"0.%03d",ber);  //calculate and display the bit error rate
     UiLcdHy28_PrintText(ts.Layout->FREEDV_BER.x + freedv_display_x_offset,ts.Layout->FREEDV_BER.y, ber_string,Yellow,Black, ts.Layout->FREEDV_FONT);
 
+#endif
 }
 
 static void FreeDv_DisplaySnr()
 {
+#ifdef PMR171_BOARD   // legacy-draws (A5): the FreeDV screen shows SNR and BER (Pmr171Fdv_Get)
+#else
     static float SNR = 1;
     float SNR_est;
     char SNR_string[12];
@@ -142,10 +148,14 @@ static void FreeDv_DisplaySnr()
 
     snprintf(SNR_string,12,"%-2ld",SNR_Int);  //Display the current SNR and round it up to the next int
     UiLcdHy28_PrintText(ts.Layout->FREEDV_SNR.x + freedv_display_x_offset, ts.Layout->FREEDV_SNR.y ,SNR_string,clr_fg,Black, ts.Layout->FREEDV_FONT);
+#endif
 }
 
 void FreeDv_DisplayClear()
 {
+#ifdef PMR171_BOARD   // legacy-draws (A5): the FreeDV screen shows SNR and BER (Pmr171Fdv_Get)
+    UiDriver_TextMsgClear();
+#else
 //    UiLcdHy28_PrintText(ts.Layout->FREEDV_SNR.x, ts.Layout->FREEDV_SNR.y,"            ",Yellow,Black,ts.Layout->FREEDV_FONT);
 //   UiLcdHy28_PrintText(ts.Layout->FREEDV_BER.x, ts.Layout->FREEDV_BER.y,"            ",Yellow,Black,ts.Layout->FREEDV_FONT);
     if (FDV_LEGACY_FREE())
@@ -154,10 +164,14 @@ void FreeDv_DisplayClear()
     UiLcdHy28_PrintText(ts.Layout->FREEDV_BER.x, ts.Layout->FREEDV_BER.y,"         ",Yellow,Black,ts.Layout->FREEDV_FONT);		//BER=0.000	(max 9 chars)
     }
     UiDriver_TextMsgClear();
+#endif
 }
 
 void FreeDv_DisplayPrepare()
 {
+#ifdef PMR171_BOARD   // legacy-draws (A5): the FreeDV screen shows SNR and BER (Pmr171Fdv_Get)
+    UiDriver_TextMsgClear();
+#else
 	UiDriver_TextMsgClear();
 	freedv_display_x_offset = UiLcdHy28_TextWidth("SNR=", ts.Layout->FREEDV_FONT);
     if (FDV_LEGACY_FREE())
@@ -165,13 +179,17 @@ void FreeDv_DisplayPrepare()
     UiLcdHy28_PrintText(ts.Layout->FREEDV_SNR.x, ts.Layout->FREEDV_SNR.y,"SNR=",Yellow,Black, ts.Layout->FREEDV_FONT);
     UiLcdHy28_PrintText(ts.Layout->FREEDV_BER.x, ts.Layout->FREEDV_BER.y,"BER=",Yellow,Black, ts.Layout->FREEDV_FONT);
     }
+#endif
 }
 
 void FreeDv_DisplayUpdate()
 {
+#ifdef PMR171_BOARD   // legacy-draws (A5): the FreeDV screen shows SNR and BER (Pmr171Fdv_Get)
+#else
     FreeDv_DisplayBer();
     FreeDv_DisplaySnr();
     UiDriver_TextMsgDisplay();
+#endif
 }
 
 

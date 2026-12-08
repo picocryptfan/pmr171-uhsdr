@@ -20,6 +20,7 @@
 #include "pmr171_font.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_gps_glue.h"
+#include "pmr171_hop_glue.h"   /* the HFSS app: Pmr171Hop_Screen, _Ui */
 #include "pmr171_chanui_glue.h"
 #include "pmr171_lights_glue.h"
 #include "pmr171_cat_glue.h"   /* pmr171_hvol */
@@ -1012,6 +1013,42 @@ static void draw_gps(void)
     gps_body();
 }
 
+/* ---- HFSS: the hopping screen, its rows twice a second ---- */
+#define HP_TOP  17    /* UA_HOP_ROWS rows of HP_RH: 17-223 */
+#define HP_RH   23
+static ua_hop_t hop_in;
+static uint32_t hop_ms;
+static void hop_read(void)
+{
+    Pmr171Hop_Screen(&hop_in);
+    hop_ms = HAL_GetTick();
+}
+static void hop_body(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint), amb = col(c->amb);
+    ua_about_row_t r[UA_HOP_ROWS];
+    char v[UA_ABOUT_VALUE];
+    rect(0, 16, W, 212, bg);
+    const unsigned n = ua_hop_rows(&hop_in, r);
+    for (unsigned i = 0; i < n; i++)
+    {
+        const int y = HP_TOP + (int)i * HP_RH, base = mid(y, HP_RH, F11);
+        const int lx = text(6, base, r[i].label, dim, bg, F11, 0);
+        /* amber: a refused start, a missing key, and hopping with no sync */
+        const bool warn = (i == 0 && !hop_in.on && hop_in.note) || (i == 5 && !hop_in.key_ok)
+                       || (i == 6 && hop_in.running && hop_in.sync != UA_HS_SYNCED);
+        text(W - 6, base, fit(r[i].value, F11, W - 6 - lx - 10, v, sizeof v), warn ? amb : fg, bg, F11, 2);
+        rect(6, y + HP_RH - 1, W - 12, 1, faint);
+    }
+}
+static void draw_hop(void)
+{
+    hop_read();
+    strip("HFSS", NULL, NULL);
+    hop_body();
+}
+
 /* ---- VSWR (vSwr): the sweep's curve (none in the receive image) ---- */
 static void swr_band(void)
 {
@@ -1399,6 +1436,7 @@ static void draw_page(void)
     case UA_V_KEYS:   draw_keys(); break;
     case UA_V_ABOUT:  draw_about(); break;
     case UA_V_GPS:    draw_gps(); break;
+    case UA_V_HOP:    draw_hop(); break;
     default: break;
     }
 }
@@ -1592,6 +1630,54 @@ void Pmr171UiApps_Restore(void)
     Pmr171UiKeys_Uncover();
 }
 
+/* The FT8 tile (app-ft8): the mode and dial before it, put back when FT8 ends (firmware/uiapps ua_ft8_end) */
+static ua_ft8_t ft8t;
+static bool ft8_open(void)
+{
+    const unsigned m = Pmr171ModeKey_Now();
+    const uint32_t hz = df.tune_new;
+    if (!Pmr171ModeKey_Set(UK_MD_FT8))
+        return false;   /* sending or tuning */
+    const uint32_t dial = uk_ft8_dial(hz);   /* the band's FT8 dial; none leaves it */
+    if (dial && dial != df.tune_new)
+    {
+        df.tune_new = dial;
+        UiDriver_FrequencyUpdateLOandDisplay(true);
+    }
+    ua_ft8_begin(&ft8t, m, hz, df.tune_new);
+    return true;
+}
+/* The TEXT tile (app-text): the last text mode heard (CW, RTTY or PSK31; CW when none) and its text screen,
+ * the dial kept; put back as FT8's is (ft8_back) */
+static uint8_t last_text = UK_MD_CW;
+static bool text_open(void)
+{
+    const unsigned m = Pmr171ModeKey_Now(), to = ua_text_mode(last_text);
+    if (!Pmr171ModeKey_Set(to))
+        return false;   /* sending or tuning */
+    ua_text_begin(&ft8t, to, m, df.tune_new);
+    return true;
+}
+/* FT8 (or TEXT's mode) ends at the apps (MENU held) or a mode change; while sending or tuning, after it */
+static void ft8_back(bool apps)
+{
+    if (!ft8t.on || ts.tune || ts.txrx_mode != TRX_MODE_RX)
+        return;
+    const unsigned now = Pmr171ModeKey_Now();
+    if (!apps && now == ft8t.to)
+        return;
+    unsigned m;
+    uint32_t hz;
+    if (!ua_ft8_end(&ft8t, now, df.tune_new, &m, &hz))
+        return;
+    if (m < UK_MODES)
+        (void)Pmr171ModeKey_Set(m);
+    if (hz)
+    {
+        df.tune_new = hz;
+        UiDriver_FrequencyUpdateLOandDisplay(true);
+    }
+}
 bool Pmr171UiApps_Up(void) { return up || fu_up; }
 
 void Pmr171UiApps_Open(void)
@@ -1664,6 +1750,26 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         home();
         Pmr171UiKeys_OpenPanel(UK_P_CW);
         return false;
+    case UA_A_FT8:   /* the FT8 tile: FT8 and the band's FT8 dial; the modes glue opens FT8's screen */
+        if (!ft8_open())
+        {
+            s.view = UA_V_APPS;
+            s.msg = "Not while sending or tuning";
+            draw();
+            break;
+        }
+        home();
+        return false;
+    case UA_A_TEXT:   /* the TEXT tile: the last text mode; the modes glue opens its text screen */
+        if (!text_open())
+        {
+            s.view = UA_V_APPS;
+            s.msg = "Not while sending or tuning";
+            draw();
+            break;
+        }
+        home();
+        return false;
     case UA_A_UHSDR_MENU:
         home();
         UiDriver_Pmr171Action(P171_UA_MENU);
@@ -1688,6 +1794,11 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         if (refused)
             s.msg = refused;
         break;
+    case UA_A_HOP:   /* HFSS: the Hop row changed as the menu changes it; a refused start says why on the bottom line */
+        s.msg = Pmr171Hop_Ui(o.arg);
+        hop_read();
+        banded(16, 212, hop_body);
+        break;
     default: break;
     }
     if (s.view != UA_V_NONE && s.view != UA_V_LINKED)
@@ -1702,6 +1813,12 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
 void Pmr171UiApps_Poll(bool home_free)
 {
     init_once();
+    ft8_back(up);
+    {
+        const unsigned m = Pmr171ModeKey_Now();
+        if (ua_text_mode(m) == m)
+            last_text = (uint8_t)m;   /* the TEXT tile's mode */
+    }
     Pmr171Update_Poll();   /* the confirm's 30 s */
     const uint32_t now = HAL_GetTick(), dt = now - last_ms;
     last_ms = now;
@@ -1749,6 +1866,11 @@ void Pmr171UiApps_Poll(bool home_free)
     {
         gps_read();
         banded(16, 212, gps_body);
+    }
+    if (up && s.view == UA_V_HOP && now - hop_ms >= 500u)   /* the HFSS screen: sync and the current hop, twice a second */
+    {
+        hop_read();
+        banded(16, 212, hop_body);
     }
     if (Pmr171SwrSweep_TakeChanged() && up && s.view == UA_V_SWR)
         draw_swr();

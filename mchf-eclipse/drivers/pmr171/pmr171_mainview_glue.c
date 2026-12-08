@@ -33,6 +33,17 @@
 
 uint8_t pmr171_mainview_variant_a;
 static LcdLayout layout;
+/* The PMR-171's LcdLayout (legacy-layouts, D1): UHSDR's table (ui_lcd_layouts.c) is out of this build.
+   Only what code still linked reads: the panel size; until the menu leaves (N1) its geometry; the
+   channel line and label while no main view is up (pmr171_chanui_glue.c); the text buffer's length.
+   Pmr171MainView_ApplyLayout adds the frequency and spectrum positions from mv_layout. */
+const LcdLayout pmr171_base_layout = {
+    .Size = { 320, 240 },
+    .TextMsgLine = { 5, 92 },
+    .TextMsg_buffer_max = 44,
+    .MEMORYLABEL = { 161 + SMALL_FONT_WIDTH * 11 + 4, 64 },   /* the channel label, right of the frequency's old spot */
+    .MENUSIZE = 7, .MENU_IND = { 60, 128 }, .MENU_CHANGE_X = 244, .MENU_CURSOR_X = 311, .MENU_TEXT_SIZE_MAX = 34,
+};
 static const mv_layout_t* M;
 uint8_t pmr171_mv_disp = MV_DISP_TWO_FIFTHS;               /* the layout (mainview.h mv_disp), config id 561; NR hold steps it */
 static mv_layout_t cur;               /* M with this layout's spectrum and waterfall */
@@ -104,21 +115,15 @@ void Pmr171MainView_ApplyLayout(void)
     layout.TUNE_FREQ.x = m->freq.x;
     layout.TUNE_FREQ.y = m->freq.y;
     layout.TUNE_SPLIT_FREQ_X = m->freq.x + 3 * MV_CW;
-    layout.TUNE_SPLIT_MARKER_X = m->freq.x + 5 * MV_CW;   /* UHSDR prints its RX/TX marks 5 characters left of this */
     layout.TUNE_SPLIT_FREQ_Y_TX = m->freq.y + 12;
     layout.TUNE_SFREQ.x = m->vfo.x + 5 * MV_CW;          /* after "TX B " */
     layout.TUNE_SFREQ.y = m->vfo.y;
-    layout.SM_IND.x = m->smeter.x; layout.SM_IND.y = m->smeter.y;
-    layout.SM_IND.w = m->smeter.w; layout.SM_IND.h = m->smeter.h;
-    layout.PWR_IND.x = m->strip.x + m->strip.w - m->pad - 5 * MV_CW;   /* volts: the strip's right */
-    layout.PWR_IND.y = m->strip.y + (m->strip.h - 8) / 2;
     layout.SpectrumWindow.x = m->spec.x; layout.SpectrumWindow.y = m->spec.y;
     /* vMain: below the top area the layout's spectrum, then the waterfall to the last row (the key
        line draws over it while shown); the spectrum alone ends at the key line (mv_disp_boxes) */
     const uint16_t end = m->wfall.y + m->wfall.h, spec_h = m->spec.h;
     layout.SpectrumWindow.w = m->spec.w; layout.SpectrumWindow.h = end - m->spec.y;
     layout.SpectrumWindowPadding = 0;
-    layout.BOTTOM_BAR.y = m->keybar.y;
     ts.Layout = &layout;
     ts.spectrum_size = SPECTRUM_BIG;                       /* no title row */
     ts.graticulePowerupYpos = m->spec.y + spec_h;          /* no band: the scope's own rows end at the waterfall (graticule.h 0) */

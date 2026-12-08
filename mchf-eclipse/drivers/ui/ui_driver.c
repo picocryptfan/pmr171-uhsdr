@@ -619,19 +619,17 @@ void UiDriver_TextMsgClear()
 	ui_txt_msg_buffer[fillcnt]='\0';
 
 	// FIXME there is more affective way to clear space on the screen.
-#ifdef PMR171_BOARD
-    if (Pmr171UiModes_LegacyFree())   /* never over our screens, lists or panels (screen-fixes) */
-#endif
+#ifndef PMR171_BOARD   // legacy-draws (D2): our screens show the text (Pmr171UiModes_Char)
     UiLcdHy28_PrintText(ts.Layout->TextMsgLine.x,ts.Layout->TextMsgLine.y, ui_txt_msg_buffer,Yellow,Black,ts.Layout->TextMsg_font);
+#endif
     ui_txt_msg_idx = 0;
     ui_txt_msg_update = true;
 }
 
 void UiDriver_TextMsgDisplay()
 {
-#ifdef PMR171_BOARD
-    if (!Pmr171UiModes_LegacyFree()) { return; }   /* our screens show the text (Pmr171UiModes_Char) */
-#endif
+#ifdef PMR171_BOARD   // legacy-draws (D2): our screens show the text (Pmr171UiModes_Char)
+#else
     if (ui_txt_msg_update == true)
     {
         ui_txt_msg_update = false;
@@ -647,6 +645,7 @@ void UiDriver_TextMsgDisplay()
 
         UiLcdHy28_PrintText(ts.Layout->TextMsgLine.x,ts.Layout->TextMsgLine.y, ui_txt_msg_buffer,Yellow,Black,ts.Layout->TextMsg_font);
     }
+#endif
 }
 
 void UiDriver_TextMsgPutChar(char ch)
@@ -687,6 +686,9 @@ void UiDriver_TextMsgPutSign(const char *s)
 static void UiDriver_LeftBoxDisplay(const uint8_t row, const char *label, bool encoder_active,
 		const char* text, uint32_t color, uint32_t clr_val, bool text_is_value)
 {
+#ifdef PMR171_BOARD   // legacy-draws (D2): no left boxes: the main view's strip shows DSP and filter
+    (void)row; (void)label; (void)encoder_active; (void)text; (void)color; (void)clr_val; (void)text_is_value;
+#else
 
 	uint32_t label_color = encoder_active?Black:color;
 
@@ -730,6 +732,7 @@ static void UiDriver_LeftBoxDisplay(const uint8_t row, const char *label, bool e
 				color, bg_color, 0);
 	}
 
+#endif
 }
 
 static void UiDriver_LcdBlankingStealthSwitch()
@@ -749,10 +752,9 @@ static void UiDriver_LcdBlankingStealthSwitch()
 
 void UiDriver_DisplayFilter()
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+#ifdef PMR171_BOARD   // legacy-draws (D2): the main view (pmr171_mainview_glue.c) draws this
     Pmr171MainView_Refresh();
-    return;
-#endif
+#else
 	const char* filter_ptr;
 	uint32_t font_clr= filter_path_change?Black:White;
 
@@ -769,6 +771,7 @@ void UiDriver_DisplayFilter()
 	}
 
 	UiDriver_LeftBoxDisplay(1,filter_names[0],filter_path_change,filter_ptr,font_clr, font_clr,false);
+#endif
 }
 
 // TODO: most of this belongs to radio management, not UI
@@ -1058,21 +1061,22 @@ void UiDriver_Init()
 #define POS_BOTTOM_BAR_F1_offset 2
 void UiDriver_DrawFButtonLabel(uint8_t button_num, const char* label, uint32_t label_color)
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+#ifdef PMR171_BOARD   // legacy-draws (D2): no button bar: the main view's key bar
     (void)button_num; (void)label; (void)label_color;
-    return;
-#endif
+#else
 	//UiLcdHy28_PrintTextCentered(BOTTOM_BAR_F1_X + (button_num - 1)*(POS_BOTTOM_BAR_BUTTON_W+2), POS_BOTTOM_BAR_F1_Y, BOTTOM_BAR_LABEL_W, label,
 	UiLcdHy28_PrintTextCentered(ts.Layout->BOTTOM_BAR.x+POS_BOTTOM_BAR_F1_offset + (button_num - 1)*(ts.Layout->BOTTOM_BAR.w+2), ts.Layout->BOTTOM_BAR.y, BOTTOM_BAR_LABEL_W, label,
 			label_color, Black, 0);
+#endif
 }
 
 void UiDriver_EncoderDisplay(const uint8_t row, const uint8_t column, const char *label, bool encoder_active,
 		const char *temp, uint32_t color)
 {
-#ifdef PMR171_BOARD
-	if (Pmr171MainView_Encoder(row, column, label, encoder_active, temp)) { return; }   // no encoder boxes in the main view
-#endif
+#ifdef PMR171_BOARD   // legacy-draws (D2): no encoder boxes; the main view keeps the values
+    (void)color;
+    (void)Pmr171MainView_Encoder(row, column, label, encoder_active, temp);
+#else
 
 	uint32_t label_color = encoder_active?Black:Grey1;
 
@@ -1097,6 +1101,7 @@ void UiDriver_EncoderDisplay(const uint8_t row, const uint8_t column, const char
 				color, Black, 0);
 	}
 
+#endif
 }
 
 static void UiDriver_UpdateMacroKeyerLabel(int8_t macro_idx)
@@ -1150,6 +1155,8 @@ bool UiDriver_DisplayMacroKeyerLabel(int8_t macro_idx, const char** cap_p, uint3
 
 void UiDriver_DisplayFButton_F1MenuExit()
 {
+#ifdef PMR171_BOARD   // legacy-draws (D2): no button bar: the main view's key bar
+#else
 	const char* cap;
 	uint32_t color;
 
@@ -1176,6 +1183,7 @@ void UiDriver_DisplayFButton_F1MenuExit()
 		}
 	}
 	UiDriver_DrawFButtonLabel(1, cap, color);
+#endif
 }
 
 
@@ -1265,9 +1273,8 @@ void UiDriver_EncoderDisplaySimple(const uint8_t column, const uint8_t row, cons
 
 void UiDriver_DisplaySplitFreqLabels()
 {
-#ifdef PMR171_BOARD
-	if (Pmr171MainView_Active()) { return; }   // vfoLine's "TX B" replaces the RX/TX marks
-#endif
+#ifdef PMR171_BOARD   // legacy-draws (D2): the VFO line's "TX B" replaces the RX/TX marks
+#else
 	// in SPLIT mode?
 	const char *split_rx, *split_tx;
 	if (!(is_vfo_b()))
@@ -1286,6 +1293,7 @@ void UiDriver_DisplaySplitFreqLabels()
 	UiLcdHy28_PrintText(ts.Layout->TUNE_SPLIT_MARKER_X - (SMALL_FONT_WIDTH * 5),
 			ts.Layout->TUNE_SPLIT_FREQ_Y_TX, split_tx, TX_Grey, Black,
 			0);  // Place identifying marker for TX frequency
+#endif
 }
 
 void UiAction_CopyVfoAB()
@@ -1360,12 +1368,12 @@ void UiDriver_SetSplitMode(bool mode_active)
  */
 void UiDriver_RefreshEncoderDisplay()
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
-    return;
-#endif
+#ifdef PMR171_BOARD   // legacy-draws (D2): the main view (pmr171_mainview_glue.c) draws this
+#else
 	UiDriver_DisplayEncoderOneMode();
 	UiDriver_DisplayEncoderTwoMode();
 	UiDriver_DisplayEncoderThreeMode();
+#endif
 }
 
 /**
@@ -1576,10 +1584,9 @@ bool UiDriver_FmToneSquelchOn(void)
 
 void UiDriver_DisplayDemodMode()
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+#ifdef PMR171_BOARD   // legacy-draws (D2): the main view (pmr171_mainview_glue.c) draws this
     Pmr171MainView_Refresh();
-    return;
-#endif
+#else
 	// Clear control
 	char* txt = "???";
 	uint16_t clr_fg = White,clr_bg = Blue;
@@ -1677,6 +1684,7 @@ void UiDriver_DisplayDemodMode()
 	UiLcdHy28_PrintTextCentered(ts.Layout->DEMOD_MODE_MASK.x,ts.Layout->DEMOD_MODE_MASK.y,ts.Layout->DEMOD_MODE_MASK.w,txt,clr_fg,clr_bg,0);
 
 	UiDriver_DisplayModulationType();
+#endif
 }
 
 /**
@@ -1685,10 +1693,9 @@ void UiDriver_DisplayDemodMode()
  */
 void UiDriver_DisplayFreqStepSize()
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+#ifdef PMR171_BOARD   // legacy-draws (D2): the main view (pmr171_mainview_glue.c) draws this
     Pmr171MainView_Refresh();
-    return;
-#endif
+#else
 
 	static	bool	step_line = 0;	// used to indicate the presence of a step line
 
@@ -1739,6 +1746,7 @@ void UiDriver_DisplayFreqStepSize()
 	{
 	    step_line = 0;	// we don't need to erase "step size" marker line in the future
 	}
+#endif
 }
 
 
@@ -1774,9 +1782,8 @@ const BandGenInfo bandGenInfo[] =
 //*----------------------------------------------------------------------------
 static void UiDriver_DisplayMemoryLabel()
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
-    return;
-#endif
+#ifdef PMR171_BOARD   // legacy-draws (D2): the main view (pmr171_mainview_glue.c) draws this
+#else
 	char txt[12];
 	uint32_t col = White;
 	if (ts.band->band_mode < MAX_BAND_NUM && ts.cat_band_index == 255)
@@ -1796,6 +1803,7 @@ static void UiDriver_DisplayMemoryLabel()
 	}
 	txt[8]='\0'; // "Bnd" + 4digits + "m" = max 8 characters. We make sure the string is never longer than that.
 	UiLcdHy28_PrintText(ts.Layout->MEMORYLABEL.x,  ts.Layout->MEMORYLABEL.y,txt,col,Black,0);
+#endif
 }
 
 /**
@@ -1804,10 +1812,9 @@ static void UiDriver_DisplayMemoryLabel()
  */
 static void UiDriver_DisplayBand(const BandInfo* band)
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+#ifdef PMR171_BOARD   // legacy-draws (D2): the main view (pmr171_mainview_glue.c) draws this
     (void)band;
-    return;
-#endif
+#else
 
 	if (band != NULL)
 	{
@@ -1860,6 +1867,7 @@ static void UiDriver_DisplayBand(const BandInfo* band)
 			UiLcdHy28_PrintTextRight(ts.Layout->BAND_MODE.x + 5*8,ts.Layout->BAND_MODE.y,bandName,col,Black,0);
 		}
 	}
+#endif
 }
 
 
@@ -1897,10 +1905,9 @@ static void UiDriver_CreateMainFreqDisplay()
 //*----------------------------------------------------------------------------
 static void UiDriver_CreateFunctionButtons(bool full_repaint)
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+#ifdef PMR171_BOARD   // legacy-draws (D2): no button bar: the main view's key bar
     (void)full_repaint;
-    return;
-#endif
+#else
 	// Create bottom bar
 	if(full_repaint)
 	{
@@ -1924,6 +1931,7 @@ static void UiDriver_CreateFunctionButtons(bool full_repaint)
 
 	// Button F5
 	UiDriver_FButton_F5Tune();
+#endif
 }
 
 void UiDriver_SetSpectrumMode(SpectrumMode_t mode)
@@ -5438,9 +5446,8 @@ static void UiDriverUpdateLoMeter(uchar val,uchar active)
 #define TEMP_DATA 43
 void UiDriver_CreateTemperatureDisplay()
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
-    return;
-#endif
+#ifdef PMR171_BOARD   // legacy-draws (D2): no TCXO box on the main view
+#else
 	const char *label, *txt;
 	uint32_t label_color, txt_color;
 
@@ -5475,6 +5482,7 @@ void UiDriver_CreateTemperatureDisplay()
 	UiLcdHy28_PrintText((ts.Layout->TEMP_IND.x + 1), (ts.Layout->TEMP_IND.y + 1),label,label_color,Grey,0);
 	// Lock Indicator
 	UiLcdHy28_PrintText(ts.Layout->TEMP_IND.x + TEMP_DATA,(ts.Layout->TEMP_IND.y + 1), txt,txt_color,Black,0);	// show base string
+#endif
 }
 
 /**
@@ -5483,10 +5491,9 @@ void UiDriver_CreateTemperatureDisplay()
  */
 static void UiDriver_DisplayTemperature(int temp)
 {
-#ifdef PMR171_BOARD // the main view (pmr171_mainview_glue.c) draws or leaves this off
+#ifdef PMR171_BOARD   // legacy-draws (D2): no TCXO box on the main view
     (void)temp;
-    return;
-#endif
+#else
 	static int last_disp_temp = -100;
 	uint32_t clr =  RadioManagement_TcxoGetMode() ==TCXO_ON ? Blue:Red;
 
@@ -5513,6 +5520,7 @@ static void UiDriver_DisplayTemperature(int temp)
 		}
 		UiLcdHy28_PrintText(ts.Layout->TEMP_IND.x + TEMP_DATA + SMALL_FONT_WIDTH*1,(ts.Layout->TEMP_IND.y + 1),txt_ptr,Grey,Black,0);
 	}
+#endif
 }
 
 //*----------------------------------------------------------------------------
@@ -8274,9 +8282,9 @@ void UiDriver_TaskHandler_MainTasks()
 					if (Pmr171Gps_UtcMs(&ms))   // no RTC: the GPS UTC the FT8 slot clock reads
 					{
 						const unsigned s = (unsigned)(ms / 1000u);
-						char str[20];
-						snprintf(str,20,"%2u:%02u:%02u",s / 3600u,s / 60u % 60u,s % 60u);
-						UiLcdHy28_PrintText(ts.Layout->RTC_IND.x, ts.Layout->RTC_IND.y, str, White, Black, 0);
+						uint8_t lh = (uint8_t)(s / 3600u % 24u), lm = (uint8_t)(s / 60u % 60u);
+						Pmr171UiApps_LocalTime(&lh, &lm);
+						Pmr171MainView_Clock(lh, lm, (uint8_t)(s % 60u));   /* the strip's clock, as with an RTC (legacy-layouts: no old spot) */
 					}
 				}
 #endif
@@ -8352,6 +8360,7 @@ void UiDriver_TaskHandler_MainTasks()
 				// 3 ON + HANG_ACTION + NO ACTION 	white asterisk
 				// 4 ON + ACTION                	green asterisk
 				// 5 ON + ACTION + HANG_ACTION  	blue asterisk
+#ifndef PMR171_BOARD // legacy-layouts (D1): the main view's strip shows AGC
 				const char* txt = "   ";
 				uint16_t AGC_bg_clr = Black;
 				uint16_t AGC_fg_clr = Black;
@@ -8372,10 +8381,8 @@ void UiDriver_TaskHandler_MainTasks()
 				}
 
 //				UiLcdHy28_PrintTextCentered(ts.Layout->DEMOD_MODE_MASK.x - 41,ts.Layout->DEMOD_MODE_MASK.y,ts.Layout->DEMOD_MODE_MASK.w-6,txt,AGC_fg_clr,AGC_bg_clr,0);
-#ifdef PMR171_BOARD
-				if (!Pmr171MainView_Active())   // the main view shows AGC in its strip: this box sat in the spectrum (photo, 1 Dec 2026)
-#endif
 				UiLcdHy28_PrintTextCentered(ts.Layout->AGC_MASK.x,ts.Layout->AGC_MASK.y,ts.Layout->AGC_MASK.w,txt,AGC_fg_clr,AGC_bg_clr,0);
+#endif
 				// display CW decoder WPM speed
 				if(ts.cw_decoder_enable && ts.dmod_mode == DEMOD_CW)
 				{

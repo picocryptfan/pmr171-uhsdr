@@ -16,6 +16,7 @@
 #include "keyslot.h"
 #include "oproto.h"
 #include "pmr171_crypt_glue.h"     /* after hopsync.h: Pmr171Crypt_Clock */
+#include "uiapps.h"                /* ua_hop_t: the HFSS app's screen */
 
 uint8_t  pmr171_hop_on = 0, pmr171_hop_set = HOP_SET_RANGE, pmr171_hop_rate = HOP_DEF_RATE;
 uint8_t  pmr171_hop_pattern = HOP_PAT_KEYED, pmr171_hop_time = HOP_TIME_AUTO;
@@ -206,6 +207,60 @@ void Pmr171Hop_Poll(int fresh)
     m.u.hop_state.slot = on ? run.slot : 0;
     m.u.hop_state.refused = refused;            /* TX hops refused: none yet (no TX hops) */
     if (Pmr171Oproto_PushAll(&m) != 0) { was.on = on; was.rate = rate; was.time = t; was.synced = sy; was.n = n; was.refused = refused; }
+}
+
+_Static_assert((int)UA_HS_NONE == (int)HS_NONE && (int)UA_HS_SYNCED == (int)HS_SYNCED && (int)UA_HS_HOLD == (int)HS_HOLD
+               && (int)UA_HS_PARKED == (int)HS_PARKED, "ua_hop sync");   /* ints: two enums compared warn */
+_Static_assert((int)UA_HSRC_NONE == (int)HS_SRC_NONE && (int)UA_HSRC_GPS == (int)HS_SRC_GPS && (int)UA_HSRC_APP == (int)HS_SRC_APP
+               && (int)UA_HSRC_BURST == (int)HS_SRC_BURST && (int)UA_HSRC_OWN == (int)HS_SRC_OWN, "ua_hop source");
+
+void Pmr171Hop_Screen(struct ua_hop *h)
+{
+    memset(h, 0, sizeof *h);
+    h->on = pmr171_hop_on;
+    h->set = pmr171_hop_set;
+    h->step_khz = pmr171_hop_step;
+    h->start_hz = pmr171_hop_start ? pmr171_hop_start : df.tune_new;   /* as Pmr171Hop_Changed puts them in */
+    h->end_hz = pmr171_hop_end ? pmr171_hop_end : h->start_hz + HOP_DEF_STEPS * (uint32_t)pmr171_hop_step * 1000u;
+    h->mem_first = pmr171_hop_mem_first;
+    h->mem_last = pmr171_hop_mem_last;
+    h->rate = pmr171_hop_rate;
+    h->pattern = pmr171_hop_pattern;
+    h->time = pmr171_hop_time;
+    h->key_slot = pmr171_crypt_slot;
+    h->note = note;
+    const uint64_t now = Pmr171Crypt_TickUs();
+    const hs_clock_t *c = running ? run.clk : Pmr171Crypt_Clock();
+    h->sync = (uint8_t)hs_state(c, now);
+    h->src = hs_src_now(c, now);
+    if (running)
+    {
+        h->running = 1;
+        h->n = set.n;
+        h->key_ok = 1;
+        h->key_id = kid;
+        __disable_irq();                        /* the retune interrupt moves these */
+        const uint8_t have = run.have, parked = run.parked;
+        const uint16_t ch = run.ch;
+        __enable_irq();
+        h->parked = parked;
+        if (have && ch < set.n) { h->ch = ch; h->hz = set.hz[ch]; }
+        h->refused = hop.refused;
+        h->rate = c->rate;
+    }
+    else
+    {
+        struct keyslot_info ki;
+        if (keyslot_info(Pmr171Crypt_Io(), pmr171_crypt_slot, &ki) == 0 && ki.present) { h->key_ok = 1; h->key_id = ki.id; }
+    }
+}
+
+const char *Pmr171Hop_Ui(int what)
+{
+    if (what == UA_HOP_SET) pmr171_hop_set = pmr171_hop_set ? 0 : 1;
+    else pmr171_hop_on = pmr171_hop_on ? 0 : 1;
+    Pmr171Hop_Changed();
+    return Pmr171Hop_Note();
 }
 
 void Pmr171Hop_FrameRx(const uint8_t *f, uint16_t n)
