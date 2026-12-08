@@ -27,16 +27,13 @@ static inline __attribute__((always_inline)) void Pmr171TxSwitch_Pin(GPIO_TypeDe
         {
             return;                              /* never set up: nothing to drop */
         }
-        GPIO_InitTypeDef g = { 0 };              /* as the stock: push-pull, pull-down, low first */
-        g.Mode = GPIO_MODE_OUTPUT_PP;
-        g.Pull = GPIO_PULLDOWN;
-        g.Speed = GPIO_SPEED_FREQ_LOW;
+        /* as the stock: push-pull, pull-down, low first; one constant struct each for the pin check */
+        GPIO_InitTypeDef hf = { .Pin = PMR171_FULL_TX_HF_PIN, .Mode = GPIO_MODE_OUTPUT_PP, .Pull = GPIO_PULLDOWN, .Speed = GPIO_SPEED_FREQ_LOW };
+        GPIO_InitTypeDef vu = { .Pin = PMR171_FULL_TX_VU_PIN, .Mode = GPIO_MODE_OUTPUT_PP, .Pull = GPIO_PULLDOWN, .Speed = GPIO_SPEED_FREQ_LOW };
         HAL_GPIO_WritePin(PMR171_FULL_TX_HF_PORT, PMR171_FULL_TX_HF_PIN, GPIO_PIN_RESET);
-        g.Pin = PMR171_FULL_TX_HF_PIN;
-        HAL_GPIO_Init(PMR171_FULL_TX_HF_PORT, &g);
+        HAL_GPIO_Init(PMR171_FULL_TX_HF_PORT, &hf);
         HAL_GPIO_WritePin(PMR171_FULL_TX_VU_PORT, PMR171_FULL_TX_VU_PIN, GPIO_PIN_RESET);
-        g.Pin = PMR171_FULL_TX_VU_PIN;
-        HAL_GPIO_Init(PMR171_FULL_TX_VU_PORT, &g);
+        HAL_GPIO_Init(PMR171_FULL_TX_VU_PORT, &vu);
         pmr171_txsw_pins_up = 1;
     }
     HAL_GPIO_WritePin(port, pin, level ? GPIO_PIN_SET : GPIO_PIN_RESET);

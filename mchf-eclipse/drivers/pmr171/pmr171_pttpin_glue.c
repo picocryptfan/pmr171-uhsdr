@@ -40,7 +40,7 @@ static inline __attribute__((always_inline)) void in_irq(GPIO_TypeDef *port, uin
 /* The table picks the pins; each one this glue can set up is a constant here and an
  * allow-list entry in pmr171_full_pins.h, for tools/check-pmr171-pins.py.  Any other
  * pin isn't set up and reads as up. */
-static unsigned setup(pttpin_pin_t p)
+static inline __attribute__((always_inline)) unsigned setup(pttpin_pin_t p)
 {
     if (p.port == 6u && p.pin == 10u)
         in_irq(PMR171_FULL_PTT_PORT, PMR171_FULL_PTT_PIN, EXTI15_10_IRQn);
@@ -53,7 +53,7 @@ static unsigned setup(pttpin_pin_t p)
     return 1u;
 }
 
-void Pmr171PttPin_Init(void)
+__attribute__((noinline)) void Pmr171PttPin_Init(void)   /* the pin check looks for the set-ups here */
 {
     const pttpin_row_t *r = pttpin_row(pmr171_rfpath_model, PTTPIN_ANY_VARIANT);
     if (r == NULL || r == row)
