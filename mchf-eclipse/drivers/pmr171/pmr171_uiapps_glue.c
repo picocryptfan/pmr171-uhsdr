@@ -688,6 +688,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         ts.cw_offset_mode = RadioManagement_CWModeEntryToConfigValue(&nm);
         ts.cw_lsb = RadioManagement_CalculateCWSidebandMode();
         UiDriver_FrequencyUpdateLOandDisplay(true);
+        UiDriver_DisplayDemodMode();   /* the mode label, as UHSDR's menu did (ui_menu.c:1626-1647) */
         break;
     }
     case ST_R_BEACON_ON:   /* a TX row: starting it keys up; why it can't, on the page */
