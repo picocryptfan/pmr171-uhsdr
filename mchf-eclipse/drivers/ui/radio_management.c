@@ -421,6 +421,51 @@ static bool RadioManagement_SetBandPowerFactor(const BandInfo* band, int32_t pow
 {
     float32_t   pf_bandvalue;    // used as a holder for percentage of power output scaling
 
+#ifdef PMR171_BOARD
+    /* menu-out-fix-6: outside every band of the set (between bands, or a band the set lacks: 27.185 MHz, 7.25 MHz in
+     * ITU 1), our TX policy alone has passed the key-up. The factor is the lower of the two bands either side of the
+     * frequency in the set, at the same level (full or reference), each with its own bias-reduce scale: never more than
+     * either neighbour's calibration gives. Below the lowest band or above the highest, that one band's. Replaces
+     * UHSDR's straight line from 80 m to 10 m, which ran past both ends (VHF, UHF) and over a neighbour in between. */
+    if (RadioManagement_IsGenericBand(band))
+    {
+        const uint32_t f = df.tune_old;
+        const BandInfo* below = NULL;
+        const BandInfo* above = NULL;
+        for (int idx = 0; idx < MAX_BANDS; idx++)
+        {
+            const BandInfo* b = bandInfo[idx];
+            if (b == NULL || RadioManagement_IsGenericBand(b) || b->band_mode >= MAX_BANDS)
+            {
+                continue;
+            }
+            if (b->tune <= f && (below == NULL || b->tune > below->tune))
+            {
+                below = b;
+            }
+            if (b->tune > f && (above == NULL || b->tune < above->tune))
+            {
+                above = b;
+            }
+        }
+        const uint8_t adj = power == 0 ? ADJ_FULL_POWER : ADJ_REF_PWR;
+        float32_t pf_below = -1, pf_above = -1;
+        if (below != NULL)
+        {
+            pf_below = ts.pwr_adj[adj][below->band_mode] / (RadioManagement_IsPowerFactorReduce(below->tune)? 400.0: 100.0);
+        }
+        if (above != NULL)
+        {
+            pf_above = ts.pwr_adj[adj][above->band_mode] / (RadioManagement_IsPowerFactorReduce(above->tune)? 400.0: 100.0);
+        }
+        pf_bandvalue = pf_below < 0 ? pf_above : pf_above < 0 ? pf_below : (pf_below < pf_above ? pf_below : pf_above);
+        if (pf_bandvalue < 0)
+        {
+            pf_bandvalue = 0;   /* no band in the set at all: no drive */
+        }
+    }
+    else
+#endif
     // FIXME: This code needs fixing, the hack for TX Outside should at least reduce power factor for lower bands
     if (RadioManagement_IsGenericBand(band)) // we are outside a TX band
     {
@@ -494,6 +539,10 @@ bool RadioManagement_SetPowerLevel(const BandInfo* band, power_level_t power_lev
 
     if (power != -1 && band != NULL)
     {
+#ifndef PMR171_BOARD
+        /* menu-out-fix-6: not on the PMR-171, where our TX policy (TX lock, region, TX range) alone decides where TX
+         * is allowed; a frequency outside UHSDR's band set keeps the user's level, its factor from the neighbouring
+         * bands (RadioManagement_SetBandPowerFactor) */
         if (RadioManagement_IsGenericBand(band))
         {
             if(ts.flags1 & FLAGS1_TX_OUTSIDE_BANDS)
@@ -508,6 +557,7 @@ bool RadioManagement_SetPowerLevel(const BandInfo* band, power_level_t power_lev
                 power_modified = true;
             }
         }
+#endif
 
         if(ts.dmod_mode == DEMOD_AM)                // in AM mode?
         {

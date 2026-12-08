@@ -463,6 +463,18 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_CWD_3G:    return cw_decoder_config.use_3_goertzels;
     case ST_R_CWD_SNAP:  return cw_decoder_config.snap_enable;
     case ST_R_CWD_LED:   return cw_decoder_config.show_CW_LED;
+    /* menu-out-fix-7: each flag row reads and sets its own bit of FLAGS1, FLAGS2 or EXPFLAGS1, no other */
+    case ST_R_TXUI_SW:      return (ts.flags1 & FLAGS1_TX_AUTOSWITCH_UI_DISABLE) == 0;
+    case ST_R_SSB_TXF:      return (ts.flags1 & FLAGS1_SSB_TX_FILTER_DISABLE) == 0;
+    case ST_R_AM_TXF:       return (ts.flags1 & FLAGS1_AM_TX_FILTER_DISABLE) == 0;
+    case ST_R_MUTE_LO_TX:   return (ts.flags1 & FLAGS1_MUTE_LINEOUT_TX) != 0;
+    case ST_R_PWR_LOW_RED:  return (ts.flags2 & FLAGS2_LOW_BAND_BIAS_REDUCE) != 0;
+    case ST_R_PWR_HIGH_RED: return (ts.flags2 & FLAGS2_HIGH_BAND_BIAS_REDUCE) != 0;
+    case ST_R_DYN_TUNE:     return (ts.flags1 & FLAGS1_DYN_TUNE_ENABLE) != 0;
+    case ST_R_DYN_SMOOTH:   return (ts.expflags1 & EXPFLAGS1_SMOOTH_DYNAMIC_TUNE) != 0;
+    case ST_R_FM_MODE_ON:   return (ts.flags2 & FLAGS2_FM_MODE_ENABLE) != 0;
+    case ST_R_SAM_ON:       return (ts.flags1 & FLAGS1_SAM_ENABLE) != 0;
+    case ST_R_CAT_SANDBOX:  return (ts.flags1 & FLAGS1_CAT_IN_SANDBOX) != 0;
     case ST_R_TX_FILTER: return ts.tx_filter;
     case ST_R_LOWV_ON:   return (ts.low_power_config & LOW_POWER_ENABLE_MASK) == LOW_POWER_ENABLE;
     case ST_R_LOWV_AT:   return (ts.low_power_config & LOW_POWER_THRESHOLD_MASK) + LOW_POWER_THRESHOLD_OFFSET;   /* 0.1 V */
@@ -686,6 +698,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         ts.cw_offset_mode = RadioManagement_CWModeEntryToConfigValue(&nm);
         ts.cw_lsb = RadioManagement_CalculateCWSidebandMode();
         UiDriver_FrequencyUpdateLOandDisplay(true);
+        UiDriver_DisplayDemodMode();   /* the mode label, as UHSDR's menu did (ui_menu.c:1626-1647) */
         break;
     }
     case ST_R_BEACON_ON:   /* a TX row: starting it keys up; why it can't, on the page */
@@ -938,6 +951,21 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_CWD_3G:    cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x08u) | (v ? 0x08u : 0)); break;   /* bit 3 */
     case ST_R_CWD_SNAP:  cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x10u) | (v ? 0x10u : 0)); break;   /* bit 4 */
     case ST_R_CWD_LED:   cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x20u) | (v ? 0x20u : 0)); break;   /* bit 5 */
+    /* menu-out-fix-7: one bit each; a DISABLE bit is set when the row is off */
+    case ST_R_TXUI_SW: ts.flags1 = (uint16_t)((ts.flags1 & ~FLAGS1_TX_AUTOSWITCH_UI_DISABLE) | (!v ? FLAGS1_TX_AUTOSWITCH_UI_DISABLE : 0)); break;
+    case ST_R_SSB_TXF: ts.flags1 = (uint16_t)((ts.flags1 & ~FLAGS1_SSB_TX_FILTER_DISABLE) | (!v ? FLAGS1_SSB_TX_FILTER_DISABLE : 0)); break;
+    case ST_R_AM_TXF: ts.flags1 = (uint16_t)((ts.flags1 & ~FLAGS1_AM_TX_FILTER_DISABLE) | (!v ? FLAGS1_AM_TX_FILTER_DISABLE : 0)); break;
+    case ST_R_MUTE_LO_TX: ts.flags1 = (uint16_t)((ts.flags1 & ~FLAGS1_MUTE_LINEOUT_TX) | (v ? FLAGS1_MUTE_LINEOUT_TX : 0)); break;
+    case ST_R_PWR_LOW_RED: ts.flags2 = (uint16_t)((ts.flags2 & ~FLAGS2_LOW_BAND_BIAS_REDUCE) | (v ? FLAGS2_LOW_BAND_BIAS_REDUCE : 0)); break;
+    case ST_R_PWR_HIGH_RED: ts.flags2 = (uint16_t)((ts.flags2 & ~FLAGS2_HIGH_BAND_BIAS_REDUCE) | (v ? FLAGS2_HIGH_BAND_BIAS_REDUCE : 0)); break;
+    case ST_R_DYN_TUNE: ts.flags1 = (uint16_t)((ts.flags1 & ~FLAGS1_DYN_TUNE_ENABLE) | (v ? FLAGS1_DYN_TUNE_ENABLE : 0)); break;
+    case ST_R_DYN_SMOOTH: ts.expflags1 = (uint16_t)((ts.expflags1 & ~EXPFLAGS1_SMOOTH_DYNAMIC_TUNE) | (v ? EXPFLAGS1_SMOOTH_DYNAMIC_TUNE : 0)); break;
+    case ST_R_FM_MODE_ON: ts.flags2 = (uint16_t)((ts.flags2 & ~FLAGS2_FM_MODE_ENABLE) | (v ? FLAGS2_FM_MODE_ENABLE : 0)); break;
+    case ST_R_SAM_ON: ts.flags1 = (uint16_t)((ts.flags1 & ~FLAGS1_SAM_ENABLE) | (v ? FLAGS1_SAM_ENABLE : 0)); break;
+    case ST_R_CAT_SANDBOX:
+        ts.flags1 = (uint16_t)((ts.flags1 & ~FLAGS1_CAT_IN_SANDBOX) | (v ? FLAGS1_CAT_IN_SANDBOX : 0));
+        if (!v) ts.cat_band_index = 255;   /* as UHSDR's menu did on turning it off */
+        break;
     case ST_R_TX_FILTER: ts.tx_filter = (uint8_t)v; AudioDriver_SetProcessingChain(ts.dmod_mode, false); break;   /* TxProcessor_Set, as UHSDR's menu did */
     case ST_R_LOWV_ON:   /* LOW_POWER_CONFIG: its enable bit alone */
         if (v) ts.low_power_config |= LOW_POWER_ENABLE; else ts.low_power_config &= (uint8_t)~LOW_POWER_ENABLE;
