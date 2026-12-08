@@ -17,6 +17,7 @@
 #include "pmr171_full_pins.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_pttpin_glue.h"
 #include "pmr171_pll_glue.h"
 #include "pmr171_bk4819_glue.h"
 #endif
@@ -852,8 +853,8 @@ void Board_EnableTXSignalPath(bool tx_enable)
  */
 bool Board_PttDahLinePressed() {
 #ifdef PMR171_BOARD
-    // PMR-171: PE0 is not a key line here, and an unset pin reads 0 (pressed)
-    return false;
+    // PMR-171: the stock's "PTT held": the mic PTT or the straight-key line low (firmware/pttpin)
+    return Pmr171PttPin_Held(PTTPIN_LINE_PTT) || Pmr171PttPin_Held(PTTPIN_LINE_DAH);
 #endif
     return  !HAL_GPIO_ReadPin(PADDLE_DAH_PIO,PADDLE_DAH);
 }
@@ -863,8 +864,8 @@ bool Board_PttDahLinePressed() {
  */
 bool Board_DitLinePressed() {
 #ifdef PMR171_BOARD
-    // PMR-171: PE1 is not a key line here, and an unset pin reads 0 (pressed)
-    return false;
+    // PMR-171: the other paddle (firmware/pttpin)
+    return Pmr171PttPin_Held(PTTPIN_LINE_DIT);
 #endif
     return  !HAL_GPIO_ReadPin(PADDLE_DIT_PIO,PADDLE_DIT);
 }

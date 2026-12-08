@@ -238,6 +238,14 @@ void EXTI1_IRQHandler(void)
   /* USER CODE END EXTI1_IRQn 1 */
 }
 
+#ifdef PMR171_BOARD
+#include "pmr171_pttpin_glue.h"
+/* The PTT and key lines (firmware/pttpin's table): each acts only on a pending line */
+void EXTI2_IRQHandler(void)     { Pmr171PttPin_Irq(2, 2); }
+void EXTI9_5_IRQHandler(void)   { Pmr171PttPin_Irq(5, 9); }
+void EXTI15_10_IRQHandler(void) { Pmr171PttPin_Irq(10, 15); }
+#endif
+
 /**
 * @brief This function handles DMA1 stream4 global interrupt.
 */

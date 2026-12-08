@@ -64,6 +64,7 @@
 #endif
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
+#include "pttpin.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_fm_glue.h"
 #include "pmr171_cat_glue.h"
@@ -1781,6 +1782,14 @@ void RadioManagement_HandlePttOnOff()
         	    // If we are in TX
                 if(ts.txrx_mode == TRX_MODE_TX)
                 {
+#ifdef PMR171_BOARD
+                    // the stock's release: 3 ticks of our clock (10 ms each) after the release
+                    if (pttpin_release(&ptt_break_timer, Board_PttDahLinePressed(), ptt_clock) || ts.tx_stop_req == true)
+                    {
+                        RadioManagement_SwitchTxRx(TRX_MODE_RX,false);
+                        ptt_break_timer = PTT_BREAK_IDLE;
+                    }
+#else
                     // ... the PTT line is released ...
                     if(Board_PttDahLinePressed() == false)
                     {
@@ -1803,6 +1812,7 @@ void RadioManagement_HandlePttOnOff()
                         // ... stop the timer
                         ptt_break_timer = PTT_BREAK_IDLE;
                     }
+#endif
                 }
                 // if we are here a stop request has been processed completely
                 ts.tx_stop_req = false;
