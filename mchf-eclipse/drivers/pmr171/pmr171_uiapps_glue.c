@@ -1577,7 +1577,7 @@ static void acall_body(void)
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), amb = col(c->amb);
     char line[48], v[48];
-    rect(0, 16, W, 212, bg);
+    rect(0, 16, W, 208, bg);   /* 16-223: the key line's rows 224-239 are drawBar's */
     for (unsigned i = 0; i < PMR171_ACL_LINES; i++)
     {
         const int y = AC_TOP + (int)i * AC_RH + (i == PMR171_ACL_LINES - 1u ? 4 : 0), base = mid(y, AC_RH, F11);
@@ -1625,7 +1625,7 @@ static void fm_body(void)
     const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint), amb = col(c->amb);
     fa_row_t r[FA_ROWS];
     char v[FA_VALUE];
-    rect(0, 16, W, 212, bg);
+    rect(0, 16, W, 208, bg);   /* 16-223: the key line's rows 224-239 are drawBar's */
     const unsigned n = fa_rows(&fm_in, r);
     for (unsigned i = 0; i < n; i++)
     {
@@ -2570,7 +2570,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         if (refused)
             s.msg = refused;
         break;
-    case UA_A_ACALL:  if (!Pmr171Acall_Ui((int)o.arg, s.acl_row)) s.acl_edit = 0; banded(16, 212, acall_body); break;
+    case UA_A_ACALL:  if (!Pmr171Acall_Ui((int)o.arg, s.acl_row)) s.acl_edit = 0; banded(16, 208, acall_body); break;
     case UA_A_MUSIC: {   /* MUSIC: the press turns Bluetooth audio on or off, the knob its volume */
         const mu_cmd_t c = mu_unpack(o.arg);
         if (c.op == MU_OP_TOGGLE)
@@ -2600,7 +2600,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         if (d & FA_DO_SEEK) Pmr171Fm_Seek(c.val > 0);
         if (d & FA_DO_MSG) s.msg = fm_msg;
         fm_read();
-        banded(16, 212, fm_body);
+        banded(16, 208, fm_body);
         break;
     }
     case UA_A_HOP:   /* HFSS: the Hop row changed as the menu changes it; a refused start says why on the bottom line */
@@ -2688,7 +2688,7 @@ void Pmr171UiApps_Poll(bool home_free)
             banded(16, 212, aprs_body);
     }
     if (Pmr171Acall_Poll(up && s.view == UA_V_ACALL) && up && s.view == UA_V_ACALL)   /* acall: the run, and its line */
-        banded(16, 212, acall_body);
+        banded(16, 208, acall_body);
     fm_leave();
     mu_leave();
     if (up && s.view == UA_V_MUSIC && now - mu_ms >= 500u)   /* MUSIC: the link and an end, twice a second */
@@ -2699,7 +2699,7 @@ void Pmr171UiApps_Poll(bool home_free)
     if (up && s.view == UA_V_FM && now - fm_ms >= 500u)   /* RADIO: the signal, stereo and a seek's station, twice a second */
     {
         fm_read();
-        banded(16, 212, fm_body);
+        banded(16, 208, fm_body);
     }
     if (up && s.view == UA_V_HOP && now - hop_ms >= 500u)   /* the HFSS screen: sync and the current hop, twice a second */
     {
