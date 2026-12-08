@@ -162,7 +162,7 @@ int main(void)
   MX_ADC1_Init();
   MX_ADC2_Init();
   MX_ADC3_Init();
-#ifndef PMR171_BOARD // PA4/PA5: the PA bias on the PMR-171 too, TX-side (docs/pin-map.md)
+#if !defined(PMR171_BOARD) || !defined(PMR171_RX_ONLY) // PMR-171: DAC1 (PA4/PA5, the PA bias and drive) set up as the stock's 0x0802f404; not in the receive-only image
   MX_DAC1_Init();
 #endif
   MX_FMC_Init();

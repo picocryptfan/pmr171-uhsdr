@@ -133,7 +133,18 @@ static void Board_TxRxCntrPin_Init(void)
 static void Board_Dac_Init(void)
 {
 #ifdef PMR171_BOARD
-    // PMR-171: the DAC outputs PA4/PA5 (PA bias) are TX-side: the DAC is never started
+    // PMR-171: the stock's start-up (0x0806cc20, from 0x0806d250): both channels on, 0, 8-bit
+    // right-aligned as it writes them; here 0 is written before each output is on too
+    if (hdac.Instance == NULL)
+    {
+        return; // the receive-only image: DAC1 never set up
+    }
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_8B_R, 0);
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_8B_R, 0);
+    HAL_DAC_Start(&hdac, DAC_CHANNEL_2);
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_8B_R, 0);
+    HAL_DAC_Start(&hdac, DAC_CHANNEL_1);
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_8B_R, 0);
     return;
 #endif
 
@@ -282,6 +293,11 @@ void Board_InitMinimal()
 #ifdef PMR171_FULL_PINS_NEGTEST
     GPIO_ResetBits(GPIOB, GPIO_PIN_13); // the negative test: PB13 low outside the BK4819 driver
     pmr171_negtest_hook();              // and again, in a function reached only through a pointer
+    __HAL_RCC_DAC12_CLK_ENABLE();       // the DAC clock outside the DAC set-up
+    {
+        GPIO_InitTypeDef g = { .Pin = GPIO_PIN_5, .Mode = GPIO_MODE_ANALOG, .Pull = GPIO_NOPULL };
+        HAL_GPIO_Init(GPIOA, &g);       // PA5 (DAC1 out 2) set up outside it
+    }
 #endif
     Pmr171Expander_PanelReset();
 #endif
@@ -743,14 +759,14 @@ void Board_SetPaBiasValue(uint16_t bias)
 #ifdef PMR171_BOARD
     if (hdac.Instance == NULL)
     {
-        return; // DAC1 not set up yet (the TX-drive job starts it): no write through a NULL handle
+        return; // DAC1 not set up (the receive-only image): no write through a NULL handle
     }
     if (bias != 0)
     {
         return; // UHSDR's own bias value isn't ours: step 10's values come from firmware/txswitch
     }
-    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_12B_R, 0); // the stock's step 1: both channels 0
-    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_12B_R, 0);
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_8B_R, 0); // the stock's step 1: both channels 0, 8-bit as it writes them
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_8B_R, 0);
     return;
 #endif
     // Set DAC Channel 1 DHR12L register
