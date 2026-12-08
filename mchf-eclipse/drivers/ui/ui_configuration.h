@@ -646,7 +646,7 @@ uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save w
 #define EEPROM_PMR171_VOX_THRESHOLD                 507     // PMR-171 SET: VOX_THRESHOLD 0-100, 0 off (10 by default)
 #define EEPROM_PMR171_FM_FREQ                       513     // PMR-171 broadcast FM: the frequency, 10 kHz units, 8750-10800 (9380, 93.8 MHz, by default); 495-512 are other jobs'
 #define EEPROM_PMR171_FM_VOL                        514     // PMR-171 broadcast FM: the volume 0-15 (6 by default)
-#define EEPROM_PMR171_FM_PRESET                     515     // PMR-171 broadcast FM: 515-522, presets 1-8 in 10 kHz units, 0 empty (all empty by default)
+#define EEPROM_PMR171_FM_PRESET                     515     // PMR-171 broadcast FM: 515-522 and 675-676, presets 1-10 (keys 1-9, 0) in 10 kHz units, 0 empty (all empty by default)
 #define EEPROM_PMR171_FT8                           523     // PMR-171: FT8 0 off, 1 FT8, 2 FT4 decoding (off by default)
 #define EEPROM_PMR171_FT8_WD                        524     // PMR-171: FT8/FT4 TX watchdog 1-30 min (6 by default)
 #define EEPROM_PMR171_FT8_STATION                   525     // PMR-171: 525-530 the callsign, 531-532 the grid, 2 characters an id, low byte first (empty by default)
@@ -726,7 +726,9 @@ uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save w
 #define EEPROM_PMR171_WATT_ON                       672     // PMR-171 TX protection: the watt limit on (1, default) or off (power-limit)
 #define EEPROM_PMR171_WATT_HF                       673     // PMR-171 TX protection: the HF watt limit, 1-50 W, default 21
 #define EEPROM_PMR171_WATT_VU                       674     // PMR-171 TX protection: the VHF/UHF watt limit, 1-50 W, default 6
-#define EEPROM_FIRST_UNUSED                         675		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_FM_PRESET_9                   675     // PMR-171 broadcast FM: preset 9 (fmapp)
+#define EEPROM_PMR171_FM_PRESET_10                  676     // PMR-171 broadcast FM: preset 10, key 0 (fmapp)
+#define EEPROM_FIRST_UNUSED                         677		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

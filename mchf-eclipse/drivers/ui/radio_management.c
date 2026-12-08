@@ -609,11 +609,15 @@ bool RadioManagement_SetPowerLevel(const BandInfo* band, power_level_t power_lev
 #ifdef PMR171_BOARD
 volatile uint8_t pmr171_fm_open;
 volatile uint32_t pmr171_fm_tx_refusals;
-/* Broadcast FM open (pmr171_fm_glue.h): a TX request is refused and counted here,
- * before the TX policy's key-up, and FM stays open. */
+/* Broadcast FM open (pmr171_fm_glue.h): a TX request closes FM first (fmapp: the chip off, its
+ * audio lines back), then goes on through every TX check; one whose close can't finish is refused
+ * and counted here, before the TX policy's key-up, and FM stays open. */
+static int RadioManagement_FmIsOpen(void *u) { (void)u; return pmr171_fm_open; }
+static void RadioManagement_FmClose(void *u) { (void)u; Pmr171Fm_Close(); }
 static bool RadioManagement_FmRefuse(void)
 {
-    if (!pmr171_fm_open)
+    static const fa_tx_ops_t fm_ops = { RadioManagement_FmIsOpen, RadioManagement_FmClose, NULL };
+    if (!fa_tx_handover(&fm_ops))
     {
         return false;
     }
