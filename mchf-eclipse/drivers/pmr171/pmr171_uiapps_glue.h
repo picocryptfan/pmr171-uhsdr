@@ -12,6 +12,7 @@
 
 /* SET's new settings (ui_configuration.c, EEPROM_PMR171_KEY_LABELS to _CLOCK_SRC) */
 extern uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_apps_order, pmr171_clock_src, pmr171_meter;
+extern uint8_t pmr171_model_ask;   /* owner-asks: the model question's answer, setting 671 */
 extern int32_t pmr171_tz;   /* the time zone row, in quarter hours from UTC */
 /* settings-finish: the RTC's UTC hours and minutes to the time zone row's local time, for the clock shown */
 void Pmr171UiApps_LocalTime(uint8_t* h, uint8_t* m);

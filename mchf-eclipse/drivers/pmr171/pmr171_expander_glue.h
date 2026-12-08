@@ -6,6 +6,7 @@
 #define PMR171_EXPANDER_GLUE_H
 
 #include "expander.h"
+#include "rfp_board.h"
 #include "wm8731.h"
 
 /* Rule: interrupt code reaches this bus only through a claim (the codec write's,
@@ -39,6 +40,10 @@ int Pmr171Si5351_Write(uint8_t reg, const uint8_t *val, size_t len);
 size_t Pmr171I2c_EepromRead(uint8_t *img, size_t len);
 /* The stock's saved model (setting 63) as read at start-up: 0-7, or 0xFF not readable. */
 extern volatile uint8_t pmr171_saved_model;
+extern rfp_board_inputs_t pmr171_board_in;   /* owner-asks: start-up's board inputs */
+extern uint8_t pmr171_model_ask;             /* setting 671, rfp_board.h RFP_ASK_* */
+void Pmr171Expander_ApplyAnswer(void);       /* the board identity again with the answer */
+_Bool Pmr171Expander_ModelAsk(void);          /* the saved model names another radio and nothing is answered yet */
 extern volatile uint8_t pmr171_saved_head[2];
 extern volatile uint8_t pmr171_i2c_slow;
 int Pmr171Si5351_Ready(void);

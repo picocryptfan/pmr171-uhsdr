@@ -174,7 +174,22 @@ void Pmr171Expander_Init(void)
      * model naming another radio, stays unknown, receive only */
     rfp_board_inputs_t in = { RFP_IO, 0, pmr171_expanders_failed, pmr171_saved_model };
     for (int i = 0; i < 3 && in.a_status == RFP_IO; i++) { in.a_status = rfp_variant_a_read(&pmr171_expanders, &in.a); }
+    pmr171_board_in = in;
     (void)rfp_board_identify(&in, &pmr171_board);
+}
+
+/* owner-asks: the model question (rfp_board.h). The settings load after this start-up read, so
+ * the answer (setting 671) is applied then (ui_driver.c) and again when it changes. */
+rfp_board_inputs_t pmr171_board_in = { RFP_IO, 0, 0xFFu, EEPROMCAL_MODEL_NONE };
+
+void Pmr171Expander_ApplyAnswer(void)
+{
+    (void)rfp_board_apply(&pmr171_board_in, pmr171_model_ask, &pmr171_board);
+}
+
+_Bool Pmr171Expander_ModelAsk(void)
+{
+    return rfp_board_mismatch(&pmr171_board_in) && pmr171_model_ask == RFP_ASK_NONE;
 }
 
 /* The Si5351 shares the bus: the stock writes it at 0xC0 (7-bit 0x60) through the

@@ -55,6 +55,7 @@ static uint8_t mode_was = 0xFFu, shown_s = 0xFFu, shown_sm = 0xFFu;
 static uint16_t shown_bar = 0xFFFFu;
 static char shown_stats[48], shown_strip[48];
 static bool msg_shown, js8_was, wspr_was;
+static const char *pend_msg;   /* owner-asks: a note for the mode's screen, shown when it opens (Pmr171UiModes_Note) */
 static um_fdv_t fdv;          /* FreeDV: the text channel's messages and who was heard */
 static pmr171_fdv_t fdv_now;  /* FreeDV: sync, SNR, BER, sending, the submode */
 void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force);   /* ui_spectrum.c */
@@ -124,19 +125,21 @@ static void fmt_hz(char *b, size_t n, uint32_t hz)
 
 /* ---- the key line, 224 to 240 (drawBar) ---- */
 /* a key's message, on its own line above the key line (the mockup's send line, 208-224) */
+static bool wspr_view(void) { return s.home != UM_H_TEXT && s.home != UM_H_FDV && !Pmr171Js8Ui_On() && Pmr171WsprUi_On(); }   /* as draw() picks */
 static void msg_draw(void)
 {
     const mv_colours_t *c = C();
+    const int y = wspr_view() ? 22 : 208;   /* owner-asks-3: on WSPR over its column names, so its status line stays clear */
     if (s.msg)
     {
-        rect(0, 208, W, 16, col(c->strip));
-        text(4, 221, s.msg, col(c->amb), col(c->strip), F11, 0, W - 8);
+        rect(0, y, W, 16, col(c->strip));
+        text(4, y + 13, s.msg, col(c->amb), col(c->strip), F11, 0, W - 8);
         msg_shown = true;
     }
     else if (msg_shown)
     {
         msg_shown = false;
-        if (s.home == UM_H_FT8) ft_tx(); else if (s.home == UM_H_TEXT) dec_row(TEXT_ROWS - 1u); else if (s.home == UM_H_FDV) fdv_msg(); else rect(0, 208, W, 16, col(c->bg));
+        if (y == 22) Pmr171WsprUi_Head(); else if (s.home == UM_H_FT8) ft_tx(); else if (s.home == UM_H_TEXT) dec_row(TEXT_ROWS - 1u); else if (s.home == UM_H_FDV) fdv_msg(); else rect(0, 208, W, 16, col(c->bg));
     }
 }
 /* the strip's clock at its right, as the main view draws it (only while the RTC runs); returns where items stop */
@@ -528,6 +531,7 @@ static void open_screen(void)
     Pmr171MainView_Hide(true);
     bar_on = true;   /* labelsOn: the key line for 5 s from the key that opened it */
     bar_ms = UK_BAR_MS;
+    if (pend_msg != NULL) { s.msg = pend_msg; pend_msg = NULL; }   /* owner-asks: the pick's note, seen over the screen */
     draw();   /* its first fill waits out any panel DMA run (the driver's CS wait) */
 }
 static void close_screen(void)
@@ -567,6 +571,8 @@ void Pmr171UiModes_Char(char c)
     rq_h = n;
 }
 bool Pmr171UiModes_Up(void) { return up; }
+void Pmr171UiModes_Note(const char *msg) { pend_msg = msg; }
+const char *Pmr171UiModes_Msg(void) { return s.msg; }
 bool Pmr171UiModes_TakesTurn(void) { return up && s.home == UM_H_FT8 && !Pmr171UiApps_Up(); }
 
 bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
@@ -678,8 +684,18 @@ void Pmr171UiModes_Poll(bool home_free)
     drain();
     if (!up && s.home != UM_H_MAIN && home_free && C() != NULL)
         open_screen();   /* the mode's home: at a mode change, and back from the apps or a list */
+    if (!up && s.home == UM_H_MAIN)
+        pend_msg = NULL;   /* no screen of its own: the main view's key line said it */
     if (!up)
         return;
+    if (pend_msg != NULL)   /* the screen was up already (the same mode picked again) */
+    {
+        s.msg = pend_msg;
+        pend_msg = NULL;
+        bar_on = true;
+        bar_ms = UK_BAR_MS;
+        bar_draw();
+    }
     if (bar_on)
     {
         bar_ms = dt >= bar_ms ? 0 : bar_ms - dt;
@@ -724,7 +740,7 @@ void Pmr171UiModes_Poll(bool home_free)
     }
     if (Pmr171WsprUi_On())
     {
-        Pmr171WsprUi_Tick(s.sel, s.msg == NULL);   /* the status line waits out a key's message */
+        Pmr171WsprUi_Tick(s.sel, true);   /* owner-asks-3: a key's message is over the column names, the status line keeps going */
         return;
     }
     if (Pmr171Js8Ui_On())

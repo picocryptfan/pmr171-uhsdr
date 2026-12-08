@@ -15,6 +15,7 @@
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_uiapps_glue.h"
+#include "pmr171_expander_glue.h"   /* owner-asks: Pmr171Expander_ApplyAnswer */
 #include "pmr171_fwupdate_glue.h"   /* before the portable headers: their <stdbool.h> would change its bool */
 #include "pmr171_modekey_glue.h"
 #include "pmr171_font.h"
@@ -401,6 +402,7 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_TUNER_STEPS: return pmr171_tuner_steps;
     case ST_R_LOWV_ON:   return (ts.low_power_config & LOW_POWER_ENABLE_MASK) == LOW_POWER_ENABLE;
     case ST_R_LOWV_AT:   return (ts.low_power_config & LOW_POWER_THRESHOLD_MASK) + LOW_POWER_THRESHOLD_OFFSET;   /* 0.1 V */
+    case ST_R_MODEL_ASK: return pmr171_model_ask;
     case ST_R_CW_SPEED:      return ts.cw_keyer_speed;
     case ST_R_CW_KEYER_MODE: return ts.cw_keyer_mode;
     case ST_R_CW_WEIGHT:     return ts.cw_keyer_weight;
@@ -656,6 +658,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_LOWV_AT:   /* its threshold bits alone */
         ts.low_power_config = (ts.low_power_config & ~LOW_POWER_THRESHOLD_MASK) | ((uint8_t)(v - LOW_POWER_THRESHOLD_OFFSET) & LOW_POWER_THRESHOLD_MASK);
         break;
+    case ST_R_MODEL_ASK: pmr171_model_ask = (uint8_t)v; Pmr171Expander_ApplyAnswer(); break;   /* owner-asks: at once, not at the next start */
     default:             return 1;
     }
     return 0;
@@ -1776,6 +1779,77 @@ void Pmr171UiApps_Restore(void)
     Pmr171UiKeys_Uncover();
 }
 
+/* owner-asks part 2: the model question at start-up (rfp_board.h). When the saved model names another
+ * radio and setting 671 is not answered (Pmr171Expander_ModelAsk), a page of its own asks whether this
+ * is a PMR-171, with the model read; on No, whether to allow TX at the user's own risk. The knob moves
+ * between Yes and No, MENU or the knob's press answers (as in the lists), every other key waits. Both
+ * start on No, so two presses leave it receive only. The answer goes to setting 671 through the
+ * Settings row (row_set), which applies it at once (Pmr171Expander_ApplyAnswer). Asked once a start. */
+static uint8_t ma_q;    /* 0 none up, 1 the PMR-171 question, 2 the TX question */
+static uint8_t ma_no;   /* the pick: 1 No, 0 Yes */
+static bool ma_done;
+#define MA_KEYS_Y 128   /* the Yes and No keys, 34 rows each, 6 apart */
+
+static void ma_keys_draw(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), on = col(c->strip);
+    fu_key_box(MA_KEYS_Y, "Yes", !ma_no, ma_no ? dim : fg, ma_no ? bg : on);
+    fu_key_box(MA_KEYS_Y + 40, "No", ma_no, ma_no ? fg : dim, ma_no ? on : bg);
+}
+
+static void ma_page_draw(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg);
+    rect(0, 0, W, 240, bg);
+    if (ma_q == 1)
+    {
+        const char *n = st_model_name(pmr171_board_in.saved_model);
+        char t[48];
+        snprintf(t, sizeof t, "Its saved model reads: %s", n ? n : "unknown");
+        fu_centre(30, "Is this radio a PMR-171?", fg, bg, F17B);
+        fu_centre(64, t, fg, bg, F11);
+        fu_centre(84, "Yes runs it as a PMR-171.", fg, bg, F11);
+        fu_centre(104, "No asks about TX next.", fg, bg, F11);
+    }
+    else
+    {
+        fu_centre(30, "TX on this model is untested.", fg, bg, F17B);
+        fu_centre(56, "Enable TX at your own risk?", fg, bg, F17B);
+        fu_centre(84, "Yes: TX under every usual rule.", fg, bg, F11);
+        fu_centre(104, "No: receive only.", fg, bg, F11);
+    }
+    ma_keys_draw();
+    fu_centre(228, "Turn the knob, press it or MENU", col(c->dim), bg, F11);
+}
+
+static void ma_answer(void)
+{
+    if (ma_q == 1 && ma_no)
+    {
+        ma_q = 2;
+        banded(0, 240, ma_page_draw);
+        return;
+    }
+    const int32_t v = ma_q == 1 ? RFP_ASK_IS171 : ma_no ? RFP_ASK_RXONLY : RFP_ASK_OWNRISK;
+    if (row_set(NULL, ST_R_MODEL_ASK, v) != 0)
+        return;   /* refused (TX on or asked for): the question stays */
+    ma_q = 0;
+    Pmr171UiApps_Restore();
+}
+
+static void ma_open(void)
+{
+    ma_done = true;
+    ma_q = 1;
+    ma_no = 1;
+    UiDriver_LcdBlankingStartTimer();   /* a dark screen lights, so the question is seen */
+    Pmr171MainView_Hide(true);
+    if (C() != NULL)
+        banded(0, 240, ma_page_draw);
+}
+
 /* The FT8 tile (app-ft8): the mode and dial before it, put back when FT8 ends (firmware/uiapps ua_ft8_end) */
 static ua_ft8_t ft8t;
 static bool ft8_open(void)
@@ -1824,7 +1898,7 @@ static void ft8_back(bool apps)
         UiDriver_FrequencyUpdateLOandDisplay(true);
     }
 }
-bool Pmr171UiApps_Up(void) { return up || fu_up; }
+bool Pmr171UiApps_Up(void) { return up || fu_up || ma_q; }
 
 void Pmr171UiApps_Open(void)
 {
@@ -1844,6 +1918,12 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         return false;
     }
     UiDriver_LcdBlankingStartTimer();
+    if (ma_q)   /* the model question: the knob picks, MENU or its press answers */
+    {
+        if (key == UK_TURN && arg != 0) { ma_no = arg > 0; banded(MA_KEYS_Y, 74, ma_keys_draw); }
+        else if ((key == UK_ENC || key == UK_MENU) && !is_long) { ma_answer(); }
+        return false;
+    }
     const uint8_t was = s.app, vwas = s.view;
     if (s.view == UA_V_APRS) aprs_read();   /* the counts the keys hold the pick to */
     const ua_out_t o = ua_press(&s, key, is_long, arg, &io);
@@ -1975,6 +2055,10 @@ void Pmr171UiApps_Poll(bool home_free)
         if (left != fu_secs) { fu_secs = left; banded(FU_LEFT_Y, 240 - FU_LEFT_Y, fu_left_draw); }
         return;
     }
+    if (!ma_done && home_free && Pmr171Expander_ModelAsk())
+        ma_open();   /* owner-asks: the model question, once a start */
+    if (ma_q)
+        return;   /* nothing behind it draws */
     if (bottom_on)
     {
         bottom_ms = dt >= bottom_ms ? 0 : bottom_ms - dt;

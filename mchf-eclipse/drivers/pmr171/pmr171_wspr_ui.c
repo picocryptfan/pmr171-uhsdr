@@ -213,6 +213,15 @@ void Pmr171WsprUi_Draw(uint8_t top)
     load();
     strip(true);
     slot_bar(true);
+    Pmr171WsprUi_List(top);
+    status(true);
+    Pmr171WsprUi_Head();
+}
+void Pmr171WsprUi_Head(void)
+{
+    const mv_colours_t *c = C();
+    if (c == NULL)
+        return;
     rect(0, 22, W, 16, col(c->bg));
     int xc, xg;
     cols(&xc, &xg);
@@ -220,8 +229,6 @@ void Pmr171WsprUi_Draw(uint8_t top)
     (void)text(xc, 35, "call", col(c->dim), col(c->bg), F11, 0, xg - 7 - xc);
     (void)text(xg, 35, "grid", col(c->dim), col(c->bg), F11, 0, W - xg);
     (void)text(W - 4, 35, "dBm", col(c->dim), col(c->bg), F11, 2, W);
-    Pmr171WsprUi_List(top);
-    status(true);
 }
 void Pmr171WsprUi_Tick(uint8_t top, bool line)
 {

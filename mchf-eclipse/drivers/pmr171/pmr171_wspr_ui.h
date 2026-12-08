@@ -11,6 +11,7 @@ bool Pmr171WsprUi_On(void);                    /* the mode setting is WSPR */
 void Pmr171WsprUi_Draw(uint8_t top);           /* the whole view but the key line; top: the first row shown */
 void Pmr171WsprUi_Tick(uint8_t top, bool line); /* each 100 ms: the strip, the slot bar, new decodes; the status line unless a key's message is over it */
 void Pmr171WsprUi_List(uint8_t top);           /* ▲▼ or the knob */
+void Pmr171WsprUi_Head(void);                  /* the column names, 22 to 38: a key's message goes over them, not the status line */
 void Pmr171WsprUi_Line(void);                  /* the status line, 208 to 224 */
 uint16_t Pmr171WsprUi_LineN(void);             /* times the status line was drawn: a key's message over it needs drawing again */
 unsigned Pmr171WsprUi_Lines(void);             /* the places the list can scroll to: 1 while it fits */
