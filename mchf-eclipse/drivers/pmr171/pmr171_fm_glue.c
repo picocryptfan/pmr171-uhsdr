@@ -11,6 +11,7 @@
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_fm_glue.h"
 #include "pmr171_bt_glue.h"
+#include "pmr171_cwtext_glue.h"
 
 _Static_assert(PMR171_FM_ADDR7 == FMCHIP_ADDR7, "the bus call is fixed to the chip's address");
 _Static_assert(PMR171_FM_FREQ_DEFAULT == FMCHIP_F_DEFAULT && PMR171_FM_FREQ_MIN == FMCHIP_F_MIN
@@ -120,18 +121,48 @@ void Pmr171Fm_Close(void)
     fmchip_share_close(&share, FMCHIP_SRC_FM);
 }
 
+static uint32_t music_ptt_seen;   /* Pmr171Ptt_Presses when MUSIC opened or last ended */
+uint8_t pmr171_music_end;
+
 int Pmr171Audio_Music(int open)
 {
     if (!open)
     {
         fmchip_share_close(&share, FMCHIP_SRC_MUSIC);
-        return 0;
+        return (share.owed & (1u << FMCHIP_SRC_MUSIC)) ? -1 : 0;
     }
+    music_ptt_seen = Pmr171Ptt_Presses();
+    pmr171_music_end = MU_END_NONE;
     return fmchip_share_open(&share, FMCHIP_SRC_MUSIC);
+}
+
+int Pmr171Audio_MusicOn(void)
+{
+    return Pmr171Bt_MusicOn() || share.want == FMCHIP_SRC_MUSIC || (share.owed & (1u << FMCHIP_SRC_MUSIC));
+}
+
+int Pmr171Audio_MusicWaiting(void) { return share.want == FMCHIP_SRC_MUSIC && !Pmr171Bt_MusicOn(); }
+
+static int music_is_on(void *u) { (void)u; return Pmr171Audio_MusicOn(); }
+static int music_close(void *u) { (void)u; return Pmr171Audio_Music(0); }
+
+int Pmr171Music_End(unsigned cause)
+{
+    static const mu_ops_t ops = { music_is_on, music_close, NULL };
+    const uint32_t p = Pmr171Ptt_Presses();
+    if (p != music_ptt_seen)
+    {
+        music_ptt_seen = p;
+        if (cause == MU_END_TX)
+            cause = MU_END_PTT;   /* the press asked this TX */
+    }
+    return mu_end(&ops, cause, &pmr171_music_end);
 }
 
 void Pmr171Fm_Poll(void)
 {
+    if (Pmr171Ptt_Presses() != music_ptt_seen)
+        (void)Pmr171Music_End(MU_END_PTT);   /* a press that asked no TX (TX lock, the receive image) ends it too */
     fmchip_share_poll(&share);
     if (fm.state == FMCHIP_STOPPING)
         fmchip_tick(&fm, HAL_GetTick()); /* 02h = 0 retried (N2) */

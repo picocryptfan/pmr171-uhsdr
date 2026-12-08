@@ -617,6 +617,11 @@ static void RadioManagement_FmClose(void *u) { (void)u; Pmr171Fm_Close(); }
 static bool RadioManagement_FmRefuse(void)
 {
     static const fa_tx_ops_t fm_ops = { RadioManagement_FmIsOpen, RadioManagement_FmClose, NULL };
+    if (Pmr171Music_End(MU_END_TX))   // MUSIC first (the owner, 30 Nov 2026): Bluetooth audio off, the route back
+    {
+        Pmr171TxRefuse_Note(TXR_SWITCH_FAILED); // MUSIC's route write failed: an expander write, as the switch's
+        return true;
+    }
     if (!fa_tx_handover(&fm_ops))
     {
         return false;
@@ -1803,6 +1808,7 @@ void RadioManagement_Request_TxOn()
     tx_from_line = 0; // any other key-up: CAT, a link, an app
 #endif
 #ifdef PMR171_RX_ONLY
+    (void)Pmr171Music_End(MU_END_TX); // MUSIC ends on any TX request, taken or not
     Pmr171TxPolicy_RxOnlyRefuse(); // PTT, CAT, the link, CW keying: no TX request is taken
     Pmr171TxRefuse_Note(TXR_RX_ONLY);
 #else
