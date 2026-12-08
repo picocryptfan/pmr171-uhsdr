@@ -15,6 +15,7 @@
 #include "ui_configuration.h"
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #include "pmr171_chanui_glue.h"
+#include "pmr171_txprotect_glue.h"   /* the watt limit (power-limit) */
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_modekey_glue.h"
 #include "pmr171_nb.h"
@@ -458,6 +459,9 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_DEFAULT, 0, PMR171_RFPATH_MODEL_UNSET},
     { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_CALIB_IMPORTED, &pmr171_calib_imported, 0, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_TOT_TIMER, &pmr171_tot_timer, PMR171_TOT_DEFAULT, 40, 61},
+    { ConfigEntry_UInt8, EEPROM_PMR171_WATT_ON, &pmr171_watt_on, 1, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_WATT_HF, &pmr171_watt_w[0], TXPR_WATT_HF_DEFAULT, TXPR_WATT_MIN, TXPR_WATT_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_WATT_VU, &pmr171_watt_w[1], TXPR_WATT_VU_DEFAULT, TXPR_WATT_MIN, TXPR_WATT_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_CW_BEACON_MODE, &pmr171_cw_beacon_mode, 0, 0, 2},
     { ConfigEntry_UInt8, EEPROM_PMR171_CW_BEACON_DOT, &pmr171_cw_beacon_dot, PMR171_CW_BEACON_DOT_DEFAULT, 1, 120},
     { ConfigEntry_UInt8, EEPROM_PMR171_KOCH_LESSON, &pmr171_koch_lesson, 1, 1, 39},

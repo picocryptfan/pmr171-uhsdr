@@ -13,9 +13,15 @@
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_txswitch_glue.h"
 #include "txprotect.h"
+#include "txrefuse.h"
+#include "pmr171_txrefuse_glue.h"
 #include "cw_gen.h"
 
 uint8_t pmr171_tot_timer = PMR171_TOT_DEFAULT;
+uint8_t pmr171_watt_on = 1;
+uint8_t pmr171_watt_w[2] = { TXPR_WATT_HF_DEFAULT, TXPR_WATT_VU_DEFAULT };
+static float  fwd_last;                /* the last result's forward power, W */
+static char   watt_text[TXPR_WATT_TEXT_MAX];
 
 static txpr_t prot;
 static uint8_t prot_model = 0xff;      /* the model prot was set up for */
@@ -64,10 +70,28 @@ void Pmr171TxProtect_Refused(int reason)
     }
 }
 
-void Pmr171TxProtect_SwrResult(float swr)
+void Pmr171TxProtect_SwrResult(float swr, float fwd_w)
 {
     swr_last = swr;
+    fwd_last = fwd_w;
     swr_new = 1;
+}
+
+float Pmr171TxProtect_SwrLast(void)
+{
+    return swr_last;
+}
+
+uint8_t Pmr171TxProtect_Band(uint32_t hz)
+{
+    const txpr_t *p = Pmr171TxProtect_State();
+    return p->b ? (hz >= p->b->vu_from_hz ? 1u : 0u) : 0xffu;
+}
+
+uint8_t Pmr171TxProtect_WattLimit(uint32_t hz)
+{
+    const uint8_t band = Pmr171TxProtect_Band(hz);
+    return (pmr171_watt_on && band <= 1u) ? pmr171_watt_w[band] : 0u;
 }
 
 static void Pmr171TxProtect_PaOff(void)
@@ -124,6 +148,9 @@ const char *Pmr171TxProtect_Tick(uint32_t ms)
         .tot_s = pmr171_tot_timer,
         .clock = ts.sysclock,           // must move while keyed
         .dt_ms = dt,
+        .fwd_w = fwd_last,
+        .watt_on = pmr171_watt_on != 0,
+        .watt_w = { pmr171_watt_w[0], pmr171_watt_w[1] },
     };
     swr_new = 0;
     req_seen = 0;
@@ -156,6 +183,10 @@ const char *Pmr171TxProtect_Tick(uint32_t ms)
     {
         pending = out.tripped;
         shown = 0;
+        if (out.tripped == TXPR_WATT_HIGH)
+        {
+            Pmr171TxRefuse_Note(TXR_WATT_HIGH);   // power-limit: the links get PTT_STATE off, reason 1, 47
+        }
     }
     if (!in.keyed && !in.key_req && pending == TXPR_OK)
     {
@@ -165,6 +196,11 @@ const char *Pmr171TxProtect_Tick(uint32_t ms)
     if (pending != TXPR_OK && !in.keyed)
     {
         const char *txt = txpr_text(pending);
+        if (pending == TXPR_WATT_HIGH && p->latch == TXPR_WATT_HIGH)
+        {
+            txpr_watt_text(p, watt_text, sizeof watt_text);   // two lines: the reading, the limit, what to do
+            txt = watt_text;
+        }
         pending = TXPR_OK;
         shown = 1;
         return txt;
