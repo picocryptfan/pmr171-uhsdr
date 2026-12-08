@@ -125,19 +125,21 @@ static void fmt_hz(char *b, size_t n, uint32_t hz)
 
 /* ---- the key line, 224 to 240 (drawBar) ---- */
 /* a key's message, on its own line above the key line (the mockup's send line, 208-224) */
+static bool wspr_view(void) { return s.home != UM_H_TEXT && s.home != UM_H_FDV && !Pmr171Js8Ui_On() && Pmr171WsprUi_On(); }   /* as draw() picks */
 static void msg_draw(void)
 {
     const mv_colours_t *c = C();
+    const int y = wspr_view() ? 22 : 208;   /* owner-asks-3: on WSPR over its column names, so its status line stays clear */
     if (s.msg)
     {
-        rect(0, 208, W, 16, col(c->strip));
-        text(4, 221, s.msg, col(c->amb), col(c->strip), F11, 0, W - 8);
+        rect(0, y, W, 16, col(c->strip));
+        text(4, y + 13, s.msg, col(c->amb), col(c->strip), F11, 0, W - 8);
         msg_shown = true;
     }
     else if (msg_shown)
     {
         msg_shown = false;
-        if (s.home == UM_H_FT8) ft_tx(); else if (s.home == UM_H_TEXT) dec_row(TEXT_ROWS - 1u); else if (s.home == UM_H_FDV) fdv_msg(); else rect(0, 208, W, 16, col(c->bg));
+        if (y == 22) Pmr171WsprUi_Head(); else if (s.home == UM_H_FT8) ft_tx(); else if (s.home == UM_H_TEXT) dec_row(TEXT_ROWS - 1u); else if (s.home == UM_H_FDV) fdv_msg(); else rect(0, 208, W, 16, col(c->bg));
     }
 }
 /* the strip's clock at its right, as the main view draws it (only while the RTC runs); returns where items stop */
@@ -738,7 +740,7 @@ void Pmr171UiModes_Poll(bool home_free)
     }
     if (Pmr171WsprUi_On())
     {
-        Pmr171WsprUi_Tick(s.sel, s.msg == NULL);   /* the status line waits out a key's message */
+        Pmr171WsprUi_Tick(s.sel, true);   /* owner-asks-3: a key's message is over the column names, the status line keeps going */
         return;
     }
     if (Pmr171Js8Ui_On())
