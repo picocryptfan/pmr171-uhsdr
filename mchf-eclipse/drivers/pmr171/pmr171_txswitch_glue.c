@@ -20,21 +20,31 @@
 #endif
 
 uint8_t pmr171_txsw_pins_up;            /* PB1 and PA9 set up as outputs (first RF key-up) */
-static uint32_t key_hz;                 /* the TX frequency the last check passed for */
-static uint8_t keyed;                   /* steps 4-6 ran: the unkey undoes them */
+static txsw_latch_t latch;              /* the last check's frequency, and the keyed one: steps 4-6
+                                           ran, the unkey undoes them (latched: tx-recheck finding A) */
 
 static const txsw_row_t *row(void)
 {
     return txsw_row(pmr171_rfpath_model, TXSW_ANY_VARIANT);
 }
 
+/* The stock's drive inputs at our power step (txsw_power_t).  Not settled: which stock power
+ * setting (ts+0x23 HF, ts+0x27 VHF/UHF) each of our power steps is, the power range ts+0x128,
+ * and the gain float at 0x24017014 + 0x30, which our import doesn't load (docs/reports/tx-power.md).
+ * NULL: with the gate (TXSW_K_DRIVE_STEPS) clear the filled value drives every step; set, every
+ * key-up is refused as not known until this is filled. */
+static const txsw_power_t *power(void)
+{
+    return NULL;
+}
+
 int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
 {
-    key_hz = hz;
+    txsw_latch_check(&latch, hz);
     txpr_reason_t why = TXPR_TX_NOT_KNOWN;
 #ifndef PMR171_RX_ONLY
     const txsw_refuse_t r = txsw_refused(row(), hz);
-    if (r == TXSW_MAY_KEY && hdac.Instance != NULL)
+    if (r == TXSW_MAY_KEY && txsw_step_refused(row(), hz, power()) == 0u && hdac.Instance != NULL)
     {
         return 0;
     }
@@ -53,32 +63,27 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
 unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops)
 {
     /* the stock's PTT source: 1 the wired PTT (exp 1 bits 8-10 = 7), else 0 (= 1) */
-    const unsigned n = txsw_key_path(row(), key_hz, Board_PttDahLinePressed() ? 1u : 0u, ops);
-    if (n != 0u)
-    {
-        keyed = 1;
-    }
-    return n;
+    return txsw_latch_key(&latch, txsw_key_path(row(), latch.check_hz, Board_PttDahLinePressed() ? 1u : 0u, ops));
 }
 
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)
 {
-    return keyed ? txsw_drive(row(), key_hz, ops) : 0u;
+    return latch.keyed ? txsw_drive_step(row(), latch.key_hz, power(), ops) : 0u;
 }
 
 int Pmr171TxSwitch_MoveRefused(uint32_t hz)
 {
-    return keyed && txsw_move_refused(row(), key_hz, hz) != 0u; /* nothing switched: nothing to undo */
+    return latch.keyed && txsw_move_refused(row(), latch.key_hz, hz) != 0u; /* nothing switched: nothing to undo */
 }
 
 unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops)
 {
-    if (!keyed)
+    if (!latch.keyed)
     {
         return 0u;                      /* nothing was switched */
     }
-    const unsigned n = txsw_unkey(row(), keyed, ops);
-    keyed = 0;
+    const unsigned n = txsw_unkey(row(), latch.keyed, ops);
+    txsw_latch_unkey(&latch);
     return n;
 }
 
