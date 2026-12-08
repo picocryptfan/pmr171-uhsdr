@@ -145,9 +145,7 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #endif
 #ifdef PMR171_CAT
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_IMPORT, NULL, "Import Channels", UiMenuDesc("Copies the stock firmware's channels in again, replacing every channel stored now. Press DEFLT to do it. Sector 14 is only read. Not during TX.") },
 #ifdef PMR171_BOARD
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_SETS, NULL, "Load Channel Sets", UiMenuDesc("Writes CB, marine VHF, 2 m and 70 cm, MURS and FRS/GMRS channels for the region setting into channels 801-840, 851-930 and 941-1000, replacing what those channels hold. Press DEFLT to do it. Not during TX.") },
 #endif
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_ON, NULL, "FM Radio", UiMenuDesc("Broadcast FM, 87.5-108 MHz, on the speaker. OFF at every start-up. While it is on, PTT, CAT and every other TX request is refused.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_FREQ, NULL, "FM Frequency", UiMenuDesc("100 kHz steps, wrapping at the band ends. 93.8 MHz by default; kept across restarts.") },
@@ -408,35 +406,6 @@ const MenuDescriptor men2touchGroup[] UHSDR_MENU_ROM =
 
 const MenuDescriptor infoGroup[] UHSDR_MENU_ROM =
 {
-    { MENU_SYSINFO, MENU_INFO, INFO_DISPLAY, NULL,"Display", UiMenuDesc("Displays working mode (SPI/parallel") },
-    { MENU_SYSINFO, MENU_INFO, INFO_DISPLAY_CTRL, NULL,"Disp. Controller", UiMenuDesc("identified LCD controller chip") },
-    { MENU_SYSINFO, MENU_INFO, INFO_OSC_NAME, NULL,"Oscillator", UiMenuDesc("Local oscillator type") },
-#ifdef USE_OSC_SI570
-    { MENU_SYSINFO, MENU_INFO, INFO_SI570, NULL,"SI570", UiMenuDesc("Startup frequency and I2C address of local oscillator Type SI570") },
-#endif
-    { MENU_SYSINFO, MENU_INFO, INFO_EEPROM, NULL,"EEPROM", UiMenuDesc("type of serial EEPROM and its capacity") },
-    { MENU_SYSINFO, MENU_INFO, INFO_TP, NULL,"Touchscreen", UiMenuDesc("touchscreen state") },
-    { MENU_SYSINFO, MENU_INFO, INFO_CPU, NULL,"CPU", UiMenuDesc("identification of fitted MCU") },
-    { MENU_SYSINFO, MENU_INFO, INFO_FLASH, NULL,"Flash Size (kB)", UiMenuDesc("flash size of MCU") },
-    { MENU_SYSINFO, MENU_INFO, INFO_RAM, NULL,"RAM Size (kB)", UiMenuDesc("RAM size of MCU") },
-    { MENU_SYSINFO, MENU_INFO, INFO_FW_VERSION, NULL,"Firmware", UiMenuDesc("firmware version") },
-#ifdef PMR171_BOARD
-    { MENU_SYSINFO, MENU_INFO, INFO_PMR171_BASED, NULL,"Based on", UiMenuDesc("The open firmware this one is built on, and its version") },
-#endif
-    { MENU_SYSINFO, MENU_INFO, INFO_BUILD, NULL,"Build", UiMenuDesc("firmware: timestamp of building") },
-    { MENU_SYSINFO, MENU_INFO, INFO_BL_VERSION, NULL,"Bootloader", UiMenuDesc("bootloader version") },
-    { MENU_SYSINFO, MENU_INFO, INFO_RFBOARD, NULL,"RF Board", UiMenuDesc("Displays the detected RF Board hardware identification.") },
-    { MENU_SYSINFO, MENU_INFO, INFO_CODEC, NULL,"Audio Codec Presence", UiMenuDesc("Audio Codec I2C communication successfully tested? This is not a full test of the Audio Codec functionality, it only reports if I2C communication reported no problem talking to the codec.") },
-    { MENU_SYSINFO, MENU_INFO, INFO_CODEC_TWINPEAKS, NULL,"Audio Codec Twinpeaks Corr.", UiMenuDesc("In some cases the audio codec needs to be restarted to produce correct IQ. The IQ auto correction detects this. If this fixes the problem, Done is displayed, Failed otherwise") },
-    { MENU_SYSINFO, MENU_INFO, INFO_VBAT, NULL,"Backup RAM Battery", UiMenuDesc("Battery Support for Backup RAM present?") },
-    { MENU_SYSINFO, MENU_INFO, INFO_RTC, NULL,"Real Time Clock", UiMenuDesc("Battery Supported Real Time Clock present?") },
-#ifdef PMR171_BOARD
-    { MENU_SYSINFO, MENU_INFO, INFO_LICENCE, NULL,"Licence", UiMenuDesc("GPLv3, no warranty; the licence text is COPYING in the source archive") },
-#else
-    { MENU_SYSINFO, MENU_INFO, INFO_LICENCE, NULL,"FW license", UiMenuDesc("Display license of firmware") },
-#endif
-    { MENU_SYSINFO, MENU_INFO, INFO_HWLICENCE, NULL,"HW license", UiMenuDesc("Display license of hardware") },
-
     { MENU_SYSINFO, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
@@ -449,10 +418,7 @@ const MenuDescriptor bluetoothGroup[] UHSDR_MENU_ROM =
 
 const MenuDescriptor pmr171SetGroup[] UHSDR_MENU_ROM =
 {
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_STATE, NULL, "GPS FIX", UiMenuDesc("Read only: the satellites and the 6-character grid with a fix, NO FIX without one, OFF with GPS off.") },
 #ifndef PMR171_RX_ONLY  /* the tuner's tune: not in the receive-only image */
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_SAT_TRACK, NULL, "SAT TRACK", UiMenuDesc("Satellite Doppler tracking, started from the app. OFF stops it; ON tracks the last satellite again.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_SAT_LIST, NULL, "SAT LIST", UiMenuDesc("The satellites sent from the app, each with its next pass: the rise in UTC and the peak elevation, or now while it is up. Turn to pick one; DEFLT tracks it, on the dial's frequency (the last one tracked keeps the app's downlink and uplink).") },
 #endif
 #ifndef PMR171_RX_ONLY  /* the APRS send: not in the receive-only image */
 #endif

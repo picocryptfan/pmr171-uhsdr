@@ -2359,61 +2359,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
     }
         break;
-#if defined(PMR171_BOARD) && defined(PMR171_CAT)
-    case CONFIG_PMR171_GPS_STATE:   // read only: satellites and grid
-        Pmr171Gps_StatusText(options, 32);
-        break;
-#endif
-#ifdef PMR171_BOARD
-    case CONFIG_PMR171_SAT_TRACK: { // on while the app's satellite is tracked; OFF stops it
-        uint8_t sat_on = Pmr171Sat_On();
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &sat_on, 0, options, &clr);
-        if (var_change)
-            Pmr171Sat_Menu(sat_on);
-        break;
-    }
-#endif
-#if defined(PMR171_BOARD) && defined(PMR171_CAT)   // pmr171_sat_glue.c is in the CAT list
-    case CONFIG_PMR171_SAT_LIST: { // the stored sets, each with its next pass; DEFLT tracks the one shown
-        static uint8_t sat_row;
-        const uint8_t sat_n = Pmr171Sat_Count();
-        if (sat_row >= sat_n) sat_row = 0;
-        if (mode == MENU_PROCESS_VALUE_SETDEFAULT) {
-            if (sat_n) Pmr171Sat_Pick(sat_row);
-        } else if (sat_n) {
-            var_change = UiDriverMenuItemChangeUInt8(var, mode, &sat_row, 0, sat_n - 1, 0, 1);
-        }
-        Pmr171Sat_RowText(sat_row, options, 32);
-        break;
-    }
-#endif
 #ifdef PMR171_CAT
-    case CONFIG_PMR171_CHAN_IMPORT: // the stock's channels again, replacing ours: DEFLT asks for it
-    {
-        uint8_t go = 0;
-        UiDriverMenuItemChangeUInt8(var, mode, &go, 0, 0, 10, 1);
-        txt_ptr = "press DEFLT";
-        if (go == 10)
-        {
-            UiMenu_DisplayValue("    Working", Red, pos);
-            txt_ptr = Pmr171Chan_ImportStock() ? "Done" : "Failed";
-        }
-    }
-        break;
-#ifdef PMR171_BOARD
-    case CONFIG_PMR171_CHAN_SETS: // the channel sets into their blocks, replacing them: DEFLT asks for it
-    {
-        uint8_t go = 0;
-        UiDriverMenuItemChangeUInt8(var, mode, &go, 0, 0, 10, 1);
-        txt_ptr = "press DEFLT";
-        if (go == 10)
-        {
-            UiMenu_DisplayValue("    Working", Red, pos);
-            txt_ptr = Pmr171Chan_LoadSets() ? "Done" : "Failed";
-        }
-    }
-        break;
-#endif
     case CONFIG_PMR171_FM_ON:     // broadcast FM: the lines live in pmr171_fm_glue.c
     case CONFIG_PMR171_FM_FREQ:
     case CONFIG_PMR171_FM_SEEK:

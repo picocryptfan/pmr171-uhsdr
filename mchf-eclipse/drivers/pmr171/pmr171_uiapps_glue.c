@@ -46,6 +46,10 @@
 #include "pmr171_usb_glue.h"    /* pmr171_usb_sdr */
 #include "pmr171_uart_glue.h"   /* pmr171_rs232 */
 #include "pmr171_gps_glue.h"    /* settings-g7-10: pmr171_gps_en, _grid */
+#include "ui_menu.h"            /* settings-g11: UiMenu_GetSystemInfo, the System rows' text */
+#include "pmr171_sat_glue.h"
+#include "pmr171_chan_glue.h"
+#include "pmr171_eepromcal_glue.h"   /* pmr171_calib_imported */
 #include "pmr171_aprs_glue.h"   /* pmr171_aprs_*, pmr171_kiss_tnc */
 #include "pmr171_crypt_glue.h"  /* pmr171_crypt_*, Pmr171Crypt_KeysChanged */
 #include "pmr171_hop_glue.h"    /* pmr171_hop_*, Pmr171Hop_Changed, _Note */
@@ -106,7 +110,11 @@ static uint32_t bottom_ms, links_ms, last_ms, linked_hz;
 static bool bottom_on;
 static ua_links_t links;
 static const char *refused;   /* SET's message when the TX policy refused a value */
-static const char busy[] ST_BANK2 = "Not while transmitting";   /* sectors 8-9, as the messages below (settings-move-9) */
+static const char busy[] ST_BANK2 = "Not while transmitting";
+static uint8_t sat_row;            /* settings-g11: the Satellite row's pick */
+static uint16_t act_armed = 0xFFFFu;   /* settings-g11: the replacing action row asked once, or none */
+static const char m_again[] ST_BANK2 = "Replaces channels: press again", m_working[] ST_BANK2 = "Working",
+    m_done[] ST_BANK2 = "Done", m_failed[] ST_BANK2 = "Failed", m_track[] ST_BANK2 = "Tracking", m_nosat[] ST_BANK2 = "No satellites from the app";   /* sectors 8-9, as the messages below (settings-move-9) */
 static const char no_build[] ST_BANK2 = "Not in this build", bad_station[] ST_BANK2 = "A callsign, a space, a 4-character grid",
     bad_range[] ST_BANK2 = "The TX policy refused that range", bad_region[] ST_BANK2 = "The TX policy refused that region";   /* the link's ERROR 7 rule */
 static char clock_shown[32];   /* the strip's volts and clock as drawn, "" when none */
@@ -431,6 +439,11 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_LOWV_ON:   return (ts.low_power_config & LOW_POWER_ENABLE_MASK) == LOW_POWER_ENABLE;
     case ST_R_LOWV_AT:   return (ts.low_power_config & LOW_POWER_THRESHOLD_MASK) + LOW_POWER_THRESHOLD_OFFSET;   /* 0.1 V */
     case ST_R_MODEL_ASK: return pmr171_model_ask;
+    case ST_R_CALIB:     return pmr171_calib_imported;   /* settings-g11: read only */
+#ifdef PMR171_CAT
+    case ST_R_SAT_TRACK: return Pmr171Sat_On();
+#endif
+    case ST_R_SAT_LIST:  return sat_row;
     case ST_R_CW_SPEED:      return ts.cw_keyer_speed;
     case ST_R_CW_KEYER_MODE: return ts.cw_keyer_mode;
     case ST_R_CW_WEIGHT:     return ts.cw_keyer_weight;
@@ -728,6 +741,10 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         ts.low_power_config = (ts.low_power_config & ~LOW_POWER_THRESHOLD_MASK) | ((uint8_t)(v - LOW_POWER_THRESHOLD_OFFSET) & LOW_POWER_THRESHOLD_MASK);
         break;
     case ST_R_MODEL_ASK: pmr171_model_ask = (uint8_t)v; Pmr171Expander_ApplyAnswer(); break;   /* owner-asks: at once, not at the next start */
+#ifdef PMR171_CAT
+    case ST_R_SAT_TRACK: if ((uint8_t)v != Pmr171Sat_On()) Pmr171Sat_Menu((uint8_t)v); break;   /* UHSDR's SAT TRACK: on a change, off stops, on the last one again */
+    case ST_R_SAT_LIST: { const uint8_t c = Pmr171Sat_Count(); sat_row = (uint8_t)(v < c ? v : c ? c - 1 : 0); break; }
+#endif
     default:             return 1;
     }
     return 0;
@@ -742,6 +759,31 @@ void st_text_value(unsigned row, char *buf, size_t n)
         Pmr171Ft8_StationText(buf, n);
     else if (row == ST_R_TUNER_STATE && n)   /* settings-g89: an info row's text */
         snprintf(buf, n, "%s", Pmr171Tuner_StatusText());
+    else if (row >= ST_R_INFO_FW && row <= ST_R_INFO_LICENCE && n)   /* settings-g11: System Info's lines, UHSDR's texts */
+    {
+        static const uint8_t info[] ST_BANK2 = { INFO_FW_VERSION, INFO_PMR171_BASED, INFO_BUILD, INFO_BL_VERSION, INFO_CPU, INFO_FLASH,
+            INFO_RFBOARD, INFO_RAM, INFO_EEPROM, INFO_CODEC, INFO_RTC, INFO_LICENCE };
+        uint32_t clr;
+        const char *t = UiMenu_GetSystemInfo(&clr, info[row - ST_R_INFO_FW]);
+        snprintf(buf, n, "%s", t ? t : "");
+    }
+#ifdef PMR171_CAT
+    else if (row == ST_R_GPS_FIX && n)
+        Pmr171Gps_StatusText(buf, n);
+#endif
+}
+
+/* settings-g11: the Satellite row's text, the set's next pass */
+void st_row_text(unsigned row, int32_t v, char *buf, size_t n)
+{
+    if (n)
+        buf[0] = 0;
+#ifdef PMR171_CAT
+    if (row == ST_R_SAT_LIST && n)
+        Pmr171Sat_RowText((uint8_t)v, buf, (uint8_t)(n > 255 ? 255 : n));
+#else
+    (void)row; (void)v;
+#endif
 }
 
 static int text_set(void *ctx, unsigned row, const char *t)
@@ -2007,9 +2049,35 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     {
         /* the key's job transmits: nothing was done, the bottom line says so */
     }
+    if (o.act != UA_A_ACT)
+        act_armed = 0xFFFFu;   /* settings-g11: any other key takes the question back */
     switch (o.act)
     {
     case UA_A_DRAW:   draw(); break;
+    case UA_A_ACT: {   /* settings-g11: SET's action rows; one that replaces channels asks once more */
+        const unsigned r = (unsigned)o.arg;
+#ifdef PMR171_CAT
+        if (r == ST_R_SAT_GO)   /* UHSDR's SAT LIST DEFLT: the set shown, on the dial's frequency */
+        {
+            if (Pmr171Sat_Count()) { Pmr171Sat_Pick(sat_row); s.msg = m_track; } else s.msg = m_nosat;
+        }
+        else if (r == ST_R_CHAN_IMPORT || r == ST_R_CHAN_SETS)
+        {
+            if (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req) { s.msg = busy; act_armed = 0xFFFFu; }
+            else if (act_armed != r) { act_armed = (uint16_t)r; s.msg = m_again; }
+            else
+            {
+                act_armed = 0xFFFFu;
+                s.msg = m_working; draw();
+                s.msg = (r == ST_R_CHAN_IMPORT ? Pmr171Chan_ImportStock() : Pmr171Chan_LoadSets()) ? m_done : m_failed;
+            }
+        }
+#else
+        (void)r;
+#endif
+        draw();
+        break;
+    }
     case UA_A_SEL:    tile((unsigned)o.arg % UA_PER_PAGE); tile(s.app % UA_PER_PAGE); (void)was; apps_bottom(); break;
     case UA_A_ROW:
     {
