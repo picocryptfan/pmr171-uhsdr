@@ -13,6 +13,7 @@
 #include "txprotect.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txswitch_glue.h"
+#include "pmr171_eepromcal_glue.h"
 #ifdef PMR171_CAT
 #include "cat_driver.h"
 #include "pmr171_cat_glue.h"
@@ -44,7 +45,8 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
     txpr_reason_t why = TXPR_TX_NOT_KNOWN;
 #ifndef PMR171_RX_ONLY
     const txsw_refuse_t r = txsw_refused(row(), hz);
-    if (r == TXSW_MAY_KEY && txsw_step_refused(row(), hz, power()) == 0u && hdac.Instance != NULL)
+    if (r == TXSW_MAY_KEY && txsw_step_refused(row(), hz, power()) == 0u
+            && txsw_cal_refused(row(), hz, Pmr171EepromCal_BandIndex(hz), &pmr171_txcal) == 0u && hdac.Instance != NULL)
     {
         return 0;
     }
@@ -68,7 +70,8 @@ unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops)
 
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)
 {
-    return latch.keyed ? txsw_drive_step(row(), latch.key_hz, power(), ops) : 0u;
+    /* HF from the radio's own calibration (tx-cal), VHF/UHF as before */
+    return latch.keyed ? txsw_drive_cal(row(), latch.key_hz, Pmr171EepromCal_BandIndex(latch.key_hz), &pmr171_txcal, power(), ops) : 0u;
 }
 
 int Pmr171TxSwitch_MoveRefused(uint32_t hz)

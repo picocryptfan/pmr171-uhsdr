@@ -410,6 +410,9 @@ int mchfMain(void)
     ConfigStorage_Init();
 #ifdef PMR171_BOARD
     Pmr171EepromCal_Import(); // the stock's calibration, read once from the serial EEPROM, never written
+#ifndef PMR171_RX_ONLY
+    Pmr171EepromCal_LoadTx(); // the HF drive's inputs, read at every start-up as the stock does, never written
+#endif
 #endif
 
     // init mchf_touchscreen to see if it is present

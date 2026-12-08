@@ -26,6 +26,46 @@ int Pmr171EepromCal_Loaded(void)
     return pmr171_eepromcal_result == PMR171_EEPROMCAL_IMPORTED || pmr171_eepromcal_result == PMR171_EEPROMCAL_ALREADY;
 }
 static uint8_t pmr171_eepromcal_img[EEPROMCAL_IMAGE_LEN];
+txsw_cal_t pmr171_txcal;
+volatile uint8_t pmr171_txcal_status = EEPROMCAL_BADARG;
+_Static_assert(EEPROMCAL_TX_SLOTS == TXSW_CAL_SLOTS && EEPROMCAL_BIAS_SLOTS == TXSW_LEVEL_SLOTS
+               && EEPROMCAL_BIAS_MAX == TXSW_LEVEL_MAX, "the drive's inputs: the import's slots");
+void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
+{
+    /* the stock loads them from this chip at every start-up: so do we, read only; the TX level
+     * from the same read (ids 547-562).  Anything not loaded leaves ok 0. */
+    const uint8_t model = pmr171_board.model, variant = pmr171_board.a;
+    memset(&pmr171_txcal, 0, sizeof pmr171_txcal);
+    memset(pmr171_eepromcal_img, 0xFF, sizeof pmr171_eepromcal_img);
+    const size_t got = Pmr171I2c_EepromRead(pmr171_eepromcal_img, sizeof pmr171_eepromcal_img);
+    eepromcal_txcal_t t;
+    eepromcal_value_t v[EEPROMCAL_COUNT];
+    eepromcal_bands_t b;
+    unsigned flagged = 0;
+    uint16_t bad_id = 0;
+    eepromcal_status_t st = eepromcal_extract_txcal(pmr171_eepromcal_img, got, model, variant, &t);
+    if (st == EEPROMCAL_OK && t.ok)
+    {
+        st = eepromcal_import(pmr171_eepromcal_img, got, model, variant, v, &b, &flagged, &bad_id);
+    }
+    memset(pmr171_eepromcal_img, 0, sizeof pmr171_eepromcal_img);
+    pmr171_txcal_status = (uint8_t)st;
+    if (st != EEPROMCAL_OK || !t.ok)
+    {
+        return;
+    }
+    pmr171_txcal.range = t.range;
+    pmr171_txcal.hf_power = t.hf_power;
+    for (unsigned k = 0; k < TXSW_CAL_SLOTS; k++)
+    {
+        pmr171_txcal.trim[k] = t.trim[k];
+    }
+    for (unsigned k = 0; k < TXSW_LEVEL_SLOTS; k++)
+    {
+        pmr171_txcal.level[k] = b.bias[k];   /* EEPROMCAL_BIAS_UNSET above 100: that band refused */
+    }
+    pmr171_txcal.ok = 1u;
+}
 
 uint8_t Pmr171EepromCal_Plan(void)
 {
