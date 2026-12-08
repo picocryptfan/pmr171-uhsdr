@@ -17,6 +17,11 @@ int32_t Pmr171Acall_Get(unsigned i);
 void    Pmr171Acall_Set(unsigned i, int32_t v);
 void    Pmr171Acall_Text(unsigned slot, char *buf, size_t n);
 int     Pmr171Acall_SetText(unsigned slot, const char *t);   /* 0, or 1: a character the store can't hold */
+/* apps-join: the settings table's slot rows. RowOn: the slot of an on row, or -1. RowText: 1 and the text for a
+ * text row, else 0. RowSetText: -1 not a text row of A-CALL, 0 set, 1 a character the store can't hold */
+int     Pmr171Acall_RowOn(unsigned row);
+int     Pmr171Acall_RowText(unsigned row, char *buf, size_t n);
+int     Pmr171Acall_RowSetText(unsigned row, const char *t);
 /* The screen's keys (uiapps UA_ACL_*, row the field): a key while a run goes only ends it. */
 void    Pmr171Acall_Ui(int code, unsigned row);
 /* The main loop: on_screen false ends a run (the screen was left). True: the screen's lines changed. */

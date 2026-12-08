@@ -12,6 +12,7 @@
 #include "txrefuse.h"
 #include "uikeys.h"
 #include "acall.h"
+#include "settings.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -65,6 +66,26 @@ int Pmr171Acall_SetText(unsigned slot, const char *t)
     for (unsigned i = 0; t[i]; i++) w[i / 2] |= (uint16_t)((uint8_t)t[i] << ((i & 1) ? 8 : 0));
     memcpy(pmr171_acl_text[slot], w, sizeof w);
     return 0;
+}
+
+/* apps-join: the slots' rows in the settings table, ON1, TEXT1, ON2 ... TEXT8: the slot (0-7), or -1 */
+_Static_assert(ST_R_ACL_TEXT8 == ST_R_ACL_ON1 + 15u, "A-CALL's slot rows: an on and a text each, in slot order");
+static int row_slot(unsigned row, unsigned text)
+{
+    if (row < ST_R_ACL_ON1 || row > ST_R_ACL_TEXT8 || ((row - ST_R_ACL_ON1) & 1u) != text) return -1;
+    return (int)((row - ST_R_ACL_ON1) / 2u);
+}
+int Pmr171Acall_RowOn(unsigned row) { return row_slot(row, 0); }
+int Pmr171Acall_RowText(unsigned row, char *buf, size_t n)
+{
+    const int s = row_slot(row, 1);
+    if (s >= 0) Pmr171Acall_Text((unsigned)s, buf, n);
+    return s >= 0;
+}
+int Pmr171Acall_RowSetText(unsigned row, const char *t)
+{
+    const int s = row_slot(row, 1);
+    return s < 0 ? -1 : Pmr171Acall_SetText((unsigned)s, t);
 }
 
 static void load(void)

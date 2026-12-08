@@ -123,6 +123,7 @@ static uint16_t act_armed = 0xFFFFu;   /* settings-g11: the replacing action row
 static const char m_again[] ST_BANK2 = "Replaces channels: press again", m_working[] ST_BANK2 = "Working",
     m_done[] ST_BANK2 = "Done", m_failed[] ST_BANK2 = "Failed", m_track[] ST_BANK2 = "Tracking", m_nosat[] ST_BANK2 = "No satellites from the app";   /* sectors 8-9, as the messages below (settings-move-9) */
 static const char no_build[] ST_BANK2 = "Not in this build", bad_station[] ST_BANK2 = "A callsign, a space, a 4-character grid",
+    bad_acl_text[] ST_BANK2 = "Letters, digits and signs only",
     bad_range[] ST_BANK2 = "The TX policy refused that range", bad_region[] ST_BANK2 = "The TX policy refused that region";   /* the link's ERROR 7 rule */
 static char clock_shown[32];   /* the strip's volts and clock as drawn, "" when none */
 static uint8_t linked_s, linked_af;
@@ -356,6 +357,9 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_BRIGHT:    return ts.lcd_backlight_brightness;
     case ST_R_ACL_MODE: case ST_R_ACL_COUNT: case ST_R_ACL_DELAY:
                          return Pmr171Acall_Get(row - ST_R_ACL_MODE);
+    case ST_R_ACL_ON1: case ST_R_ACL_ON2: case ST_R_ACL_ON3: case ST_R_ACL_ON4:   /* apps-join: the slots' on rows */
+    case ST_R_ACL_ON5: case ST_R_ACL_ON6: case ST_R_ACL_ON7: case ST_R_ACL_ON8:
+                         return Pmr171Acall_Get(3u + (unsigned)Pmr171Acall_RowOn(row));
     case ST_R_SLEEP:     return (ts.lcd_backlight_blanking & LCD_BLANKING_ENABLE) ? (ts.lcd_backlight_blanking & LCD_BLANKING_TIMEMASK) : 0;
     case ST_R_KEYLABELS: return pmr171_key_labels;
     case ST_R_LAYOUT:    return pmr171_mv_disp;
@@ -599,6 +603,11 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     if (row == ST_R_ACL_COUNT || row == ST_R_ACL_DELAY)   /* acall: no TX check; the mode row is a TX row as below */
     {
         Pmr171Acall_Set(row - ST_R_ACL_MODE, v);
+        return 0;
+    }
+    if (Pmr171Acall_RowOn(row) >= 0)   /* apps-join: a slot's on, no TX check (what it sends goes through every TX check) */
+    {
+        Pmr171Acall_Set(3u + (unsigned)Pmr171Acall_RowOn(row), v);
         return 0;
     }
     if (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req)   /* on or asked for */
@@ -1000,6 +1009,8 @@ void st_text_value(unsigned row, char *buf, size_t n)
         buf[0] = 0;
     if (row == ST_R_FT8_STATION)
         Pmr171Ft8_StationText(buf, n);
+    else if (Pmr171Acall_RowText(row, buf, n))   /* apps-join: a slot's text */
+        ;
     else if (row == ST_R_TUNER_STATE && n)   /* settings-g89: an info row's text */
         snprintf(buf, n, "%s", Pmr171Tuner_StatusText());
     else if (row >= ST_R_INFO_FW && row <= ST_R_INFO_LICENCE && n)   /* settings-g11: System Info's lines, UHSDR's texts */
@@ -1033,6 +1044,12 @@ static int text_set(void *ctx, unsigned row, const char *t)
 {
     (void)ctx;
     refused = NULL;
+    const int acl = Pmr171Acall_RowSetText(row, t);   /* apps-join: a slot's text, no TX check (its send has them all) */
+    if (acl >= 0)
+    {
+        if (acl) refused = bad_acl_text;
+        return acl;
+    }
     if (row != ST_R_FT8_STATION)
         return 1;
     if (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req)   /* a TX row: refused while on or asked for */
@@ -1081,7 +1098,7 @@ int Pmr171UiApps_TextSetLink(unsigned row, const char *t)
 #define SP_SHOWN 8u
 #define SET_HELP 176    /* the help: 3 lines of 16 px, the last cell ending at the key line at 224 */
 static unsigned sg_top, sp_top, sp_n;
-static uint8_t sp_idx[ST_ROWS];
+static uint16_t sp_idx[ST_ROWS];   /* apps-join: 16-bit row indices */
 
 static void sp_load(void) { sp_n = ua_set_rows(&s, sp_idx); }
 static bool set_page(void) { return s.view == UA_V_SETPAGE; }
