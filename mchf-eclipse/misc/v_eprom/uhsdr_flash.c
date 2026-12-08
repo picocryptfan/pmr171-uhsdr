@@ -259,6 +259,7 @@ uint32_t Pmr171Flash_EccCount(void)
 }
 #endif
 
+__attribute__((noinline)) /* store-v2: the layout check finds every HAL erase here, never inlined into a caller */
 HAL_StatusTypeDef Flash_Erase(uint32_t sector)
 {
 #if defined(PMR171_BOARD)
@@ -573,6 +574,7 @@ static HAL_StatusTypeDef pmr171_readback(uint32_t addr, const uint32_t* words, u
 }
 
 /* programs one whole, aligned, still erased flash word, and reads it back */
+__attribute__((noinline)) /* store-v2: the same for every HAL program */
 static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words)
 {
     static uint32_t buf[PMR171_FW_WORDS] __attribute__((aligned(32)));
