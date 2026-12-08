@@ -64,8 +64,11 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
 
 unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops)
 {
-    /* the stock's PTT source: 1 the wired PTT (exp 1 bits 8-10 = 7), else 0 (= 1) */
-    return txsw_latch_key(&latch, txsw_key_path(row(), latch.check_hz, Board_PttDahLinePressed() ? 1u : 0u, ops));
+    /* the stock's PTT source: 1 the wired PTT (exp 1 bits 8-10 = 7), else 0 (= 1); a line on the
+     * radio held (the mic's PTT or the paddle): PA9 with PB1 on HF, as the stock's keyed read */
+    const int dah = Board_PttDahLinePressed() ? 1 : 0;
+    const uint8_t src = (uint8_t)((dah ? 1u : 0u) | ((dah || Board_DitLinePressed()) ? TXSW_SRC_LINE : 0u));
+    return txsw_latch_key(&latch, txsw_key_path(row(), latch.check_hz, src, ops));
 }
 
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)
@@ -135,7 +138,7 @@ void Pmr171TxSwitch_Other(const txsw_op_t *o)
     case TXSW_OP_EXP:
     {
         const uint16_t m = (uint16_t)(((1u << o->n) - 1u) << o->b);
-        (void)expander_set(&pmr171_expanders, o->a, m, (uint16_t)(((unsigned)o->v << o->b) & m));
+        (void)expander_key_set(&pmr171_expanders, o->a, m, (uint16_t)(((unsigned)o->v << o->b) & m));
         break;
     }
     case TXSW_OP_DAC:

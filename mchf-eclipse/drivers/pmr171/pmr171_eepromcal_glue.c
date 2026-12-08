@@ -28,6 +28,18 @@ int Pmr171EepromCal_Loaded(void)
 static uint8_t pmr171_eepromcal_img[EEPROMCAL_IMAGE_LEN];
 txsw_cal_t pmr171_txcal;
 volatile uint8_t pmr171_txcal_status = EEPROMCAL_BADARG;
+/* The check without TX (tx-cal-2): the inputs loaded and the DAC values at 14.2 MHz, at this
+ * symbol for an SWD read in receive; layout txsw_cal_check_t (txswitch.h), 52 bytes. */
+__attribute__((used)) volatile txsw_cal_check_t pmr171_txcal_check;
+static void check_fill(uint8_t st)
+{
+    txsw_cal_check_t k;
+    /* the model as Pmr171EepromCal_BandIndex takes it: the PMR-171's row while none is set */
+    const uint8_t model = pmr171_rfpath_model == PMR171_RFPATH_MODEL_UNSET ? TXSW_PMR171 : pmr171_rfpath_model;
+    txsw_cal_check_fill(&k, txsw_row(model, TXSW_ANY_VARIANT), &pmr171_txcal, 14200000u,
+                        Pmr171EepromCal_BandIndex(14200000u), st);
+    memcpy((void *)&pmr171_txcal_check, &k, sizeof k);
+}
 _Static_assert(EEPROMCAL_TX_SLOTS == TXSW_CAL_SLOTS && EEPROMCAL_BIAS_SLOTS == TXSW_LEVEL_SLOTS
                && EEPROMCAL_BIAS_MAX == TXSW_LEVEL_MAX, "the drive's inputs: the import's slots");
 void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
@@ -52,6 +64,7 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
     pmr171_txcal_status = (uint8_t)st;
     if (st != EEPROMCAL_OK || !t.ok)
     {
+        check_fill((uint8_t)st);
         return;
     }
     pmr171_txcal.range = t.range;
@@ -64,7 +77,10 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
     {
         pmr171_txcal.level[k] = b.bias[k];   /* EEPROMCAL_BIAS_UNSET above 100: that band refused */
     }
+    pmr171_txcal.vu_ok = t.vu_ok;
+    pmr171_txcal.vu_power = t.vu_power;
     pmr171_txcal.ok = 1u;
+    check_fill((uint8_t)st);
 }
 
 uint8_t Pmr171EepromCal_Plan(void)
