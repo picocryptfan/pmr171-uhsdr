@@ -13,8 +13,9 @@
 
 /* One read of ADC 1 or 3, input ch, as the stock: rank 1, 1.5 cycles, poll 10 ms. */
 uint16_t Pmr171Meters_Read(uint8_t adc, uint8_t ch);
-/* UiDriver_HandleVoltage on this board: pwmt.voltage in 10 mV; true when it changed. */
-int Pmr171Meters_HandleVoltage(void);
+/* The battery and NTC reads on the meters' cadence (meters_tick: every 80 ms), called each
+ * main-loop tick with HAL_GetTick() before the TX protection's: pwmt.voltage in 10 mV; true when it changed. */
+int Pmr171Meters_Tick(uint32_t ms);
 /* RadioManagement_UpdatePowerAndVSWR on this board: the swrm readings. */
 int Pmr171Meters_UpdatePowerAndVSWR(void);
 /* The PA temperature in degC; false: unknown (no reading yet, or out of range).
@@ -24,5 +25,8 @@ int Pmr171Meters_PaTempC(int16_t *deg_c);
 int Pmr171Meters_FanTempC(int16_t *deg_c);
 /* true when the PA temperature was converted and failed (not just not yet) */
 int Pmr171Meters_PaTempFailed(void);
+/* The start-up row: the NTC read 4 times, as for the fan's first value, into a state of
+ * its own; "ok", or "failed" (open or shorted NTC: TX stays refused). */
+const char *Pmr171Meters_StartupTempRow(void);
 
 #endif

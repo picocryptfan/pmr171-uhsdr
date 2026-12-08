@@ -49,12 +49,10 @@ uint16_t Pmr171Meters_Read(uint8_t adc, uint8_t ch)
     return (uint16_t)HAL_ADC_GetValue(h);
 }
 
-int Pmr171Meters_HandleVoltage(void)
+int Pmr171Meters_Tick(uint32_t ms)
 {
     meters_t *m = Pmr171Meters_State();
-    uint16_t bat = Pmr171Meters_Read(m->b->in.battery_adc, m->b->in.battery_ch);
-    uint16_t ntc = Pmr171Meters_Read(m->b->in.temp_adc, m->b->in.temp_ch);
-    if (!meters_feed_adc1(m, bat, ntc, (uint16_t)ts.voltmeter_calibrate))
+    if (!meters_tick(m, ms, Pmr171Meters_Read, (uint16_t)ts.voltmeter_calibrate))
         return false;
     bool changed = pwmt.voltage != m->battery_10mv;
     pwmt.voltage = m->battery_10mv;
@@ -95,6 +93,18 @@ int Pmr171Meters_PaTempC(int16_t *deg_c)
 int Pmr171Meters_FanTempC(int16_t *deg_c)
 {
     return meters_fan_temp_c(Pmr171Meters_State(), deg_c);
+}
+
+const char *Pmr171Meters_StartupTempRow(void)
+{
+    meters_t s;   /* a state of its own: the running meters and the fan rule's timing stay as they are */
+    meters_init(&s, pmr171_rfpath_model, METERS_ANY_VARIANT);
+    for (unsigned i = 0; i < METERS_TEMP_FIRST; i++) {
+        uint16_t bat = Pmr171Meters_Read(s.b->in.battery_adc, s.b->in.battery_ch);
+        uint16_t ntc = Pmr171Meters_Read(s.b->in.temp_adc, s.b->in.temp_ch);
+        meters_feed_adc1(&s, bat, ntc, (uint16_t)ts.voltmeter_calibrate);
+    }
+    return meters_temp_row(&s);
 }
 
 int Pmr171Meters_PaTempFailed(void)

@@ -274,7 +274,11 @@ enum
 {
     STATE_S_METER = 0,
     STATE_HANDLE_POWERSUPPLY,
+#ifdef PMR171_BOARD
+    STATE_CLOCK,              // legacy-temp: the load figure and the clock; no LO temperature
+#else
     STATE_LO_TEMPERATURE,
+#endif
     STATE_TASK_CHECK,
     STATE_UPDATE_FREQUENCY,
     STATE_PROCESS_KEYBOARD,
