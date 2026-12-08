@@ -24,8 +24,8 @@ _Static_assert(PMR171_MODE_KEYS_DEF == UK_MODE_KEYS_DEF && PMR171_MODE_KEYS_ALL 
 
 static uint8_t last_ft = 1, last_js = 3;   /* id 523's last FT8 or FT4, and last JS8 submode */
 static uint32_t dial_mem[UM_DIAL_ROWS];    /* the operator's last frequency per dial row: mode and band */
-_Static_assert(UM_RG_ITU1 == TXP_REGION_ITU1 && UM_RG_ITU2 == TXP_REGION_ITU2 && UM_RG_ITU3 == TXP_REGION_ITU3
-               && UM_RG_CANADA == TXP_REGION_CANADA && UM_RG_US == TXP_REGION_US, "the regions as txp_region_t");
+_Static_assert((int)UM_RG_ITU1 == (int)TXP_REGION_ITU1 && (int)UM_RG_ITU2 == (int)TXP_REGION_ITU2 && (int)UM_RG_ITU3 == (int)TXP_REGION_ITU3
+               && (int)UM_RG_CANADA == (int)TXP_REGION_CANADA && (int)UM_RG_US == (int)TXP_REGION_US, "the regions as txp_region_t");
 
 /* The nearest of UHSDR's filter paths to hz for the mode (as pmr171_oproto_glue.c set_filter). */
 static void set_filter(uint32_t hz)
