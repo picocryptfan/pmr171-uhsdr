@@ -464,6 +464,15 @@ build-fw/%.o: $(PMR171_FW)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) -MT $@ -MMD -MP -MF $(@:.o=.d) -std=gnu11 -c ${INC_DIRS} $< -o $@
 -include $(patsubst $(PMR171_FW)/%.c,build-fw/%.d,$(filter $(PMR171_FW)/%.c,$(SRC)))
+# st-pack: the settings table's text (labels, helps, choice names: const char *, each at its own length) goes to
+# flash sectors 8-9 with the table. A string literal can't carry a section attribute and LTO hides an object's
+# sections, so settings.c is built without LTO and its string sections renamed into .bank2_ro (the linker's
+# *(.bank2_ro*)). Only main-loop code reads them, as it reads st_table (tools/check-pmr171-layout.sh check 5).
+build-fw/settings/settings.o: $(PMR171_FW)/settings/settings.c
+	$(ECHO) "  [CC] $@ (no LTO, strings to .bank2_ro)"
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) -fno-lto -MT $@ -MMD -MP -MF $(@:.o=.d) -std=gnu11 -c ${INC_DIRS} $< -o $@
+	$(OC) --rename-section .rodata.str1.1=.bank2_ro.st_str1 --rename-section .rodata.str1.4=.bank2_ro.st_str4 $@
 endif
 
 ifneq ($(FTL_SRC),)
