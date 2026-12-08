@@ -10,10 +10,12 @@
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_tuner_glue.h"
 #include "pmr171_txprotect_glue.h"
+#include "txprotect.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txswitch_glue.h"
 #ifdef PMR171_CAT
 #include "cat_driver.h"
+#include "pmr171_cat_glue.h"
 #include "pmr171_oproto_glue.h"
 #endif
 
