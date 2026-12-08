@@ -140,7 +140,9 @@ static void     UiDriver_DisplayVoltage();
 
 static void 	UiDriver_HandleSMeter();
 static void 	UiDriver_HandleTXMeters();
+#ifndef PMR171_BOARD // the PMR-171 reads through Pmr171Meters_Tick
 static bool     UiDriver_HandleVoltage();
+#endif
 
 #if 0
 static void 	UiDriverUpdateLoMeter(uchar val,uchar active);
@@ -5332,11 +5334,9 @@ static void UiDriver_DisplayVoltage()
 #ifdef PMR171_BOARD
 #include "pmr171_meters_glue.h"
 #endif
+#ifndef PMR171_BOARD // legacy-temp: the PMR-171 reads through Pmr171Meters_Tick, with the TX protection
 static bool UiDriver_HandleVoltage()
 {
-#ifdef PMR171_BOARD
-    return Pmr171Meters_HandleVoltage(); // read only (pmr171_meters_glue.c)
-#else
 	bool retval = false;
 	// if this is set to true, we should update the display because something relevant for the user happened.
 
@@ -5399,8 +5399,8 @@ static bool UiDriver_HandleVoltage()
 	}
 
 	return retval;
-#endif
 }
+#endif
 
 #if 0
 /*
@@ -8107,6 +8107,10 @@ void UiDriver_TaskHandler_MainTasks()
 	            }
 	        }
 #endif
+	        if (Pmr171Meters_Tick(ms))   // the battery and PA temperature reads, on the meters' 80 ms cadence
+	        {
+	            UiDriver_DisplayVoltage();
+	        }
 	        const char *txt = Pmr171TxProtect_Tick(ms); // SWR, PA temperature, battery, TX timer, watchdogs
 	        if (txt != NULL)
 	        {
@@ -8233,10 +8237,12 @@ void UiDriver_TaskHandler_MainTasks()
 
 			if (UiDriver_TimerExpireAndRewind(SCTimer_VOLTAGE,now,8))
 			{
+#ifndef PMR171_BOARD // the PMR-171: Pmr171Meters_Tick, next to the TX protection
 				if (UiDriver_HandleVoltage())
 				{
 					UiDriver_DisplayVoltage();
 				}
+#endif
 
 				if (pwmt.undervoltage_detected == true) {
 					if (UiDriver_TimerExpireAndRewind(SCTimer_LEDBLINK, now, 64)) {

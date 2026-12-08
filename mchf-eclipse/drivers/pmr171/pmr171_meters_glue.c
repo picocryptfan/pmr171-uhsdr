@@ -49,12 +49,10 @@ uint16_t Pmr171Meters_Read(uint8_t adc, uint8_t ch)
     return (uint16_t)HAL_ADC_GetValue(h);
 }
 
-int Pmr171Meters_HandleVoltage(void)
+int Pmr171Meters_Tick(uint32_t ms)
 {
     meters_t *m = Pmr171Meters_State();
-    uint16_t bat = Pmr171Meters_Read(m->b->in.battery_adc, m->b->in.battery_ch);
-    uint16_t ntc = Pmr171Meters_Read(m->b->in.temp_adc, m->b->in.temp_ch);
-    if (!meters_feed_adc1(m, bat, ntc, (uint16_t)ts.voltmeter_calibrate))
+    if (!meters_tick(m, ms, Pmr171Meters_Read, (uint16_t)ts.voltmeter_calibrate))
         return false;
     bool changed = pwmt.voltage != m->battery_10mv;
     pwmt.voltage = m->battery_10mv;
