@@ -7,9 +7,10 @@
  * (exp 6 bit 13), 12-19 bits 8-11 (exp 5 bit 10).  One coil at a time: the code
  * is latched, held 10 ms (one tick), then the group's code from before is
  * latched back.  Only relays whose position changed or is not known are pulsed;
- * a tune's start and bypass forget every position, as the stock.  Which code is
- * which position, and the hold's polarity: guesses, to confirm by SWD before
- * any key-up.  Relays never move during TX unless this tune keyed it at the
+ * start-up leaves them known where the stock's sequence ends (tun_rly_startup);
+ * a tune's start and bypass forget every position, as the stock.  The codes are
+ * the stock's table (tuner.h); which position puts an element in, and the
+ * hold's polarity: to confirm by SWD before any key-up.  Relays never move during TX unless this tune keyed it at the
  * lowest power step.
  *
  * The tune: firmware/tuner's engine, keyed through RadioManagement_Tune (the TX
@@ -61,8 +62,7 @@ int Pmr171Tuner_Present(void) { return layout() != NULL; }
 /* ---- the relay driver ------------------------------------------------------ */
 /* Held off unless built with -DPMR171_TUNER_RELAYS, until the SWD check of exp 5 and 6
  * (docs/hardware-reference.md, Tuner relays): the stock's receive/TX source state pulses
- * codes 4-7 in group 0 through the same strobe, its coil-code polarity differs from the
- * planner's guess in groups 0 and 2, and a strobe held low may itself drive the coil, so
+ * codes 4-7 in group 0 through the same strobe, and a strobe held low may itself drive the coil, so
  * the latch-back below could pulse a second coil.  Held off: no exp 5 or 6 write after
  * start-up, the planner's moves count as done, and no tune starts. */
 #ifdef PMR171_TUNER_RELAYS
@@ -173,6 +173,11 @@ static int setup(void)
         const tun_port_t p = { check, NULL };
         tun_init(&tn, lay, &c, &p);
         Pmr171Tuner_LoadMatches();   /* the record, read once (the config is loaded by now) */
+        /* expander_start_ms keeps both rows only when the start-up sequence ran: the
+         * relays sit where it left them, so the first match moves only what differs */
+        if ((pmr171_expanders.started & (1u << EXP_ROW_STROBE | 1u << EXP_ROW_LATCH)) ==
+            (1u << EXP_ROW_STROBE | 1u << EXP_ROW_LATCH))
+            tun_rly_startup(&rly);
         inited = 1;
     }
     return 1;
