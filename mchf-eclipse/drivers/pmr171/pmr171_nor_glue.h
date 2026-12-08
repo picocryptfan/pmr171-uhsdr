@@ -35,6 +35,19 @@ typedef struct {
     uint32_t spi_cfg2;     /* 4164 */
     uint32_t pins;         /* 4168 */
     uint32_t spi_sr;       /* 4172 */
+    /* 4176 (nor-flash-3): taken at every probe attempt, before the probe's own 9F, so the
+     * raw replies show with or without a failure. Each rate's frames, full duplex, the bytes
+     * clocked in while each byte went out (command bytes included): 9F +3, AB 00 00 00 +1,
+     * 90 00 00 00 +2, 05 +1, 03 00 00 00 +8 (29 bytes, then 0). Rate 0: SPI2 kernel clock / 4,
+     * the stock's divider; rate 1: / 256. pins: PG3, PI1, PI2, PI3, PD7, PB13, PD6, PG7, each
+     * mode (bits 0-1), pull (2-3), alternate function (4-7), input level (8). */
+    uint32_t snap_seq;     /* 4176: snapshots taken */
+    int32_t snap_rc[2];    /* 4180: 0 or the PMR171_NOR_F_* that stopped that rate's frames */
+    uint32_t snap_cfg1;    /* 4188: SPI2 CFG1, CFG2 and SR before the frames */
+    uint32_t snap_cfg2;    /* 4192 */
+    uint32_t snap_sr;      /* 4196 */
+    uint16_t snap_pins[8]; /* 4200 */
+    uint8_t snap_rx[2][32];/* 4216 */
 } pmr171_nor_t;
 
 /* Pmr171Nor_Xfer's failures, each its own code (norflash_cmd reports any of them as
