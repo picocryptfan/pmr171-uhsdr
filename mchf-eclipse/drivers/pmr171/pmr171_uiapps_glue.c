@@ -468,8 +468,6 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_SSB_TXF:      return (ts.flags1 & FLAGS1_SSB_TX_FILTER_DISABLE) == 0;
     case ST_R_AM_TXF:       return (ts.flags1 & FLAGS1_AM_TX_FILTER_DISABLE) == 0;
     case ST_R_MUTE_LO_TX:   return (ts.flags1 & FLAGS1_MUTE_LINEOUT_TX) != 0;
-    case ST_R_PWR_LOW_RED:  return (ts.flags2 & FLAGS2_LOW_BAND_BIAS_REDUCE) != 0;
-    case ST_R_PWR_HIGH_RED: return (ts.flags2 & FLAGS2_HIGH_BAND_BIAS_REDUCE) != 0;
     case ST_R_DYN_TUNE:     return (ts.flags1 & FLAGS1_DYN_TUNE_ENABLE) != 0;
     case ST_R_DYN_SMOOTH:   return (ts.expflags1 & EXPFLAGS1_SMOOTH_DYNAMIC_TUNE) != 0;
     case ST_R_FM_MODE_ON:   return (ts.flags2 & FLAGS2_FM_MODE_ENABLE) != 0;
@@ -958,8 +956,6 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_SSB_TXF: ts.flags1 = (uint16_t)((ts.flags1 & ~FLAGS1_SSB_TX_FILTER_DISABLE) | (!v ? FLAGS1_SSB_TX_FILTER_DISABLE : 0)); break;
     case ST_R_AM_TXF: ts.flags1 = (uint16_t)((ts.flags1 & ~FLAGS1_AM_TX_FILTER_DISABLE) | (!v ? FLAGS1_AM_TX_FILTER_DISABLE : 0)); break;
     case ST_R_MUTE_LO_TX: ts.flags1 = (uint16_t)((ts.flags1 & ~FLAGS1_MUTE_LINEOUT_TX) | (v ? FLAGS1_MUTE_LINEOUT_TX : 0)); break;
-    case ST_R_PWR_LOW_RED: ts.flags2 = (uint16_t)((ts.flags2 & ~FLAGS2_LOW_BAND_BIAS_REDUCE) | (v ? FLAGS2_LOW_BAND_BIAS_REDUCE : 0)); break;
-    case ST_R_PWR_HIGH_RED: ts.flags2 = (uint16_t)((ts.flags2 & ~FLAGS2_HIGH_BAND_BIAS_REDUCE) | (v ? FLAGS2_HIGH_BAND_BIAS_REDUCE : 0)); break;
     case ST_R_DYN_TUNE: ts.flags1 = (uint16_t)((ts.flags1 & ~FLAGS1_DYN_TUNE_ENABLE) | (v ? FLAGS1_DYN_TUNE_ENABLE : 0)); break;
     case ST_R_DYN_SMOOTH: ts.expflags1 = (uint16_t)((ts.expflags1 & ~EXPFLAGS1_SMOOTH_DYNAMIC_TUNE) | (v ? EXPFLAGS1_SMOOTH_DYNAMIC_TUNE : 0)); break;
     case ST_R_FM_MODE_ON: ts.flags2 = (uint16_t)((ts.flags2 & ~FLAGS2_FM_MODE_ENABLE) | (v ? FLAGS2_FM_MODE_ENABLE : 0)); break;
