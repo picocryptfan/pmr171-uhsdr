@@ -35,5 +35,10 @@ void Pmr171CwText_Cancel(void);
 const char *Pmr171CwBeacon_Start(void);
 void Pmr171CwBeacon_Stop(void);
 int  Pmr171CwBeacon_Running(void);
+#else
+/* The receive-only image has no sender: the beacon row reads off and refuses on. */
+static inline const char *Pmr171CwBeacon_Start(void) { return "Receive-only image"; }
+static inline void Pmr171CwBeacon_Stop(void) { }
+static inline int  Pmr171CwBeacon_Running(void) { return 0; }
 #endif
 #endif
