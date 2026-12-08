@@ -632,7 +632,14 @@ bool RadioManagement_Tune(bool tune)
     }
 #endif
     bool retval = tune;
-    if(RadioManagement_IsTxDisabled() == false &&  (ts.dmod_mode != DEMOD_SAM))
+    const bool may_tune = RadioManagement_IsTxDisabled() == false &&  (ts.dmod_mode != DEMOD_SAM);
+#ifdef PMR171_BOARD
+    // tx-fix: off ends a TX the carrier keyed whatever TX lock and the mode (txsw_tune_step)
+    const txsw_tune_t step = txsw_tune_step(tune, ts.txrx_mode == TRX_MODE_TX, may_tune);
+#else
+    const int step = may_tune ? (tune ? 1 : 2) : 0;
+#endif
+    if(step != 0)
     {
         if(tune)
         {
@@ -809,12 +816,18 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
         // TX never leaves the TX policy's bound, whatever moved the frequency (a link, the
         // encoder, CAT): the key-up's check is asked again, and a refusal doesn't move and unkeys.
         const txp_result_t txp = Pmr171TxPolicy_Check(dial_freq, ts.dmod_mode);
-        if (txp != TXP_OK)
+        // tx-fix: a move off the key-up's TX switch band (PB1 or PA9 and its drive values), or
+        // where the path or a value is not known, unkeys fully first; the stock's own is not known.
+        const bool off_band = txp == TXP_OK && Pmr171TxSwitch_MoveRefused(dial_freq);
+        if (txp != TXP_OK || off_band)
         {
             ts.ptt_req = false;
 #ifdef PMR171_CAT
             CatDriver_DropPtt(); // a CAT program's key-up ends too; its next PTT on meets the TX check
-            Pmr171Oproto_TxRefused((uint8_t)txp);
+            if (txp != TXP_OK)
+            {
+                Pmr171Oproto_TxRefused((uint8_t)txp);
+            }
 #endif
             if (df.tune_old != 0)
             {
@@ -831,6 +844,10 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
             else
             {
                 ts.tx_stop_req = true;
+            }
+            if (off_band && ts.txrx_mode == TRX_MODE_RX && !is_splitmode())
+            {
+                df.tune_new = dial_freq; // unkeyed at the old frequency: the main loop moves there in RX
             }
             return true;
         }
@@ -1210,6 +1227,12 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         tune_new = df.tune_new;
     }
 
+#ifdef PMR171_BOARD
+    if (txrx_mode == TRX_MODE_TX)
+    {
+        tune_new = Pmr171Tune_Clamp(tune_new); // tx-fix: every key-up check asks for what ChangeFrequency sets
+    }
+#endif
     if(txrx_mode == TRX_MODE_TX)
     {
         // FIXME: Not very robust code, make sure Validate always returns TUNE_IMPOSSIBLE in case of issues

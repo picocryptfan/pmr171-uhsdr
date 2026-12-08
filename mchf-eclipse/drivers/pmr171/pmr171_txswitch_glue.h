@@ -18,6 +18,10 @@ unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops);  /* the unkey's steps; none un
 void     Pmr171TxSwitch_Other(const txsw_op_t *o); /* a tuner, expander or DAC step */
 extern uint8_t pmr171_txsw_pins_up;
 void     Pmr171TxSwitch_PinsInit(void);        /* only from RadioManagement_SwitchTxRx, first RF key-up */
+void     Pmr171TxSwitch_PinsLow(void);         /* PB1 and PA9 low once set up: the trip and the fault */
+/* Keyed, a move to hz: 1 when it leaves the key-up's band (PB1 or PA9) or lands where the path
+ * or a value is not known: the caller unkeys fully first.  0 when not keyed or the same band. */
+int      Pmr171TxSwitch_MoveRefused(uint32_t hz);
 
 #ifndef PMR171_RX_ONLY
 static inline __attribute__((always_inline)) void Pmr171TxSwitch_Pin(GPIO_TypeDef *port, uint32_t pin, uint16_t level)

@@ -66,6 +66,11 @@ unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)
     return keyed ? txsw_drive(row(), key_hz, ops) : 0u;
 }
 
+int Pmr171TxSwitch_MoveRefused(uint32_t hz)
+{
+    return keyed && txsw_move_refused(row(), key_hz, hz) != 0u; /* nothing switched: nothing to undo */
+}
+
 unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops)
 {
     if (!keyed)
@@ -98,6 +103,17 @@ __attribute__((noinline)) void Pmr171TxSwitch_PinsInit(void)
     HAL_GPIO_WritePin(PMR171_FULL_TX_VU_PORT, PMR171_FULL_TX_VU_PIN, GPIO_PIN_RESET);
     HAL_GPIO_Init(PMR171_FULL_TX_VU_PORT, &v);
     pmr171_txsw_pins_up = 1;
+}
+
+/* The trip's and the fault's PB1 and PA9 low, as the stock's trip (0x0806d1a0(0)); only once
+ * they're set up (tools/check-pmr171-pins.py lets this function only write them low). */
+__attribute__((noinline)) void Pmr171TxSwitch_PinsLow(void)
+{
+    if (pmr171_txsw_pins_up)
+    {
+        HAL_GPIO_WritePin(PMR171_FULL_TX_HF_PORT, PMR171_FULL_TX_HF_PIN, GPIO_PIN_RESET);
+        HAL_GPIO_WritePin(PMR171_FULL_TX_VU_PORT, PMR171_FULL_TX_VU_PIN, GPIO_PIN_RESET);
+    }
 }
 #endif
 
