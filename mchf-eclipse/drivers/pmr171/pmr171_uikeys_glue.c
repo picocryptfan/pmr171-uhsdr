@@ -328,8 +328,9 @@ static void list_row(const mv_colours_t* c, int i, int x, int y, int w, int rh)
     const uk_band_t* b = &uk_bands[st.band[i]];
     char t[24];
     const bool now = df.tune_new >= b->lo && df.tune_new <= b->hi;
-    snprintf(t, sizeof t, "%lu.%03lu%s", (unsigned long)(b->hz / 1000000u),
-             (unsigned long)(b->hz / 1000u % 1000u), now ? "  now" : "");
+    const uint32_t hz = uk_band_hz(st.band[i], st.mode_now);   /* in FT8 the band's FT8 dial */
+    snprintf(t, sizeof t, "%lu.%03lu%s", (unsigned long)(hz / 1000000u),
+             (unsigned long)(hz / 1000u % 1000u), now ? "  now" : "");
     pop_row(c, i, x, y, w, rh, b->name, t);
 }
 
@@ -681,7 +682,12 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_TUNE100:  tune_by((int64_t)o.arg * 100 * (int64_t)uk_steps[st.step]); break;
     case UK_A_NEXT_STEP: set_step(); break;
     case UK_A_ENTRY: case UK_A_ENTRY_EDIT: draw_entry(); break;
-    case UK_A_SET_FREQ: case UK_A_SET_BAND: band_to(o.hz); break;
+    case UK_A_SET_FREQ: band_to(o.hz); break;
+    case UK_A_SET_BAND:   /* in FT8 o.hz is the band's FT8 dial, and FT8 stays over the new band's memory */
+        band_to(o.hz);
+        if (st.mode_now == UK_MD_FT8 && Pmr171ModeKey_Now() != UK_MD_FT8)
+            (void)Pmr171ModeKey_Set(UK_MD_FT8);
+        break;
     case UK_A_LIST_ROW: draw_list(); break;
     case UK_A_PANEL_ROW: draw_panel(-1); break;
     case UK_A_PANEL_SET: draw_panel(panel_set((unsigned)o.arg) ? -1 : (int)o.arg); break;

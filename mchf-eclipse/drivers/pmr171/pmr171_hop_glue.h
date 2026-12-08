@@ -35,4 +35,11 @@ void        Pmr171Hop_Poll(int fresh);   /* main loop (the crypt tick): HOP_STAT
 int         Pmr171Hop_TxRefuse(void);    /* 1 while Hop is on: the key-up is refused (counted) */
 void        Pmr171Hop_Words(char *mark, size_t nm, char *amber, size_t na);
 void        Pmr171Hop_FrameRx(const uint8_t *f, uint16_t n);   /* a decoded frame: a sync burst on the rendezvous channel */
+/* The HFSS app (uiapps.h ua_hop_t): what its screen shows; never the key, only its id. */
+struct ua_hop;
+void        Pmr171Hop_Screen(struct ua_hop *h);
+/* The HFSS app's keys (UA_HOP_ON: Hop on or off, UA_HOP_SET: the other hop set): the row changes as UHSDR's menu
+ * item changes it, then Pmr171Hop_Changed (the set's TX range check, the key, the start). Returns why a start was
+ * refused (Hop stays off), else NULL. */
+const char *Pmr171Hop_Ui(int what);
 #endif
