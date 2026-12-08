@@ -8282,9 +8282,9 @@ void UiDriver_TaskHandler_MainTasks()
 					if (Pmr171Gps_UtcMs(&ms))   // no RTC: the GPS UTC the FT8 slot clock reads
 					{
 						const unsigned s = (unsigned)(ms / 1000u);
-						char str[20];
-						snprintf(str,20,"%2u:%02u:%02u",s / 3600u,s / 60u % 60u,s % 60u);
-						UiLcdHy28_PrintText(ts.Layout->RTC_IND.x, ts.Layout->RTC_IND.y, str, White, Black, 0);
+						uint8_t lh = (uint8_t)(s / 3600u % 24u), lm = (uint8_t)(s / 60u % 60u);
+						Pmr171UiApps_LocalTime(&lh, &lm);
+						Pmr171MainView_Clock(lh, lm, (uint8_t)(s % 60u));   /* the strip's clock, as with an RTC (legacy-layouts: no old spot) */
 					}
 				}
 #endif
@@ -8360,6 +8360,7 @@ void UiDriver_TaskHandler_MainTasks()
 				// 3 ON + HANG_ACTION + NO ACTION 	white asterisk
 				// 4 ON + ACTION                	green asterisk
 				// 5 ON + ACTION + HANG_ACTION  	blue asterisk
+#ifndef PMR171_BOARD // legacy-layouts (D1): the main view's strip shows AGC
 				const char* txt = "   ";
 				uint16_t AGC_bg_clr = Black;
 				uint16_t AGC_fg_clr = Black;
@@ -8380,10 +8381,8 @@ void UiDriver_TaskHandler_MainTasks()
 				}
 
 //				UiLcdHy28_PrintTextCentered(ts.Layout->DEMOD_MODE_MASK.x - 41,ts.Layout->DEMOD_MODE_MASK.y,ts.Layout->DEMOD_MODE_MASK.w-6,txt,AGC_fg_clr,AGC_bg_clr,0);
-#ifdef PMR171_BOARD
-				if (!Pmr171MainView_Active())   // the main view shows AGC in its strip: this box sat in the spectrum (photo, 1 Dec 2026)
-#endif
 				UiLcdHy28_PrintTextCentered(ts.Layout->AGC_MASK.x,ts.Layout->AGC_MASK.y,ts.Layout->AGC_MASK.w,txt,AGC_fg_clr,AGC_bg_clr,0);
+#endif
 				// display CW decoder WPM speed
 				if(ts.cw_decoder_enable && ts.dmod_mode == DEMOD_CW)
 				{

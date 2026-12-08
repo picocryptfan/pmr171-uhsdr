@@ -3203,6 +3203,10 @@ uint8_t UiLcdHy28_Init()
     mchf_display.display_type = retval;
 
 #ifndef BOOTLOADER_BUILD
+#ifdef PMR171_BOARD // legacy-layouts (D1): our layout, not UHSDR's table
+    ts.Layout=&pmr171_base_layout;
+    disp_resolution=RESOLUTION_320_240;
+#else
     switch(mchf_display.DeviceCode)
     {
     case 0x8875:
@@ -3219,6 +3223,7 @@ uint8_t UiLcdHy28_Init()
     	disp_resolution=RESOLUTION_320_240;
     	break;
     }
+#endif
     mchf_display.MAX_X=ts.Layout->Size.x;
     mchf_display.MAX_Y=ts.Layout->Size.y;
 #else
