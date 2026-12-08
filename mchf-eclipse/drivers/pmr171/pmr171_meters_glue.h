@@ -25,5 +25,8 @@ int Pmr171Meters_PaTempC(int16_t *deg_c);
 int Pmr171Meters_FanTempC(int16_t *deg_c);
 /* true when the PA temperature was converted and failed (not just not yet) */
 int Pmr171Meters_PaTempFailed(void);
+/* The start-up row: the NTC read 4 times, as for the fan's first value, into a state of
+ * its own; "ok", or "failed" (open or shorted NTC: TX stays refused). */
+const char *Pmr171Meters_StartupTempRow(void);
 
 #endif

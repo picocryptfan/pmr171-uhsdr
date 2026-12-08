@@ -95,6 +95,18 @@ int Pmr171Meters_FanTempC(int16_t *deg_c)
     return meters_fan_temp_c(Pmr171Meters_State(), deg_c);
 }
 
+const char *Pmr171Meters_StartupTempRow(void)
+{
+    meters_t s;   /* a state of its own: the running meters and the fan rule's timing stay as they are */
+    meters_init(&s, pmr171_rfpath_model, METERS_ANY_VARIANT);
+    for (unsigned i = 0; i < METERS_TEMP_FIRST; i++) {
+        uint16_t bat = Pmr171Meters_Read(s.b->in.battery_adc, s.b->in.battery_ch);
+        uint16_t ntc = Pmr171Meters_Read(s.b->in.temp_adc, s.b->in.temp_ch);
+        meters_feed_adc1(&s, bat, ntc, (uint16_t)ts.voltmeter_calibrate);
+    }
+    return meters_temp_row(&s);
+}
+
 int Pmr171Meters_PaTempFailed(void)
 {
     return meters_temp_failed(Pmr171Meters_State());

@@ -135,7 +135,9 @@ static void     UiDriver_DisplayMemoryLabel();
 
 static void 	UiDriver_DisplayModulationType();
 static void 	UiDriver_DisplayPowerLevel();
+#ifndef PMR171_BOARD // legacy-temp: no LO temperature sensor (MCP9801) on the PMR-171
 static void     UiDriver_DisplayTemperature(int temp);
+#endif
 static void     UiDriver_DisplayVoltage();
 
 static void 	UiDriver_HandleSMeter();
@@ -149,7 +151,9 @@ static void 	UiDriverUpdateLoMeter(uchar val,uchar active);
 #endif
 static void     UiDriver_CreateVoltageDisplay();
 
+#ifndef PMR171_BOARD // legacy-temp: no LO temperature sensor (MCP9801) on the PMR-171
 static void 	UiDriver_HandleLoTemperature();
+#endif
 
 
 static bool	    UiDriver_LoadSavedConfigurationAtStartup();
@@ -5497,6 +5501,7 @@ void UiDriver_CreateTemperatureDisplay()
  * @brief display measured temperature and current state of TCXO
  * @param temp in tenth of degrees Celsius (10 == 1 degree C)
  */
+#ifndef PMR171_BOARD // legacy-temp: no LO temperature sensor (MCP9801) on the PMR-171
 static void UiDriver_DisplayTemperature(int temp)
 {
 #ifdef PMR171_BOARD   // legacy-draws (D2): no TCXO box on the main view
@@ -5545,6 +5550,7 @@ static void UiDriver_HandleLoTemperature()
 		UiDriver_DisplayTemperature(lo.temp/1000); // precision is 0.1 represent by lowest digit
 	}
 }
+#endif
 
 
 
@@ -6365,7 +6371,7 @@ static bool startUpError = false;
 #define PMR171_FORK_COMMIT ""   /* the Makefile sets it from git */
 #endif
 enum { SU_TEMP, SU_EEPROM, SU_PA, SU_STORE, SU_PANEL, SU_CHECKS };
-static const char* const su_label[SU_CHECKS] = { "temperature sensor", "serial EEPROM", "PA bias", "flash store", "panel" };
+static const char* const su_label[SU_CHECKS] = { "PA temperature", "serial EEPROM", "PA bias", "flash store", "panel" };
 static const char* su_status[SU_CHECKS];
 static uint16_t su_clr[SU_CHECKS];
 
@@ -6591,14 +6597,17 @@ void UiDriver_StartUpScreenFinish()
 
 	UiDriver_StartupScreen_LogIfProblem(osc_present_problem, "Local Oscillator NOT Detected!");
 
+#ifdef PMR171_BOARD
+	{   /* legacy-temp: the PA's NTC (PB0), which the TX protection and the fan read; no LO sensor here */
+		const char *pa = Pmr171Meters_StartupTempRow();
+		Pmr171_StartupSet(SU_TEMP, pa, strcmp(pa, "ok") == 0 ? SU_DIM : SU_RED);
+	}
+#else
 	if(!Si5351a_IsPresent() && RadioManagement_TcxoIsEnabled())
 	{
-#ifdef PMR171_BOARD
-		Pmr171_StartupSet(SU_TEMP, lo.sensor_present ? "ok" : "not fitted", SU_DIM);   /* as expected on the PMR-171 */
-#else
 		UiDriver_StartupScreen_LogIfProblem(lo.sensor_present == false, "MCP9801 Temp Sensor NOT Detected!");
-#endif
 	}
+#endif
 
 	if(ts.configstore_in_use == CONFIGSTORE_IN_USE_ERROR)                                   // problem with EEPROM init
 	{
@@ -8252,10 +8261,16 @@ void UiDriver_TaskHandler_MainTasks()
 				UiDriver_TextMsgDisplay();
 			}
 			break;
+#ifdef PMR171_BOARD
+		case STATE_CLOCK:   // legacy-temp: the load figure and the clock, as STATE_LO_TEMPERATURE without the LO sensor
+			if (UiDriver_TimerExpireAndRewind(SCTimer_LODRIFT,now,64))
+			{
+#else
 		case STATE_LO_TEMPERATURE:
 			if (UiDriver_TimerExpireAndRewind(SCTimer_LODRIFT,now,64))
 			{
 				UiDriver_HandleLoTemperature();
+#endif
 #if 1
 				ProfilingTimedEvent* pe_ptr = profileTimedEventGet(ProfileAudioInterrupt);
 
