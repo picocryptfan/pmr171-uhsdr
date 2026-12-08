@@ -49,7 +49,9 @@ txp_result_t Pmr171TxPolicy_DmrPtt(uint32_t hz);
  * txp_reason() gives the text to show. */
 txp_result_t Pmr171TxPolicy_SetTxRange(uint8_t range);
 txp_result_t Pmr171TxPolicy_SetRegion(uint8_t region);
-void         Pmr171TxPolicy_Tick(void);   /* a TX setting changed while keyed: the TX check again */
+void         Pmr171TxPolicy_Tick(void);
+uint8_t      Pmr171TxPolicy_BandSet(uint8_t region);   /* UHSDR's band-edge set for our region (menu-out-fix-4) */
+void         Pmr171TxPolicy_BandFollow(void);          /* bandinfo_idx and bandInfo from pmr171_region */   /* a TX setting changed while keyed: the TX check again */
 
 #ifdef PMR171_RX_ONLY
 /* The receive-only image: every TX request (PTT, CAT, the link, tune, CW, DMR) is

@@ -121,8 +121,27 @@ txp_result_t Pmr171TxPolicy_SetRegion(uint8_t region)
     if (r == TXP_OK)
     {
         pmr171_region = s.region;
+        Pmr171TxPolicy_BandFollow();
     }
     return r;
+}
+
+/* menu-out-fix-4: UHSDR's band-edge set (bandinfo_idx, store field BAND_REGION; bandInfo names the band a frequency
+ * is in and gives each band's edges) follows our region setting, so the two can't differ: from SetRegion, at start-up
+ * (ui_configuration.c, after the store loads) and each main-loop pass (Tick). ITU 1, 2 and 3 take UHSDR's Region 1, 2
+ * and 3; Canada and the US are in ITU Region 2; no region takes UHSDR's catch-all set. TX is the TX policy's alone. */
+static const uint8_t band_set_of[TXP_REGION_COUNT] = {
+    [TXP_REGION_NONE] = BAND_INFO_SET_DEFAULT, [TXP_REGION_ITU1] = 1, [TXP_REGION_ITU2] = 2, [TXP_REGION_ITU3] = 3,
+    [TXP_REGION_CANADA] = 2, [TXP_REGION_US] = 2,
+};
+uint8_t Pmr171TxPolicy_BandSet(uint8_t region)
+{
+    return region < TXP_REGION_COUNT ? band_set_of[region] : BAND_INFO_SET_DEFAULT;
+}
+void Pmr171TxPolicy_BandFollow(void)
+{
+    bandinfo_idx = Pmr171TxPolicy_BandSet(pmr171_region);
+    bandInfo = bandInfos[bandinfo_idx].bands;
 }
 
 /* each main-loop pass: TX lock, the TX range or the region changed since the last pass (the menu,
@@ -132,6 +151,7 @@ void Pmr171TxPolicy_Tick(void)
     static txp_settings_t last;
     static uint8_t have;
     txp_settings_t s;
+    Pmr171TxPolicy_BandFollow();
     Pmr171TxPolicy_GetSettings(&s);
     const uint8_t changed = have && !txp_settings_same(&last, &s);
     last = s;
