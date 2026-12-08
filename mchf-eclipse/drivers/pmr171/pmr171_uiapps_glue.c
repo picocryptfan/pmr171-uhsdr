@@ -15,6 +15,7 @@
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_uiapps_glue.h"
+#include "pmr171_expander_glue.h"   /* owner-asks: Pmr171Expander_ApplyAnswer */
 #include "pmr171_fwupdate_glue.h"   /* before the portable headers: their <stdbool.h> would change its bool */
 #include "pmr171_modekey_glue.h"
 #include "pmr171_font.h"
@@ -386,6 +387,7 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_CLOCK:     return pmr171_clock_src;
     case ST_R_TZ:        return pmr171_tz;
     case ST_R_METER:     return pmr171_meter;
+    case ST_R_MODEL_ASK: return pmr171_model_ask;
     case ST_R_CW_SPEED:      return ts.cw_keyer_speed;
     case ST_R_CW_KEYER_MODE: return ts.cw_keyer_mode;
     case ST_R_CW_WEIGHT:     return ts.cw_keyer_weight;
@@ -622,7 +624,8 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         pmr171_gps_clock = v == 0 ? 1 : 0;
         break;
     case ST_R_TZ:        pmr171_tz = v; break;   /* the clock shown only: the RTC, GPS, FT8 and logs keep UTC */
-    case ST_R_METER:     pmr171_meter = (uint8_t)v; break;          /* the main view draws it when shown again */
+    case ST_R_METER:     pmr171_meter = (uint8_t)v; break;
+    case ST_R_MODEL_ASK: pmr171_model_ask = (uint8_t)v; Pmr171Expander_ApplyAnswer(); break;   /* owner-asks: at once, not at the next start */          /* the main view draws it when shown again */
     default:             return 1;
     }
     return 0;

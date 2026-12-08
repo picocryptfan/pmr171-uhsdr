@@ -710,7 +710,7 @@ static void apply(unsigned key, uint8_t kind, int arg)
     {
         const int r = Pmr171ModeKey_Set((unsigned)o.arg);
         if (!r) st.msg = "No mode change while sending";
-        else if (r == 2) st.msg = UK_MSG_NODIAL;   /* decoders-mode: stays put, says so */
+        else if (r == 2) { st.msg = UK_MSG_NODIAL; Pmr171UiModes_Note(UK_MSG_NODIAL); }   /* decoders-mode: stays put, says so; owner-asks: on the mode's screen too */
     }
         break;
     case UK_A_NEXT_FILTER: UiDriver_Pmr171Action(P171_UA_FILTER); break;

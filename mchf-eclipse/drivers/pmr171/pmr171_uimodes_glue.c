@@ -55,6 +55,7 @@ static uint8_t mode_was = 0xFFu, shown_s = 0xFFu, shown_sm = 0xFFu;
 static uint16_t shown_bar = 0xFFFFu;
 static char shown_stats[48], shown_strip[48];
 static bool msg_shown, js8_was, wspr_was;
+static const char *pend_msg;   /* owner-asks: a note for the mode's screen, shown when it opens (Pmr171UiModes_Note) */
 static um_fdv_t fdv;          /* FreeDV: the text channel's messages and who was heard */
 static pmr171_fdv_t fdv_now;  /* FreeDV: sync, SNR, BER, sending, the submode */
 void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force);   /* ui_spectrum.c */
@@ -528,6 +529,7 @@ static void open_screen(void)
     Pmr171MainView_Hide(true);
     bar_on = true;   /* labelsOn: the key line for 5 s from the key that opened it */
     bar_ms = UK_BAR_MS;
+    if (pend_msg != NULL) { s.msg = pend_msg; pend_msg = NULL; }   /* owner-asks: the pick's note, seen over the screen */
     draw();   /* its first fill waits out any panel DMA run (the driver's CS wait) */
 }
 static void close_screen(void)
@@ -567,6 +569,8 @@ void Pmr171UiModes_Char(char c)
     rq_h = n;
 }
 bool Pmr171UiModes_Up(void) { return up; }
+void Pmr171UiModes_Note(const char *msg) { pend_msg = msg; }
+const char *Pmr171UiModes_Msg(void) { return s.msg; }
 bool Pmr171UiModes_TakesTurn(void) { return up && s.home == UM_H_FT8 && !Pmr171UiApps_Up(); }
 
 bool Pmr171UiModes_Key(unsigned key, bool is_long, int arg)
@@ -678,8 +682,18 @@ void Pmr171UiModes_Poll(bool home_free)
     drain();
     if (!up && s.home != UM_H_MAIN && home_free && C() != NULL)
         open_screen();   /* the mode's home: at a mode change, and back from the apps or a list */
+    if (!up && s.home == UM_H_MAIN)
+        pend_msg = NULL;   /* no screen of its own: the main view's key line said it */
     if (!up)
         return;
+    if (pend_msg != NULL)   /* the screen was up already (the same mode picked again) */
+    {
+        s.msg = pend_msg;
+        pend_msg = NULL;
+        bar_on = true;
+        bar_ms = UK_BAR_MS;
+        bar_draw();
+    }
     if (bar_on)
     {
         bar_ms = dt >= bar_ms ? 0 : bar_ms - dt;

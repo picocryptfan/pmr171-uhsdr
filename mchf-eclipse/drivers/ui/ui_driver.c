@@ -5779,6 +5779,9 @@ static bool UiDriver_LoadSavedConfigurationAtStartup()
 	}
 
 	UiConfiguration_LoadEepromValues(load_freq_mode_defaults, load_eeprom_defaults);
+#ifdef PMR171_BOARD
+	Pmr171Expander_ApplyAnswer();   // owner-asks: the model question's answer (setting 671), now loaded
+#endif
 
 
 	return retval;

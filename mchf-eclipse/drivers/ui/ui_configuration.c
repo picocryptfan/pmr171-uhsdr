@@ -82,6 +82,7 @@ uint8_t pmr171_usb_sdr = PMR171_USB_SDR_AUDIO; // EEPROM_PMR171_USB_SDR: what th
 uint8_t pmr171_swr_step; // EEPROM_PMR171_SWR_STEP: the one-time VSWR-THRESHOLD step done
 eepromcal_bands_t pmr171_cal_bands; // EEPROM_PMR171_FWD_TRIM, _SWR_TRIM, _TX_LEVEL: the stock's per-band trims and TX level
 uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_apps_order, pmr171_clock_src, pmr171_meter;
+uint8_t pmr171_model_ask;   /* owner-asks: RFP_ASK_* */
 int32_t pmr171_tz;   // EEPROM_PMR171_TZ: SET (pmr171_uiapps_glue.c) // EEPROM_PMR171_KEY_LABELS to _CLOCK_SRC: SET (pmr171_uiapps_glue.c)
 uint8_t pmr171_rs232 = PMR171_RS232_STOCK; // EEPROM_PMR171_RS232: the RS-232 CAT link, on at the stock baud by default
 #endif
@@ -451,6 +452,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_CLOCK_SRC, &pmr171_clock_src, 0, 0, 2},
     { ConfigEntry_Int32_16, EEPROM_PMR171_TZ, &pmr171_tz, 0, -48, 56},
     { ConfigEntry_UInt8, EEPROM_PMR171_METER, &pmr171_meter, 0, 0, 2},
+    { ConfigEntry_UInt8, EEPROM_PMR171_MODEL_ASK, &pmr171_model_ask, 0, 0, 3},
 #endif
     { ConfigEntry_UInt8, EEPROM_PMR171_REGION, &pmr171_region, TXP_REGION_NONE, 0, TXP_REGION_COUNT - 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_RFPATH_MODEL, &pmr171_rfpath_model, PMR171_RFPATH_MODEL_DEFAULT, 0, PMR171_RFPATH_MODEL_UNSET},
