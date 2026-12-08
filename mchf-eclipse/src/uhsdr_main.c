@@ -98,7 +98,7 @@ void HAL_GPIO_EXTI_Callback (uint16_t GPIO_Pin)
 #endif
             if (Board_PttDahLinePressed() && RadioManagement_IsTxDisabledBy(TX_DISABLE_RXMODE) == false)
             {  // was PTT line low? Is it not a RX only mode
-                RadioManagement_Request_TxOn();     // yes - ONLY then do we activate PTT!  (e.g. prevent hardware bug from keying PTT!)
+                RadioManagement_Request_TxOnLine(); // yes - ONLY then do we activate PTT!  (e.g. prevent hardware bug from keying PTT!)
                 if(ts.dmod_mode == DEMOD_CW || is_demod_rtty() || is_demod_psk() || ts.cw_text_entry)
                 {
                     CwGen_DahIRQ();     // Yes - go to CW state machine
@@ -116,7 +116,7 @@ void HAL_GPIO_EXTI_Callback (uint16_t GPIO_Pin)
             {
                 if (ts.cw_keyer_mode != CW_KEYER_MODE_STRAIGHT)
                 {
-                    RadioManagement_Request_TxOn();
+                    RadioManagement_Request_TxOnLine();
                 }
                 CwGen_DitIRQ();
             }

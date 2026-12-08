@@ -373,6 +373,7 @@ uint64_t RadioManagement_Transverter_GetFreq(const uint32_t dial_freq, const uin
 
 
 void RadioManagement_Request_TxOn(void);
+void RadioManagement_Request_TxOnLine(void); // the mic's PTT or the paddle
 void RadioManagement_Request_TxOff(void);
 
 bool RadioManagement_SwitchTxRx_Possible(void);

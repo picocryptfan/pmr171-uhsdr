@@ -1162,6 +1162,10 @@ bool RadioManagement_SwitchTxRx_Possible()
     return RadioManagement_TxRxSwitching_IsEnabled() && osc->readyForIrqCall() && Codec_ReadyForIrqCall() && radioManagement_SwitchTxRx_running == false;
 }
 
+#ifdef PMR171_BOARD
+static volatile uint8_t tx_from_line; // the pending key-up came from the mic's PTT or the paddle (tx-review-3 finding 5)
+#endif
+
 void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 {
 #ifdef PMR171_BOARD
@@ -1351,8 +1355,21 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             if (tx_pa_disabled == false)
             {
 #ifdef PMR171_BOARD
-                // the stock's steps 4-6 (tuner source code, PB1 or PA9, exp 1 bits 8-10), then the LEDs (step 7)
-                Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_KeyOps(txsw_ops));
+                // the stock's steps 4-6 (tuner source code, PB1 or PA9, exp 1 bits 8-10), then the LEDs (step 7).
+                // tx-review-3 finding 3: a failed step undoes them all and the rest runs as the switch to
+                // receive: refused before PB1 or PA9 went high, unkeyed fully after; the reason shown.
+                const unsigned kn = Pmr171TxSwitch_KeyOps(txsw_ops, !tune_mode && tx_from_line);
+                tx_from_line = 0;
+                if (txsw_key_failed(txsw_ops, kn, Pmr171TxSwitch_Run(txsw_ops, kn, 1)) != TXSW_KEY_DONE)
+                {
+                    Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_UnkeyOps(txsw_ops), 0);
+                    ts.ptt_req = false;
+#ifdef PMR171_CAT
+                    CatDriver_DropPtt();
+#endif
+                    Pmr171TxRefuse_Note(TXR_SWITCH_FAILED);
+                    txrx_mode_final = TRX_MODE_RX;
+                }
                 Board_RedLed(LED_STATE_ON); // TX
                 Board_GreenLed(LED_STATE_OFF);
 #else
@@ -1389,7 +1406,7 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             Board_EnableTXSignalPath(false); // switch antenna to input and codec output to lineout
 #ifdef PMR171_BOARD
             // the stock's unkey: DACs 0, PB1 low, PA9 low, exp 2 bits 3 and 4 low, tuner codes 6 then 4
-            Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_UnkeyOps(txsw_ops));
+            Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_UnkeyOps(txsw_ops), 0);
 #endif
             Board_RedLed(LED_STATE_OFF);      // TX led off
             Board_GreenLed(LED_STATE_ON);      // TX led off
@@ -1406,7 +1423,7 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             {
                 RadioManagement_SetPaBias();
 #ifdef PMR171_BOARD
-                Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_DriveOps(txsw_ops)); // step 10, after the codec (step 9)
+                Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_DriveOps(txsw_ops), 0); // step 10, after the codec (step 9)
 #endif
                 uint32_t input_mute_time = 0, dac_mute_time = 0, dac_mute_time_mode = 0, input_mute_time_mode = 0; // aka 1.3ms
                 // calculate expire time for audio muting in interrupts, it is 15 interrupts per 10ms
@@ -1767,8 +1784,20 @@ uint32_t RadioManagement_SSB_AutoSideBand(uint32_t freq) {
  * Call this to switch off transmit as soon as possible
  * Please note, this is an asynchronous request, there may be a delay until TX is switched off!
  */
+// A key-up from a line on the radio (the mic's PTT or the paddle): on HF PA9 goes high with PB1
+void RadioManagement_Request_TxOnLine()
+{
+    RadioManagement_Request_TxOn();
+#ifdef PMR171_BOARD
+    tx_from_line = ts.ptt_req ? 1u : 0u;
+#endif
+}
+
 void RadioManagement_Request_TxOn()
 {
+#ifdef PMR171_BOARD
+    tx_from_line = 0; // any other key-up: CAT, a link, an app
+#endif
 #ifdef PMR171_RX_ONLY
     Pmr171TxPolicy_RxOnlyRefuse(); // PTT, CAT, the link, CW keying: no TX request is taken
     Pmr171TxRefuse_Note(TXR_RX_ONLY);

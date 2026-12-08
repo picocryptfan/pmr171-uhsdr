@@ -1308,8 +1308,8 @@ static void streams_poll(uint32_t now)
         m.u.tx_state.dac1 = (uint16_t)HAL_DAC_GetValue(&hdac, DAC_CHANNEL_1);
         m.u.tx_state.dac2 = (uint16_t)HAL_DAC_GetValue(&hdac, DAC_CHANNEL_2);
         m.u.tx_state.factor_x1000 = (uint16_t)(ts.tx_power_factor > 65.0f ? 65535u : ts.tx_power_factor * 1000.0f + 0.5f);
-        m.u.tx_state.fwd_dw = (uint16_t)(swrm.fwd_pwr * 10.0f);
-        m.u.tx_state.rev_dw = (uint16_t)(swrm.rev_pwr * 10.0f);
+        m.u.tx_state.fwd_dw = oproto_x10(swrm.fwd_pwr);   /* NaN and negatives 0 (tx-review-3 finding 7) */
+        m.u.tx_state.rev_dw = oproto_x10(swrm.rev_pwr);
         m.u.tx_state.swr_x100 = (swr >= 1.0f && swr < 655.0f) ? (uint16_t)(swr * 100.0f) : 0u;
         m.u.tx_state.pa_temp_x10 = Pmr171Meters_PaTempC(&pa) ? (int16_t)(pa * 10) : INT16_MIN;
         m.u.tx_state.supply_mv = (uint16_t)(pwmt.voltage * 10u);

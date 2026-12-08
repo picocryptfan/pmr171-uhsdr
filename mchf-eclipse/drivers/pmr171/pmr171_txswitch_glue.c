@@ -21,6 +21,7 @@
 #endif
 
 uint8_t pmr171_txsw_pins_up;            /* PB1 and PA9 set up as outputs (first RF key-up) */
+__attribute__((used)) volatile uint16_t pmr171_txsw_unkey_fails;
 static txsw_latch_t latch;              /* the last check's frequency, and the keyed one: steps 4-6
                                            ran, the unkey undoes them (latched: tx-recheck finding A) */
 
@@ -62,12 +63,12 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
     return (int)why;
 }
 
-unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops)
+unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line)
 {
-    /* the stock's PTT source: 1 the wired PTT (exp 1 bits 8-10 = 7), else 0 (= 1); a line on the
-     * radio held (the mic's PTT or the paddle): PA9 with PB1 on HF, as the stock's keyed read */
-    const int dah = Board_PttDahLinePressed() ? 1 : 0;
-    const uint8_t src = (uint8_t)((dah ? 1u : 0u) | ((dah || Board_DitLinePressed()) ? TXSW_SRC_LINE : 0u));
+    /* the stock's PTT source: 1 the wired PTT (exp 1 bits 8-10 = 7), else 0 (= 1); a key-up from a
+     * line on the radio (the mic's PTT or the paddle), as the caller says: PA9 with PB1 on HF, as the
+     * stock's keyed read; never on a CAT, link or tune key-up (tx-review-3 finding 5) */
+    const uint8_t src = txsw_source(from_line, Board_PttDahLinePressed() ? 1 : 0);
     return txsw_latch_key(&latch, txsw_key_path(row(), latch.check_hz, src, ops));
 }
 
@@ -79,7 +80,9 @@ unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)
 
 int Pmr171TxSwitch_MoveRefused(uint32_t hz)
 {
-    return latch.keyed && txsw_move_refused(row(), latch.key_hz, hz) != 0u; /* nothing switched: nothing to undo */
+    /* the stock's band index too: the DAC values were for the key-up's (tx-review-3 finding 2) */
+    return latch.keyed && txsw_move_refused(row(), latch.key_hz, Pmr171EepromCal_BandIndex(latch.key_hz),
+                                            hz, Pmr171EepromCal_BandIndex(hz)) != 0u; /* nothing switched: nothing to undo */
 }
 
 unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops)
@@ -128,26 +131,25 @@ __attribute__((noinline)) void Pmr171TxSwitch_PinsLow(void)
 }
 #endif
 
-void Pmr171TxSwitch_Other(const txsw_op_t *o)
+int Pmr171TxSwitch_Other(const txsw_op_t *o)
 {
     switch (o->kind)
     {
     case TXSW_OP_TUNER:
-        (void)Pmr171Tuner_SourceCode((uint8_t)o->v);
-        break;
+        (void)Pmr171Tuner_SourceCode((uint8_t)o->v);   /* 0 when the tuner holds its relays off: as before, not a failure */
+        return 0;
     case TXSW_OP_EXP:
     {
         const uint16_t m = (uint16_t)(((1u << o->n) - 1u) << o->b);
-        (void)expander_key_set(&pmr171_expanders, o->a, m, (uint16_t)(((unsigned)o->v << o->b) & m));
-        break;
+        return expander_key_set(&pmr171_expanders, o->a, m, (uint16_t)(((unsigned)o->v << o->b) & m)) != EXP_OK;
     }
     case TXSW_OP_DAC:
         if (hdac.Instance != NULL)
         {
-            HAL_DAC_SetValue(&hdac, o->a == 1u ? DAC_CHANNEL_1 : DAC_CHANNEL_2, DAC_ALIGN_8B_R, o->v); // 8-bit, as the stock writes them
+            return HAL_DAC_SetValue(&hdac, o->a == 1u ? DAC_CHANNEL_1 : DAC_CHANNEL_2, DAC_ALIGN_8B_R, o->v) != HAL_OK; // 8-bit, as the stock writes them
         }
-        break;
+        return 0;
     default:
-        break;
+        return 0;
     }
 }

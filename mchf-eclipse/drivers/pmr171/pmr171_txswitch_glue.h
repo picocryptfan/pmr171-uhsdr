@@ -12,11 +12,13 @@
 /* After every other TX check: 1 (refused, the reason shown, nothing switched) while a
  * value the band of hz needs is not known or DAC1 isn't started. */
 int      Pmr171TxSwitch_KeyUpRefused(uint32_t hz);   /* 0: may key; else the txpr_reason_t shown */
-unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops);    /* steps 4-6 */
+unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line); /* steps 4-6; from_line: the mic's PTT or the paddle
+                                                   (PA9 with PB1 on HF), never a CAT, link or tune key-up */
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops);  /* step 10 */
 unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops);  /* the unkey's steps; none unless keyed */
-void     Pmr171TxSwitch_Other(const txsw_op_t *o); /* a tuner, expander or DAC step */
+int      Pmr171TxSwitch_Other(const txsw_op_t *o); /* a tuner, expander or DAC step: 0 done, 1 failed */
 extern uint8_t pmr171_txsw_pins_up;
+extern volatile uint16_t pmr171_txsw_unkey_fails;  /* the unkey's and step 10's failed steps, for the diagnostics (SWD) */
 void     Pmr171TxSwitch_PinsInit(void);        /* only from RadioManagement_SwitchTxRx, first RF key-up */
 void     Pmr171TxSwitch_PinsLow(void);         /* PB1 and PA9 low once set up: the trip and the fault */
 /* Keyed, a move to hz: 1 when it leaves the key-up's band (PB1 or PA9) or lands where the path
@@ -38,19 +40,31 @@ static inline __attribute__((always_inline)) void Pmr171TxSwitch_Pin(GPIO_TypeDe
 }
 #endif
 
-/* Runs the steps in order; called only from RadioManagement_SwitchTxRx */
-static inline __attribute__((always_inline)) void Pmr171TxSwitch_Run(const txsw_op_t *ops, unsigned n)
+/* Runs the steps in order; called only from RadioManagement_SwitchTxRx.  Returns the first failed
+ * step's index, n when none failed (tx-review-3 finding 3).  stop: no step runs after a failed one (the
+ * key path: txsw_key_failed); else every step runs and the failures are counted (pmr171_txsw_unkey_fails). */
+static inline __attribute__((always_inline)) unsigned Pmr171TxSwitch_Run(const txsw_op_t *ops, unsigned n, int stop)
 {
+    unsigned first = n;
 #ifdef PMR171_RX_ONLY
     (void)ops;
-    (void)n;                                     /* no TX-side pin in this image */
+    (void)stop;                                  /* no TX-side pin in this image */
 #else
+    unsigned fails = 0;
     for (unsigned i = 0; i < n && i < TXSW_MAX_OPS; i++)
     {
         const txsw_op_t *o = &ops[i];
         if (o->kind != TXSW_OP_PIN)
         {
-            Pmr171TxSwitch_Other(o);
+            if (Pmr171TxSwitch_Other(o) != 0)
+            {
+                fails++;
+                first = first == n ? i : first;
+                if (stop)
+                {
+                    break;
+                }
+            }
         }
         else if (o->a == 1u && o->b == 1u)
         {
@@ -62,7 +76,12 @@ static inline __attribute__((always_inline)) void Pmr171TxSwitch_Run(const txsw_
         }
         /* another pin: none in the table; add it here with its allow-list entry */
     }
+    if (!stop && fails != 0u)
+    {
+        pmr171_txsw_unkey_fails = txsw_count_add(pmr171_txsw_unkey_fails, fails);
+    }
 #endif
+    return first;
 }
 
 #endif
