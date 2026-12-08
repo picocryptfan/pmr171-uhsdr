@@ -44,6 +44,7 @@
 #include "pmr171_oproto_glue.h"
 #include "pmr171_usb_glue.h"    /* pmr171_usb_sdr */
 #include "pmr171_uart_glue.h"   /* pmr171_rs232 */
+#include "pmr171_tuner_glue.h"  /* pmr171_tuner_*, the state */
 #include "pmr171_bt_glue.h"
 #include "cw_gen.h"
 #include "cw_decoder.h"
@@ -389,6 +390,15 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_USB_SDR:   return pmr171_usb_sdr;
     case ST_R_RS232:     return pmr171_rs232;
     case ST_R_PTT_RTS:   return ts.enable_ptt_rts ? 1 : 0;
+    case ST_R_FAN_TEMP:  return pmr171_fan_temp;
+    case ST_R_FAN_AUTO:  return pmr171_fan_auto;
+    case ST_R_TUNER_ON:  return pmr171_tuner_on;
+    case ST_R_TUNER_AUTO: return pmr171_tuner_auto;
+    case ST_R_TUNER_ACCEPT: return pmr171_tuner_accept;
+    case ST_R_TUNER_TIME: return pmr171_tuner_time;
+    case ST_R_TUNER_STEPS: return pmr171_tuner_steps;
+    case ST_R_LOWV_ON:   return (ts.low_power_config & LOW_POWER_ENABLE_MASK) == LOW_POWER_ENABLE;
+    case ST_R_LOWV_AT:   return (ts.low_power_config & LOW_POWER_THRESHOLD_MASK) + LOW_POWER_THRESHOLD_OFFSET;   /* 0.1 V */
     case ST_R_CW_SPEED:      return ts.cw_keyer_speed;
     case ST_R_CW_KEYER_MODE: return ts.cw_keyer_mode;
     case ST_R_CW_WEIGHT:     return ts.cw_keyer_weight;
@@ -630,6 +640,20 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_USB_SDR:   pmr171_usb_sdr = (uint8_t)v; break;        /* audio_driver.c, each block */
     case ST_R_RS232:     pmr171_rs232 = (uint8_t)v; break;          /* the UART glue's tick opens or closes the port */
     case ST_R_PTT_RTS:   ts.enable_ptt_rts = v != 0; break;         /* cat_driver.c */
+    /* settings-g89, group 9: the value alone, as UHSDR's menu; the tuner rows never start a tune (its tick reads them) */
+    case ST_R_FAN_TEMP:  pmr171_fan_temp = (uint8_t)v; break;       /* the lights glue, each tick */
+    case ST_R_FAN_AUTO:  pmr171_fan_auto = (uint8_t)v; break;
+    case ST_R_TUNER_ON:  pmr171_tuner_on = (uint8_t)v; break;
+    case ST_R_TUNER_AUTO: pmr171_tuner_auto = (uint8_t)v; break;
+    case ST_R_TUNER_ACCEPT: pmr171_tuner_accept = (uint8_t)v; break;
+    case ST_R_TUNER_TIME: pmr171_tuner_time = (uint8_t)v; break;
+    case ST_R_TUNER_STEPS: pmr171_tuner_steps = (uint8_t)v; break;
+    case ST_R_LOWV_ON:   /* LOW_POWER_CONFIG: its enable bit alone */
+        if (v) ts.low_power_config |= LOW_POWER_ENABLE; else ts.low_power_config &= (uint8_t)~LOW_POWER_ENABLE;
+        break;
+    case ST_R_LOWV_AT:   /* its threshold bits alone */
+        ts.low_power_config = (ts.low_power_config & ~LOW_POWER_THRESHOLD_MASK) | ((uint8_t)(v - LOW_POWER_THRESHOLD_OFFSET) & LOW_POWER_THRESHOLD_MASK);
+        break;
     default:             return 1;
     }
     return 0;
@@ -642,6 +666,8 @@ void st_text_value(unsigned row, char *buf, size_t n)
         buf[0] = 0;
     if (row == ST_R_FT8_STATION)
         Pmr171Ft8_StationText(buf, n);
+    else if (row == ST_R_TUNER_STATE && n)   /* settings-g89: an info row's text */
+        snprintf(buf, n, "%s", Pmr171Tuner_StatusText());
 }
 
 static int text_set(void *ctx, unsigned row, const char *t)
