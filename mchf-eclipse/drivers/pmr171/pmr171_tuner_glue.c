@@ -101,6 +101,18 @@ static int latch(unsigned g, uint8_t code)
 
 #endif
 
+/* The stock's TX/RX source state: codes 4-7 in group 0 (docs/reports/tx-static.md
+ * steps 4 and the unkey).  0 while the relay writes are held off. */
+int Pmr171Tuner_SourceCode(uint8_t code)
+{
+#if TUN_RELAYS_ON
+    return latch(0u, code);
+#else
+    (void)code;
+    return 0;
+#endif
+}
+
 static int rly_busy(void) { return tun_rly_busy(&rly); }
 static void rly_forget(void) { rly.known = 0; }
 

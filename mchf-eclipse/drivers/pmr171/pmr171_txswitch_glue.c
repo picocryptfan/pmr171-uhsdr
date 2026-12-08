@@ -1,0 +1,95 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * The TX switching's glue: the refusal while values are not known, the step
+ * lists from firmware/txswitch for the model, and the tuner, expander and DAC
+ * steps.  The pin steps run in RadioManagement_SwitchTxRx (pmr171_txswitch_glue.h).
+ */
+#include "uhsdr_board.h"
+#include "radio_management.h"
+#include "dac.h"
+#include "pmr171_expander_glue.h"
+#include "pmr171_rfpath_glue.h"
+#include "pmr171_tuner_glue.h"
+#include "pmr171_txprotect_glue.h"
+#include "pmr171_txpolicy_glue.h"
+#include "pmr171_txswitch_glue.h"
+#ifdef PMR171_CAT
+#include "cat_driver.h"
+#include "pmr171_oproto_glue.h"
+#endif
+
+uint8_t pmr171_txsw_pins_up;            /* PB1 and PA9 set up as outputs (first RF key-up) */
+static uint32_t key_hz;                 /* the TX frequency the last check passed for */
+static uint8_t keyed;                   /* steps 4-6 ran: the unkey undoes them */
+
+static const txsw_row_t *row(void)
+{
+    return txsw_row(pmr171_rfpath_model, TXSW_ANY_VARIANT);
+}
+
+int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
+{
+    key_hz = hz;
+#ifndef PMR171_RX_ONLY
+    if (txsw_missing(row(), hz) == 0u && hdac.Instance != NULL)
+    {
+        return 0;
+    }
+#endif
+    Pmr171TxProtect_Refused(TXPR_TX_NOT_KNOWN);   /* the protection's strip text and latch */
+#ifdef PMR171_CAT
+    CatDriver_DropPtt();
+    Pmr171Oproto_TxRefused((uint8_t)TXP_RESULT_COUNT);  /* no txpolicy reason, as the hop refusal */
+#endif
+    return 1;
+}
+
+unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops)
+{
+    /* the stock's PTT source: 1 the wired PTT (exp 1 bits 8-10 = 7), else 0 (= 1) */
+    const unsigned n = txsw_key_path(row(), key_hz, Board_PttDahLinePressed() ? 1u : 0u, ops);
+    if (n != 0u)
+    {
+        keyed = 1;
+    }
+    return n;
+}
+
+unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)
+{
+    return keyed ? txsw_drive(row(), key_hz, ops) : 0u;
+}
+
+unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops)
+{
+    if (!keyed)
+    {
+        return 0u;                      /* nothing was switched */
+    }
+    const unsigned n = txsw_unkey(row(), keyed, ops);
+    keyed = 0;
+    return n;
+}
+
+void Pmr171TxSwitch_Other(const txsw_op_t *o)
+{
+    switch (o->kind)
+    {
+    case TXSW_OP_TUNER:
+        (void)Pmr171Tuner_SourceCode((uint8_t)o->v);
+        break;
+    case TXSW_OP_EXP:
+    {
+        const uint16_t m = (uint16_t)(((1u << o->n) - 1u) << o->b);
+        (void)expander_set(&pmr171_expanders, o->a, m, (uint16_t)(((unsigned)o->v << o->b) & m));
+        break;
+    }
+    case TXSW_OP_DAC:
+        if (hdac.Instance != NULL)
+        {
+            HAL_DAC_SetValue(&hdac, o->a == 1u ? DAC_CHANNEL_1 : DAC_CHANNEL_2, DAC_ALIGN_12B_R, o->v);
+        }
+        break;
+    default:
+        break;
+    }
+}

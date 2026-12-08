@@ -30,6 +30,7 @@ int         Pmr171Tuner_Busy(void);   /* 1 while a tune runs or waits for its re
 int         Pmr171Tuner_Icon(void);
 /* 1 while a tune runs: txprotect's SWR trip held for it, as the stock's (the TX timer still ends it). */
 int         Pmr171Tuner_SwrHeld(void);
+int         Pmr171Tuner_SourceCode(uint8_t code);   /* 0: not written (relays held off) */
 #ifdef PMR171_PANELSIM
 int         Pmr171Tuner_SimState(int s);   /* 3: tun_start's result (tuner.h), else -1 */
 #endif

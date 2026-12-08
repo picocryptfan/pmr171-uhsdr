@@ -65,6 +65,7 @@
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
 #include "pttpin.h"
+#include "pmr171_txswitch_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_fm_glue.h"
 #include "pmr171_cat_glue.h"
@@ -1165,6 +1166,9 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
     uint32_t tune_new;
     bool tx_ok = false;
     bool tx_pa_disabled = false;
+#ifdef PMR171_BOARD
+    txsw_op_t txsw_ops[TXSW_MAX_OPS]; // the stock's TX switching steps (firmware/txswitch)
+#endif
 
     // ts.last_tuning = 0;                  // prevents transmitting on wrong frequency during "RX bk phases"
 
@@ -1233,6 +1237,11 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         {
             tx_ok = false;
         }
+        else if (Pmr171TxSwitch_KeyUpRefused(tune_new)) // a TX switching value this band needs is not known: nothing switches
+        {
+            tx_ok = false;
+            ts.ptt_req = false;
+        }
 #ifdef PMR171_CAT
         else if (Pmr171Hop_TxRefuse()) // Hop on: no TX hops yet (PMR171_HOP_TX_REASON in the strip); nothing keys
         {
@@ -1296,9 +1305,16 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             // with ts.tx_disabled on nothing will be transmitted but you can hear the sidetone
             if (tx_pa_disabled == false)
             {
+#ifdef PMR171_BOARD
+                // the stock's steps 4-6 (tuner source code, PB1 or PA9, exp 1 bits 8-10), then the LEDs (step 7)
+                Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_KeyOps(txsw_ops));
+                Board_RedLed(LED_STATE_ON); // TX
+                Board_GreenLed(LED_STATE_OFF);
+#else
                 Board_RedLed(LED_STATE_ON); // TX
                 Board_GreenLed(LED_STATE_OFF);
                 Board_EnableTXSignalPath(true); // switch antenna to output and codec output to QSE mixer
+#endif
             }
         }
 
@@ -1326,6 +1342,10 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             }
 
             Board_EnableTXSignalPath(false); // switch antenna to input and codec output to lineout
+#ifdef PMR171_BOARD
+            // the stock's unkey: DACs 0, PB1 low, PA9 low, exp 2 bits 3 and 4 low, tuner codes 6 then 4
+            Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_UnkeyOps(txsw_ops));
+#endif
             Board_RedLed(LED_STATE_OFF);      // TX led off
             Board_GreenLed(LED_STATE_ON);      // TX led off
             ts.audio_dac_muting_flag = false; // unmute audio output
@@ -1340,6 +1360,9 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             if (txrx_mode_final == TRX_MODE_TX)
             {
                 RadioManagement_SetPaBias();
+#ifdef PMR171_BOARD
+                Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_DriveOps(txsw_ops)); // step 10, after the codec (step 9)
+#endif
                 uint32_t input_mute_time = 0, dac_mute_time = 0, dac_mute_time_mode = 0, input_mute_time_mode = 0; // aka 1.3ms
                 // calculate expire time for audio muting in interrupts, it is 15 interrupts per 10ms
                 dac_mute_time = ts.txrx_switch_audio_muting_timing * 15;

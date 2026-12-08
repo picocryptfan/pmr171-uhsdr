@@ -12,6 +12,7 @@
 #include "cw_gen.h"
 #include "pmr171_cwtext_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_full_pins.h"
 #include "pmr171_pttpin_glue.h"
 
 static const pttpin_row_t *row;     /* NULL: no row, nothing set up, nothing read */
@@ -22,26 +23,34 @@ static GPIO_TypeDef *port_of(uint8_t p)
     return p < sizeof ports / sizeof ports[0] ? ports[p] : NULL;
 }
 
-static IRQn_Type irq_of(uint8_t pin)
-{
-    if (pin < 5u)
-        return (IRQn_Type)(EXTI0_IRQn + (IRQn_Type)pin);   /* EXTI0-4 are consecutive */
-    return pin < 10u ? EXTI9_5_IRQn : EXTI15_10_IRQn;
-}
+static uint8_t up;                  /* bit per pttpin_line_t: set up */
 
-static void setup(pttpin_pin_t p)
+static inline __attribute__((always_inline)) void in_irq(GPIO_TypeDef *port, uint32_t pin, IRQn_Type irq)
 {
-    GPIO_TypeDef *port = port_of(p.port);
-    if (port == NULL || p.pin > 15u || p.pin == 3u || p.pin == 4u)
-        return;                              /* 3 and 4 have no handler here (4 is the encoder's) */
     GPIO_InitTypeDef g = { 0 };
-    g.Pin = (uint32_t)1u << p.pin;
+    g.Pin = pin;
     g.Mode = GPIO_MODE_IT_FALLING;
     g.Pull = GPIO_PULLUP;
     g.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(port, &g);                 /* also points the EXTI line at this port */
-    HAL_NVIC_SetPriority(irq_of(p.pin), 14, 0);   /* UHSDR's paddle priority */
-    HAL_NVIC_EnableIRQ(irq_of(p.pin));
+    HAL_NVIC_SetPriority(irq, 14, 0);        /* UHSDR's paddle priority */
+    HAL_NVIC_EnableIRQ(irq);
+}
+
+/* The table picks the pins; each one this glue can set up is a constant here and an
+ * allow-list entry in pmr171_full_pins.h, for tools/check-pmr171-pins.py.  Any other
+ * pin isn't set up and reads as up. */
+static unsigned setup(pttpin_pin_t p)
+{
+    if (p.port == 6u && p.pin == 10u)
+        in_irq(PMR171_FULL_PTT_PORT, PMR171_FULL_PTT_PIN, EXTI15_10_IRQn);
+    else if (p.port == 2u && p.pin == 2u)
+        in_irq(PMR171_FULL_KEY_DAH_PORT, PMR171_FULL_KEY_DAH_PIN, EXTI2_IRQn);
+    else if (p.port == 1u && p.pin == 8u)
+        in_irq(PMR171_FULL_KEY_DIT_PORT, PMR171_FULL_KEY_DIT_PIN, EXTI9_5_IRQn);
+    else
+        return 0u;
+    return 1u;
 }
 
 void Pmr171PttPin_Init(void)
@@ -49,15 +58,14 @@ void Pmr171PttPin_Init(void)
     const pttpin_row_t *r = pttpin_row(pmr171_rfpath_model, PTTPIN_ANY_VARIANT);
     if (r == NULL || r == row)
         return;                              /* no row: the lines stay as they are, read as up */
-    setup(r->ptt);
-    setup(r->dah);
-    setup(r->dit);
+    up = (uint8_t)((setup(r->ptt) << PTTPIN_LINE_PTT) | (setup(r->dah) << PTTPIN_LINE_DAH)
+                   | (setup(r->dit) << PTTPIN_LINE_DIT));
     row = r;
 }
 
 _Bool Pmr171PttPin_Held(pttpin_line_t line)
 {
-    if (row == NULL)
+    if (row == NULL || line > PTTPIN_LINE_DIT || !(up & (1u << line)))
         return false;                        /* an unset pin reads 0, which would be "held" */
     const pttpin_pin_t p = line == PTTPIN_LINE_PTT ? row->ptt
                          : line == PTTPIN_LINE_DAH ? row->dah
