@@ -14,6 +14,7 @@
 #include "pmr171_mainview_glue.h"
 #include "pmr171_scope_glue.h"
 #include "scope.h"
+#include "uhsdr_math.h"   /* Math_log10f_fast */
 #include "mainview.h"   /* mv_wf_colour_rows */
 #include <string.h>
 
@@ -61,6 +62,7 @@ void Pmr171Scope_Forget(uint16_t x0, uint16_t x1)
 
 static void setup(void)
 {
+    scope_set_log10(Math_log10f_fast);   /* UiSpectrum_ScaleFFTValue's: the same columns as today's, and cheaper than log10f */
     const uint16_t w = sd.Slayout->scope.w, h = sd.scope_size;
     scope_init(&sbox, w > SCOPE_W_MAX ? SCOPE_W_MAX : w, h, sd.magnify, IQ_SAMPLE_RATE, sd.magnify ? 0 : AudioDriver_GetTranslateFreq());
     if (w != box_w || h != box_h) { box_w = w; box_h = h; Pmr171Scope_Forget(0, SCOPE_W_MAX); }
@@ -76,6 +78,7 @@ static scope_span_t passband(float* left_px, float* width_px)
 
 float Pmr171Scope_Columns(const float* avg, uint16_t n, float* cols)
 {
+    setup();
     const float min_level = scope_columns(avg, n, sd.display_offset, sd.db_scale, sd.Slayout->scope.w, cols);
     sd.display_offset = scope_agc(sd.display_offset, sd.agc_rate, min_level);
     return min_level;
