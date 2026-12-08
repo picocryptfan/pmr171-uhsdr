@@ -13,6 +13,7 @@
 #include "txprotect.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txswitch_glue.h"
+#include "pmr171_eepromcal_glue.h"
 #ifdef PMR171_CAT
 #include "cat_driver.h"
 #include "pmr171_cat_glue.h"
@@ -20,21 +21,32 @@
 #endif
 
 uint8_t pmr171_txsw_pins_up;            /* PB1 and PA9 set up as outputs (first RF key-up) */
-static uint32_t key_hz;                 /* the TX frequency the last check passed for */
-static uint8_t keyed;                   /* steps 4-6 ran: the unkey undoes them */
+static txsw_latch_t latch;              /* the last check's frequency, and the keyed one: steps 4-6
+                                           ran, the unkey undoes them (latched: tx-recheck finding A) */
 
 static const txsw_row_t *row(void)
 {
     return txsw_row(pmr171_rfpath_model, TXSW_ANY_VARIANT);
 }
 
+/* The stock's drive inputs at our power step (txsw_power_t).  Not settled: which stock power
+ * setting (ts+0x23 HF, ts+0x27 VHF/UHF) each of our power steps is, the power range ts+0x128,
+ * and the gain float at 0x24017014 + 0x30, which our import doesn't load (docs/reports/tx-power.md).
+ * NULL: with the gate (TXSW_K_DRIVE_STEPS) clear the filled value drives every step; set, every
+ * key-up is refused as not known until this is filled. */
+static const txsw_power_t *power(void)
+{
+    return NULL;
+}
+
 int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
 {
-    key_hz = hz;
+    txsw_latch_check(&latch, hz);
     txpr_reason_t why = TXPR_TX_NOT_KNOWN;
 #ifndef PMR171_RX_ONLY
     const txsw_refuse_t r = txsw_refused(row(), hz);
-    if (r == TXSW_MAY_KEY && hdac.Instance != NULL)
+    if (r == TXSW_MAY_KEY && txsw_step_refused(row(), hz, power()) == 0u
+            && txsw_cal_refused(row(), hz, Pmr171EepromCal_BandIndex(hz), &pmr171_txcal) == 0u && hdac.Instance != NULL)
     {
         return 0;
     }
@@ -52,33 +64,32 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
 
 unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops)
 {
-    /* the stock's PTT source: 1 the wired PTT (exp 1 bits 8-10 = 7), else 0 (= 1) */
-    const unsigned n = txsw_key_path(row(), key_hz, Board_PttDahLinePressed() ? 1u : 0u, ops);
-    if (n != 0u)
-    {
-        keyed = 1;
-    }
-    return n;
+    /* the stock's PTT source: 1 the wired PTT (exp 1 bits 8-10 = 7), else 0 (= 1); a line on the
+     * radio held (the mic's PTT or the paddle): PA9 with PB1 on HF, as the stock's keyed read */
+    const int dah = Board_PttDahLinePressed() ? 1 : 0;
+    const uint8_t src = (uint8_t)((dah ? 1u : 0u) | ((dah || Board_DitLinePressed()) ? TXSW_SRC_LINE : 0u));
+    return txsw_latch_key(&latch, txsw_key_path(row(), latch.check_hz, src, ops));
 }
 
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)
 {
-    return keyed ? txsw_drive(row(), key_hz, ops) : 0u;
+    /* HF from the radio's own calibration (tx-cal), VHF/UHF as before */
+    return latch.keyed ? txsw_drive_cal(row(), latch.key_hz, Pmr171EepromCal_BandIndex(latch.key_hz), &pmr171_txcal, power(), ops) : 0u;
 }
 
 int Pmr171TxSwitch_MoveRefused(uint32_t hz)
 {
-    return keyed && txsw_move_refused(row(), key_hz, hz) != 0u; /* nothing switched: nothing to undo */
+    return latch.keyed && txsw_move_refused(row(), latch.key_hz, hz) != 0u; /* nothing switched: nothing to undo */
 }
 
 unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops)
 {
-    if (!keyed)
+    if (!latch.keyed)
     {
         return 0u;                      /* nothing was switched */
     }
-    const unsigned n = txsw_unkey(row(), keyed, ops);
-    keyed = 0;
+    const unsigned n = txsw_unkey(row(), latch.keyed, ops);
+    txsw_latch_unkey(&latch);
     return n;
 }
 
@@ -127,7 +138,7 @@ void Pmr171TxSwitch_Other(const txsw_op_t *o)
     case TXSW_OP_EXP:
     {
         const uint16_t m = (uint16_t)(((1u << o->n) - 1u) << o->b);
-        (void)expander_set(&pmr171_expanders, o->a, m, (uint16_t)(((unsigned)o->v << o->b) & m));
+        (void)expander_key_set(&pmr171_expanders, o->a, m, (uint16_t)(((unsigned)o->v << o->b) & m));
         break;
     }
     case TXSW_OP_DAC:

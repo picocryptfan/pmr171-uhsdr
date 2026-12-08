@@ -15,6 +15,7 @@
 #define PMR171_EEPROMCAL_GLUE_H
 #include <stdint.h>
 #include "eepromcal.h"
+#include "txswitch.h"
 
 /* pmr171_eepromcal_result, for an SWD read */
 #define PMR171_EEPROMCAL_NOT_RUN      0x00
@@ -41,6 +42,12 @@ extern volatile uint16_t pmr171_eepromcal_bad_id; /* the stock id out of range (
 extern volatile uint8_t pmr171_eepromcal_type;    /* the type used: byte 0, or the board table's for a blank one */
 /* 1 once the calibration is in our store (imported now or before): TX needs it */
 int Pmr171EepromCal_Loaded(void);
+/* The HF drive's inputs (firmware/txswitch txsw_cal_t), read from the serial EEPROM at every
+ * start-up, read only, as the stock loads them (docs/reports/tx-cal.md); ok 0: HF key-ups are
+ * refused as not known. */
+extern txsw_cal_t pmr171_txcal;
+extern volatile uint8_t pmr171_txcal_status;     /* eepromcal_status_t of the last load */
+void Pmr171EepromCal_LoadTx(void);
 
 void Pmr171EepromCal_Import(void);
 /* The stock's per-band trims and TX level (EEPROM_PMR171_FWD_TRIM, _SWR_TRIM,
