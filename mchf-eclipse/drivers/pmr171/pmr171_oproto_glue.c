@@ -24,6 +24,10 @@
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_meters_glue.h"
+#ifndef PMR171_RX_ONLY
+#include "dac.h"                 /* TX_STATE reads DAC1's two outputs back */
+#include "pmr171_txswitch_glue.h"
+#endif
 #include "pmr171_js8_glue.h"   /* after UHSDR's headers: its <stdbool.h> would change their bool */
 #include "oproto.h"
 #include "keymsg.h"
@@ -1287,6 +1291,33 @@ static void streams_poll(uint32_t now)
             m.u.meters.pa_temp_x10 = (int16_t)(pa * 10);
         oproto_link_send(&P->link, &m, -1);
     }
+#ifndef PMR171_RX_ONLY
+    /* power-limit: our TX state while keyed, at 5 Hz whatever the meters' rate, to a link taking METERS */
+    static uint32_t tx_state_ms;
+    if (P->sub[OPS_METERS].rate && ts.txrx_mode == TRX_MODE_TX && (uint32_t)(now - tx_state_ms) >= 200u
+        && stream_fits(OPROTO_HEADER + 2u + 24u)) {
+        struct oproto_msg m = { .type = OP_TX_STATE };
+        int16_t pa = 0;
+        const float swr = Pmr171TxProtect_SwrLast();   /* the trip's, untrimmed */
+        tx_state_ms = now;
+        m.u.tx_state.tx_hz = RadioManagement_GetTXDialFrequency();
+        m.u.tx_state.band = Pmr171TxProtect_Band(m.u.tx_state.tx_hz);
+        m.u.tx_state.pins = (uint8_t)(((PMR171_FULL_TX_HF_PORT->ODR & PMR171_FULL_TX_HF_PIN) ? 1u : 0u)
+                          | ((PMR171_FULL_TX_VU_PORT->ODR & PMR171_FULL_TX_VU_PIN) ? 2u : 0u)
+                          | (pmr171_txsw_pins_up ? 0x80u : 0u));   /* the output latches, as driven */
+        m.u.tx_state.dac1 = (uint16_t)HAL_DAC_GetValue(&hdac, DAC_CHANNEL_1);
+        m.u.tx_state.dac2 = (uint16_t)HAL_DAC_GetValue(&hdac, DAC_CHANNEL_2);
+        m.u.tx_state.factor_x1000 = (uint16_t)(ts.tx_power_factor > 65.0f ? 65535u : ts.tx_power_factor * 1000.0f + 0.5f);
+        m.u.tx_state.fwd_dw = (uint16_t)(swrm.fwd_pwr * 10.0f);
+        m.u.tx_state.rev_dw = (uint16_t)(swrm.rev_pwr * 10.0f);
+        m.u.tx_state.swr_x100 = (swr >= 1.0f && swr < 655.0f) ? (uint16_t)(swr * 100.0f) : 0u;
+        m.u.tx_state.pa_temp_x10 = Pmr171Meters_PaTempC(&pa) ? (int16_t)(pa * 10) : INT16_MIN;
+        m.u.tx_state.supply_mv = (uint16_t)(pwmt.voltage * 10u);
+        m.u.tx_state.mode = mode_out();
+        m.u.tx_state.watt_limit = Pmr171TxProtect_WattLimit(m.u.tx_state.tx_hz);
+        oproto_link_send(&P->link, &m, -1);
+    }
+#endif
     if (due(OPS_SPECTRUM, now)) {
         const uint16_t n = P->sub[OPS_SPECTRUM].points;
         P->sub[OPS_SPECTRUM].last_ms = now;
