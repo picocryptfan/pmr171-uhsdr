@@ -5,7 +5,6 @@
 #ifndef PMR171_EXPANDER_GLUE_H
 #define PMR171_EXPANDER_GLUE_H
 
-#include <stdbool.h>
 #include "expander.h"
 #include "rfp_board.h"
 #include "wm8731.h"
@@ -44,7 +43,7 @@ extern volatile uint8_t pmr171_saved_model;
 extern rfp_board_inputs_t pmr171_board_in;   /* owner-asks: start-up's board inputs */
 extern uint8_t pmr171_model_ask;             /* setting 671, rfp_board.h RFP_ASK_* */
 void Pmr171Expander_ApplyAnswer(void);       /* the board identity again with the answer */
-bool Pmr171Expander_ModelAsk(void);          /* the saved model names another radio and nothing is answered yet */
+_Bool Pmr171Expander_ModelAsk(void);          /* the saved model names another radio and nothing is answered yet */
 extern volatile uint8_t pmr171_saved_head[2];
 extern volatile uint8_t pmr171_i2c_slow;
 int Pmr171Si5351_Ready(void);
