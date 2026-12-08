@@ -73,6 +73,8 @@ void Pmr171MainView_Clock(uint8_t h, uint8_t m, uint8_t s);
 /* The strip's T (the tuner: Pmr171Tuner_Icon), redrawn when it changed; its box as last drawn (false: none). */
 void Pmr171MainView_TunerIcon(void);
 bool Pmr171MainView_TunerBox(mv_box_t* b);
+/* tx-indicator: the strip's red TX mark, its box as last drawn (or where it would be); true while drawn. */
+bool Pmr171MainView_TxMark(mv_box_t* b);
 void Pmr171MainView_VoltsText(char* out, size_t n, bool* warn, uint16_t* colour);   /* "13.8 V", "" before a reading; colour: green, yellow or red by mv_bat_level, dim with none; warn: red */
 bool Pmr171MainView_ClockText(char* out);   /* "hh:mm:ss" in out[9] while a running RTC gives a real time, else false */
 uint8_t Pmr171MainView_SCount(void);        /* the last S-meter count, also while hidden */
