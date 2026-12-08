@@ -47,6 +47,8 @@
 #include "pmr171_uart_glue.h"   /* pmr171_rs232 */
 #include "pmr171_gps_glue.h"    /* settings-g7-10: pmr171_gps_en, _grid */
 #include "pmr171_aprs_glue.h"   /* pmr171_aprs_*, pmr171_kiss_tnc */
+#include "pmr171_crypt_glue.h"  /* pmr171_crypt_*, Pmr171Crypt_KeysChanged */
+#include "pmr171_hop_glue.h"    /* pmr171_hop_*, Pmr171Hop_Changed, _Note */
 #include "pmr171_tuner_glue.h"  /* pmr171_tuner_*, the state */
 #include "pmr171_bt_glue.h"
 #include "cw_gen.h"
@@ -399,6 +401,22 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_APRS_PATH: return pmr171_aprs_path;
     case ST_R_APRS_SYM:  return pmr171_aprs_sym;
     case ST_R_KISS:      return pmr171_kiss_tnc;
+    case ST_R_CRYPT:     return pmr171_crypt_on;
+    case ST_R_CRYPT_SLOT: return pmr171_crypt_slot;   /* the slot's number alone, never its key */
+    case ST_R_CRYPT_RX:  return pmr171_crypt_rx;
+    case ST_R_OWN_ID:    return pmr171_crypt_own;
+    case ST_R_TARGET_ID: return pmr171_crypt_target;
+    case ST_R_HOP_ON:    return pmr171_hop_on;
+    case ST_R_HOP_SET:   return pmr171_hop_set;
+    case ST_R_HOP_START: return (int32_t)(pmr171_hop_start / 1000u);   /* kHz; stored in Hz */
+    case ST_R_HOP_END:   return (int32_t)(pmr171_hop_end / 1000u);
+    case ST_R_HOP_STEP:  return pmr171_hop_step;
+    case ST_R_HOP_FIRST: return pmr171_hop_mem_first;
+    case ST_R_HOP_LAST:  return pmr171_hop_mem_last;
+    case ST_R_HOP_RATE:  return pmr171_hop_rate;
+    case ST_R_HOP_PATTERN: return pmr171_hop_pattern;
+    case ST_R_HOP_TIME:  return pmr171_hop_time;
+    case ST_R_HOP_HOLD:  return pmr171_hop_hold;
     case ST_R_METER:     return pmr171_meter;
     case ST_R_USB_SDR:   return pmr171_usb_sdr;
     case ST_R_RS232:     return pmr171_rs232;
@@ -465,6 +483,33 @@ static int row_set(void *ctx, unsigned row, int32_t v)
                        : row == ST_R_VOX_LEVEL ? pmr171_vox_en && !pmr171_vox_threshold && v
                        : (st_table[row].flags & ST_F_TX) != 0;
         if (arms) { refused = busy; return 1; }
+    }
+    if (row == ST_R_CRYPT_SLOT || (row >= ST_R_HOP_ON && row <= ST_R_HOP_HOLD))
+    {   /* settings-g7-10: as UHSDR's cases, a change alone reloads the key slots (the slot) and restarts the hop; a refused hop stays off and says why */
+        const int32_t was = row_get(NULL, row);
+        switch (row)
+        {
+        case ST_R_CRYPT_SLOT: pmr171_crypt_slot = (uint8_t)v; break;
+        case ST_R_HOP_ON:     pmr171_hop_on = (uint8_t)v; break;
+        case ST_R_HOP_SET:    pmr171_hop_set = (uint8_t)v; break;
+        case ST_R_HOP_START:  pmr171_hop_start = (uint32_t)v * 1000u; break;
+        case ST_R_HOP_END:    pmr171_hop_end = (uint32_t)v * 1000u; break;
+        case ST_R_HOP_STEP:   pmr171_hop_step = (uint16_t)v; break;
+        case ST_R_HOP_FIRST:  pmr171_hop_mem_first = (uint16_t)v; break;
+        case ST_R_HOP_LAST:   pmr171_hop_mem_last = (uint16_t)v; break;
+        case ST_R_HOP_RATE:   pmr171_hop_rate = (uint8_t)st_hop_rate(v, 0); break;   /* a rate the glue lacks: the one below */
+        case ST_R_HOP_PATTERN: pmr171_hop_pattern = (uint8_t)v; break;
+        case ST_R_HOP_TIME:   pmr171_hop_time = (uint8_t)v; break;
+        default:              pmr171_hop_hold = (uint16_t)v; break;
+        }
+        if (row_get(NULL, row) != was)
+        {
+            if (row == ST_R_CRYPT_SLOT)
+                Pmr171Crypt_KeysChanged();
+            Pmr171Hop_Changed();
+            if (row == ST_R_HOP_ON && v && !pmr171_hop_on) { refused = Pmr171Hop_Note(); return 1; }
+        }
+        return 0;
     }
     switch (row)
     {
@@ -657,7 +702,12 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_APRS_SSID: pmr171_aprs_ssid = (uint8_t)v; break;
     case ST_R_APRS_PATH: pmr171_aprs_path = (uint8_t)v; break;
     case ST_R_APRS_SYM:  pmr171_aprs_sym = (uint8_t)v; break;
-    case ST_R_KISS:      pmr171_kiss_tnc = (uint8_t)v; break;   /* the clock shown only: the RTC, GPS, FT8 and logs keep UTC */
+    case ST_R_KISS:      pmr171_kiss_tnc = (uint8_t)v; break;
+    /* settings-g7-10, group 10: crypt on, receive and the ids the value alone, as UHSDR's cases; the slot and the hop rows below */
+    case ST_R_CRYPT:     pmr171_crypt_on = (uint8_t)v; break;
+    case ST_R_CRYPT_RX:  pmr171_crypt_rx = (uint8_t)v; break;
+    case ST_R_OWN_ID:    pmr171_crypt_own = (uint8_t)v; break;
+    case ST_R_TARGET_ID: pmr171_crypt_target = (uint8_t)v; break;   /* the clock shown only: the RTC, GPS, FT8 and logs keep UTC */
     case ST_R_METER:     pmr171_meter = (uint8_t)v; break;          /* the main view draws it when shown again */
     /* settings-g89, group 8: UHSDR's menu set the value alone; each is read where it is used */
     case ST_R_USB_SDR:   pmr171_usb_sdr = (uint8_t)v; break;        /* audio_driver.c, each block */
@@ -712,6 +762,8 @@ static int text_set(void *ctx, unsigned row, const char *t)
     }
     return 0;
 }
+
+int32_t st_hop_step_khz(void) { return pmr171_hop_step ? pmr171_hop_step : 25; }   /* settings-g7-10: settings.c's weak one replaced */
 
 static const ua_io_t io = { row_get, row_set, NULL, text_set };
 

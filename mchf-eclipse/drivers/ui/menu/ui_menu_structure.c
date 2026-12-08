@@ -456,22 +456,6 @@ const MenuDescriptor pmr171SetGroup[] UHSDR_MENU_ROM =
 #endif
 #ifndef PMR171_RX_ONLY  /* the APRS send: not in the receive-only image */
 #endif
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_CRYPT, NULL, "CRYPT", UiMenuDesc("Packet frames sent sealed under the Crypt key's slot; a send with no key there, or an RNG fault, is refused, never sent in clear. Off by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_CRYPT_KEY, NULL, "CRYPT KEY", UiMenuDesc("The key slot, 1-4, that sealed frames go out under. 1 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_CRYPT_RX, NULL, "CRYPT RECEIVE", UiMenuDesc("Clear and sealed frames (the default), or sealed only: clear frames are dropped.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_OWN_ID, NULL, "OWN ID", UiMenuDesc("This radio's id in sealed frames, 1-255; frames sent to another id are dropped. 1 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TARGET_ID, NULL, "TARGET ID", UiMenuDesc("The id sealed frames are sent to, 1-255, or 0 for everyone (the default).") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP, NULL, "HOP", UiMenuDesc("Receive hops over the hop set on the Crypt key's pattern, the audio muted for each retune. A set that crosses a filter edge or leaves the TX range is refused and Hop stays off. PTT is refused while Hop is on. Off by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_SET, NULL, "HOP SET", UiMenuDesc("The channels: a range (start, end and step, the default) or memories (first to last; not built yet).") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_START, NULL, "HOP START", UiMenuDesc("The first channel of the range; DIAL (the default) takes the dial when Hop is turned on.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_END, NULL, "HOP END", UiMenuDesc("The last channel of the range; by default 19 steps above the start.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_STEP, NULL, "HOP STEP", UiMenuDesc("The range's step, 1-1000 kHz, 25 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_MEM_FIRST, NULL, "HOP MEM FIRST", UiMenuDesc("The first memory of a memory set, 1-1000, 1 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_MEM_LAST, NULL, "HOP MEM LAST", UiMenuDesc("The last memory of a memory set, 1-1000, 10 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_RATE, NULL, "HOP RATE", UiMenuDesc("Hops a second: 1, 2, 4, 5, 8, 10 (the default), 20, 25, 40 or 50.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_PATTERN, NULL, "HOP PATTERN", UiMenuDesc("Keyed (the default): a new order each cycle from the key. Stock order: memories in order, for stock radios.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_TIME, NULL, "HOP TIME", UiMenuDesc("Where the hop clock comes from: auto (GPS, then the app, then sync bursts; the default), GPS only or bursts only.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_HOLD, NULL, "HOP HOLD", UiMenuDesc("How long to keep hopping on the own clock after sync is lost, 5-300 s, 30 by default; then the radio waits on the rendezvous channel.") },
     { MENU_PMR171_SET, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 #endif
