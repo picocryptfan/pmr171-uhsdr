@@ -5,15 +5,22 @@
  * Open: the chip's id read and soft reset, then the audio lines of the model
  * table (fmchip_audio, keyed by model id and board variant A): exp 0 bit 14 low,
  * the exp 5 source bit, exp 0 bit 10 high. Close: the chip powered down and each
- * line back to the level it had before open, in reverse. While open, every TX
- * request is refused in radio_management.c before the TX policy's key-up, and FM
- * stays open. Start-up is always closed; frequency, volume and presets are saved.
+ * line back to the level it had before open, in reverse. A TX request while open
+ * closes FM first in radio_management.c (fa_tx_handover, firmware/fmapp) and then
+ * goes through every TX check as before; one whose close can't finish is refused.
+ * Start-up is always closed; frequency, volume and presets are saved.
+ *
+ * The bus: every FM transfer runs from the main loop (Pmr171Fm_Poll, the menu, the
+ * RADIO app), as do the TX switch's expander writes (RadioManagement_SwitchTxRx,
+ * Pmr171TxProtect_Tick), so one ends before the other starts; an interrupt's writer
+ * (the codec) claims the bus with i2c_hold and FM sends nothing while it is held.
  */
 #ifndef PMR171_FM_GLUE_H
 #define PMR171_FM_GLUE_H
 #include <stdint.h>
+#include "fmapp.h"
 
-#define PMR171_FM_PRESETS      8u
+#define PMR171_FM_PRESETS      10u   /* fmapp: keys 1-9 and 0 */
 #define PMR171_FM_FREQ_DEFAULT 9380u  /* 10 kHz units: 93.8 MHz */
 #define PMR171_FM_FREQ_MIN     8750u
 #define PMR171_FM_FREQ_MAX     10800u
@@ -38,6 +45,8 @@ pmr171_fm_result_t Pmr171Fm_Open(void);
 void Pmr171Fm_Close(void);
 void Pmr171Fm_SetFreq(uint16_t f);   /* menu-out-fix: the Settings rows; f in 10 kHz units, in range */
 void Pmr171Fm_SetVol(uint8_t v);
+void Pmr171Fm_Seek(int up);              /* fmapp: RADIO's seek, while open */
+void Pmr171Fm_Screen(fa_screen_t *out);  /* fmapp: what RADIO's screen shows (preset left -1) */
 void Pmr171Fm_Poll(void); /* main loop: the chip's start-up, STC and status polls */
 /* One audio route at a time (exp 0 bit 14): opening FM or MUSIC closes the other
  * first and waits for that close to finish. 0 done, 1 waiting (the poll opens it), -1 refused. */

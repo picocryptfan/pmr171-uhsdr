@@ -1583,6 +1583,57 @@ static void draw_hop(void)
     hop_body();
 }
 
+/* ---- RADIO (fmapp): broadcast FM; the chip on while the screen is up ---- */
+static fa_screen_t fm_in;
+static uint32_t fm_ms;
+static uint8_t fm_mine;      /* RADIO turned the chip on: leaving turns it off */
+static char fm_msg[48];
+static void fm_saved(fa_saved_t *sv)
+{
+    sv->freq = pmr171_fm_freq;
+    sv->vol = pmr171_fm_vol;
+    memcpy(sv->preset, pmr171_fm_presets, sizeof sv->preset);
+}
+static void fm_read(void)
+{
+    fa_saved_t sv;
+    Pmr171Fm_Screen(&fm_in);
+    fm_saved(&sv);
+    fm_in.preset = (int8_t)fa_preset_of_freq(&sv, fm_in.freq);
+    fm_ms = HAL_GetTick();
+}
+static void fm_body(void)
+{
+    const mv_colours_t *c = C();
+    const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint), amb = col(c->amb);
+    fa_row_t r[FA_ROWS];
+    char v[FA_VALUE];
+    rect(0, 16, W, 212, bg);
+    const unsigned n = fa_rows(&fm_in, r);
+    for (unsigned i = 0; i < n; i++)
+    {
+        const int y = HP_TOP + (int)i * HP_RH, base = mid(y, HP_RH, F11);
+        const int lx = text(6, base, r[i].label, dim, bg, F11, 0);
+        const bool warn = i == 1 && !fm_in.open && fm_in.err;   /* amber: why the chip is off */
+        text(W - 6, base, fit(r[i].value, F11, W - 6 - lx - 10, v, sizeof v), warn ? amb : fg, bg, F11, 2);
+        rect(6, y + HP_RH - 1, W - 12, 1, faint);
+    }
+}
+static void draw_fm(void)
+{
+    fm_read();
+    strip("RADIO", NULL, NULL);
+    fm_body();
+}
+static void fm_leave(void)   /* leaving RADIO by any way turns the chip off, as the stock's close */
+{
+    if (fm_mine && s.view != UA_V_FM)
+    {
+        fm_mine = 0;
+        Pmr171Fm_Close();
+    }
+}
+
 /* ---- VSWR (vSwr): the sweep's curve (none in the receive image) ---- */
 static void swr_band(void)
 {
@@ -1972,6 +2023,7 @@ static void draw_page(void)
     case UA_V_GPS:    draw_gps(); break;
     case UA_V_HOP:    draw_hop(); break;
     case UA_V_ACALL:  draw_acall(); break;
+    case UA_V_FM:     draw_fm(); break;
     case UA_V_APRS:   draw_aprs(); break;
     default: break;
     }
@@ -2314,6 +2366,12 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     const uint8_t was = s.app, vwas = s.view;
     if (s.view == UA_V_APRS) aprs_read();   /* the counts the keys hold the pick to */
     const ua_out_t o = ua_press(&s, key, is_long, arg, &io);
+    if (s.view == UA_V_FM && vwas != UA_V_FM)   /* RADIO: the chip on; its screen says why when it can't */
+    {
+        fm_mine = 1;
+        if (!pmr171_fm_open) (void)Pmr171Fm_Open();
+    }
+    fm_leave();
     if (s.view == UA_V_KEYS && vwas != UA_V_KEYS)
         ks_open(&kscr, Pmr171Crypt_Io());
     else if (s.view != UA_V_KEYS && vwas == UA_V_KEYS)
@@ -2431,6 +2489,20 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
             s.msg = refused;
         break;
     case UA_A_ACALL:  Pmr171Acall_Ui((int)o.arg, s.acl_row); banded(16, 212, acall_body); break;
+    case UA_A_FM: {   /* RADIO: a key's change to the saved values, then to the chip */
+        fa_saved_t sv;
+        const fa_cmd_t c = fa_unpack(o.arg);
+        fm_saved(&sv);
+        const unsigned d = fa_apply(&sv, c, fm_msg, sizeof fm_msg);
+        memcpy(pmr171_fm_presets, sv.preset, sizeof sv.preset);
+        if (d & FA_DO_TUNE) Pmr171Fm_SetFreq(sv.freq);
+        if (d & FA_DO_VOL) Pmr171Fm_SetVol(sv.vol);
+        if (d & FA_DO_SEEK) Pmr171Fm_Seek(c.val > 0);
+        if (d & FA_DO_MSG) s.msg = fm_msg;
+        fm_read();
+        banded(16, 212, fm_body);
+        break;
+    }
     case UA_A_HOP:   /* HFSS: the Hop row changed as the menu changes it; a refused start says why on the bottom line */
         s.msg = Pmr171Hop_Ui(o.arg);
         hop_read();
@@ -2517,6 +2589,12 @@ void Pmr171UiApps_Poll(bool home_free)
     }
     if (Pmr171Acall_Poll(up && s.view == UA_V_ACALL) && up && s.view == UA_V_ACALL)   /* acall: the run, and its line */
         banded(16, 212, acall_body);
+    fm_leave();
+    if (up && s.view == UA_V_FM && now - fm_ms >= 500u)   /* RADIO: the signal, stereo and a seek's station, twice a second */
+    {
+        fm_read();
+        banded(16, 212, fm_body);
+    }
     if (up && s.view == UA_V_HOP && now - hop_ms >= 500u)   /* the HFSS screen: sync and the current hop, twice a second */
     {
         hop_read();

@@ -2,6 +2,7 @@
  * PMR-171 open firmware: broadcast FM glue (see pmr171_fm_glue.h).
  */
 #include <stdio.h>
+#include <string.h>
 #include "uhsdr_board.h"
 #include "radio_management.h"
 #include "fmchip.h"
@@ -171,6 +172,30 @@ static void retune(void)
 
 /* menu-out-fix: the Settings rows' setters, as the menu items' frequency and volume cases */
 void Pmr171Fm_SetFreq(uint16_t f) { pmr171_fm_freq = f; retune(); }
+
+_Static_assert(PMR171_FM_PRESETS == FA_PRESETS && PMR171_FM_FREQ_MIN == FA_FREQ_MIN && PMR171_FM_FREQ_MAX == FA_FREQ_MAX
+               && PMR171_FM_VOL_MAX == FA_VOL_MAX, "the glue and firmware/fmapp agree");
+
+void Pmr171Fm_Seek(int up)
+{
+    if (pmr171_fm_open && !closing)
+        (void)fmchip_seek(&fm, HAL_GetTick(), up);
+}
+
+void Pmr171Fm_Screen(fa_screen_t *o)
+{
+    static const uint8_t err[] = { FA_E_NONE, FA_E_MODEL, FA_E_TX, FA_E_CHIP, FA_E_IO, FA_E_MUSIC };   /* pmr171_fm_result_t's order */
+    memset(o, 0, sizeof *o);
+    o->open = pmr171_fm_open && !closing;
+    o->starting = o->open && (fm.state == FMCHIP_RESET || fm.state == FMCHIP_WARMUP);
+    o->seeking = o->open && fm.state == FMCHIP_SEEKING;
+    o->err = last_error < sizeof err ? err[last_error] : FA_E_IO;
+    o->rssi = fm.rssi;
+    o->stereo = fm.stereo;
+    o->vol = pmr171_fm_vol;
+    o->freq = pmr171_fm_freq;
+    o->preset = -1;
+}
 void Pmr171Fm_SetVol(uint8_t v)
 {
     pmr171_fm_vol = v;

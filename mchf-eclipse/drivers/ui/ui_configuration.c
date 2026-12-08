@@ -629,6 +629,8 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET + 5, &pmr171_fm_presets[5], 0, 0, PMR171_FM_FREQ_MAX},
     { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET + 6, &pmr171_fm_presets[6], 0, 0, PMR171_FM_FREQ_MAX},
     { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET + 7, &pmr171_fm_presets[7], 0, 0, PMR171_FM_FREQ_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET_9, &pmr171_fm_presets[8], 0, 0, PMR171_FM_FREQ_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_FM_PRESET_10, &pmr171_fm_presets[9], 0, 0, PMR171_FM_FREQ_MAX},
 #endif
     { ConfigEntry_UInt8, EEPROM_PMR171_RFG, &pmr171_rfg, PMR171_RFG_DEFAULT, 0, PMR171_RFG_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_AB, &pmr171_ab, PMR171_AB_A, PMR171_AB_A, PMR171_AB_B},
