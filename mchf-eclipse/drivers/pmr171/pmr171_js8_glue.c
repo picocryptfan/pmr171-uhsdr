@@ -157,7 +157,8 @@ static void push_msg(void)
     const struct js8_msg *x = &q[0];
     struct oproto_msg m = { .type = OP_JS8_MSG };
     m.u.js8_msg.sub = sub;
-    m.u.js8_msg.flags = (uint8_t)((x->heartbeat ? 1u : 0u) | (x->cq ? 2u : 0u) | (x->lost ? OPROTO_JS8_LOST : 0u));
+    m.u.js8_msg.flags = (uint8_t)((x->heartbeat ? 1u : 0u) | (x->cq ? 2u : 0u) | (x->lost ? OPROTO_JS8_LOST : 0u) |
+                                  ((x->hb << OPROTO_JS8_NUM_SHIFT) & OPROTO_JS8_NUM_MASK));
     m.u.js8_msg.snr = x->snr;
     m.u.js8_msg.hz = x->hz;
     m.u.js8_msg.slot = slot_of_day(x->slot);
