@@ -168,6 +168,7 @@ void HAL_I2C_MspInit(I2C_HandleTypeDef* i2cHandle)
 {
 
   GPIO_InitTypeDef GPIO_InitStruct;
+#ifndef PMR171_BOARD // PMR-171: no I2C1; PB6/PB7 are the Bluetooth module's USART1 (legacy-temp-2)
   if(i2cHandle->Instance==I2C1)
   {
   /* USER CODE BEGIN I2C1_MspInit 0 */
@@ -195,7 +196,9 @@ void HAL_I2C_MspInit(I2C_HandleTypeDef* i2cHandle)
 
   /* USER CODE END I2C1_MspInit 1 */
   }
-  else if(i2cHandle->Instance==I2C2)
+  else
+#endif
+  if(i2cHandle->Instance==I2C2)
   {
   /* USER CODE BEGIN I2C2_MspInit 0 */
 

@@ -6370,6 +6370,9 @@ static bool startUpError = false;
 #ifndef PMR171_FORK_COMMIT
 #define PMR171_FORK_COMMIT ""   /* the Makefile sets it from git */
 #endif
+#ifdef PMR171_CAT
+#include "pmr171_lights_glue.h"   /* legacy-temp-2: the fan's failed-sensor rule before the start-up hold */
+#endif
 enum { SU_TEMP, SU_EEPROM, SU_PA, SU_STORE, SU_PANEL, SU_CHECKS };
 static const char* const su_label[SU_CHECKS] = { "PA temperature", "serial EEPROM", "PA bias", "flash store", "panel" };
 static const char* su_status[SU_CHECKS];
@@ -6379,7 +6382,7 @@ static void Pmr171_StartupSet(int i, const char* status, uint16_t clr)
 {
     su_status[i] = status;
     su_clr[i] = clr;
-    if (clr == SU_RED) { startUpError = true; }   /* held 15 s, as UHSDR's red lines */
+    if (clr == SU_RED) { startUpError = true; }   /* held 6 s or to a key (hold_time below; UHSDR's red lines hold 15 s) */
 }
 static void Pmr171_StartupStrip(const char* state, uint16_t clr, bool model)
 {
@@ -6600,7 +6603,11 @@ void UiDriver_StartUpScreenFinish()
 #ifdef PMR171_BOARD
 	{   /* legacy-temp: the PA's NTC (PB0), which the TX protection and the fan read; no LO sensor here */
 		const char *pa = Pmr171Meters_StartupTempRow();
-		Pmr171_StartupSet(SU_TEMP, pa, strcmp(pa, "ok") == 0 ? SU_DIM : SU_RED);
+		const bool pa_ok = strcmp(pa, "ok") == 0;
+		Pmr171_StartupSet(SU_TEMP, pa, pa_ok ? SU_DIM : SU_RED);
+#ifdef PMR171_CAT
+		if (!pa_ok) { Pmr171Lights_StartupFailed(); }   /* legacy-temp-2: the fan runs now, not after the 6 s hold */
+#endif
 	}
 #else
 	if(!Si5351a_IsPresent() && RadioManagement_TcxoIsEnabled())

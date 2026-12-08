@@ -48,17 +48,50 @@ void Pmr171Lights_Tick(void)
     step = (uint8_t)((step + 1u) % LIGHTS_STEPS);
 }
 
+static uint8_t boot_failed;   /* the start-up row found the PA's NTC failed (legacy-temp-2) */
+
+static void lights_setup(uint32_t now)
+{
+    Pmr171Lights_Early();
+    lights_fan_init(&fan);
+    fan_t0 = now;
+    lights_key_init(&key);
+    fan_ms = now - 1000u;
+    ready = 1;
+}
+
+static void lights_fan_poll(uint32_t now)
+{
+    int16_t t;
+    /* off until the first reading (about 0.3 s) in receive; full in TX before it, on a
+     * failed sensor (here or at start-up), or when none comes within LIGHTS_FAN_WAIT_MS (fan-quiet) */
+    const int have = Pmr171Meters_FanTempC(&t);
+    int16_t temp = lights_fan_temp(have, have ? t : 0, Pmr171Meters_PaTempFailed() || boot_failed,
+                                   ts.txrx_mode == TRX_MODE_TX, now - fan_t0);
+    fan_level = lights_fan_step(&fan, temp, pmr171_fan_temp, pmr171_fan_auto != 0);
+}
+
+void Pmr171Lights_StartupFailed(void)
+{
+    /* Before the start-up screen's hold, which stops the main loop (and so Pmr171Lights_Poll)
+     * for up to 6 s: the failed-sensor rule now, and PG12 driven as the tick would at step 0,
+     * in case the audio interrupt (the tick) is not running yet. */
+    const uint32_t now = HAL_GetTick();
+    boot_failed = 1;
+    if (!ready)
+        lights_setup(now);
+    fan_ms = now;
+    lights_fan_poll(now);
+    const uint8_t lv = fan_level;
+    if (lv != LIGHTS_FAN_OFF && lights_on(lights_fan_row(lv), 0))
+        GPIO_SetBits(PMR171_FULL_FAN_PORT, PMR171_FULL_FAN_PIN);
+}
+
 void Pmr171Lights_Poll(void)
 {
     uint32_t now = HAL_GetTick();
-    if (!ready) {
-        Pmr171Lights_Early();
-        lights_fan_init(&fan);
-        fan_t0 = now;
-        lights_key_init(&key);
-        fan_ms = now - 1000u;
-        ready = 1;
-    }
+    if (!ready)
+        lights_setup(now);
     /* The key light: KEY-LED on and the screen awake (UHSDR's blanking is the stock's
      * sleep). The board row takes every model for now: the glue reads no model id. */
     const struct lights_board *b = lights_board(LIGHTS_ANY, LIGHTS_ANY);
@@ -71,11 +104,5 @@ void Pmr171Lights_Poll(void)
     if (now - fan_ms < 1000u)
         return;
     fan_ms = now;
-    int16_t t;
-    /* off until the first reading (about 0.3 s) in receive; full in TX before it, on a
-     * failed sensor, or when none comes within LIGHTS_FAN_WAIT_MS (fan-quiet) */
-    const int have = Pmr171Meters_FanTempC(&t);
-    int16_t temp = lights_fan_temp(have, have ? t : 0, Pmr171Meters_PaTempFailed(),
-                                   ts.txrx_mode == TRX_MODE_TX, now - fan_t0);
-    fan_level = lights_fan_step(&fan, temp, pmr171_fan_temp, pmr171_fan_auto != 0);
+    lights_fan_poll(now);
 }
