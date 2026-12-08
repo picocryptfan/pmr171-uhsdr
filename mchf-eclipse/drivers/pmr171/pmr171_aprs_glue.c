@@ -409,6 +409,7 @@ const char *Pmr171Aprs_PathName(uint8_t i)
 const char *Pmr171Aprs_SymbolName(uint8_t i) { const char *s = bcn_symbol_name(i); return s ? s : "CAR"; }
 
 /* ---- the APRS app: frames heard filed, its screen's reads. Receive only: nothing here sends. ---- */
+#ifndef APRS_GLUE_HOST   /* the host glue test builds the sending only; firmware/aprsapp has its own tests */
 static aa_store_t app;                          /* zeroed at start: an empty store */
 static void my_call(char *out, size_t n)        /* the beacon's source: FT8 STATION's call and the APRS SSID */
 {
@@ -441,3 +442,4 @@ void Pmr171Aprs_Screen(aa_screen_t *v)
     if (bcn_any) { v->beacon_sent = 1; v->beacon_ago = (HAL_GetTick() - bcn_last) / 1000u; }
 #endif
 }
+#endif
