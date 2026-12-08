@@ -17,6 +17,7 @@
 #include "pmr171_full_pins.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_pttpin_glue.h"
 #include "pmr171_pll_glue.h"
 #include "pmr171_bk4819_glue.h"
 #endif
@@ -132,7 +133,18 @@ static void Board_TxRxCntrPin_Init(void)
 static void Board_Dac_Init(void)
 {
 #ifdef PMR171_BOARD
-    // PMR-171: the DAC outputs PA4/PA5 (PA bias) are TX-side: the DAC is never started
+    // PMR-171: the stock's start-up (0x0806cc20, from 0x0806d250): both channels on, 0, 8-bit
+    // right-aligned as it writes them; here 0 is written before each output is on too
+    if (hdac.Instance == NULL)
+    {
+        return; // the receive-only image: DAC1 never set up
+    }
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_8B_R, 0);
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_8B_R, 0);
+    HAL_DAC_Start(&hdac, DAC_CHANNEL_2);
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_8B_R, 0);
+    HAL_DAC_Start(&hdac, DAC_CHANNEL_1);
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_8B_R, 0);
     return;
 #endif
 
@@ -281,6 +293,11 @@ void Board_InitMinimal()
 #ifdef PMR171_FULL_PINS_NEGTEST
     GPIO_ResetBits(GPIOB, GPIO_PIN_13); // the negative test: PB13 low outside the BK4819 driver
     pmr171_negtest_hook();              // and again, in a function reached only through a pointer
+    __HAL_RCC_DAC12_CLK_ENABLE();       // the DAC clock outside the DAC set-up
+    {
+        GPIO_InitTypeDef g = { .Pin = GPIO_PIN_5, .Mode = GPIO_MODE_ANALOG, .Pull = GPIO_NOPULL };
+        HAL_GPIO_Init(GPIOA, &g);       // PA5 (DAC1 out 2) set up outside it
+    }
 #endif
     Pmr171Expander_PanelReset();
 #endif
@@ -742,8 +759,15 @@ void Board_SetPaBiasValue(uint16_t bias)
 #ifdef PMR171_BOARD
     if (hdac.Instance == NULL)
     {
-        return; // DAC1 not set up yet (the TX-drive job starts it): no write through a NULL handle
+        return; // DAC1 not set up (the receive-only image): no write through a NULL handle
     }
+    if (bias != 0)
+    {
+        return; // UHSDR's own bias value isn't ours: step 10's values come from firmware/txswitch
+    }
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_8B_R, 0); // the stock's step 1: both channels 0, 8-bit as it writes them
+    HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_8B_R, 0);
+    return;
 #endif
     // Set DAC Channel 1 DHR12L register
     // DAC_SetChannel2Data(DAC_Align_8b_R,bias);
@@ -817,8 +841,8 @@ void Board_BlueLed(ledstate_t state)
 void Board_EnableTXSignalPath(bool tx_enable)
 {
 #ifdef PMR171_BOARD
-    // PMR-171: no TX switching: PB1 and PA9 are on docs/pin-map.md's TX-side list,
-    // driven only once an SWD read confirms their roles
+    // PMR-171: the TX switching runs in RadioManagement_SwitchTxRx (pmr171_txswitch_glue.h),
+    // the one place tools/check-pmr171-pins.py lets PB1 and PA9 be written
     (void)tx_enable;
     return;
 #endif
@@ -852,8 +876,8 @@ void Board_EnableTXSignalPath(bool tx_enable)
  */
 bool Board_PttDahLinePressed() {
 #ifdef PMR171_BOARD
-    // PMR-171: PE0 is not a key line here, and an unset pin reads 0 (pressed)
-    return false;
+    // PMR-171: the stock's "PTT held": the mic PTT or the straight-key line low (firmware/pttpin)
+    return Pmr171PttPin_Held(PTTPIN_LINE_PTT) || Pmr171PttPin_Held(PTTPIN_LINE_DAH);
 #endif
     return  !HAL_GPIO_ReadPin(PADDLE_DAH_PIO,PADDLE_DAH);
 }
@@ -863,8 +887,8 @@ bool Board_PttDahLinePressed() {
  */
 bool Board_DitLinePressed() {
 #ifdef PMR171_BOARD
-    // PMR-171: PE1 is not a key line here, and an unset pin reads 0 (pressed)
-    return false;
+    // PMR-171: the other paddle (firmware/pttpin)
+    return Pmr171PttPin_Held(PTTPIN_LINE_DIT);
 #endif
     return  !HAL_GPIO_ReadPin(PADDLE_DIT_PIO,PADDLE_DIT);
 }

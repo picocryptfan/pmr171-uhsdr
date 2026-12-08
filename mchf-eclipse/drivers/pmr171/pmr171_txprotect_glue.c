@@ -11,6 +11,7 @@
 #include "pmr171_meters_glue.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "pmr171_txswitch_glue.h"
 #include "txprotect.h"
 #include "cw_gen.h"
 
@@ -53,6 +54,16 @@ int Pmr171TxProtect_KeyUp(void)
     return (int)r;
 }
 
+/* Another check's refusal (txswitch), shown and latched as the protection's own */
+void Pmr171TxProtect_Refused(int reason)
+{
+    req_seen = 1;
+    if (!shown)
+    {
+        pending = (txpr_reason_t)reason;
+    }
+}
+
 void Pmr171TxProtect_SwrResult(float swr)
 {
     swr_last = swr;
@@ -62,9 +73,12 @@ void Pmr171TxProtect_SwrResult(float swr)
 static void Pmr171TxProtect_PaOff(void)
 {
     Board_SetPaBiasValue(0);              // RadioManagement_DisablePaBias (static there); UHSDR drives one DAC channel
-    Board_EnableTXSignalPath(false);      // UHSDR's TX enable (PB1 and PA9 are not driven by this image)
+    Board_EnableTXSignalPath(false);      // UHSDR's TX enable
     (void)expander_set_bit(&pmr171_expanders, 2, 3, 0);
     (void)expander_set_bit(&pmr171_expanders, 2, 4, 0);
+#ifndef PMR171_RX_ONLY
+    Pmr171TxSwitch_PinsLow();             // PB1 and PA9 low, as the stock's trip (0x0806d1a0(0))
+#endif
 }
 
 void Pmr171TxProtect_FaultOff(void)

@@ -31,4 +31,6 @@ const char *Pmr171TxProtect_Tick(uint32_t ms);
 /* The fault handlers' TX-off: PaOff's steps, no tick needed. */
 void Pmr171TxProtect_FaultOff(void);
 
+void Pmr171TxProtect_Refused(int reason);   /* a txpr_reason_t from another check */
+
 #endif

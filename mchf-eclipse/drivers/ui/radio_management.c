@@ -65,6 +65,8 @@
 #include "pmr171_txrefuse_glue.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
+#include "pttpin.h"
+#include "pmr171_txswitch_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_fm_glue.h"
 #include "pmr171_cat_glue.h"
@@ -630,7 +632,14 @@ bool RadioManagement_Tune(bool tune)
     }
 #endif
     bool retval = tune;
-    if(RadioManagement_IsTxDisabled() == false &&  (ts.dmod_mode != DEMOD_SAM))
+    const bool may_tune = RadioManagement_IsTxDisabled() == false &&  (ts.dmod_mode != DEMOD_SAM);
+#ifdef PMR171_BOARD
+    // tx-fix: off ends a TX the carrier keyed whatever TX lock and the mode (txsw_tune_step)
+    const txsw_tune_t step = txsw_tune_step(tune, ts.txrx_mode == TRX_MODE_TX, may_tune);
+#else
+    const int step = may_tune ? (tune ? 1 : 2) : 0;
+#endif
+    if(step != 0)
     {
         if(tune)
         {
@@ -807,12 +816,18 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
         // TX never leaves the TX policy's bound, whatever moved the frequency (a link, the
         // encoder, CAT): the key-up's check is asked again, and a refusal doesn't move and unkeys.
         const txp_result_t txp = Pmr171TxPolicy_Check(dial_freq, ts.dmod_mode);
-        if (txp != TXP_OK)
+        // tx-fix: a move off the key-up's TX switch band (PB1 or PA9 and its drive values), or
+        // where the path or a value is not known, unkeys fully first; the stock's own is not known.
+        const bool off_band = txp == TXP_OK && Pmr171TxSwitch_MoveRefused(dial_freq);
+        if (txp != TXP_OK || off_band)
         {
             ts.ptt_req = false;
 #ifdef PMR171_CAT
             CatDriver_DropPtt(); // a CAT program's key-up ends too; its next PTT on meets the TX check
-            Pmr171Oproto_TxRefused((uint8_t)txp);
+            if (txp != TXP_OK)
+            {
+                Pmr171Oproto_TxRefused((uint8_t)txp);
+            }
 #endif
             if (df.tune_old != 0)
             {
@@ -829,6 +844,10 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
             else
             {
                 ts.tx_stop_req = true;
+            }
+            if (off_band && ts.txrx_mode == TRX_MODE_RX && !is_splitmode())
+            {
+                df.tune_new = dial_freq; // unkeyed at the old frequency: the main loop moves there in RX
             }
             return true;
         }
@@ -1170,6 +1189,9 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
     uint32_t tune_new;
     bool tx_ok = false;
     bool tx_pa_disabled = false;
+#ifdef PMR171_BOARD
+    txsw_op_t txsw_ops[TXSW_MAX_OPS]; // the stock's TX switching steps (firmware/txswitch)
+#endif
 
     // ts.last_tuning = 0;                  // prevents transmitting on wrong frequency during "RX bk phases"
 
@@ -1205,6 +1227,12 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         tune_new = df.tune_new;
     }
 
+#ifdef PMR171_BOARD
+    if (txrx_mode == TRX_MODE_TX)
+    {
+        tune_new = Pmr171Tune_Clamp(tune_new); // tx-fix: every key-up check asks for what ChangeFrequency sets
+    }
+#endif
     if(txrx_mode == TRX_MODE_TX)
     {
         // FIXME: Not very robust code, make sure Validate always returns TUNE_IMPOSSIBLE in case of issues
@@ -1248,6 +1276,12 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         {
             tx_ok = false;
             why = txpr != TXPR_OK ? txr_from_txpr((txpr_reason_t)txpr) : txr_from_txp(txp);
+        }
+        else if ((txpr = Pmr171TxSwitch_KeyUpRefused(tune_new)) != 0) // no TX path known here, or a value this band needs: nothing switches
+        {
+            tx_ok = false;
+            ts.ptt_req = false;
+            why = txr_from_txpr((txpr_reason_t)txpr); // the links get 46 or 45; the protection's strip shows the text
         }
 #ifdef PMR171_CAT
         else if (Pmr171Hop_TxRefuse()) // Hop on: no TX hops yet (PMR171_HOP_TX_REASON in the strip); nothing keys
@@ -1316,9 +1350,16 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             // with ts.tx_disabled on nothing will be transmitted but you can hear the sidetone
             if (tx_pa_disabled == false)
             {
+#ifdef PMR171_BOARD
+                // the stock's steps 4-6 (tuner source code, PB1 or PA9, exp 1 bits 8-10), then the LEDs (step 7)
+                Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_KeyOps(txsw_ops));
+                Board_RedLed(LED_STATE_ON); // TX
+                Board_GreenLed(LED_STATE_OFF);
+#else
                 Board_RedLed(LED_STATE_ON); // TX
                 Board_GreenLed(LED_STATE_OFF);
                 Board_EnableTXSignalPath(true); // switch antenna to output and codec output to QSE mixer
+#endif
             }
         }
 
@@ -1346,6 +1387,10 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             }
 
             Board_EnableTXSignalPath(false); // switch antenna to input and codec output to lineout
+#ifdef PMR171_BOARD
+            // the stock's unkey: DACs 0, PB1 low, PA9 low, exp 2 bits 3 and 4 low, tuner codes 6 then 4
+            Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_UnkeyOps(txsw_ops));
+#endif
             Board_RedLed(LED_STATE_OFF);      // TX led off
             Board_GreenLed(LED_STATE_ON);      // TX led off
             ts.audio_dac_muting_flag = false; // unmute audio output
@@ -1360,6 +1405,9 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             if (txrx_mode_final == TRX_MODE_TX)
             {
                 RadioManagement_SetPaBias();
+#ifdef PMR171_BOARD
+                Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_DriveOps(txsw_ops)); // step 10, after the codec (step 9)
+#endif
                 uint32_t input_mute_time = 0, dac_mute_time = 0, dac_mute_time_mode = 0, input_mute_time_mode = 0; // aka 1.3ms
                 // calculate expire time for audio muting in interrupts, it is 15 interrupts per 10ms
                 dac_mute_time = ts.txrx_switch_audio_muting_timing * 15;
@@ -1809,6 +1857,14 @@ void RadioManagement_HandlePttOnOff()
         	    // If we are in TX
                 if(ts.txrx_mode == TRX_MODE_TX)
                 {
+#ifdef PMR171_BOARD
+                    // the stock's release: 3 ticks of our clock (10 ms each) after the release
+                    if (pttpin_release(&ptt_break_timer, Board_PttDahLinePressed(), ptt_clock) || ts.tx_stop_req == true)
+                    {
+                        RadioManagement_SwitchTxRx(TRX_MODE_RX,false);
+                        ptt_break_timer = PTT_BREAK_IDLE;
+                    }
+#else
                     // ... the PTT line is released ...
                     if(Board_PttDahLinePressed() == false)
                     {
@@ -1831,6 +1887,7 @@ void RadioManagement_HandlePttOnOff()
                         // ... stop the timer
                         ptt_break_timer = PTT_BREAK_IDLE;
                     }
+#endif
                 }
                 // if we are here a stop request has been processed completely
                 ts.tx_stop_req = false;
