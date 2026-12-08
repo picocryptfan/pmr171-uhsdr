@@ -282,11 +282,13 @@ const LcdLayout LcdLayouts[LcdLayoutsCount]=
 
 				.BOTTOM_BAR={.x=0,.y=228, .h=16, .w=62},
 
+#ifndef PMR171_BOARD
 				.MENUSIZE=7,
 				.MENU_IND = { 60, 128},
 				.MENU_CHANGE_X=244,
 				.MENU_CURSOR_X=311,
 				.MENU_TEXT_SIZE_MAX=34,
+#endif
 
 #ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 				.touchaction_list=R320240__touch_regions
@@ -358,11 +360,13 @@ const LcdLayout LcdLayouts[LcdLayoutsCount]=
 #else
 				.BOTTOM_BAR={.x=32,.y=308, .h=16, .w=74},
 #endif
+#ifndef PMR171_BOARD
 				.MENUSIZE=14,
 				.MENU_IND = { 80, 110 },
 				.MENU_CHANGE_X=280,
 				.MENU_CURSOR_X=360,
 				.MENU_TEXT_SIZE_MAX=40,
+#endif
 
 #ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 				.touchaction_list=R480320_touch_regions
@@ -433,11 +437,13 @@ const LcdLayout LcdLayouts[LcdLayoutsCount]=
 #else
 				.BOTTOM_BAR={.x=32,.y=308, .h=16, .w=74},
 #endif
+#ifndef PMR171_BOARD
 				.MENUSIZE=14,
 				.MENU_IND = { 80, 110 },
 				.MENU_CHANGE_X=280,
 				.MENU_CURSOR_X=360,
 				.MENU_TEXT_SIZE_MAX=40,
+#endif
 
 #ifndef PMR171_BOARD // legacy-guard: no touchscreen on the PMR-171 (K4)
 				.touchaction_list=R480320_touch_regions

@@ -290,17 +290,17 @@ static void glue_rx_ctl(rxp_ctl_t c, int32_t f)
         pmr171_ab = (uint8_t)f;
         Pmr171Pll_SetGain((uint8_t)rxp_clamp(rx_row(), RXP_RFG, pmr171_ab, pmr171_rfg));
         break;
-    case RXP_IFG:  /* ui_menu's AGC threshold: set, then AudioDriver_AgcWdsp_Set */
+    case RXP_IFG:  /* UHSDR's AGC threshold: set, then AudioDriver_AgcWdsp_Set */
         agc_wdsp_conf.thresh = (int)f;
         AudioDriver_AgcWdsp_Set();
         break;
-    case RXP_AGC:  /* ui_menu's AGC mode: switch_mode, so AGC_prep really switches */
+    case RXP_AGC:  /* UHSDR's AGC mode: switch_mode, so AGC_prep really switches */
         agc_wdsp_conf.mode = (uint8_t)f;
         agc_wdsp_conf.switch_mode = 1;
         AudioDriver_AgcWdsp_Set();
         break;
     case RXP_SQL:  ts.fm_sql_threshold = (uint8_t)f; break;
-    case RXP_NR:   /* ui_menu's NR strength: the alpha only, while NR is on */
+    case RXP_NR:   /* UHSDR's NR strength: the alpha only, while NR is on */
         ts.dsp.nr_strength = (uint8_t)f;
         if (ts.dsp.active & DSP_NR_ENABLE)
             nr_params.alpha = 0.799 + ((float32_t)ts.dsp.nr_strength / 1000.0);
@@ -336,7 +336,7 @@ static int32_t cw_key_mode(void)
 static uint8_t pmr171_cw33 = 1;   /* 0x33's value, 1-2: RAM only, field untraced */
 
 /* A CW panel control's value (firmware/rxpanel/cwpanel, already in its range) on
- * UHSDR's field, applied as ui_menu applies it. */
+ * UHSDR's field, applied as UHSDR applied it. */
 static void glue_cw_ctl(cwp_ctl_t c, int32_t f)
 {
     const bool cw = ts.dmod_mode == DEMOD_CW;
@@ -391,7 +391,7 @@ static uint32_t cal_band(void)
 }
 
 /* Id 1 is the per-band TX power table: UHSDR's power factor for the band and
- * the current level's table, as UiDriverMenuBandPowerAdjust reads it. */
+ * the current level's table, as UHSDR's power menu read it. */
 static int32_t glue_cal_get(uint8_t id)
 {
     if (id == 1)

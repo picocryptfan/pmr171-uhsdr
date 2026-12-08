@@ -2158,10 +2158,6 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         }
         home();
         return false;
-    case UA_A_UHSDR_MENU:
-        home();
-        UiDriver_Pmr171Action(P171_UA_MENU);
-        return false;
     case UA_A_ALLOW: case UA_A_REFUSE:
 #if defined(PMR171_CAT)
         if (Pmr171Oproto_PanelKey(o.act == UA_A_ALLOW) == 0)

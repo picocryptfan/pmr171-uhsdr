@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * The menu over the open protocol (docs/protocol.md §3, MENU_READ to SET_VALUE): UHSDR's
- * own menu tree, walked by firmware/menuwalk; each value read and changed through the
- * item's own handler, as the encoder changes it, and saved as the menu saves. */
+ * The menu over the open protocol (docs/protocol.md §3, MENU_READ to SET_VALUE): the Settings
+ * table's groups and rows, walked by firmware/menuwalk; each value read and set through the row's
+ * own get and set, as the Settings page does (menu-out: UHSDR's menu is out of the image). */
 #ifndef PMR171_MENU_GLUE_H
 #define PMR171_MENU_GLUE_H
 #include <stdint.h>
 struct oproto_msg;
 
 /* false: no room now, stop (the client asks again from MENU_END's next) */
-/* Ints, not bool: ui_menu.c includes this, and UHSDR's bool differs from <stdbool.h>'s. */
+/* Ints, not bool: UHSDR's bool differs from <stdbool.h>'s. */
 typedef int (*Pmr171MenuSend)(const struct oproto_msg *m, int seq);
 
 uint16_t Pmr171Menu_Read(uint16_t first, uint16_t count, int seq, Pmr171MenuSend send);   /* MENU_ITEMs; the next position */
@@ -23,9 +23,6 @@ void Pmr171Menu_PassBegin(int tx_busy);
 void Pmr171Menu_PushPoll(Pmr171MenuSend send);   /* a few items a pass: SETTING with bit 1 when one changed */
 void Pmr171Menu_PushReset(void);
 
-/* For ui_menu.c's step helpers and UiMenu_DisplayValue. */
-void Pmr171Menu_Probe(int32_t value, int32_t lo, int32_t hi);
-int  Pmr171Menu_Quiet(void);
 /* The mode panels' UHSDR rows (uikeys UK_SRC_MENU, ctl a uk_menu_item): the value, a change
  * made one encoder step at a time through the item's own handler (none while transmitting),
  * and the menu's own text for it. */

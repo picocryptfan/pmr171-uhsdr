@@ -211,6 +211,10 @@ INC_DIRS = $(foreach d, $(SUBDIRS) $(HAL_SUBDIRS), -I$(ROOTLOC)/$d)
 
 # the noise blanker (UHSDR's LPC one) with its pulse count: every board, as audio_nr.c calls it
 SRC += drivers/pmr171/pmr171_nb.c
+# menu-out: UHSDR's menu is out of the PMR-171 image; every setting is a row of the Settings table
+ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
+  SRC := $(filter-out drivers/ui/menu/ui_menu.c drivers/ui/menu/ui_menu_internal.c drivers/ui/menu/ui_menu_structure.c,$(SRC))
+endif
 
 # PMR-171 CAT protocol (CONFIGFLAGS += -DPMR171_CAT): replaces the FT-817
 # emulation with the PMR-171 CAT and channel modules, compiled in place from
