@@ -701,7 +701,11 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_APPS:        Pmr171UiApps_Open(); break;   /* the apps grid (pmr171_uiapps_glue.c) */
     case UK_A_MODE_LIST:   list_drawn = -1; draw_list(); break;   /* MODE: the Modes list */
     case UK_A_SET_MODE:    /* the mode list's pick, set up as a press's */
-        if (!Pmr171ModeKey_Set((unsigned)o.arg)) st.msg = "No mode change while sending";
+    {
+        const int r = Pmr171ModeKey_Set((unsigned)o.arg);
+        if (!r) st.msg = "No mode change while sending";
+        else if (r == 2) st.msg = UK_MSG_NODIAL;   /* decoders-mode: stays put, says so */
+    }
         break;
     case UK_A_NEXT_FILTER: UiDriver_Pmr171Action(P171_UA_FILTER); break;
     case UK_A_SWAP_AB:     UiDriver_Pmr171Action(P171_UA_SWAP); break;
