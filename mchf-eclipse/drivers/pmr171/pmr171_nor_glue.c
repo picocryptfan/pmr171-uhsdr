@@ -15,17 +15,50 @@
 extern SPI_HandleTypeDef hspi2;
 void UiLcdHy28_Pmr171_SpiIdle(void);
 void UiLcdHy28_Pmr171_SpiForBk4819(void);
+void UiLcdHy28_Pmr171_PanelRelease(void);
 
 volatile pmr171_nor_t pmr171_nor;
 static norflash_info_t nor_info;
 
 #define NOR_PROBE_TRIES 50u
 
-static int Pmr171Nor_BusFree(void)
+static int Pmr171Nor_Fail(int code)
 {
-    return __get_IPSR() == 0
-        && hspi2.State == HAL_SPI_STATE_READY
-        && (PMR171_FULL_LCD_CS_PORT->IDR & PMR171_FULL_LCD_CS_PIN) != 0;
+    volatile pmr171_nor_t *n = &pmr171_nor;
+    n->fail = code;
+    n->fails++;
+    n->spi_state = hspi2.State;
+    n->spi_err = hspi2.ErrorCode;
+    n->spi_cfg1 = SPI2->CFG1;
+    n->spi_cfg2 = SPI2->CFG2;
+    n->spi_sr = SPI2->SR;
+    n->pins = (GPIOG->MODER >> 6 & 3u) | (GPIOI->MODER >> 4 & 3u) << 2 | (GPIOI->AFR[0] >> 8 & 0xFu) << 4
+              | ((PMR171_FULL_LCD_CS_PORT->IDR & PMR171_FULL_LCD_CS_PIN) != 0) << 8
+              | ((PMR171_FULL_FLASH_SEL_PORT->IDR & PMR171_FULL_FLASH_SEL_PIN) != 0) << 9
+              | (__get_IPSR() & 0x1FFu) << 16;
+    return code;
+}
+
+/* nor-flash-2: the display leaves PD7 low after a pixel write until its next command
+ * (UiLcdHy28_CloseBulkWrite does nothing for SPI; upstream's touch-panel read closed it each
+ * pass, which the PMR-171 has no use for), so the check alone failed on every probe. The
+ * open write is closed first, as that touch-panel read did, then the select is checked. */
+static int Pmr171Nor_BusCheck(void)
+{
+    if (__get_IPSR() != 0)
+    {
+        return PMR171_NOR_F_IRQ;
+    }
+    if (hspi2.State != HAL_SPI_STATE_READY)
+    {
+        return PMR171_NOR_F_STATE;
+    }
+    UiLcdHy28_Pmr171_PanelRelease();
+    if ((PMR171_FULL_LCD_CS_PORT->IDR & PMR171_FULL_LCD_CS_PIN) == 0)
+    {
+        return PMR171_NOR_F_PANEL;
+    }
+    return 0;
 }
 
 int __attribute__((noinline)) Pmr171Nor_Xfer(void *ctx, const uint8_t *tx, unsigned ntx, uint8_t *rx, unsigned nrx)
@@ -35,28 +68,28 @@ int __attribute__((noinline)) Pmr171Nor_Xfer(void *ctx, const uint8_t *tx, unsig
     {
         return -1;
     }
-    if (!Pmr171Nor_BusFree())
+    int rc = Pmr171Nor_BusCheck();
+    if (rc != 0)
     {
-        return -2;
+        return Pmr171Nor_Fail(rc);
     }
     UiLcdHy28_Pmr171_SpiIdle();
     UiLcdHy28_Pmr171_SpiForBk4819();
-    int rc = 0;
     GPIO_ResetBits(PMR171_FULL_FLASH_SEL_PORT, PMR171_FULL_FLASH_SEL_PIN);
     if (HAL_SPI_Transmit(&hspi2, (uint8_t *)tx, ntx, 2) != HAL_OK)
     {
-        rc = -2;
+        rc = PMR171_NOR_F_TX;
     }
     else if (nrx)
     {
         memset(rx, 0xFF, nrx);   /* clocked out during the data phase, which the chip ignores */
         if (HAL_SPI_TransmitReceive(&hspi2, rx, rx, nrx, 5) != HAL_OK)
         {
-            rc = -2;
+            rc = PMR171_NOR_F_TXRX;
         }
     }
     GPIO_SetBits(PMR171_FULL_FLASH_SEL_PORT, PMR171_FULL_FLASH_SEL_PIN);
-    return rc;
+    return rc ? Pmr171Nor_Fail(rc) : 0;
 }
 
 static const norflash_bus_t nor_bus = { Pmr171Nor_Xfer, NULL };

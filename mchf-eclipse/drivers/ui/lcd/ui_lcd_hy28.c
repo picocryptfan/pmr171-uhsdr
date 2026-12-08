@@ -1630,6 +1630,19 @@ static void UiLcdHy28_OpenBulkWrite(ushort x, ushort width, ushort y, ushort hei
     UiLcdHy28_WriteRAM_Prepare();
 }
 
+#ifdef PMR171_BOARD
+/* nor-flash-2: another SPI2 user (the NOR glue, main loop only) closes a pixel write left
+ * open, waiting out its run and raising PD7, as upstream's touch-panel read did each pass.
+ * A band being drawn stays open (UiLcdHy28_FinishWaitBulkWrite returns), and PD7 low. */
+void UiLcdHy28_Pmr171_PanelRelease(void)
+{
+    if (UiLcdHy28_SpiDisplayUsed())
+    {
+        UiLcdHy28_FinishWaitBulkWrite();
+    }
+}
+#endif
+
 static void UiLcdHy28_CloseBulkWrite()
 {
 #ifdef USE_GFX_RA8875

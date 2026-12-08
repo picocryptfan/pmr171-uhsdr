@@ -24,7 +24,26 @@ typedef struct {
     uint32_t done_len;     /* 40: bytes in buf */
     uint32_t probes;       /* 44: probe attempts (a busy bus retries) */
     uint8_t buf[PMR171_NOR_BUF];   /* 48 */
+    /* 4144 (nor-flash-2): the last failed transfer, as it found SPI2, so one read tells the
+     * paths apart. fail: PMR171_NOR_F_*; pins: PG3 mode (bits 0-1), PI2 mode (2-3), PI2's
+     * alternate function (4-7), PD7 level (8), PG3 level (9), IPSR (16-24). */
+    int32_t fail;          /* 4144 */
+    uint32_t fails;        /* 4148: failed transfers */
+    uint32_t spi_state;    /* 4152: hspi2.State */
+    uint32_t spi_err;      /* 4156: hspi2.ErrorCode */
+    uint32_t spi_cfg1;     /* 4160 */
+    uint32_t spi_cfg2;     /* 4164 */
+    uint32_t pins;         /* 4168 */
+    uint32_t spi_sr;       /* 4172 */
 } pmr171_nor_t;
+
+/* Pmr171Nor_Xfer's failures, each its own code (norflash_cmd reports any of them as
+ * NORFLASH_E_BUS, so the code is kept in pmr171_nor.fail) */
+#define PMR171_NOR_F_IRQ      (-21)   /* called from an interrupt */
+#define PMR171_NOR_F_STATE    (-22)   /* hspi2.State not READY */
+#define PMR171_NOR_F_PANEL    (-23)   /* the display's select PD7 still low */
+#define PMR171_NOR_F_TX       (-24)   /* HAL_SPI_Transmit failed (the command) */
+#define PMR171_NOR_F_TXRX     (-25)   /* HAL_SPI_TransmitReceive failed (the reply) */
 
 extern volatile pmr171_nor_t pmr171_nor;
 
