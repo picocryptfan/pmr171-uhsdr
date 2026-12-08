@@ -1117,6 +1117,11 @@ static void set_rows(void)
         for (unsigned g = sg_top; g < sg_top + SG_SHOWN; g++) sg_row(g);
 }
 
+#ifdef PMR171_PANELSIM
+/* menu-out-fix-3: the selected row's label on a SET page, or NULL on the group list (the panel simulator's scene check) */
+const char *Pmr171UiApps_SetSelLabel(void) { return set_page() && s.row < sp_n ? st_table[sp_idx[s.row]].label : NULL; }
+#endif
+
 /* the help font's width of n bytes from t, for um_wrap */
 static int help_w(const char *t, size_t n, void *ctx)
 {
