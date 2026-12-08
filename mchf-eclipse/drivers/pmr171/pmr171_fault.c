@@ -59,6 +59,7 @@ static uint32_t count_get(void)
 /* store-v2-fix 1: FAULT_WORDS[4] marks the store's boot code running; [5] and [6] count the
  * faults that hit inside it before the boot was done (valid with the count's magic in [0]) */
 #define STORE_MARK 0x53544F52u
+#define STORE_MARK_LATE 0x5354524Cu   /* store-v2-fix-5: set after the boot got through, never counted */
 static uint32_t store_get(void)
 {
     const uint32_t m = guarded_read(&FAULT_WORDS[0]), n = guarded_read(&FAULT_WORDS[5]), c = guarded_read(&FAULT_WORDS[6]);
@@ -107,7 +108,20 @@ static void wdg_set(uint32_t pr)
 void Pmr171Fault_WdgBoot(void)
 {
     WDG_KICK();                           /* what is left of the fault path's timeout, if it runs */
-    FAULT_WORDS[4] = 0u;                  /* store-v2-fix-3 2: a mark left by a watchdog reset in the store is not this boot's */
+    /* store-v2-fix-5 5: a boot's mark still set at a watchdog reset is a hang in the store (or the fault
+     * path stopped before its count): counted as a store fault. The fault path clears the mark before
+     * its own count, so nothing is counted twice. The reset flags are then removed (RMVF, the one
+     * writable bit), so an older reset's flag can't count a later mark. */
+    const bool hang = (RCC->RSR & RCC_RSR_IWDG1RSTF) != 0u && guarded_read(&FAULT_WORDS[4]) == STORE_MARK;
+    RCC->RSR = RCC_RSR_RMVF;
+    RCC->RSR = 0u;
+    FAULT_WORDS[4] = 0u;                  /* store-v2-fix-3 2: the mark is not this boot's */
+    if (hang)
+    {
+        const uint32_t sn = store_get();
+        count_set(count_get());           /* the magic store_get needs, the count as it reads */
+        store_set(sn < FAULT_MAX ? sn + 1u : sn);
+    }
     if (guarded_read(&FAULT_WORDS[3]) == WDG_MAGIC)
     {
         wdg_set(WDG_LONG);                /* the fault path started it: about 32 s from here */
@@ -155,7 +169,11 @@ void Pmr171Fault_Reset(void)
     wdg_set(WDG_LONG);                    /* TX is off: time for the bootloader and the boot */
 #endif
     const uint32_t n = count_get(), sn = store_get();
-    const bool in_store = guarded_read(&FAULT_WORDS[4]) == STORE_MARK;
+    /* store-v2-fix-5 3: the store's own code runs in thread mode; a fault in an interrupt (stacked
+     * xPSR's exception number not 0) is not the store's. No frame read: not known, counted as before. */
+    const uint32_t xpsr = frame_word(fault_frame, 7);
+    const bool thread = xpsr == 0xFFFFFFFFu || (xpsr & 0x1FFu) == 0u;
+    const bool in_store = thread && guarded_read(&FAULT_WORDS[4]) == STORE_MARK;
     FAULT_WORDS[4] = 0u;
     store_set(!boot_done && in_store ? (sn < FAULT_MAX ? sn + 1u : sn) : sn);
     count_set(!boot_done ? (n < FAULT_MAX ? n + 1u : n) : n >= PMR171_FAULTS_CLOSE ? n : 0u);
@@ -183,7 +201,7 @@ void Pmr171Fault_StoreClear(void)
 }
 void Pmr171Fault_StoreBegin(void)
 {
-    FAULT_WORDS[4] = STORE_MARK;
+    FAULT_WORDS[4] = boot_done ? STORE_MARK_LATE : STORE_MARK;
     __DSB();
 }
 void Pmr171Fault_StoreEnd(void)
