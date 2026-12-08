@@ -241,7 +241,7 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_crypt_glue.c $(PMR171_FW)/keyslot/keyslot.c $(PMR171_FW)/keyslot/keymsg.c $(PMR171_FW)/crypt/crypt.c $(PMR171_FW)/third_party/monocypher/src/monocypher.c $(PMR171_FW)/third_party/monocypher/src/optional/monocypher-ed25519.c   # the key slots, KEY_* (crypt cap bit 19), over Monocypher
     INC_DIRS += -I$(PMR171_FW)/keyslot -I$(PMR171_FW)/crypt -I$(PMR171_FW)/third_party/monocypher/src -I$(PMR171_FW)/third_party/monocypher/src/optional
     SRC += $(PMR171_FW)/cryptdata/cryptdata.c $(PMR171_FW)/cryptlink/cryptlink.c $(PMR171_FW)/rng/rng.c $(PMR171_FW)/hop/hop.c $(PMR171_FW)/hop/hopsync.c $(PMR171_FW)/hop/hoprun.c   # sealed data on the packet paths (crypt-glue)
-    INC_DIRS += -I$(PMR171_FW)/cryptdata -I$(PMR171_FW)/cryptlink -I$(PMR171_FW)/rng -I$(PMR171_FW)/hop
+    INC_DIRS += -I$(PMR171_FW)/cryptdata -I$(PMR171_FW)/cryptlink -I$(PMR171_FW)/rng -I$(PMR171_FW)/hop -I$(PMR171_FW)/aprsapp
     SRC += drivers/pmr171/pmr171_fwprog.c drivers/pmr171/fwprog/fwprog_blob.S   # the serial update's writer, carried in sectors 8-9, and its handoff (fwprog)
     INC_DIRS += -I$(PMR171_FW)/fwwriter
     SRC += drivers/pmr171/pmr171_oproto_glue.c $(PMR171_FW)/oproto/oproto.c $(PMR171_FW)/rtsrule/rtsrule.c $(PMR171_FW)/opctl/opctl.c $(PMR171_FW)/packet/kiss.c $(PMR171_FW)/packet/kissport.c   # the open protocol on USB; KISS beside it
@@ -291,7 +291,7 @@ $(JS8_TAB): $(PMR171_FW)/../tools/js8/gen_tables.py
 	python3 -I $< $(PMR171_FW)/third_party/js8call $@ --words 10800
     SRC += drivers/pmr171/pmr171_dec_glue.c $(PMR171_FW)/decrx/decrx.c $(PMR171_FW)/fsk/fsk.c $(PMR171_FW)/navtex/navtex.c $(PMR171_FW)/dsc/dsc.c $(PMR171_FW)/hell/hell.c $(PMR171_FW)/sstv/sstv.c $(PMR171_FW)/sstv/sstv_rx.c $(PMR171_FW)/wefax/wefax_rx.c $(PMR171_FW)/packet/afsk.c $(PMR171_FW)/packet/ax25.c   # NavTex, DSC, Feld Hell, APRS receive
     INC_DIRS += -iquote $(PMR171_FW)/fsk   # our fsk.h ahead of FreeDV's (drivers/freedv/fsk.h, found there first by its own files)
-    SRC += drivers/pmr171/pmr171_aprs_glue.c $(PMR171_FW)/packet/beacon.c $(PMR171_FW)/packet/aprs.c   # APRS sending: beacons and link frames on FM
+    SRC += drivers/pmr171/pmr171_aprs_glue.c $(PMR171_FW)/packet/beacon.c $(PMR171_FW)/packet/aprs.c $(PMR171_FW)/aprsapp/aprsapp.c $(PMR171_FW)/aprsapp/aprsapp_rx.c   # APRS sending: beacons and link frames on FM; the APRS app's lists (receive)
     INC_DIRS += -I$(PMR171_FW)/decrx -I$(PMR171_FW)/fsk -I$(PMR171_FW)/navtex -I$(PMR171_FW)/dsc -I$(PMR171_FW)/hell -I$(PMR171_FW)/packet -I$(PMR171_FW)/sstv -I$(PMR171_FW)/wefax
     INC_DIRS += -I$(PMR171_FW)/menuwalk -I$(PMR171_FW)/oproto -I$(PMR171_FW)/rtsrule -I$(PMR171_FW)/opctl -I$(PMR171_FW)/chanstore -I$(PMR171_FW)/calib -I$(PMR171_FW)/memmap -I$(PMR171_FW)/chanui -I$(PMR171_FW)/chansets -I$(PMR171_FW)/scan
   endif

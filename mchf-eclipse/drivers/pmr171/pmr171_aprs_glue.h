@@ -39,4 +39,8 @@ void Pmr171Aprs_KissAccess(const struct kiss_settings *s);
 void Pmr171Aprs_KissClosed(int port);
 const char *Pmr171Aprs_PathName(uint8_t i);
 const char *Pmr171Aprs_SymbolName(uint8_t i);
+/* The APRS app (receive only): a frame heard (its FCS cut) filed in the app's store; what its screen reads */
+void Pmr171Aprs_FrameRx(const uint8_t *f, uint16_t n);
+struct aa_screen;
+void Pmr171Aprs_Screen(struct aa_screen *v);
 #endif

@@ -23,6 +23,7 @@
 #include "arena.h"
 #include "sstv.h"
 #include "wefax.h"
+#include "pmr171_aprs_glue.h"   /* the APRS app: frames heard */
 #ifndef PMR171_RX_ONLY
 #include "audio_driver.h"
 #include "pmr171_crypt_clear.h"
@@ -332,6 +333,7 @@ static void push_rec(void)
             Pmr171Hop_FrameRx(r->b + 2, (uint16_t)(r->len - 2u));   /* a sync burst on the rendezvous channel (receive only) */
             opass = Pmr171Crypt_Open(r->b + 2, (uint16_t)(r->len - 2u), ob, sizeof ob, &obn);
             opened = r;
+            if (opass) Pmr171Aprs_FrameRx(ob, obn);   /* the APRS app's lists, once a frame */
         }
         if (!opass) {                       /* dropped: sealed only, not for us, a bad tag, a replay */
             decrx_pop(&D);
