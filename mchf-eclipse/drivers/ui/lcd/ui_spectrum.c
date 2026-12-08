@@ -114,7 +114,6 @@ void UiSpectrum_ResetSpectrum()
 		break;
 	}
 }
-#ifndef PMR171_SCOPE_NEW
 uint16_t UiSprectrum_CheckNewGraticulePos(uint16_t new_y)
 {
 	if((new_y<sd.Slayout->draw.y))
@@ -131,7 +130,6 @@ uint16_t UiSprectrum_CheckNewGraticulePos(uint16_t new_y)
 	}
 	return new_y;
 }
-#endif
 
 const pos_spectrum_display_t pos_spectrum_set[] =
 {
