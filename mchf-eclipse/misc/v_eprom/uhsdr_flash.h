@@ -79,7 +79,10 @@ uint16_t Flash_UpdateVariable(uint16_t addr, uint16_t value);
 /* the channel store's writers, sectors 12-13 only: 0 ok, -1 refused or failed */
 int Pmr171Flash_ChanProgram(uint32_t addr, const uint32_t* words);   /* one 32-byte flash word */
 int Pmr171Flash_ChanErase(uint32_t sector);
-uint32_t Pmr171Flash_FreeSlots(void);   /* pf2-fix: free variable slots in the settings page; 0 no valid page */
+uint32_t Pmr171Flash_FreeSlots(void);   /* settings a save may write now: 0 no store or read only */
+/* store-v2: the old settings page (sectors 10-11), read only, for the migration */
+int Pmr171Flash_V1Setting(uint16_t id, uint16_t* value);   /* 1 found */
+int Pmr171Flash_V1Key(uint8_t slot, uint8_t rec[48]);       /* 1 present, 0 empty, -1 none */
 int Pmr171Flash_ChanReadable(uint32_t addr);   /* 1: the flash word reads without a bus fault or double ECC error */
 int Pmr171Flash_Readable(uint32_t addr, uint32_t len);   /* 1: every flash word in sectors 10-14 reads; read only */
 /* Key slots 0-3, a 48-byte record each (firmware/keyslot): Get 1 present, 0 empty,

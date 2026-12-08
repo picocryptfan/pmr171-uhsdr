@@ -28,5 +28,12 @@ int Pmr171Chan_FirstStart(void);
 void Pmr171Chan_FirstSets(void);
 /* The menu's "Load Channel Sets", asked first: the region's sets replace their blocks. 1 done, 0 not. */
 int Pmr171Chan_LoadSets(void);
+/* store-v2: the combined store's settings and key slots, for uhsdr_flash.c */
+int Pmr171Store_Open(void);                                  /* 0 the store is up (migrated) */
+int Pmr171Store_SetGet(uint16_t id, uint16_t *value);        /* 1 found */
+int Pmr171Store_SetPut(uint16_t id, uint16_t value);         /* 0 ok */
+int Pmr171Store_KeyGet(uint8_t slot, uint8_t rec[48]);       /* 1 present, 0 empty, -1 none */
+int Pmr171Store_KeyPut(uint8_t slot, const uint8_t rec[48]); /* rec NULL or rec[0] 0 clears; 0 ok */
+uint32_t Pmr171Store_SetRoom(void);                          /* 0: no store or read only */
 
 #endif

@@ -16,6 +16,7 @@
 #include "pmr171_chan_glue.h"
 #include "channel_manager.h"
 #include "chanstore.h"
+#include "chs2.h"
 #include "chanimport.h"
 #include "calib.h"
 #include "cat_proto.h"
@@ -30,7 +31,7 @@ _Static_assert(sizeof(chan_record_t) == 116, "the stock record is the store's re
 
 _Static_assert(CHAN_EXT_SIZE == CHANSTORE_EXT_SIZE, "channel_manager's ext is the store's");
 
-static struct chanstore cs;
+static struct chs2 cs;          /* store-v2: channels, settings and keys in one store */
 static bool cs_open;
 static bool cs_closed;            /* three faults in a row at boot: not opened */
 static bool first_start;          /* no store of ours at this boot: the channel sets go in */
@@ -93,10 +94,16 @@ static bool import_stock(void)
         return false;
     const rfp_tune_limits_t t = Pmr171Tune_Limits();
     struct chanimport im = { blk, CALIB_STORE_SIZE, t.lo_hz, t.hi_hz, CAT_M_DMR, 0 };
-    const bool ok = chanstore_rebuild(&cs, chanimport_src, &im, true) == CHS_OK;
+    const bool ok = chs2_rebuild(&cs, chanimport_src, &im, true) == CHS_OK;
     import_skipped = im.skipped;
     return ok;
 }
+
+/* store-v2: the migration's sources, read only (uhsdr_flash.c, sectors 10-11) */
+static bool v1_setting(void *c, uint16_t id, uint16_t *v) { (void)c; return Pmr171Flash_V1Setting(id, v) == 1; }
+static int v1_key(void *c, uint8_t slot, uint8_t rec[48]) { (void)c; return Pmr171Flash_V1Key(slot, rec); }
+static struct chanimport mig_im;
+static struct chs2_v1 mig_src = { NULL, v1_setting, v1_key, NULL, &mig_im };
 
 void Pmr171Chan_Init(void)
 {
@@ -107,17 +114,24 @@ void Pmr171Chan_Init(void)
         note = "CH STORE CLOSED";
         return;
     }
-    cs_open = chanstore_open(&cs, &flash_ops, CHANSTORE_SECTOR_A, CHANSTORE_SECTOR_B,
+    cs_open = chs2_open(&cs, &flash_ops, CHANSTORE_SECTOR_A, CHANSTORE_SECTOR_B,
                              CHANSTORE_MODEL_PMR171) == CHS_OK;
     if (!cs_open)
         return;
-    if (chanstore_readonly(&cs))
+    if (chs2_readonly(&cs))
         note = "CH STORE READ ONLY";             /* another layout: kept, saves refused */
-    if (chanstore_import_ok(&cs)) {              /* only when neither sector holds our magic */
-        first_start = true;
-        (void)import_stock();
+    if (chs2_needs_migration(&cs)) {             /* once: the settings page, its keys and CHS1 (or the stock's channels) move in */
+        first_start = chs2_import_ok(&cs);        /* only when neither sector holds our magic */
+        if (first_start && import_ready()) {
+            const rfp_tune_limits_t t = Pmr171Tune_Limits();
+            mig_im = (struct chanimport){ (const uint8_t *)CALIB_STORE_ADDR, CALIB_STORE_SIZE, t.lo_hz, t.hi_hz, CAT_M_DMR, 0 };
+            mig_src.chan = chanimport_src;
+        }
+        if (chs2_migrate(&cs, &mig_src, true) != CHS_OK)
+            note = "STORE NOT MOVED";            /* the old stores stay whole: tried again at the next boot */
+        import_skipped = mig_im.skipped;
     }
-    (void)chanstore_service(&cs, may_erase());   /* boot: an erase left from the last session */
+    (void)chs2_service(&cs, may_erase());   /* boot: an erase left from the last session */
 }
 
 int Pmr171Chan_ImportStock(void)
@@ -135,7 +149,7 @@ static void c_load(uint16_t idx, chan_record_t *r)
             *r = waiting[i].rec;
             return;
         }
-    const uint8_t *p = cs_open ? chanstore_get(&cs, idx) : NULL;
+    const uint8_t *p = cs_open ? chs2_get(&cs, idx) : NULL;
     if (p)
         memcpy(r, p, sizeof *r);
 }
@@ -161,7 +175,7 @@ static int c_store(uint16_t idx, const chan_record_t *r)
         return refused();
     if (n_waiting)
         return wait_save(idx, r);
-    const int e = chanstore_put(&cs, idx, (const uint8_t *)r, may_erase());
+    const int e = chs2_put(&cs, idx, (const uint8_t *)r, may_erase());
     if (e == CHS_BUSY)
         return wait_save(idx, r);
     return e == CHS_OK ? 0 : refused();
@@ -169,7 +183,7 @@ static int c_store(uint16_t idx, const chan_record_t *r)
 
 static bool c_load_ext(uint16_t idx, uint8_t ext[CHAN_EXT_SIZE])
 {
-    const uint8_t *p = cs_open ? chanstore_get_ext(&cs, idx) : NULL;
+    const uint8_t *p = cs_open ? chs2_get_ext(&cs, idx) : NULL;
     if (p)
         memcpy(ext, p, CHAN_EXT_SIZE);
     return p != NULL;
@@ -180,13 +194,13 @@ static int c_store_ext(uint16_t idx, const uint8_t ext[CHAN_EXT_SIZE])
 {
     if (!cs_open)
         return refused();
-    return chanstore_put_ext(&cs, idx, ext, may_erase()) == CHS_OK ? 0 : refused();
+    return chs2_put_ext(&cs, idx, ext, may_erase()) == CHS_OK ? 0 : refused();
 }
 
 static void flush(bool erase_ok)
 {
     while (n_waiting) {
-        const int e = chanstore_put(&cs, waiting[0].idx, (const uint8_t *)&waiting[0].rec, erase_ok);
+        const int e = chs2_put(&cs, waiting[0].idx, (const uint8_t *)&waiting[0].rec, erase_ok);
         if (e == CHS_BUSY)
             return;
         if (e != CHS_OK)
@@ -210,7 +224,7 @@ void Pmr171Chan_Poll(void)
     if (cs_open && n_waiting && may_erase())
         flush(true);
     if (cs_open)
-        pmr171_chan_erase_stuck = chanstore_erase_stuck(&cs);
+        pmr171_chan_erase_stuck = chs2_erase_stuck(&cs);
 }
 
 void Pmr171Chan_PowerOff(void)
@@ -218,7 +232,7 @@ void Pmr171Chan_PowerOff(void)
     if (!cs_open)
         return;
     flush(true);
-    (void)chanstore_service(&cs, true);
+    (void)chs2_service(&cs, true);
 }
 
 int Pmr171Chan_FirstStart(void)
@@ -243,4 +257,41 @@ static const struct chan_backend backend = { c_load, c_store, NULL, c_load_ext, 
 const struct chan_backend *Pmr171Chan_Backend(void)
 {
     return &backend;
+}
+
+/* store-v2: UHSDR's settings and the key slots (uhsdr_flash.c's wrappers) */
+int Pmr171Store_Open(void)
+{
+    Pmr171Chan_Init();
+    return cs_open && !chs2_needs_migration(&cs) ? 0 : -1;
+}
+
+int Pmr171Store_SetGet(uint16_t id, uint16_t *value)
+{
+    return cs_open && chs2_set_get(&cs, id, value) ? 1 : 0;
+}
+
+int Pmr171Store_SetPut(uint16_t id, uint16_t value)
+{
+    return cs_open && chs2_set_put(&cs, &id, &value, 1, may_erase()) == CHS_OK ? 0 : -1;
+}
+
+int Pmr171Store_KeyGet(uint8_t slot, uint8_t rec[48])
+{
+    if (!cs_open) {
+        memset(rec, 0, 48);
+        return -1;
+    }
+    return chs2_key_get(&cs, slot, rec);
+}
+
+int Pmr171Store_KeyPut(uint8_t slot, const uint8_t rec[48])
+{
+    return cs_open && chs2_key_put(&cs, slot, rec, may_erase()) == CHS_OK ? 0 : -1;
+}
+
+/* a save may write any number of settings: a full log is copied on the way (never in TX) */
+uint32_t Pmr171Store_SetRoom(void)
+{
+    return cs_open && !chs2_readonly(&cs) && !chs2_needs_migration(&cs) ? 0xFFFFu : 0u;
 }
