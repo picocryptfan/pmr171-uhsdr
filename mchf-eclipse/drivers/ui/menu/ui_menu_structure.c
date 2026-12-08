@@ -145,9 +145,7 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #endif
 #ifdef PMR171_CAT
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_IMPORT, NULL, "Import Channels", UiMenuDesc("Copies the stock firmware's channels in again, replacing every channel stored now. Press DEFLT to do it. Sector 14 is only read. Not during TX.") },
 #ifdef PMR171_BOARD
-    { MENU_CONF, MENU_ITEM, CONFIG_PMR171_CHAN_SETS, NULL, "Load Channel Sets", UiMenuDesc("Writes CB, marine VHF, 2 m and 70 cm, MURS and FRS/GMRS channels for the region setting into channels 801-840, 851-930 and 941-1000, replacing what those channels hold. Press DEFLT to do it. Not during TX.") },
 #endif
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_ON, NULL, "FM Radio", UiMenuDesc("Broadcast FM, 87.5-108 MHz, on the speaker. OFF at every start-up. While it is on, PTT, CAT and every other TX request is refused.") },
     { MENU_CONF, MENU_ITEM, CONFIG_PMR171_FM_FREQ, NULL, "FM Frequency", UiMenuDesc("100 kHz steps, wrapping at the band ends. 93.8 MHz by default; kept across restarts.") },
@@ -171,9 +169,6 @@ const MenuDescriptor confGroup[] UHSDR_MENU_ROM =
 
     // RTC Setup and Settings
     { MENU_CONF, MENU_ITEM, CONFIG_RTC_START, &ts.vbat_present,"RTC Start", UiMenuDesc("Start using the RTC and use the modified button layout. Will reboot your mcHF. Please use only if you completed the RTC mod otherwise you will need to disconnect battery and power and reboot to get a working mcHF. This menu is only visible if Backup RAM (VBat) was detected.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_RTC_HOUR, &ts.rtc_present,"RTC Hour", UiMenuDesc("Sets the Real Time Clock Hour. Needs HW Modifications.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_RTC_MIN, &ts.rtc_present,"RTC Min", UiMenuDesc("Sets the Real Time Clock Minutes. Needs HW Modifications.") },
-    { MENU_CONF, MENU_ITEM, CONFIG_RTC_SEC, &ts.rtc_present,"RTC Seconds", UiMenuDesc("Sets the Real Time Clock Seconds. Needs HW Modifications.") },
     { MENU_CONF, MENU_ITEM, CONFIG_RTC_RESET, &ts.vbat_present,"RTC Reset", UiMenuDesc("Full Reset of STM32 RTC. Can be used to simulate first start with RTC mod completed") },
     { MENU_CONF, MENU_ITEM, CONFIG_RTC_CALIB, &ts.rtc_present,"RTC Calibration", UiMenuDesc("Sets the Real Time Clock Frequency calibration value in ppm. 1s/day deviation equals 11.57 ppm deviation") },
 
@@ -408,35 +403,6 @@ const MenuDescriptor men2touchGroup[] UHSDR_MENU_ROM =
 
 const MenuDescriptor infoGroup[] UHSDR_MENU_ROM =
 {
-    { MENU_SYSINFO, MENU_INFO, INFO_DISPLAY, NULL,"Display", UiMenuDesc("Displays working mode (SPI/parallel") },
-    { MENU_SYSINFO, MENU_INFO, INFO_DISPLAY_CTRL, NULL,"Disp. Controller", UiMenuDesc("identified LCD controller chip") },
-    { MENU_SYSINFO, MENU_INFO, INFO_OSC_NAME, NULL,"Oscillator", UiMenuDesc("Local oscillator type") },
-#ifdef USE_OSC_SI570
-    { MENU_SYSINFO, MENU_INFO, INFO_SI570, NULL,"SI570", UiMenuDesc("Startup frequency and I2C address of local oscillator Type SI570") },
-#endif
-    { MENU_SYSINFO, MENU_INFO, INFO_EEPROM, NULL,"EEPROM", UiMenuDesc("type of serial EEPROM and its capacity") },
-    { MENU_SYSINFO, MENU_INFO, INFO_TP, NULL,"Touchscreen", UiMenuDesc("touchscreen state") },
-    { MENU_SYSINFO, MENU_INFO, INFO_CPU, NULL,"CPU", UiMenuDesc("identification of fitted MCU") },
-    { MENU_SYSINFO, MENU_INFO, INFO_FLASH, NULL,"Flash Size (kB)", UiMenuDesc("flash size of MCU") },
-    { MENU_SYSINFO, MENU_INFO, INFO_RAM, NULL,"RAM Size (kB)", UiMenuDesc("RAM size of MCU") },
-    { MENU_SYSINFO, MENU_INFO, INFO_FW_VERSION, NULL,"Firmware", UiMenuDesc("firmware version") },
-#ifdef PMR171_BOARD
-    { MENU_SYSINFO, MENU_INFO, INFO_PMR171_BASED, NULL,"Based on", UiMenuDesc("The open firmware this one is built on, and its version") },
-#endif
-    { MENU_SYSINFO, MENU_INFO, INFO_BUILD, NULL,"Build", UiMenuDesc("firmware: timestamp of building") },
-    { MENU_SYSINFO, MENU_INFO, INFO_BL_VERSION, NULL,"Bootloader", UiMenuDesc("bootloader version") },
-    { MENU_SYSINFO, MENU_INFO, INFO_RFBOARD, NULL,"RF Board", UiMenuDesc("Displays the detected RF Board hardware identification.") },
-    { MENU_SYSINFO, MENU_INFO, INFO_CODEC, NULL,"Audio Codec Presence", UiMenuDesc("Audio Codec I2C communication successfully tested? This is not a full test of the Audio Codec functionality, it only reports if I2C communication reported no problem talking to the codec.") },
-    { MENU_SYSINFO, MENU_INFO, INFO_CODEC_TWINPEAKS, NULL,"Audio Codec Twinpeaks Corr.", UiMenuDesc("In some cases the audio codec needs to be restarted to produce correct IQ. The IQ auto correction detects this. If this fixes the problem, Done is displayed, Failed otherwise") },
-    { MENU_SYSINFO, MENU_INFO, INFO_VBAT, NULL,"Backup RAM Battery", UiMenuDesc("Battery Support for Backup RAM present?") },
-    { MENU_SYSINFO, MENU_INFO, INFO_RTC, NULL,"Real Time Clock", UiMenuDesc("Battery Supported Real Time Clock present?") },
-#ifdef PMR171_BOARD
-    { MENU_SYSINFO, MENU_INFO, INFO_LICENCE, NULL,"Licence", UiMenuDesc("GPLv3, no warranty; the licence text is COPYING in the source archive") },
-#else
-    { MENU_SYSINFO, MENU_INFO, INFO_LICENCE, NULL,"FW license", UiMenuDesc("Display license of firmware") },
-#endif
-    { MENU_SYSINFO, MENU_INFO, INFO_HWLICENCE, NULL,"HW license", UiMenuDesc("Display license of hardware") },
-
     { MENU_SYSINFO, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 
@@ -449,37 +415,10 @@ const MenuDescriptor bluetoothGroup[] UHSDR_MENU_ROM =
 
 const MenuDescriptor pmr171SetGroup[] UHSDR_MENU_ROM =
 {
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS, NULL, "GPS", UiMenuDesc("The GPS module read: position, grid and UTC on the screen and the link. On by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_CLOCK, NULL, "GPS CLOCK", UiMenuDesc("With a fix, the clock set to GPS UTC, at most once a minute and only when 2 s or more off. On by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_GRID, NULL, "GPS GRID", UiMenuDesc("With a fix, FT8 and FT4 send the GPS grid instead of the stored one; the stored grid is never changed. On by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_GPS_STATE, NULL, "GPS FIX", UiMenuDesc("Read only: the satellites and the 6-character grid with a fix, NO FIX without one, OFF with GPS off.") },
 #ifndef PMR171_RX_ONLY  /* the tuner's tune: not in the receive-only image */
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_SAT_TRACK, NULL, "SAT TRACK", UiMenuDesc("Satellite Doppler tracking, started from the app. OFF stops it; ON tracks the last satellite again.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_SAT_LIST, NULL, "SAT LIST", UiMenuDesc("The satellites sent from the app, each with its next pass: the rise in UTC and the peak elevation, or now while it is up. Turn to pick one; DEFLT tracks it, on the dial's frequency (the last one tracked keeps the app's downlink and uplink).") },
 #endif
 #ifndef PMR171_RX_ONLY  /* the APRS send: not in the receive-only image */
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_INT, NULL, "APRS BEACON", UiMenuDesc("In FM, the GPS position sent as an APRS beacon every 1-60 min from the FT8 STATION callsign, through the TX check; none without a fix, held while the channel is busy. Off by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_SSID, NULL, "APRS SSID", UiMenuDesc("The SSID after the callsign in APRS beacons, 0-15, 9 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_PATH, NULL, "APRS PATH", UiMenuDesc("The digipeater path of APRS beacons: none, WIDE1-1 (the default) or WIDE1-1,WIDE2-1.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_APRS_SYM, NULL, "APRS SYMBOL", UiMenuDesc("The map symbol of APRS beacons: car (the default), house, walker, bicycle, truck or boat.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_KISS_TNC, NULL, "KISS TNC", UiMenuDesc("In FM, frames from an APRS or packet program on USB or Bluetooth (KISS) are sent on the air through the TX check. Frames the radio decodes go to that program either way. Off by default.") },
 #endif
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_CRYPT, NULL, "CRYPT", UiMenuDesc("Packet frames sent sealed under the Crypt key's slot; a send with no key there, or an RNG fault, is refused, never sent in clear. Off by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_CRYPT_KEY, NULL, "CRYPT KEY", UiMenuDesc("The key slot, 1-4, that sealed frames go out under. 1 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_CRYPT_RX, NULL, "CRYPT RECEIVE", UiMenuDesc("Clear and sealed frames (the default), or sealed only: clear frames are dropped.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_OWN_ID, NULL, "OWN ID", UiMenuDesc("This radio's id in sealed frames, 1-255; frames sent to another id are dropped. 1 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_TARGET_ID, NULL, "TARGET ID", UiMenuDesc("The id sealed frames are sent to, 1-255, or 0 for everyone (the default).") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP, NULL, "HOP", UiMenuDesc("Receive hops over the hop set on the Crypt key's pattern, the audio muted for each retune. A set that crosses a filter edge or leaves the TX range is refused and Hop stays off. PTT is refused while Hop is on. Off by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_SET, NULL, "HOP SET", UiMenuDesc("The channels: a range (start, end and step, the default) or memories (first to last; not built yet).") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_START, NULL, "HOP START", UiMenuDesc("The first channel of the range; DIAL (the default) takes the dial when Hop is turned on.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_END, NULL, "HOP END", UiMenuDesc("The last channel of the range; by default 19 steps above the start.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_STEP, NULL, "HOP STEP", UiMenuDesc("The range's step, 1-1000 kHz, 25 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_MEM_FIRST, NULL, "HOP MEM FIRST", UiMenuDesc("The first memory of a memory set, 1-1000, 1 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_MEM_LAST, NULL, "HOP MEM LAST", UiMenuDesc("The last memory of a memory set, 1-1000, 10 by default.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_RATE, NULL, "HOP RATE", UiMenuDesc("Hops a second: 1, 2, 4, 5, 8, 10 (the default), 20, 25, 40 or 50.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_PATTERN, NULL, "HOP PATTERN", UiMenuDesc("Keyed (the default): a new order each cycle from the key. Stock order: memories in order, for stock radios.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_TIME, NULL, "HOP TIME", UiMenuDesc("Where the hop clock comes from: auto (GPS, then the app, then sync bursts; the default), GPS only or bursts only.") },
-    { MENU_PMR171_SET, MENU_ITEM, CONFIG_PMR171_HOP_HOLD, NULL, "HOP HOLD", UiMenuDesc("How long to keep hopping on the own clock after sync is lost, 5-300 s, 30 by default; then the radio waits on the rendezvous channel.") },
     { MENU_PMR171_SET, MENU_STOP, 0, NULL, NULL, UiMenuDesc("") }
 };
 #endif

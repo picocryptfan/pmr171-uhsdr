@@ -554,11 +554,13 @@ static void UiDriver_DisplayMessageStart()
 
 static void UiDriver_DisplayMessageStop()
 {
+#ifndef PMR171_BOARD   /* menu-out: no UHSDR menu on the PMR-171 */
     if(ts.menu_mode)
     {
         UiMenu_RenderMenu(MENU_RENDER_ONLY);    // update menu display, was destroyed by message
     }
     else
+#endif
     {
         UiSpectrum_Init();          // not in menu mode, redraw spectrum scope
     }
@@ -870,10 +872,12 @@ void UiDriver_HandlePowerLevelChange(const BandInfo* band, uint8_t power_level)
 	if (RadioManagement_SetPowerLevel(band,power_level))
 	{
 		UiDriver_DisplayPowerLevel();
+#ifndef PMR171_BOARD   /* menu-out */
 		if (ts.menu_mode)
 		{
 			UiMenu_RenderMenu(MENU_RENDER_ONLY);
 		}
+#endif
 	}
 }
 
@@ -1513,10 +1517,12 @@ void UiDriver_UpdateDisplayAfterParamChange()
 
 	UiDriver_RefreshEncoderDisplay();
 
+#ifndef PMR171_BOARD   /* menu-out */
 	if(ts.menu_mode)    // are we in menu mode?
 	{
 		UiMenu_RenderMenu(MENU_RENDER_ONLY);    // yes, update display when we change modes
 	}
+#endif
 
 	UiVk_Redraw();			//virtual keypads call (refresh purpose)
 }
@@ -3255,10 +3261,12 @@ static void UiDriver_TxRxUiSwitch(enum TRX_States_t state)
 #ifndef PMR171_BOARD
 	UiDriver_UpdateBtmMeter(0,0);        // clear bottom meter of any outstanding indication when going back to RX
 #endif
+#ifndef PMR171_BOARD   /* menu-out */
 	if((ts.menu_mode))              // update menu when we are (or WERE) in MENU mode
 	{
 		UiMenu_RenderMenu(MENU_RENDER_ONLY);
 	}
+#endif
 }
 
 /**
@@ -7360,6 +7368,7 @@ static void UiAction_ToggleSplitModeOrToggleMemMode()
 }
 #endif
 
+#ifndef PMR171_BOARD   /* menu-out: hold MENU then 0 opened it; gone with UHSDR's menu */
 static void UiAction_ToggleMenuMode()
 {
 	if(!ts.mem_disp)	 			// allow only if NOT in memory display mode
@@ -7400,6 +7409,7 @@ static void UiAction_ToggleMenuMode()
 		}
 	}
 }
+#endif
 
 #if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ToggleKeyerMode()
@@ -8475,7 +8485,6 @@ int UiDriver_Pmr171Action(int action)
 {
     switch (action)
     {
-    case P171_UA_MENU:     UiAction_ToggleMenuMode(); break;
     case P171_UA_MODE:     UiAction_ChangeDemodMode(); break;
     case P171_UA_SIDEBAND: UiAction_ChangeDemodModeToAlternativeMode(); break;
     case P171_UA_FILTER:   UiAction_ChangeFilterBW(); break;

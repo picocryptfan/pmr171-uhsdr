@@ -45,6 +45,15 @@
 #include "pmr171_oproto_glue.h"
 #include "pmr171_usb_glue.h"    /* pmr171_usb_sdr */
 #include "pmr171_uart_glue.h"   /* pmr171_rs232 */
+#include "pmr171_gps_glue.h"    /* settings-g7-10: pmr171_gps_en, _grid */
+#include "ui_menu.h"            /* settings-g11: UiMenu_GetSystemInfo, the System rows' text */
+#include "uhsdr_rtc.h"          /* settings-time: Rtc_GetTime, hrtc */
+#include "pmr171_sat_glue.h"
+#include "pmr171_chan_glue.h"
+#include "pmr171_eepromcal_glue.h"   /* pmr171_calib_imported */
+#include "pmr171_aprs_glue.h"   /* pmr171_aprs_*, pmr171_kiss_tnc */
+#include "pmr171_crypt_glue.h"  /* pmr171_crypt_*, Pmr171Crypt_KeysChanged */
+#include "pmr171_hop_glue.h"    /* pmr171_hop_*, Pmr171Hop_Changed, _Note */
 #include "pmr171_tuner_glue.h"  /* pmr171_tuner_*, the state */
 #include "pmr171_bt_glue.h"
 #include "cw_gen.h"
@@ -65,6 +74,11 @@
 #include "aprsapp.h"
 #include "pmr171_version.h"   /* Pmr171_FirmwareName */
 #include "rfp_board.h"         /* rfp_board_name */
+#include "pmr171_fm_glue.h"     /* menu-out-fix: the broadcast FM rows */
+#include "pmr171_koch_glue.h"   /* the Koch rows */
+#include "pmr171_cwtext_glue.h" /* the CW beacon rows */
+#include "osc_interface.h"
+#include "ui_spectrum.h"      /* menu-out-fix-2: sd, SPECTRUM_AGC_SCALING */      /* osc->setPPM: frequency calibration */
 #include <math.h>   /* the GPS rose */
 #include <stdio.h>
 #include <string.h>
@@ -102,7 +116,11 @@ static uint32_t bottom_ms, links_ms, last_ms, linked_hz;
 static bool bottom_on;
 static ua_links_t links;
 static const char *refused;   /* SET's message when the TX policy refused a value */
-static const char busy[] ST_BANK2 = "Not while transmitting";   /* sectors 8-9, as the messages below (settings-move-9) */
+static const char busy[] ST_BANK2 = "Not while transmitting";
+static uint8_t sat_row;            /* settings-g11: the Satellite row's pick */
+static uint16_t act_armed = 0xFFFFu;   /* settings-g11: the replacing action row asked once, or none */
+static const char m_again[] ST_BANK2 = "Replaces channels: press again", m_working[] ST_BANK2 = "Working",
+    m_done[] ST_BANK2 = "Done", m_failed[] ST_BANK2 = "Failed", m_track[] ST_BANK2 = "Tracking", m_nosat[] ST_BANK2 = "No satellites from the app";   /* sectors 8-9, as the messages below (settings-move-9) */
 static const char no_build[] ST_BANK2 = "Not in this build", bad_station[] ST_BANK2 = "A callsign, a space, a 4-character grid",
     bad_range[] ST_BANK2 = "The TX policy refused that range", bad_region[] ST_BANK2 = "The TX policy refused that region";   /* the link's ERROR 7 rule */
 static char clock_shown[32];   /* the strip's volts and clock as drawn, "" when none */
@@ -328,6 +346,7 @@ const char *st_model_name(unsigned id)
     return id <= 7u ? Pmr171_ModelName((uint8_t)id) : NULL;
 }
 
+static volatile int32_t *iq_row(unsigned row);   /* menu-out-fix: below, by row_set */
 static int32_t row_get(void *ctx, unsigned row)
 {
     (void)ctx;
@@ -388,7 +407,37 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_VOX:       return pmr171_vox_en;
     case ST_R_VOX_LEVEL: return pmr171_vox_threshold;
     case ST_R_CLOCK:     return pmr171_clock_src;
+    case ST_R_TIME_H: case ST_R_TIME_M: case ST_R_TIME_S:   /* settings-time: the RTC, as UHSDR's RTC Hour, Min, Seconds */
+    {
+        RTC_TimeTypeDef t;
+        Rtc_GetTime(&hrtc, &t, RTC_FORMAT_BIN);
+        return row == ST_R_TIME_H ? t.Hours : row == ST_R_TIME_M ? t.Minutes : t.Seconds;
+    }
     case ST_R_TZ:        return pmr171_tz;
+    case ST_R_GPS:       return pmr171_gps_en;
+    case ST_R_GPS_CLOCK: return pmr171_gps_clock;
+    case ST_R_GPS_GRID:  return pmr171_gps_grid;
+    case ST_R_APRS_INT:  return pmr171_aprs_int;
+    case ST_R_APRS_SSID: return pmr171_aprs_ssid;
+    case ST_R_APRS_PATH: return pmr171_aprs_path;
+    case ST_R_APRS_SYM:  return pmr171_aprs_sym;
+    case ST_R_KISS:      return pmr171_kiss_tnc;
+    case ST_R_CRYPT:     return pmr171_crypt_on;
+    case ST_R_CRYPT_SLOT: return pmr171_crypt_slot;   /* the slot's number alone, never its key */
+    case ST_R_CRYPT_RX:  return pmr171_crypt_rx;
+    case ST_R_OWN_ID:    return pmr171_crypt_own;
+    case ST_R_TARGET_ID: return pmr171_crypt_target;
+    case ST_R_HOP_ON:    return pmr171_hop_on;
+    case ST_R_HOP_SET:   return pmr171_hop_set;
+    case ST_R_HOP_START: return (int32_t)(pmr171_hop_start / 1000u);   /* kHz; stored in Hz */
+    case ST_R_HOP_END:   return (int32_t)(pmr171_hop_end / 1000u);
+    case ST_R_HOP_STEP:  return pmr171_hop_step;
+    case ST_R_HOP_FIRST: return pmr171_hop_mem_first;
+    case ST_R_HOP_LAST:  return pmr171_hop_mem_last;
+    case ST_R_HOP_RATE:  return pmr171_hop_rate;
+    case ST_R_HOP_PATTERN: return pmr171_hop_pattern;
+    case ST_R_HOP_TIME:  return pmr171_hop_time;
+    case ST_R_HOP_HOLD:  return pmr171_hop_hold;
     case ST_R_METER:     return pmr171_meter;
     case ST_R_USB_SDR:   return pmr171_usb_sdr;
     case ST_R_RS232:     return pmr171_rs232;
@@ -400,9 +449,77 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_TUNER_ACCEPT: return pmr171_tuner_accept;
     case ST_R_TUNER_TIME: return pmr171_tuner_time;
     case ST_R_TUNER_STEPS: return pmr171_tuner_steps;
+    /* menu-out-fix-5: the last ROW_NEXT fields; a bit field's row reads its own bits */
+    case ST_R_TXLINE_COL: return ts.spectrum_centre_line_colour;
+    case ST_R_FREQ_FONT: return ts.FreqDisplayFont;
+    case ST_R_SM_ATTACK: return sm.config.alphaSplit.AttackAlpha;
+    case ST_R_SM_DECAY:  return sm.config.alphaSplit.DecayAlpha;
+    case ST_R_TX_METER:  return ts.tx_meter_mode;
+    case ST_R_AM_ON:     return (ts.demod_mode_disable & DEMOD_AM_DISABLE) == 0;
+    case ST_R_CW_ON:     return (ts.demod_mode_disable & DEMOD_CW_DISABLE) == 0;
+    case ST_R_DIGI_ON:   return (ts.demod_mode_disable & DEMOD_DIGI_DISABLE) == 0;
+    case ST_R_CWD_NOISE: return cw_decoder_config.noisecancel_enable;
+    case ST_R_CWD_SPIKE: return cw_decoder_config.spikecancel;
+    case ST_R_CWD_3G:    return cw_decoder_config.use_3_goertzels;
+    case ST_R_CWD_SNAP:  return cw_decoder_config.snap_enable;
+    case ST_R_CWD_LED:   return cw_decoder_config.show_CW_LED;
+    case ST_R_TX_FILTER: return ts.tx_filter;
+    case ST_R_TCXO:      return df.temp_enabled & TCXO_MODE_MASK;
+    case ST_R_TCXO_UNIT: return (df.temp_enabled & TCXO_UNIT_MASK) != 0;
     case ST_R_LOWV_ON:   return (ts.low_power_config & LOW_POWER_ENABLE_MASK) == LOW_POWER_ENABLE;
     case ST_R_LOWV_AT:   return (ts.low_power_config & LOW_POWER_THRESHOLD_MASK) + LOW_POWER_THRESHOLD_OFFSET;   /* 0.1 V */
     case ST_R_MODEL_ASK: return pmr171_model_ask;
+    case ST_R_CALIB:     return pmr171_calib_imported;   /* settings-g11: read only */
+    /* menu-out-fix: the features and settings UHSDR's menu held, the same fields */
+    case ST_R_FM_ON:     return pmr171_fm_open ? 1 : 0;
+    case ST_R_FM_FREQ:   return pmr171_fm_freq;
+    case ST_R_FM_VOL:    return pmr171_fm_vol;
+    case ST_R_MIC_TYPE:  return ts.tx_mic_boost ? 1 : 0;
+    case ST_R_CW_OFFSET: return RadioManagement_CWConfigValueToModeEntry(ts.cw_offset_mode)->dial_mode;
+    case ST_R_BEACON_ON: return Pmr171CwBeacon_Running() ? 1 : 0;
+    case ST_R_BEACON_MODE: return pmr171_cw_beacon_mode;
+    case ST_R_BEACON_DOT: return pmr171_cw_beacon_dot;
+    case ST_R_KOCH_ON:   return Pmr171Koch_Running() ? 1 : 0;
+    case ST_R_KOCH_LESSON: return pmr171_koch_lesson;
+    case ST_R_KOCH_WPM:  return pmr171_koch_wpm;
+    case ST_R_KOCH_EFF:  return pmr171_koch_eff;
+    case ST_R_FREQ_CAL:  return ts.freq_cal;
+    case ST_R_DBM_CAL:   return ts.dbm_constant;
+    case ST_R_VOLT_CAL:  return (int32_t)ts.voltmeter_calibrate;
+    case ST_R_IQ_MODE:   return ts.iq_freq_mode;
+    case ST_R_RX_CODEC:  return ts.rf_codec_gain;
+    case ST_R_TX_MUTE:   return ts.txrx_switch_audio_muting_timing;
+    case ST_R_ALC_REL:   return (int32_t)ts.alc_decay_var;
+    case ST_R_ALC_GAIN:  return (int32_t)ts.alc_tx_postfilt_gain_var;
+    case ST_R_XVTR_MULT: return (int32_t)(ts.xverter_mode & 0xfu);
+    case ST_R_IQ_AUTO:   return ts.iq_auto_correction;
+    case ST_R_RXIQ0 ... ST_R_RXIQ3: case ST_R_TXIQ0 ... ST_R_TXIQ19: return *iq_row(row);
+    /* menu-out-fix-2: the fields UHSDR's menu set that the image still reads */
+    case ST_R_SCOPE_FILT: return (int32_t)ts.spectrum_filter;
+    case ST_R_SCOPE_AGC: return (int32_t)ts.spectrum_agc_rate;
+    case ST_R_WF_CONTRAST: return (int32_t)ts.waterfall.contrast;
+    case ST_R_WF_STEP: return (int32_t)ts.waterfall.vert_step_size;
+    case ST_R_AGC_HANG: return (int32_t)agc_wdsp_conf.hang_enable;
+    case ST_R_AGC_SLOPE: return (int32_t)agc_wdsp_conf.slope;
+    case ST_R_AGC_DEC0: return (int32_t)agc_wdsp_conf.tau_decay[0];
+    case ST_R_AGC_DEC1: return (int32_t)agc_wdsp_conf.tau_decay[1];
+    case ST_R_AGC_DEC2: return (int32_t)agc_wdsp_conf.tau_decay[2];
+    case ST_R_AGC_DEC3: return (int32_t)agc_wdsp_conf.tau_decay[3];
+    case ST_R_AGC_DEC4: return (int32_t)agc_wdsp_conf.tau_decay[4];
+    case ST_R_AGC_HANG_DEC: return (int32_t)agc_wdsp_conf.tau_hang_decay;
+    case ST_R_NOTCH_MU: return (int32_t)ts.dsp.notch_mu;
+    case ST_R_SAM_RANGE: return (int32_t)ads.pll_fmax_int;
+    case ST_R_SAM_ZETA: return (int32_t)ads.zeta_int;
+    case ST_R_SAM_BW: return (int32_t)ads.omegaN_int;
+    case ST_R_SAM_FADE: return (int32_t)ads.fade_leveler;
+    case ST_R_LSB_USB: return (int32_t)ts.lsb_usb_auto_select;
+    case ST_R_CW_BLOCK: return (int32_t)cw_decoder_config.blocksize;
+    case ST_R_RTC_CAL: return (int32_t)ts.rtc_calib;
+    case ST_R_CAT_XLAT: return (int32_t)ts.xlat;
+#ifdef PMR171_CAT
+    case ST_R_SAT_TRACK: return Pmr171Sat_On();
+#endif
+    case ST_R_SAT_LIST:  return sat_row;
     case ST_R_CW_SPEED:      return ts.cw_keyer_speed;
     case ST_R_CW_KEYER_MODE: return ts.cw_keyer_mode;
     case ST_R_CW_WEIGHT:     return ts.cw_keyer_weight;
@@ -442,6 +559,22 @@ static int32_t row_get(void *ctx, unsigned row)
     }
 }
 
+/* menu-out-fix: the IQ rows' fields, as UHSDR's menu and the store (ui_configuration.c) name them:
+ * RX 80m and 10m, gain then phase; TX 80m, 20m, 15m, 10m, 10m up, each gain and phase with translation on, then off (CW) */
+static volatile int32_t *iq_row(unsigned row)
+{
+    static const uint8_t band[5] = { IQ_80M, IQ_20M, IQ_15M, IQ_10M, IQ_10M_UP };
+    if (row <= ST_R_RXIQ3)
+    {
+        const unsigned i = row - ST_R_RXIQ0;
+        iq_adjust_balance_t *b = &iq_adjust[i < 2u ? IQ_80M : IQ_10M].adj.rx;
+        return (i & 1u) ? &b->phase : &b->gain;
+    }
+    const unsigned i = row - ST_R_TXIQ0;
+    iq_adjust_balance_t *b = &iq_adjust[band[i / 4u]].adj.tx[(i & 2u) ? IQ_TRANS_OFF : IQ_TRANS_ON];
+    return (i & 1u) ? &b->phase : &b->gain;
+}
+
 static int row_set(void *ctx, unsigned row, int32_t v)
 {
     (void)ctx;
@@ -452,9 +585,37 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     if (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req)   /* on or asked for */
     {   /* VOX and its level: only arming it is refused, never off or down */
         const int arms = row == ST_R_VOX ? v && !pmr171_vox_en
+                       : row == ST_R_BEACON_ON ? v && !Pmr171CwBeacon_Running()   /* menu-out-fix: stopping the beacon never refused */
                        : row == ST_R_VOX_LEVEL ? pmr171_vox_en && !pmr171_vox_threshold && v
                        : (st_table[row].flags & ST_F_TX) != 0;
         if (arms) { refused = busy; return 1; }
+    }
+    if (row == ST_R_CRYPT_SLOT || (row >= ST_R_HOP_ON && row <= ST_R_HOP_HOLD))
+    {   /* settings-g7-10: as UHSDR's cases, a change alone reloads the key slots (the slot) and restarts the hop; a refused hop stays off and says why */
+        const int32_t was = row_get(NULL, row);
+        switch (row)
+        {
+        case ST_R_CRYPT_SLOT: pmr171_crypt_slot = (uint8_t)v; break;
+        case ST_R_HOP_ON:     pmr171_hop_on = (uint8_t)v; break;
+        case ST_R_HOP_SET:    pmr171_hop_set = (uint8_t)v; break;
+        case ST_R_HOP_START:  pmr171_hop_start = (uint32_t)v * 1000u; break;
+        case ST_R_HOP_END:    pmr171_hop_end = (uint32_t)v * 1000u; break;
+        case ST_R_HOP_STEP:   pmr171_hop_step = (uint16_t)v; break;
+        case ST_R_HOP_FIRST:  pmr171_hop_mem_first = (uint16_t)v; break;
+        case ST_R_HOP_LAST:   pmr171_hop_mem_last = (uint16_t)v; break;
+        case ST_R_HOP_RATE:   pmr171_hop_rate = (uint8_t)st_hop_rate(v, 0); break;   /* a rate the glue lacks: the one below */
+        case ST_R_HOP_PATTERN: pmr171_hop_pattern = (uint8_t)v; break;
+        case ST_R_HOP_TIME:   pmr171_hop_time = (uint8_t)v; break;
+        default:              pmr171_hop_hold = (uint16_t)v; break;
+        }
+        if (row_get(NULL, row) != was)
+        {
+            if (row == ST_R_CRYPT_SLOT)
+                Pmr171Crypt_KeysChanged();
+            Pmr171Hop_Changed();
+            if (row == ST_R_HOP_ON && v && !pmr171_hop_on) { refused = Pmr171Hop_Note(); return 1; }
+        }
+        return 0;
     }
     switch (row)
     {
@@ -510,6 +671,91 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_CW_ST_GAIN:    ts.cw_sidetone_gain = (uint8_t)v; if (ts.dmod_mode == DEMOD_CW) UiDriver_RefreshEncoderDisplay(); break;
     case ST_R_CW_PADDLE_REV: ts.cw_paddle_reverse = (uint8_t)v; break;   /* read by the keyer */
     case ST_R_CW_DELAY:      ts.cw_rx_delay = (uint8_t)v; break;         /* a TX row; read at each element's end */
+    /* menu-out-fix: each as UHSDR's menu item did */
+    case ST_R_FM_ON:
+        if (v && !pmr171_fm_open) { if (Pmr171Fm_Open() != PMR171_FM_OK) return 1; }
+        else if (!v && pmr171_fm_open) Pmr171Fm_Close();
+        break;
+    case ST_R_FM_FREQ:   Pmr171Fm_SetFreq((uint16_t)v); break;
+    case ST_R_FM_VOL:    Pmr171Fm_SetVol((uint8_t)v); break;
+    case ST_R_MIC_TYPE:  ts.tx_mic_boost = v ? MIC_BOOST_DYNAMIC : 0; break;   /* a TX row */
+    case ST_R_CW_OFFSET: /* a TX row: the dial part alone, the sideband kept */
+    {
+        const cw_mode_map_entry_t *cur = RadioManagement_CWConfigValueToModeEntry(ts.cw_offset_mode);
+        cw_mode_map_entry_t nm;
+        nm.sideband_mode = cur->sideband_mode;
+        nm.dial_mode = (uint8_t)v;
+        ts.cw_offset_mode = RadioManagement_CWModeEntryToConfigValue(&nm);
+        ts.cw_lsb = RadioManagement_CalculateCWSidebandMode();
+        UiDriver_FrequencyUpdateLOandDisplay(true);
+        break;
+    }
+    case ST_R_BEACON_ON:   /* a TX row: starting it keys up; why it can't, on the page */
+        if (v && !Pmr171CwBeacon_Running()) { const char *why = Pmr171CwBeacon_Start(); if (why) { refused = why; return 1; } }
+        else if (!v) Pmr171CwBeacon_Stop();
+        break;
+    case ST_R_BEACON_MODE: pmr171_cw_beacon_mode = (uint8_t)v; break;
+    case ST_R_BEACON_DOT:  pmr171_cw_beacon_dot = (uint8_t)v; break;
+    case ST_R_KOCH_ON:
+        if (v && !Pmr171Koch_Running()) { const char *why = Pmr171Koch_Start(); if (why) { refused = why; return 1; } }
+        else if (!v) Pmr171Koch_Stop();
+        break;
+    case ST_R_KOCH_LESSON: pmr171_koch_lesson = (uint8_t)v; break;   /* the next start reads them */
+    case ST_R_KOCH_WPM:    pmr171_koch_wpm = (uint8_t)v; break;
+    case ST_R_KOCH_EFF:    pmr171_koch_eff = (uint8_t)v; break;
+    case ST_R_FREQ_CAL:  /* a TX row: the LO's ppm, and a retune */
+        ts.freq_cal = v;
+        osc->setPPM(((float32_t)ts.freq_cal) / 10.0f);
+        df.temp_factor_changed = true;
+        break;
+    case ST_R_DBM_CAL:   ts.dbm_constant = v; break;
+    case ST_R_VOLT_CAL:  ts.voltmeter_calibrate = (uint32_t)v; break;
+    case ST_R_IQ_MODE:   /* a TX row; off is not offered in AM, SAM and FM */
+        if (v == FREQ_IQ_CONV_MODE_OFF && (ts.dmod_mode == DEMOD_AM || ts.dmod_mode == DEMOD_SAM || ts.dmod_mode == DEMOD_FM)) v = FREQ_IQ_CONV_P6KHZ;
+        ts.iq_freq_mode = v;
+        UiDriver_FrequencyUpdateLOandDisplay(true);
+        break;
+    case ST_R_RX_CODEC:  ts.rf_codec_gain = (uint8_t)v; break;
+    case ST_R_TX_MUTE:   ts.txrx_switch_audio_muting_timing = (uint8_t)v; break;
+    case ST_R_ALC_REL:   /* a TX row; as the menu, set only at the custom compressor level */
+        if (ts.tx_comp_level != TX_AUDIO_COMPRESSION_MAX) return 1;
+        ts.alc_decay_var = (uint32_t)v;
+        AudioManagement_CalcALCDecay();
+        if (ts.tx_comp_level == TX_AUDIO_COMPRESSION_SV) ts.alc_decay = ts.alc_decay_var;
+        break;
+    case ST_R_ALC_GAIN:
+        if (ts.tx_comp_level != TX_AUDIO_COMPRESSION_MAX) return 1;
+        ts.alc_tx_postfilt_gain_var = (uint32_t)v;
+        if (ts.tx_comp_level == TX_AUDIO_COMPRESSION_SV) ts.alc_tx_postfilt_gain = ts.alc_tx_postfilt_gain_var;
+        break;
+    case ST_R_XVTR_MULT: ts.xverter_mode = (ts.xverter_mode & 0xfffffff0u) | (uint32_t)v; UiDriver_FrequencyUpdateLOandDisplay(true); break;
+    case ST_R_IQ_AUTO:   ts.iq_auto_correction = (uint8_t)v; break;
+    case ST_R_RXIQ0 ... ST_R_RXIQ3: case ST_R_TXIQ0 ... ST_R_TXIQ19:   /* TX ones are TX rows */
+        *iq_row(row) = v;
+        AudioManagement_CalcIqPhaseGainAdjust(ts.tune_freq);
+        break;
+    /* menu-out-fix-2: each with the call UHSDR's menu item made */
+    case ST_R_SCOPE_FILT: ts.spectrum_filter = (__typeof__(ts.spectrum_filter))v; break;
+    case ST_R_SCOPE_AGC: ts.spectrum_agc_rate = (__typeof__(ts.spectrum_agc_rate))v; sd.agc_rate = (float32_t)ts.spectrum_agc_rate / SPECTRUM_AGC_SCALING; break;
+    case ST_R_WF_CONTRAST: ts.waterfall.contrast = (__typeof__(ts.waterfall.contrast))v; sd.wfall_contrast = (float)ts.waterfall.contrast / 100.0f; break;
+    case ST_R_WF_STEP: ts.waterfall.vert_step_size = (__typeof__(ts.waterfall.vert_step_size))v; break;
+    case ST_R_AGC_HANG: agc_wdsp_conf.hang_enable = (__typeof__(agc_wdsp_conf.hang_enable))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_SLOPE: agc_wdsp_conf.slope = (__typeof__(agc_wdsp_conf.slope))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_DEC0: agc_wdsp_conf.tau_decay[0] = (__typeof__(agc_wdsp_conf.tau_decay[0]))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_DEC1: agc_wdsp_conf.tau_decay[1] = (__typeof__(agc_wdsp_conf.tau_decay[1]))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_DEC2: agc_wdsp_conf.tau_decay[2] = (__typeof__(agc_wdsp_conf.tau_decay[2]))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_DEC3: agc_wdsp_conf.tau_decay[3] = (__typeof__(agc_wdsp_conf.tau_decay[3]))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_DEC4: agc_wdsp_conf.tau_decay[4] = (__typeof__(agc_wdsp_conf.tau_decay[4]))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_AGC_HANG_DEC: agc_wdsp_conf.tau_hang_decay = (__typeof__(agc_wdsp_conf.tau_hang_decay))v; AudioDriver_AgcWdsp_Set(); break;
+    case ST_R_NOTCH_MU: ts.dsp.notch_mu = (__typeof__(ts.dsp.notch_mu))v; AudioDriver_SetProcessingChain(ts.dmod_mode, false); break;
+    case ST_R_SAM_RANGE: ads.pll_fmax_int = (__typeof__(ads.pll_fmax_int))v; AudioDriver_SetSamPllParameters(); break;
+    case ST_R_SAM_ZETA: ads.zeta_int = (__typeof__(ads.zeta_int))v; AudioDriver_SetSamPllParameters(); break;
+    case ST_R_SAM_BW: ads.omegaN_int = (__typeof__(ads.omegaN_int))v; AudioDriver_SetSamPllParameters(); break;
+    case ST_R_SAM_FADE: ads.fade_leveler = (__typeof__(ads.fade_leveler))v; break;
+    case ST_R_LSB_USB: ts.lsb_usb_auto_select = (__typeof__(ts.lsb_usb_auto_select))v; break;
+    case ST_R_CW_BLOCK: cw_decoder_config.blocksize = (__typeof__(cw_decoder_config.blocksize))v; CwDecode_Filter_Set(); break;
+    case ST_R_RTC_CAL: ts.rtc_calib = (__typeof__(ts.rtc_calib))v; if (ts.rtc_present) Rtc_SetPpm(ts.rtc_calib); break;
+    case ST_R_CAT_XLAT: ts.xlat = (__typeof__(ts.xlat))v; break;
     /* settings-move-6: the CW decoder and FM, each as UHSDR's menu did */
     case ST_R_CW_DECODER:    /* the mode's display again in CW; the decoder's red LED off */
         ts.cw_decoder_enable = (uint8_t)v;
@@ -638,7 +884,35 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         pmr171_clock_src = (uint8_t)v;
         pmr171_gps_clock = v == 0 ? 1 : 0;
         break;
-    case ST_R_TZ:        pmr171_tz = v; break;   /* the clock shown only: the RTC, GPS, FT8 and logs keep UTC */
+    case ST_R_TZ:        pmr171_tz = v; break;
+    case ST_R_TIME_H: case ST_R_TIME_M: case ST_R_TIME_S:   /* settings-time: UHSDR's RTC Hour, Min, Seconds: the RTC set on a change alone */
+    {
+        RTC_TimeTypeDef t;
+        Rtc_GetTime(&hrtc, &t, RTC_FORMAT_BIN);
+        t.DayLightSaving = RTC_DAYLIGHTSAVING_NONE;
+        t.StoreOperation = RTC_STOREOPERATION_SET;
+        uint8_t *f = row == ST_R_TIME_H ? &t.Hours : row == ST_R_TIME_M ? &t.Minutes : &t.Seconds;
+        if (*f != (uint8_t)v)
+        {
+            *f = (uint8_t)v;
+            HAL_RTC_SetTime(&hrtc, &t, RTC_FORMAT_BIN);
+        }
+        break;
+    }
+    /* settings-g7-10, group 7: UHSDR's menu set the value alone; the GPS and APRS glue read each where it is used */
+    case ST_R_GPS:       pmr171_gps_en = (uint8_t)v; break;
+    case ST_R_GPS_CLOCK: pmr171_gps_clock = (uint8_t)v; break;
+    case ST_R_GPS_GRID:  pmr171_gps_grid = (uint8_t)v; break;
+    case ST_R_APRS_INT:  pmr171_aprs_int = (uint8_t)v; break;
+    case ST_R_APRS_SSID: pmr171_aprs_ssid = (uint8_t)v; break;
+    case ST_R_APRS_PATH: pmr171_aprs_path = (uint8_t)v; break;
+    case ST_R_APRS_SYM:  pmr171_aprs_sym = (uint8_t)v; break;
+    case ST_R_KISS:      pmr171_kiss_tnc = (uint8_t)v; break;
+    /* settings-g7-10, group 10: crypt on, receive and the ids the value alone, as UHSDR's cases; the slot and the hop rows below */
+    case ST_R_CRYPT:     pmr171_crypt_on = (uint8_t)v; break;
+    case ST_R_CRYPT_RX:  pmr171_crypt_rx = (uint8_t)v; break;
+    case ST_R_OWN_ID:    pmr171_crypt_own = (uint8_t)v; break;
+    case ST_R_TARGET_ID: pmr171_crypt_target = (uint8_t)v; break;   /* the clock shown only: the RTC, GPS, FT8 and logs keep UTC */
     case ST_R_METER:     pmr171_meter = (uint8_t)v; break;          /* the main view draws it when shown again */
     /* settings-g89, group 8: UHSDR's menu set the value alone; each is read where it is used */
     case ST_R_USB_SDR:   pmr171_usb_sdr = (uint8_t)v; break;        /* audio_driver.c, each block */
@@ -652,6 +926,23 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_TUNER_ACCEPT: pmr171_tuner_accept = (uint8_t)v; break;
     case ST_R_TUNER_TIME: pmr171_tuner_time = (uint8_t)v; break;
     case ST_R_TUNER_STEPS: pmr171_tuner_steps = (uint8_t)v; break;
+    /* menu-out-fix-5: each bit field or half of a pair changes only its own bits */
+    case ST_R_TXLINE_COL: ts.spectrum_centre_line_colour = (uint8_t)v; break;
+    case ST_R_FREQ_FONT: ts.FreqDisplayFont = (uint8_t)v; break;
+    case ST_R_SM_ATTACK: sm.config.alphaSplit.AttackAlpha = (uint8_t)v; break;
+    case ST_R_SM_DECAY:  sm.config.alphaSplit.DecayAlpha = (uint8_t)v; break;
+    case ST_R_TX_METER:  ts.tx_meter_mode = (uint8_t)v; break;
+    case ST_R_AM_ON:     ts.demod_mode_disable = (uint16_t)((ts.demod_mode_disable & ~DEMOD_AM_DISABLE) | (v ? 0 : DEMOD_AM_DISABLE)); break;
+    case ST_R_CW_ON:     ts.demod_mode_disable = (uint16_t)((ts.demod_mode_disable & ~DEMOD_CW_DISABLE) | (v ? 0 : DEMOD_CW_DISABLE)); break;
+    case ST_R_DIGI_ON:   ts.demod_mode_disable = (uint16_t)((ts.demod_mode_disable & ~DEMOD_DIGI_DISABLE) | (v ? 0 : DEMOD_DIGI_DISABLE)); break;
+    case ST_R_CWD_NOISE: cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x01u) | (v ? 0x01u : 0)); break;   /* bit 0 */
+    case ST_R_CWD_SPIKE: cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x06u) | (((uint32_t)v & 3u) << 1)); break;   /* bits 1-2 */
+    case ST_R_CWD_3G:    cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x08u) | (v ? 0x08u : 0)); break;   /* bit 3 */
+    case ST_R_CWD_SNAP:  cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x10u) | (v ? 0x10u : 0)); break;   /* bit 4 */
+    case ST_R_CWD_LED:   cw_decoder_config.flags = (uint16_t)((cw_decoder_config.flags & ~0x20u) | (v ? 0x20u : 0)); break;   /* bit 5 */
+    case ST_R_TX_FILTER: ts.tx_filter = (uint8_t)v; AudioDriver_SetProcessingChain(ts.dmod_mode, false); break;   /* TxProcessor_Set, as UHSDR's menu did */
+    case ST_R_TCXO:      df.temp_enabled = (uint8_t)((df.temp_enabled & ~TCXO_MODE_MASK) | ((uint32_t)v & TCXO_MODE_MASK)); break;
+    case ST_R_TCXO_UNIT: df.temp_enabled = (uint8_t)((df.temp_enabled & ~TCXO_UNIT_MASK) | (v ? TCXO_UNIT_F : TCXO_UNIT_C)); break;
     case ST_R_LOWV_ON:   /* LOW_POWER_CONFIG: its enable bit alone */
         if (v) ts.low_power_config |= LOW_POWER_ENABLE; else ts.low_power_config &= (uint8_t)~LOW_POWER_ENABLE;
         break;
@@ -659,6 +950,10 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         ts.low_power_config = (ts.low_power_config & ~LOW_POWER_THRESHOLD_MASK) | ((uint8_t)(v - LOW_POWER_THRESHOLD_OFFSET) & LOW_POWER_THRESHOLD_MASK);
         break;
     case ST_R_MODEL_ASK: pmr171_model_ask = (uint8_t)v; Pmr171Expander_ApplyAnswer(); break;   /* owner-asks: at once, not at the next start */
+#ifdef PMR171_CAT
+    case ST_R_SAT_TRACK: if ((uint8_t)v != Pmr171Sat_On()) Pmr171Sat_Menu((uint8_t)v); break;   /* UHSDR's SAT TRACK: on a change, off stops, on the last one again */
+    case ST_R_SAT_LIST: { const uint8_t c = Pmr171Sat_Count(); sat_row = (uint8_t)(v < c ? v : c ? c - 1 : 0); break; }
+#endif
     default:             return 1;
     }
     return 0;
@@ -673,6 +968,31 @@ void st_text_value(unsigned row, char *buf, size_t n)
         Pmr171Ft8_StationText(buf, n);
     else if (row == ST_R_TUNER_STATE && n)   /* settings-g89: an info row's text */
         snprintf(buf, n, "%s", Pmr171Tuner_StatusText());
+    else if (row >= ST_R_INFO_FW && row <= ST_R_INFO_LICENCE && n)   /* settings-g11: System Info's lines, UHSDR's texts */
+    {
+        static const uint8_t info[] ST_BANK2 = { INFO_FW_VERSION, INFO_PMR171_BASED, INFO_BUILD, INFO_BL_VERSION, INFO_CPU, INFO_FLASH,
+            INFO_RFBOARD, INFO_RAM, INFO_EEPROM, INFO_CODEC, INFO_RTC, INFO_LICENCE };
+        uint32_t clr;
+        const char *t = UiMenu_GetSystemInfo(&clr, info[row - ST_R_INFO_FW]);
+        snprintf(buf, n, "%s", t ? t : "");
+    }
+#ifdef PMR171_CAT
+    else if (row == ST_R_GPS_FIX && n)
+        Pmr171Gps_StatusText(buf, n);
+#endif
+}
+
+/* settings-g11: the Satellite row's text, the set's next pass */
+void st_row_text(unsigned row, int32_t v, char *buf, size_t n)
+{
+    if (n)
+        buf[0] = 0;
+#ifdef PMR171_CAT
+    if (row == ST_R_SAT_LIST && n)
+        Pmr171Sat_RowText((uint8_t)v, buf, (uint8_t)(n > 255 ? 255 : n));
+#else
+    (void)row; (void)v;
+#endif
 }
 
 static int text_set(void *ctx, unsigned row, const char *t)
@@ -693,6 +1013,9 @@ static int text_set(void *ctx, unsigned row, const char *t)
     }
     return 0;
 }
+
+int32_t st_clock_src(void) { return pmr171_clock_src; }   /* settings-time: settings.c's weak one replaced; the Time rows shown by hand alone */
+int32_t st_hop_step_khz(void) { return pmr171_hop_step ? pmr171_hop_step : 25; }   /* settings-g7-10: settings.c's weak one replaced */
 
 static const ua_io_t io = { row_get, row_set, NULL, text_set };
 
@@ -827,6 +1150,11 @@ static void set_rows(void)
     else
         for (unsigned g = sg_top; g < sg_top + SG_SHOWN; g++) sg_row(g);
 }
+
+#ifdef PMR171_PANELSIM
+/* menu-out-fix-3: the selected row's label on a SET page, or NULL on the group list (the panel simulator's scene check) */
+const char *Pmr171UiApps_SetSelLabel(void) { return set_page() && s.row < sp_n ? st_table[sp_idx[s.row]].label : NULL; }
+#endif
 
 /* the help font's width of n bytes from t, for um_wrap */
 static int help_w(const char *t, size_t n, void *ctx)
@@ -1936,9 +2264,35 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     {
         /* the key's job transmits: nothing was done, the bottom line says so */
     }
+    if (o.act != UA_A_ACT)
+        act_armed = 0xFFFFu;   /* settings-g11: any other key takes the question back */
     switch (o.act)
     {
     case UA_A_DRAW:   draw(); break;
+    case UA_A_ACT: {   /* settings-g11: SET's action rows; one that replaces channels asks once more */
+        const unsigned r = (unsigned)o.arg;
+#ifdef PMR171_CAT
+        if (r == ST_R_SAT_GO)   /* UHSDR's SAT LIST DEFLT: the set shown, on the dial's frequency */
+        {
+            if (Pmr171Sat_Count()) { Pmr171Sat_Pick(sat_row); s.msg = m_track; } else s.msg = m_nosat;
+        }
+        else if (r == ST_R_CHAN_IMPORT || r == ST_R_CHAN_SETS)
+        {
+            if (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req) { s.msg = busy; act_armed = 0xFFFFu; }
+            else if (act_armed != r) { act_armed = (uint16_t)r; s.msg = m_again; }
+            else
+            {
+                act_armed = 0xFFFFu;
+                s.msg = m_working; draw();
+                s.msg = (r == ST_R_CHAN_IMPORT ? Pmr171Chan_ImportStock() : Pmr171Chan_LoadSets()) ? m_done : m_failed;
+            }
+        }
+#else
+        (void)r;
+#endif
+        draw();
+        break;
+    }
     case UA_A_SEL:    tile((unsigned)o.arg % UA_PER_PAGE); tile(s.app % UA_PER_PAGE); (void)was; apps_bottom(); break;
     case UA_A_ROW:
     {
@@ -1996,10 +2350,6 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
             break;
         }
         home();
-        return false;
-    case UA_A_UHSDR_MENU:
-        home();
-        UiDriver_Pmr171Action(P171_UA_MENU);
         return false;
     case UA_A_ALLOW: case UA_A_REFUSE:
 #if defined(PMR171_CAT)

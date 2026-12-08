@@ -36,6 +36,8 @@ typedef enum {
 
 pmr171_fm_result_t Pmr171Fm_Open(void);
 void Pmr171Fm_Close(void);
+void Pmr171Fm_SetFreq(uint16_t f);   /* menu-out-fix: the Settings rows; f in 10 kHz units, in range */
+void Pmr171Fm_SetVol(uint8_t v);
 void Pmr171Fm_Poll(void); /* main loop: the chip's start-up, STC and status polls */
 /* One audio route at a time (exp 0 bit 14): opening FM or MUSIC closes the other
  * first and waits for that close to finish. 0 done, 1 waiting (the poll opens it), -1 refused. */

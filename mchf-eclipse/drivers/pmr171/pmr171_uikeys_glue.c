@@ -25,7 +25,6 @@
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_cat_glue.h"
 #include "pmr171_menu_glue.h"
-#include "ui_menu.h"
 #include "uikeys.h"
 #include "txpolicy.h"
 #include "pmr171_txpolicy_glue.h"
@@ -734,21 +733,6 @@ static void apply(unsigned key, uint8_t kind, int arg)
     }
 }
 
-/* UHSDR's menu, until ui-apps: our keys as its encoders 2 and 3 and its F1 (uikeys.h
- * uk_menu_key); its own button reads get nothing (pmr171_keys_glue.c). */
-static void menu_key(unsigned k, bool is_long, int a)
-{
-    int d = 0;
-    switch (uk_menu_key(k, is_long, a, &d))
-    {
-    case UK_M_ROW:   UiMenu_RenderChangeItem((int16_t)d); break;        /* encoder 2 */
-    case UK_M_VALUE: UiMenu_RenderChangeItemValue((int16_t)d); break;   /* encoder 3 */
-    case UK_M_CLOSE: UiDriver_Pmr171Action(P171_UA_MENU); break;        /* F1: UiAction_ToggleMenuMode */
-    default: break;
-    }
-    UiDriver_LcdBlankingStartTimer();
-}
-
 void Pmr171UiKeys_Poll(void)
 {
     init_once();
@@ -784,12 +768,6 @@ void Pmr171UiKeys_Poll(void)
         if (k == UK_LR && !l && Pmr171Oproto_Asking() && Pmr171Oproto_PanelKey(a > 0))
             continue;   /* a link's or the mic's prompt is up: the radio's short RIGHT or LEFT answers it before any screen takes the key */
 #endif
-        if (ts.menu_mode)
-        {
-            if (uhsdr_has)
-                menu_key(k, l, a);
-            continue;
-        }
         if (Pmr171UiModes_Up() && !Pmr171UiApps_Up() && !uk_covered(&st) && !Pmr171UiModes_Key(k, l, a))
             continue;   /* the text or FT8 screen's own key (pmr171_uimodes_glue.c); else its main-screen job */
         if (Pmr171UiApps_Up())

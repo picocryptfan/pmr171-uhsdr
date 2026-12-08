@@ -1238,6 +1238,9 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
             load_eeprom_defaults);
 
     // restore the bandInfo for a given band info set and band memory index
+#ifdef PMR171_BOARD
+    Pmr171TxPolicy_BandFollow();   // menu-out-fix-4: the band-edge set follows our region setting, loaded above
+#else
     if (bandinfo_idx >= BAND_INFO_SET_NUM)
     {
         // if the stored band index is not available, we need to handle this
@@ -1245,6 +1248,7 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
         bandinfo_idx = BAND_INFO_SET_DEFAULT; // reset to default
     }
     bandInfo = bandInfos[bandinfo_idx].bands;
+#endif
     ts.band = RadioManagement_GetBandInfo(band_mem_idx);
 
 

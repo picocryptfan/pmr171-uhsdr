@@ -131,12 +131,14 @@ typedef struct {
 	uint16_t LOAD_X;
 	uint16_t SpectrumWindowPadding;
 
+#ifndef PMR171_BOARD   /* menu-out: UHSDR's menu geometry, not in the PMR-171 image */
 	uint16_t MENUSIZE;				// number of menu items per page/screen
 
 	UiCoord_t MENU_IND;       	// X position of description of menu item being changed
 	uint16_t MENU_CHANGE_X;     // Position of variable being changed
 	uint16_t MENU_CURSOR_X;     // Position of cursor used to indicate selected item
 	uint8_t MENU_TEXT_SIZE_MAX;	// One line maximum length
+#endif
 
 	const touchaction_list_descr_t* touchaction_list;
 } LcdLayout;

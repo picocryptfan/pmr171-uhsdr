@@ -1,16 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * See pmr171_menu_glue.h.  A value comes from a probe: while the glue draws an item,
- * UHSDR's step helpers (UiDriverMenuItemChangeUInt8 and the rest, which every on/off
- * helper ends in) report the value and its min and max.  An item whose handler reports one
- * is a number, list or on/off item with a value; one that reports none or several has only
- * its text, stepped.  No pointer is kept: many handlers step a copy on their stack. */
+ * PMR-171: the radio's settings over the open protocol (MENU_READ, SET_GET, SET_STEP, SET_VALUE,
+ * SET_DESC, SET_TEXT and the pushes), all from the Settings table (settings.c) through its rows' own
+ * get and set (pmr171_uiapps_glue.c), and the panels' mode items.  menu-out: UHSDR's menu is out of
+ * this image, so nothing here walks or steps it.  See pmr171_menu_glue.h. */
 #include "uhsdr_board.h"
 #include "radio_management.h"
 #include "ui_driver.h"
+#include "audio_management.h"
 #include "dspctl.h"
-#include "ui_menu.h"
-#include "ui_menu_internal.h"
-bool UiMenu_IsEnabled(const MenuDescriptor *entry);   /* ui_menu_internal.c; UHSDR's bool, before <stdbool.h> */
 #include "pmr171_menu_glue.h"
 #include "pmr171_uiapps_glue.h"
 #include "menuwalk.h"
@@ -19,71 +16,18 @@ bool UiMenu_IsEnabled(const MenuDescriptor *entry);   /* ui_menu_internal.c; UHS
 #include "audio_driver.h"
 #include "pmr171_lmsnr.h"
 #include "pmr171_notch.h"
+#include <stdio.h>
 #include <string.h>
 
-#define UHSDR_MENU_POW   6u     /* "PA Configuration", ui_menu_structure.c's enum MENU_GROUP_ITEM */
-#define PUSH_ITEMS       680u   /* positions with a hash kept for the pushes: the table's rows, then UHSDR's */
+#define PUSH_ITEMS       (ST_ROWS + ST_GROUPS)   /* positions with a hash kept for the pushes: the table's groups and rows */
 #define MODEL            ST_M_PMR171   /* the table's rows on this model (settings.h) */
 #define PUSH_PER_PASS    4u
 #define PUSH_EVERY_MS    10u
 
-/* TX-related outside "PA Configuration": changes stay behind the TX check (OPROTO_MF_TX). */
-static const uint16_t tx_ids[] = {
-    CONFIG_TX_DISABLE, CONFIG_PMR171_TX_RANGE, CONFIG_PMR171_REGION, MENU_MIC_TYPE,
-    MENU_ALC_RELEASE, MENU_ALC_POSTFILT_GAIN, MENU_TX_COMPRESSION_LEVEL,
-    CONFIG_VSWR_PROTECTION_THRESHOLD, CONFIG_CW_PA_BIAS, CONFIG_PA_BIAS, CONFIG_RF_FWD_PWR_NULL,
-    CONFIG_80M_TX_IQ_GAIN_BAL, CONFIG_80M_TX_IQ_PHASE_BAL, CONFIG_10M_TX_IQ_GAIN_BAL, CONFIG_10M_TX_IQ_PHASE_BAL,
-    CONFIG_80M_TX_IQ_GAIN_BAL_TRANS_OFF, CONFIG_80M_TX_IQ_PHASE_BAL_TRANS_OFF, CONFIG_10M_TX_IQ_GAIN_BAL_TRANS_OFF,
-    CONFIG_10M_TX_IQ_PHASE_BAL_TRANS_OFF, CONFIG_20M_TX_IQ_GAIN_BAL, CONFIG_20M_TX_IQ_PHASE_BAL,
-    CONFIG_15M_TX_IQ_GAIN_BAL, CONFIG_15M_TX_IQ_PHASE_BAL, CONFIG_10M_UP_TX_IQ_GAIN_BAL, CONFIG_10M_UP_TX_IQ_PHASE_BAL,
-    CONFIG_20M_TX_IQ_GAIN_BAL_TRANS_OFF, CONFIG_20M_TX_IQ_PHASE_BAL_TRANS_OFF, CONFIG_15M_TX_IQ_GAIN_BAL_TRANS_OFF,
-    CONFIG_15M_TX_IQ_PHASE_BAL_TRANS_OFF, CONFIG_10M_UP_TX_IQ_GAIN_BAL_TRANS_OFF, CONFIG_10M_UP_TX_IQ_PHASE_BAL_TRANS_OFF,
-    CONFIG_FWD_REV_COUPLING_2200M_ADJ, CONFIG_FWD_REV_COUPLING_630M_ADJ, CONFIG_FWD_REV_COUPLING_160M_ADJ,
-    CONFIG_FWD_REV_COUPLING_80M_ADJ, CONFIG_FWD_REV_COUPLING_40M_ADJ, CONFIG_FWD_REV_COUPLING_20M_ADJ,
-    CONFIG_FWD_REV_COUPLING_15M_ADJ, CONFIG_FWD_REV_COUPLING_6M_ADJ, CONFIG_FWD_REV_COUPLING_2M_ADJ,
-    CONFIG_FWD_REV_COUPLING_70CM_ADJ, CONFIG_FWD_REV_COUPLING_23CM_ADJ, CONFIG_FWD_REV_SENSE_SWAP,
-    CONFIG_XVTR_FREQUENCY_OFFSET_TX, CONFIG_AM_TX_FILTER_DISABLE, CONFIG_SSB_TX_FILTER,
-    CONFIG_TUNE_TONE_MODE, CONFIG_CAT_PTT_RTS, CONFIG_REDUCE_POWER_ON_LOW_BANDS, CONFIG_REDUCE_POWER_ON_HIGH_BANDS,
-    MENU_DEBUG_TX_AUDIO,
-    /* the TX frequency, the filter wiring and the TX path: CW offset, FM TX tones and deviation, digital mode */
-    CONFIG_FREQUENCY_CALIBRATE, MENU_CW_OFFSET_MODE,
-    MENU_CW_AUTO_MODE_SELECT, MENU_FM_DEV_MODE, MENU_FM_GEN_SUBAUDIBLE_TONE,
-    MENU_DIGITAL_MODE_SELECT,   /* CONFIG_TX_OUT_ENABLE is not built here: CONFIG_PMR171_TX_RANGE is */
-};
-/* Actions the link never runs: config backup and restore, the serial EEPROM's resets, resets
- * and runs that need the operator at the radio.  Listed as kind 5, refused (ERROR 3). */
-static const uint16_t action_ids[] = {
-    MENU_BACKUP_CONFIG, MENU_RESTORE_CONFIG, MENU_RESTART_CODEC, CONFIG_PMR171_CHAN_IMPORT, CONFIG_PMR171_CHAN_SETS,
-    CONFIG_RESET_SER_EEPROM, CONFIG_RESET_SER_EEPROM_SIGNATURE, MENU_DEBUG_OSC_SI5351_PLLRESET,
-    MENU_DEBUG_TWINPEAKS_CORR_RUN, CONFIG_RTC_RESET, CONFIG_RTC_START, MENU_DEBUG_CLONEOUT, MENU_DEBUG_CLONEIN,
-};
-
-static struct { bool on, mixed; uint8_t n; int32_t v, lo, hi; } pr;
-static struct { struct mw_entry e; struct mw_set s; int seq; } ms;   /* the SET_VALUE in progress */
-static unsigned pass_left;                  /* SET_VALUE steps left this pass */
-static bool quiet;
 static uint16_t seen[PUSH_ITEMS];
 static struct mw_all pit;
 static bool pit_on;
 static uint32_t push_ms;
-
-void Pmr171Menu_Probe(int32_t value, int32_t lo, int32_t hi)
-{
-    if (!pr.on)
-        return;
-    if (pr.n == 0) { pr.v = value; pr.lo = lo; pr.hi = hi; }
-    else if (pr.lo != lo || pr.hi != hi) pr.mixed = true;
-    if (pr.n < 255u) pr.n++;
-}
-
-int Pmr171Menu_Quiet(void) { return quiet; }
-
-static const uint16_t mode_items[UK_MENU_ITEMS] = {
-    [UK_MENU_COMP] = MENU_TX_COMPRESSION_LEVEL, [UK_MENU_MIC] = MENU_MIC_GAIN, [UK_MENU_FMDEV] = MENU_FM_DEV_MODE,
-    [UK_MENU_TONE_TX] = MENU_FM_GEN_SUBAUDIBLE_TONE, [UK_MENU_TONE_RX] = MENU_FM_DET_SUBAUDIBLE_TONE,
-    [UK_MENU_NR_TYPE] = MENU_PMR171_NR_TYPE, [UK_MENU_NB_ON] = MENU_PMR171_DSP_NB, [UK_MENU_NOTCH_F] = MENU_PMR171_NOTCH_FREQ,
-    [UK_MENU_NOTCH_W] = MENU_PMR171_NOTCH_BW, [UK_MENU_DSP_MODE] = MENU_PMR171_DSP_MODE,
-};
 
 int32_t Pmr171Menu_ModeGet(unsigned ctl)
 {
@@ -105,17 +49,23 @@ int32_t Pmr171Menu_ModeGet(unsigned ctl)
     }
 }
 
-/* One encoder step (dir +1 or -1), or the item drawn (dir 0), quietly, as look_at does. */
-static const char *mode_item(unsigned ctl, int dir, char *options)
+/* The panels' mode items with a row of the table: set and shown as the Settings page sets and shows
+ * them.  The rest (-1) have no row: UHSDR's compressor level, the NB key's on and off, the manual
+ * notch's frequency and the DSP key's state, set below as UHSDR's menu handlers set them. */
+static int mode_row(unsigned ctl)
 {
-    const char *txt = NULL;
-    uint32_t clr = White;
-    strcpy(options, "ERROR");
-    quiet = true;
-    UiMenu_UpdateItem(mode_items[ctl], dir ? MENU_PROCESS_VALUE_CHANGE : MENU_RENDER_ONLY, 0, dir, options, &txt, &clr);
-    quiet = false;
-    return txt != NULL ? txt : options;
+    switch (ctl) {
+    case UK_MENU_MIC:     return ST_R_MIC_GAIN;
+    case UK_MENU_FMDEV:   return ST_R_FM_DEV;
+    case UK_MENU_TONE_TX: return ST_R_FM_TONE_TX;
+    case UK_MENU_TONE_RX: return ST_R_FM_TONE_RX;
+    case UK_MENU_NR_TYPE: return ST_R_NR_TYPE;
+    case UK_MENU_NOTCH_W: return ST_R_NOTCH_W;
+    default:              return -1;
+    }
 }
+
+static int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 _Static_assert(UK_MENU_MNOTCH - UK_MENU_ANOTCH == DSPCTL_I_MNOTCH && UK_MENU_PEAK - UK_MENU_ANOTCH == DSPCTL_I_PEAK
                && UK_MENU_NR - UK_MENU_ANOTCH == DSPCTL_I_NR, "dspctl rows in uk_menu_item order");
@@ -133,7 +83,6 @@ static int32_t dsp_mode_for(unsigned ctl, bool on)
 
 void Pmr171Menu_ModeSet(unsigned ctl, int32_t v)
 {
-    char options[48];
     if (ctl >= UK_MENU_ITEMS || ts.txrx_mode != TRX_MODE_RX || ts.ptt_req)
         return;   /* the compressor and mic gain are TX items: not while transmitting or with a PTT asked for */
     if (ctl == UK_MENU_DIGI_SB)
@@ -144,65 +93,81 @@ void Pmr171Menu_ModeSet(unsigned ctl, int32_t v)
         return;
     }
     if (dsp_state(ctl))
-    {   /* the DSP Mode item stepped to that state; nothing when it is already on or off */
+    {   /* the DSP state stepped to that one; nothing when it is already on or off */
         if (Pmr171Menu_ModeGet(ctl) != (v != 0))
             Pmr171Menu_ModeSet(UK_MENU_DSP_MODE, dsp_mode_for(ctl, v != 0));
         return;
     }
-    const int dir0 = v > Pmr171Menu_ModeGet(ctl) ? 1 : -1;
-    for (unsigned n = 0; n < 128u; n++) {   /* capped above the widest item (mic gain, 2-99); an item that won't move stops at once */
-        const int32_t cur = Pmr171Menu_ModeGet(ctl);
-        if (cur == v || (v > cur ? 1 : -1) != dir0)
-            break;   /* there, or past it: DSP Mode skips a state the radio can't run now */
-        mode_item(ctl, dir0, options);
-        if (Pmr171Menu_ModeGet(ctl) == cur)
+    if (Pmr171Menu_ModeGet(ctl) == v)
+        return;   /* already there: no set, no side effect */
+    const int row = mode_row(ctl);
+    if (row >= 0)
+    {
+        Pmr171UiApps_RowSet((unsigned)row, st_clamp((unsigned)row, v));
+        return;
+    }
+    switch (ctl) {
+    case UK_MENU_COMP:      /* UHSDR's compressor level, -1 (off) to its most, then its parameters again */
+        ts.tx_comp_level = (int16_t)clamp(v, -1, TX_AUDIO_COMPRESSION_MAX);
+        AudioManagement_CalcTxCompLevel();
+        if (ts.dmod_mode != DEMOD_CW)
+            UiDriver_RefreshEncoderDisplay();
+        break;
+    case UK_MENU_NB_ON:     /* the NB key's toggle: on at level 0 it blanks nothing, so on at its on level */
+        if (v != 0)
+            ts.dsp.nb_setting = dspctl_nb_on_level(ts.dsp.nb_setting);
+        ts.dsp.active = v != 0 ? (ts.dsp.active | DSP_NB_ENABLE) : (ts.dsp.active & ~DSP_NB_ENABLE);
+        break;
+    case UK_MENU_NOTCH_F:   /* EEPROM_MANUAL_NOTCH, in the encoder's bounds; the notch's coefficients again */
+        ts.dsp.notch_frequency = (uint32_t)clamp(v, MIN_PEAK_NOTCH_FREQ, PMR171_NOTCH_FREQ_MAX);
+        AudioDriver_SetProcessingChain(ts.dmod_mode, false);
+        break;
+    case UK_MENU_DSP_MODE:  /* the DSP key's states one at a time, none in FM; a state the radio can't run is skipped */
+        if (ts.dmod_mode == DEMOD_FM)
             break;
+        {
+            const int dir = v > (int32_t)ts.dsp.mode ? 1 : -1;
+            for (unsigned n = 0; n < DSP_SWITCH_MAX; n++) {
+                const int32_t cur = ts.dsp.mode, m = cur + dir;
+                if (cur == v || (v > cur ? 1 : -1) != dir || m < DSP_SWITCH_OFF || m > DSP_SWITCH_MAX - 1)
+                    break;   /* there, past it, or at an end */
+                UiDriver_UpdateDSPmode((uint8_t)m);
+                if ((int32_t)ts.dsp.mode == cur)
+                    break;
+            }
+        }
+        break;
+    default:
+        break;
     }
 }
 
 void Pmr171Menu_ModeText(unsigned ctl, char *buf, unsigned n)
 {
-    char options[48];
+    static const char *const dsp_names[DSP_SWITCH_MAX] = { "OFF", "NR", "NOTCH", "NR+NOTCH", "MAN NOTCH", "TONE" };
     if (n == 0)
         return;
     buf[0] = 0;
     if (ctl >= UK_MENU_ITEMS)
         return;
-    if (ctl == UK_MENU_DIGI_SB)
+    const int row = mode_row(ctl);
+    if (row >= 0)
     {
-        strncpy(buf, ts.digi_lsb ? "LSB" : "USB", n - 1);
-        buf[n - 1] = 0;
+        st_text((unsigned)row, Pmr171UiApps_RowGet((unsigned)row), buf, n);
         return;
     }
-    if (dsp_state(ctl))
-    {
-        strncpy(buf, Pmr171Menu_ModeGet(ctl) ? "on" : "off", n - 1);
-        buf[n - 1] = 0;
-        return;
+    const int32_t v = Pmr171Menu_ModeGet(ctl);
+    switch (ctl) {
+    case UK_MENU_DIGI_SB:  snprintf(buf, n, "%s", v ? "LSB" : "USB"); break;
+    case UK_MENU_COMP:     /* as UHSDR's menu showed it */
+        if (v >= 0 && v < TX_AUDIO_COMPRESSION_SV) snprintf(buf, n, "%d", (int)v);
+        else snprintf(buf, n, "%s", v == TX_AUDIO_COMPRESSION_MIN ? "OFF" : "CUS");
+        break;
+    case UK_MENU_NB_ON:    snprintf(buf, n, "%s", v ? "ON" : "OFF"); break;
+    case UK_MENU_NOTCH_F:  snprintf(buf, n, "%luHz", (unsigned long)v); break;
+    case UK_MENU_DSP_MODE: snprintf(buf, n, "%s", dsp_names[v >= 0 && v < DSP_SWITCH_MAX ? v : DSP_SWITCH_OFF]); break;
+    default:               snprintf(buf, n, "%s", v ? "on" : "off"); break;   /* the DSP states */
     }
-    const char *txt = mode_item(ctl, 0, options);
-    while (*txt == ' ')
-        txt++;
-    strncpy(buf, txt, n - 1);
-    buf[n - 1] = 0;
-}
-
-static bool in(const uint16_t *t, size_t n, uint16_t v)
-{
-    for (size_t i = 0; i < n; i++)
-        if (t[i] == v)
-            return true;
-    return false;
-}
-
-static bool get(void *ctx, uint16_t g, uint16_t i, struct mw_desc *d)
-{
-    (void)ctx;
-    const MenuDescriptor *m = &groups[g].entries[i];
-    if (m->kind == MENU_STOP)
-        return false;
-    d->group = m->menuId; d->kind = m->kind; d->number = m->number; d->ref = m;
-    return true;
 }
 
 struct look { uint8_t kind, flags, sflags; int32_t v, lo, hi; char text[OPROTO_NAME_MAX > 32 ? OPROTO_NAME_MAX + 1 : 33]; };
@@ -224,47 +189,6 @@ static void look_row(const struct mw_entry *e, struct look *o)
     st_text(r, v, o->text, 33);
 }
 
-/* Draw one entry as the menu does, quietly; mode MENU_PROCESS_VALUE_CHANGE with var +1 or -1 is one encoder step. */
-static void look_at(const struct mw_entry *e, MenuProcessingMode_t mode, int var, struct look *o)
-{
-    if (e->row != MW_ROW_MENU) {
-        look_row(e, o);
-        return;
-    }
-    const MenuDescriptor *m = e->d.ref;
-    char options[48];
-    const char *txt = NULL;
-    uint32_t clr = White;
-    memset(o, 0, sizeof *o);
-    strcpy(options, "ERROR");
-    memset(&pr, 0, sizeof pr);
-    pr.on = true;
-    quiet = true;                           /* handlers that draw at the menu's row don't */
-    if (m->kind == MENU_ITEM)
-        UiMenu_UpdateItem(m->number, mode, 0, var, options, &txt, &clr);
-    else if (m->kind == MENU_INFO)
-        txt = UiMenu_GetSystemInfo(&clr, m->number);
-    else if (m->kind == MENU_TEXT)
-        txt = m->label;
-    else
-        txt = "";
-    quiet = false;
-    pr.on = false;
-    if (txt == NULL)
-        txt = options;
-    while (*txt == ' ')
-        txt++;
-    strncpy(o->text, txt, 32);
-    o->text[32] = 0;
-    const bool action = m->kind == MENU_ITEM && in(action_ids, sizeof action_ids / sizeof action_ids[0], m->number);
-    const bool probed = m->kind == MENU_ITEM && pr.n == 1 && !pr.mixed;
-    o->kind = mw_kind(m->kind, probed, pr.lo, pr.hi, o->text, action);
-    if (probed && !action) { o->sflags = OPROTO_SF_NUMBER; o->v = pr.v; o->lo = pr.lo; o->hi = pr.hi; }
-    const bool tx = m->menuId == UHSDR_MENU_POW || (m->kind == MENU_GROUP && m->number == UHSDR_MENU_POW)
-                 || (m->kind == MENU_ITEM && in(tx_ids, sizeof tx_ids / sizeof tx_ids[0], m->number));
-    o->flags = (uint8_t)((UiMenu_IsEnabled(m) ? OPROTO_MF_ON : 0) | (tx ? OPROTO_MF_TX : 0));
-}
-
 static bool send_setting(const struct mw_entry *e, const struct look *o, uint8_t extra, int seq, Pmr171MenuSend send)
 {
     struct oproto_msg a;
@@ -282,7 +206,7 @@ uint16_t Pmr171Menu_Read(uint16_t first, uint16_t count, int seq, Pmr171MenuSend
 {
     struct mw_all it;
     struct mw_entry e;
-    mw_all_begin(&it, get, NULL, MODEL);
+    mw_all_begin(&it, MODEL);
     uint16_t next = 0;
     while (mw_all_next(&it, &e)) {
         next = (uint16_t)(e.pos + 1u);
@@ -291,10 +215,8 @@ uint16_t Pmr171Menu_Read(uint16_t first, uint16_t count, int seq, Pmr171MenuSend
         if (e.pos >= (uint32_t)first + count)
             return e.pos;
         struct look o;
-        look_at(&e, MENU_RENDER_ONLY, 0, &o);
-        const char *label = e.row >= 0 ? st_table[e.row].label
-                          : e.row == MW_ROW_GROUP ? ((const st_group_t *)e.d.ref)->name
-                          : e.row == MW_ROW_UHSDR ? "UHSDR menu" : ((const MenuDescriptor *)e.d.ref)->label;
+        look_row(&e, &o);
+        const char *label = e.row >= 0 ? st_table[e.row].label : ((const st_group_t *)e.d.ref)->name;
         struct oproto_msg a;
         memset(&a, 0, sizeof a);
         a.type = OP_MENU_ITEM;
@@ -312,12 +234,10 @@ uint16_t Pmr171Menu_Read(uint16_t first, uint16_t count, int seq, Pmr171MenuSend
 static void after(const struct mw_entry *e, int seq, Pmr171MenuSend send)
 {
     struct look o;
-    look_at(e, MENU_RENDER_ONLY, 0, &o);
+    look_row(e, &o);
     if (e->pos < PUSH_ITEMS)
         seen[e->pos] = mw_hash(o.text, o.v);   /* the reply says it; no push of our own change */
     send_setting(e, &o, 0, seq, send);
-    if (ts.menu_mode)
-        UiMenu_RenderMenu(MENU_RENDER_ONLY);    /* the radio's screen shows it too */
 }
 
 /* SET_STEP and SET_VALUE on a row of the table: the radio's own range and TX rule (mw_row_*), then the same set
@@ -336,13 +256,12 @@ static int row_change(const struct mw_entry *e, bool step, int32_t arg, int tx_b
     return x;
 }
 
-/* SET_DESC: a row's choice count, step, unit and help, and the choice names from `from` that fit room bytes;
- * an entry of UHSDR's tree has none of these (count 0, step 0, no unit or help). */
+/* SET_DESC: a row's choice count, step, unit and help, and the choice names from `from` that fit room bytes. */
 int Pmr171Menu_Desc(uint16_t id, uint16_t from, size_t room, int seq, Pmr171MenuSend send)
 {
     static struct st_desc d;                /* off the stack: 280 bytes */
     struct mw_entry e;
-    if (!mw_all_find(get, NULL, MODEL, id, &e))
+    if (!mw_all_find(MODEL, id, &e))
         return MW_ERR_BAD;
     memset(&d, 0, sizeof d);
     d.unit = d.help = "";
@@ -364,7 +283,7 @@ int Pmr171Menu_Desc(uint16_t id, uint16_t from, size_t room, int seq, Pmr171Menu
 int Pmr171Menu_Text(uint16_t id, const uint8_t *text, uint8_t n, int tx_busy, int seq, Pmr171MenuSend send)
 {
     struct mw_entry e;
-    if (!mw_all_find(get, NULL, MODEL, id, &e) || e.row < 0)
+    if (!mw_all_find(MODEL, id, &e) || e.row < 0)
         return MW_ERR_BAD;
     int r = mw_row_text((unsigned)e.row, tx_busy != 0, n);
     if (r)
@@ -381,10 +300,10 @@ int Pmr171Menu_Text(uint16_t id, const uint8_t *text, uint8_t n, int tx_busy, in
 int Pmr171Menu_Get(uint16_t id, int seq, Pmr171MenuSend send)
 {
     struct mw_entry e;
-    if (!mw_all_find(get, NULL, MODEL, id, &e))
+    if (!mw_all_find(MODEL, id, &e))
         return MW_ERR_BAD;
     struct look o;
-    look_at(&e, MENU_RENDER_ONLY, 0, &o);
+    look_row(&e, &o);
     send_setting(&e, &o, 0, seq, send);
     return 0;
 }
@@ -392,64 +311,24 @@ int Pmr171Menu_Get(uint16_t id, int seq, Pmr171MenuSend send)
 int Pmr171Menu_Step(uint16_t id, int8_t steps, int tx_busy, int seq, Pmr171MenuSend send)
 {
     struct mw_entry e;
-    struct look o;
-    if (steps == 0 || !mw_all_find(get, NULL, MODEL, id, &e))
+    if (steps == 0 || !mw_all_find(MODEL, id, &e))
         return MW_ERR_BAD;
-    if (e.row != MW_ROW_MENU)
-        return row_change(&e, true, steps, tx_busy, seq, send);
-    look_at(&e, MENU_RENDER_ONLY, 0, &o);
-    const int r = mw_can_change(o.kind, o.flags, tx_busy != 0);
-    if (r)
-        return r;
-    ms.e = e;                               /* each step counts against the pass's cap, as SET_VALUE's */
-    ms.seq = seq;
-    mw_step_start(&ms.s, steps);
-    return Pmr171Menu_SetMore(tx_busy, send);
+    return row_change(&e, true, steps, tx_busy, seq, send);
 }
 
 int Pmr171Menu_Set(uint16_t id, int32_t value, int tx_busy, int seq, Pmr171MenuSend send)
 {
     struct mw_entry e;
-    struct look o;
-    if (!mw_all_find(get, NULL, MODEL, id, &e))
+    if (!mw_all_find(MODEL, id, &e))
         return MW_ERR_BAD;
-    if (e.row != MW_ROW_MENU)
-        return row_change(&e, false, value, tx_busy, seq, send);
-    look_at(&e, MENU_RENDER_ONLY, 0, &o);
-    int r = mw_can_change(o.kind, o.flags, tx_busy != 0);
-    if (!r)
-        r = mw_check_value(o.sflags & OPROTO_SF_NUMBER, value, o.lo, o.hi);
-    if (r)
-        return r;
-    ms.e = e;
-    ms.seq = seq;
-    mw_set_start(&ms.s, o.v, value);
-    return Pmr171Menu_SetMore(tx_busy, send);
+    return row_change(&e, false, value, tx_busy, seq, send);
 }
 
-void Pmr171Menu_PassBegin(int tx_busy) { pass_left = mw_pass_steps(tx_busy != 0); }
-void Pmr171Menu_SetCancel(void) { ms.s.on = false; }
-
-int Pmr171Menu_SetMore(int tx_busy, Pmr171MenuSend send)
-{
-    if (!ms.s.on)
-        return 0;
-    struct look o;
-    look_at(&ms.e, MENU_RENDER_ONLY, 0, &o);
-    const int r = mw_can_change(o.kind, o.flags, tx_busy != 0);
-    if (r) {
-        ms.s.on = false;                        /* TX began part way on a TX item: ERROR 7, the value as it got */
-        return r;
-    }
-    for (int d; pass_left && (d = mw_set_next(&ms.s, o.v)) != 0; pass_left--) {
-        look_at(&ms.e, MENU_PROCESS_VALUE_CHANGE, d, &o);
-        look_at(&ms.e, MENU_RENDER_ONLY, 0, &o);
-    }
-    if (ms.s.on)
-        return MW_PENDING;                      /* the pass's steps are spent: on with the next pass */
-    after(&ms.e, ms.seq, send);
-    return 0;
-}
+/* A row's set is done in one go (row_change), so no SET_VALUE runs on over passes any more: UHSDR's
+ * items took one handler step at a time.  Kept for the link's pass (pmr171_oproto_glue.c). */
+void Pmr171Menu_PassBegin(int tx_busy) { (void)tx_busy; }
+void Pmr171Menu_SetCancel(void) { }
+int Pmr171Menu_SetMore(int tx_busy, Pmr171MenuSend send) { (void)tx_busy; (void)send; return 0; }
 
 void Pmr171Menu_PushReset(void)
 {
@@ -465,13 +344,13 @@ void Pmr171Menu_PushPoll(Pmr171MenuSend send)
     push_ms = now;
     struct mw_entry e;
     for (unsigned k = 0; k < PUSH_PER_PASS; ) {
-        if (!pit_on) { mw_all_begin(&pit, get, NULL, MODEL); pit_on = true; }
+        if (!pit_on) { mw_all_begin(&pit, MODEL); pit_on = true; }
         if (!mw_all_next(&pit, &e)) { pit_on = false; return; }
-        if (e.d.kind != MENU_ITEM || e.pos >= PUSH_ITEMS)
-            continue;                       /* info lines change all the time: SET_GET reads them */
+        if (e.d.kind != MW_ITEM || e.pos >= PUSH_ITEMS)
+            continue;                       /* groups, and info rows that change all the time: SET_GET reads them */
         k++;
         struct look o;
-        look_at(&e, MENU_RENDER_ONLY, 0, &o);
+        look_row(&e, &o);
         const uint16_t h = mw_hash(o.text, o.v);
         if (seen[e.pos] && seen[e.pos] != h && !send_setting(&e, &o, OPROTO_SF_PUSHED, -1, send))
             return;                         /* no room: the same item again next pass */
