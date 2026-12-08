@@ -29,6 +29,13 @@ static const bk4819_t pmr171_bk = { Pmr171Bk_Send, Pmr171Bk_Wait, NULL };
  * so the PD7 check alone skipped a sequence whenever the screen had drawn since its last
  * command. The open write is closed first, as the NOR glue does; a band being drawn
  * stays open, and the sequence is skipped and counted (pmr171_diag.bk_seq). */
+/* out of line: the pins check's linear pass carried GPIOB's base across Pmr171Bk_Send's
+ * return into this store and took it for a MODER write (build of fork 402486f0) */
+static void __attribute__((noinline)) Pmr171Bk_Miss(void)
+{
+    bk_missed = 1;
+}
+
 static int Pmr171Bk_BusFree(void)
 {
     if (__get_IPSR() != 0 || hspi2.State != HAL_SPI_STATE_READY)
@@ -58,7 +65,7 @@ void __attribute__((noinline)) Pmr171Bk_Send(void *ctx, const uint8_t frame[3])
     (void)ctx;
     if (bk_missed || !Pmr171Bk_BusFree())
     {
-        bk_missed = 1;
+        Pmr171Bk_Miss();
         return;
     }
     UiLcdHy28_Pmr171_SpiIdle();
@@ -66,7 +73,7 @@ void __attribute__((noinline)) Pmr171Bk_Send(void *ctx, const uint8_t frame[3])
     GPIO_ResetBits(PMR171_FULL_BK4819_SEL_PORT, PMR171_FULL_BK4819_SEL_PIN);
     if (HAL_SPI_Transmit(&hspi2, (uint8_t *)frame, 3, 6) != HAL_OK)
     {
-        bk_missed = 1;
+        Pmr171Bk_Miss();
     }
     GPIO_SetBits(PMR171_FULL_BK4819_SEL_PORT, PMR171_FULL_BK4819_SEL_PIN);
 }
