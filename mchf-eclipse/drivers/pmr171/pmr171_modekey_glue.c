@@ -2,7 +2,10 @@
  * The MODE key on the radio (pmr171_modekey_glue.h). Each mode keeps its own filter through
  * UHSDR's mode change; the modes glue moves to the mode's home screen when it sees the
  * change. A change during an FT8 send stops it: the FT8 glue's send_tick sees the mode or
- * id 523 change (stop 9, FXR_S_MODE). */
+ * id 523 change (stop 9, FXR_S_MODE). decoders-mode: the mode picked runs its decoder (523 or 540)
+ * and the one left stops; a digital mode starts on um_dial_start's frequency, sideband and
+ * filter, and the frequency it is left at is kept for its band (not forced; RAM only, gone at
+ * power off). Receive only: refused while sending or tuning, and nothing here keys. */
 #include "uhsdr_board.h"
 #include "ui_driver.h"
 #include "ui_configuration.h"
@@ -10,11 +13,39 @@
 #include "pmr171_ft8_glue.h"
 #include "pmr171_modekey_glue.h"
 #include "uikeys.h"
+#include "pmr171_dec_glue.h"
+#include "pmr171_txpolicy_glue.h"
+#include "audio_driver.h"
+#include "audio_filter.h"
+#include "uimodes.h"
 
 _Static_assert(UK_ID_MODE_KEYS == EEPROM_PMR171_MODE_KEYS, "the MODE key's id");
 _Static_assert(PMR171_MODE_KEYS_DEF == UK_MODE_KEYS_DEF && PMR171_MODE_KEYS_ALL == UK_MODE_KEYS_ALL, "the press list's bits");
 
 static uint8_t last_ft = 1, last_js = 3;   /* id 523's last FT8 or FT4, and last JS8 submode */
+static uint32_t dial_mem[UM_DIAL_ROWS];    /* the operator's last frequency per dial row: mode and band */
+_Static_assert((int)UM_RG_ITU1 == (int)TXP_REGION_ITU1 && (int)UM_RG_ITU2 == (int)TXP_REGION_ITU2 && (int)UM_RG_ITU3 == (int)TXP_REGION_ITU3
+               && (int)UM_RG_CANADA == (int)TXP_REGION_CANADA && (int)UM_RG_US == (int)TXP_REGION_US, "the regions as txp_region_t");
+
+/* The nearest of UHSDR's filter paths to hz for the mode (as pmr171_oproto_glue.c set_filter). */
+static void set_filter(uint32_t hz)
+{
+    const uint16_t fmode = AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode);
+    uint8_t best = 0;
+    uint32_t best_d = UINT32_MAX;
+    for (uint8_t p = 1; p < AUDIO_FILTER_PATH_NUM; p++) {
+        if (!AudioFilter_IsApplicableFilterPath(PATH_ALL_APPLICABLE, fmode, p))
+            continue;
+        const uint32_t w = FilterInfo[FilterPathInfo[p].filter_select_id].width;
+        const uint32_t d = w > hz ? w - hz : hz - w;
+        if (d < best_d) { best_d = d; best = p; }
+    }
+    if (best == 0 || best == ts.filter_path)
+        return;
+    ts.filter_path_mem[fmode][0] = best;
+    AudioDriver_SetProcessingChain(ts.dmod_mode, false);
+    UiDriver_UpdateDisplayAfterParamChange();
+}
 
 static void note(void)
 {
@@ -43,14 +74,17 @@ unsigned Pmr171ModeKey_Now(void)
         break;
     default: break;
     }
-    return uk_mode_of(base, pmr171_ft8_mode);
+    return uk_mode_heard(base, pmr171_ft8_mode, pmr171_decoder);
 }
 
 int Pmr171ModeKey_Set(unsigned m)
 {
     if (m >= UK_MODES || ts.tune || ts.txrx_mode != TRX_MODE_RX)
         return 0;
-    note();
+    const unsigned was = Pmr171ModeKey_Now();   /* note()s too */
+    const uint32_t hz = df.tune_new;
+    um_dial_leave(was, pmr171_region, hz, dial_mem);   /* the frequency the old mode is left at, for next time */
+    const um_dial_t d = um_dial_digital(m) ? um_dial_start(m, pmr171_region, hz, dial_mem) : (um_dial_t){ 0, 0, UM_SB_USB, 0 };
     uint8_t dm = DEMOD_USB, dig = DigitalMode_None;
     switch (m)
     {
@@ -66,9 +100,13 @@ int Pmr171ModeKey_Set(unsigned m)
 #else
     case UK_MD_FDV:  return 0;   /* not in this image */
 #endif
-    default: break;   /* USB, FT8, JS8, WSPR */
+    case UK_MD_APRS: dm = DEMOD_FM; break;
+    default: break;   /* USB, FT8, FT4, JS8, WSPR, Olivia, NavTex, DSC, Feld Hell, SSTV, WeFax */
     }
+    if (d.hz)
+        dm = d.sb == UM_SB_LSB ? DEMOD_LSB : d.sb == UM_SB_FM ? DEMOD_FM : DEMOD_USB;
     Pmr171Ft8_SetMode(uk_mode_523(m, last_ft, last_js));
+    pmr171_decoder = uk_mode_dec(m, d.hz ? d.hz : hz);   /* 0 stops the one running */
     if (dm == DEMOD_DIGI)
     {
         if (ts.dmod_mode == DEMOD_DIGI && ts.digital_mode != dig)
@@ -76,14 +114,12 @@ int Pmr171ModeKey_Set(unsigned m)
         ts.digital_mode = dig;
     }
     UiDriver_SetDemodMode(dm);
-    if (m == UK_MD_WSPR)
+    if (d.hz)
     {
-        const uint32_t dial = uk_wspr_dial(df.tune_new);   /* the band's WSPR dial; none leaves it */
-        if (dial)
-        {
-            df.tune_new = dial;
-            UiDriver_FrequencyUpdateLOandDisplay(true);
-        }
+        df.tune_new = d.hz;
+        UiDriver_FrequencyUpdateLOandDisplay(true);
+        if (d.width)
+            set_filter(d.width);
     }
-    return 1;
+    return um_dial_digital(m) && !d.hz ? 2 : 1;
 }
