@@ -111,7 +111,7 @@ void Pmr171TxSwitch_Other(const txsw_op_t *o)
     case TXSW_OP_DAC:
         if (hdac.Instance != NULL)
         {
-            HAL_DAC_SetValue(&hdac, o->a == 1u ? DAC_CHANNEL_1 : DAC_CHANNEL_2, DAC_ALIGN_12B_R, o->v);
+            HAL_DAC_SetValue(&hdac, o->a == 1u ? DAC_CHANNEL_1 : DAC_CHANNEL_2, DAC_ALIGN_8B_R, o->v); // 8-bit, as the stock writes them
         }
         break;
     default:
