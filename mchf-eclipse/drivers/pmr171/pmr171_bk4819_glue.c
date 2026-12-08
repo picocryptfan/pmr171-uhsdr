@@ -61,6 +61,7 @@ void Pmr171Bk_RxChange(uint32_t hz)
     {
         bk4819_rx_on(&pmr171_bk);
     }
+    (void)bk4819_write(&pmr171_bk, 0x30, 0x0000); /* uhf-birdies test: the BK4819's VCO, PLL, receive and DSP all off */
 }
 
 void Pmr171Bk_Init(void)
