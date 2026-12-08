@@ -39,8 +39,7 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
 #endif
     Pmr171TxProtect_Refused(TXPR_TX_NOT_KNOWN);   /* the protection's strip text and latch */
 #ifdef PMR171_CAT
-    CatDriver_DropPtt();
-    Pmr171Oproto_TxRefused((uint8_t)TXP_RESULT_COUNT);  /* no txpolicy reason, as the hop refusal */
+    CatDriver_DropPtt();                          /* the links are told by the key-up's TXR_TX_NOT_KNOWN note */
 #endif
     return 1;
 }

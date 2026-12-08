@@ -1258,6 +1258,7 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         {
             tx_ok = false;
             ts.ptt_req = false;
+            why = TXR_TX_NOT_KNOWN; // the links get 45; the protection's strip shows the text
         }
 #ifdef PMR171_CAT
         else if (Pmr171Hop_TxRefuse()) // Hop on: no TX hops yet (PMR171_HOP_TX_REASON in the strip); nothing keys
