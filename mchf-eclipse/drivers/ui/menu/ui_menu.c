@@ -2359,11 +2359,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
     }
         break;
-    case CONFIG_PMR171_USB_SDR: // receive audio (USB, the default) or I/Q (SDR) to the PC
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_usb_sdr,
-                PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ, PMR171_USB_SDR_AUDIO, 1);
-        snprintf(options, 32, "%s", pmr171_usb_sdr == PMR171_USB_SDR_IQ ? "SDR (I/Q)" : "USB (audio)");
-        break;
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
     case CONFIG_PMR171_FAN_TEMP:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_fan_temp, LIGHTS_FAN_TEMP_MIN, LIGHTS_FAN_TEMP_MAX, LIGHTS_FAN_TEMP_DEFAULT, 1);
@@ -2547,15 +2542,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         txt_ptr = pmr171_hop_time == 2 ? "BURSTS ONLY" : pmr171_hop_time == 1 ? "GPS ONLY" : "AUTO";
         break;
 #endif
-    case CONFIG_PMR171_RS232:       // RS-232 CAT: OFF, STOCK (9600, the default) or a baud
-    {
-        static const char *const rs232_names[PMR171_RS232_MAX + 1] = {
-            "OFF", "STOCK", "4800", "9600", "19200", "38400", "57600", "115200" };
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_rs232,
-                PMR171_RS232_OFF, PMR171_RS232_MAX, PMR171_RS232_STOCK, 1);
-        txt_ptr = rs232_names[pmr171_rs232 <= PMR171_RS232_MAX ? pmr171_rs232 : 0];
-    }
-        break;
 #ifdef PMR171_CAT
     case CONFIG_PMR171_CHAN_IMPORT: // the stock's channels again, replacing ours: DEFLT asks for it
     {
@@ -4258,10 +4244,6 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         }
         snprintf(options,32,"     %s",digimodes[ts.digital_mode].label);
         clr = digimodes[ts.digital_mode].enabled?White:Red;
-        break;
-
-    case CONFIG_CAT_PTT_RTS:
-        var_change = UiDriverMenuItemChangeEnableOnOffBool(var, mode, &ts.enable_ptt_rts,0,options,&clr);
         break;
 
     case MENU_DEBUG_OSC_SI5351_PLLRESET:

@@ -42,6 +42,8 @@
 #include "pmr171_notch.h"
 #if defined(PMR171_CAT)
 #include "pmr171_oproto_glue.h"
+#include "pmr171_usb_glue.h"    /* pmr171_usb_sdr */
+#include "pmr171_uart_glue.h"   /* pmr171_rs232 */
 #include "pmr171_bt_glue.h"
 #include "cw_gen.h"
 #include "cw_decoder.h"
@@ -384,6 +386,9 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_CLOCK:     return pmr171_clock_src;
     case ST_R_TZ:        return pmr171_tz;
     case ST_R_METER:     return pmr171_meter;
+    case ST_R_USB_SDR:   return pmr171_usb_sdr;
+    case ST_R_RS232:     return pmr171_rs232;
+    case ST_R_PTT_RTS:   return ts.enable_ptt_rts ? 1 : 0;
     case ST_R_CW_SPEED:      return ts.cw_keyer_speed;
     case ST_R_CW_KEYER_MODE: return ts.cw_keyer_mode;
     case ST_R_CW_WEIGHT:     return ts.cw_keyer_weight;
@@ -621,6 +626,10 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         break;
     case ST_R_TZ:        pmr171_tz = v; break;   /* the clock shown only: the RTC, GPS, FT8 and logs keep UTC */
     case ST_R_METER:     pmr171_meter = (uint8_t)v; break;          /* the main view draws it when shown again */
+    /* settings-g89, group 8: UHSDR's menu set the value alone; each is read where it is used */
+    case ST_R_USB_SDR:   pmr171_usb_sdr = (uint8_t)v; break;        /* audio_driver.c, each block */
+    case ST_R_RS232:     pmr171_rs232 = (uint8_t)v; break;          /* the UART glue's tick opens or closes the port */
+    case ST_R_PTT_RTS:   ts.enable_ptt_rts = v != 0; break;         /* cat_driver.c */
     default:             return 1;
     }
     return 0;
