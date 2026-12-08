@@ -209,9 +209,10 @@ void Pmr171Hop_Poll(int fresh)
     if (Pmr171Oproto_PushAll(&m) != 0) { was.on = on; was.rate = rate; was.time = t; was.synced = sy; was.n = n; was.refused = refused; }
 }
 
-_Static_assert(UA_HS_NONE == HS_NONE && UA_HS_SYNCED == HS_SYNCED && UA_HS_HOLD == HS_HOLD && UA_HS_PARKED == HS_PARKED, "ua_hop sync");
-_Static_assert(UA_HSRC_NONE == HS_SRC_NONE && UA_HSRC_GPS == HS_SRC_GPS && UA_HSRC_APP == HS_SRC_APP
-               && UA_HSRC_BURST == HS_SRC_BURST && UA_HSRC_OWN == HS_SRC_OWN, "ua_hop source");
+_Static_assert((int)UA_HS_NONE == (int)HS_NONE && (int)UA_HS_SYNCED == (int)HS_SYNCED && (int)UA_HS_HOLD == (int)HS_HOLD
+               && (int)UA_HS_PARKED == (int)HS_PARKED, "ua_hop sync");   /* ints: two enums compared warn */
+_Static_assert((int)UA_HSRC_NONE == (int)HS_SRC_NONE && (int)UA_HSRC_GPS == (int)HS_SRC_GPS && (int)UA_HSRC_APP == (int)HS_SRC_APP
+               && (int)UA_HSRC_BURST == (int)HS_SRC_BURST && (int)UA_HSRC_OWN == (int)HS_SRC_OWN, "ua_hop source");
 
 void Pmr171Hop_Screen(struct ua_hop *h)
 {
