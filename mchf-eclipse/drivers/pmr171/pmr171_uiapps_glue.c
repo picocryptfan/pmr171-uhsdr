@@ -1440,9 +1440,11 @@ static void cover(void)
     bottom_keys();
 }
 
+static bool rs_up;   /* Reset store's question (below), cleared when its page goes */
 static void home(void)
 {
     up = false;
+    rs_up = false;
     ks_leave(&kscr);   /* a passphrase or a run never outlives the screen */
     s.keys_page = 0;
     s.view = UA_V_NONE;
@@ -1574,6 +1576,7 @@ void Pmr171UiApps_UpdateGo(void)
 /* The question gone: the screen under it again, as home() leaves the home screen. */
 void Pmr171UiApps_Restore(void)
 {
+    rs_up = false;   /* store-v2-fix-5 4: no question outlives a redraw of its page; a RIGHT then edits */
     fu_up = false;
     fu_serial = false;
     fu_note = false;
@@ -1596,8 +1599,8 @@ void Pmr171UiApps_Restore(void)
 /* store-v2-fix-4 1: SET's Reset store row (only while the store is closed) asks this, a page like the
  * firmware update's over the Settings page. A short RIGHT says yes: Pmr171Chan_ResetStore (sectors 12
  * and 13 only; refused in TX), then the restart, whose boot migrates from 10-11. Any other key, or
- * 30 s, says no: the page back, nothing changed. Only the radio's own keys reach it (no link path). */
-static bool rs_up;
+ * 30 s, says no: the page back, nothing changed. A link's keys are dropped while it is up (the key
+ * loop in pmr171_uikeys_glue.c, as for the firmware update's); Restore and home() say no. */
 static uint32_t rs_ms;
 static unsigned rs_secs;
 static unsigned rs_left_now(void)
