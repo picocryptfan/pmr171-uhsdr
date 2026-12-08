@@ -45,6 +45,8 @@
 #include "pmr171_oproto_glue.h"
 #include "pmr171_usb_glue.h"    /* pmr171_usb_sdr */
 #include "pmr171_uart_glue.h"   /* pmr171_rs232 */
+#include "pmr171_gps_glue.h"    /* settings-g7-10: pmr171_gps_en, _grid */
+#include "pmr171_aprs_glue.h"   /* pmr171_aprs_*, pmr171_kiss_tnc */
 #include "pmr171_tuner_glue.h"  /* pmr171_tuner_*, the state */
 #include "pmr171_bt_glue.h"
 #include "cw_gen.h"
@@ -389,6 +391,14 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_VOX_LEVEL: return pmr171_vox_threshold;
     case ST_R_CLOCK:     return pmr171_clock_src;
     case ST_R_TZ:        return pmr171_tz;
+    case ST_R_GPS:       return pmr171_gps_en;
+    case ST_R_GPS_CLOCK: return pmr171_gps_clock;
+    case ST_R_GPS_GRID:  return pmr171_gps_grid;
+    case ST_R_APRS_INT:  return pmr171_aprs_int;
+    case ST_R_APRS_SSID: return pmr171_aprs_ssid;
+    case ST_R_APRS_PATH: return pmr171_aprs_path;
+    case ST_R_APRS_SYM:  return pmr171_aprs_sym;
+    case ST_R_KISS:      return pmr171_kiss_tnc;
     case ST_R_METER:     return pmr171_meter;
     case ST_R_USB_SDR:   return pmr171_usb_sdr;
     case ST_R_RS232:     return pmr171_rs232;
@@ -638,7 +648,16 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         pmr171_clock_src = (uint8_t)v;
         pmr171_gps_clock = v == 0 ? 1 : 0;
         break;
-    case ST_R_TZ:        pmr171_tz = v; break;   /* the clock shown only: the RTC, GPS, FT8 and logs keep UTC */
+    case ST_R_TZ:        pmr171_tz = v; break;
+    /* settings-g7-10, group 7: UHSDR's menu set the value alone; the GPS and APRS glue read each where it is used */
+    case ST_R_GPS:       pmr171_gps_en = (uint8_t)v; break;
+    case ST_R_GPS_CLOCK: pmr171_gps_clock = (uint8_t)v; break;
+    case ST_R_GPS_GRID:  pmr171_gps_grid = (uint8_t)v; break;
+    case ST_R_APRS_INT:  pmr171_aprs_int = (uint8_t)v; break;
+    case ST_R_APRS_SSID: pmr171_aprs_ssid = (uint8_t)v; break;
+    case ST_R_APRS_PATH: pmr171_aprs_path = (uint8_t)v; break;
+    case ST_R_APRS_SYM:  pmr171_aprs_sym = (uint8_t)v; break;
+    case ST_R_KISS:      pmr171_kiss_tnc = (uint8_t)v; break;   /* the clock shown only: the RTC, GPS, FT8 and logs keep UTC */
     case ST_R_METER:     pmr171_meter = (uint8_t)v; break;          /* the main view draws it when shown again */
     /* settings-g89, group 8: UHSDR's menu set the value alone; each is read where it is used */
     case ST_R_USB_SDR:   pmr171_usb_sdr = (uint8_t)v; break;        /* audio_driver.c, each block */

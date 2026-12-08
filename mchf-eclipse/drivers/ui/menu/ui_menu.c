@@ -2360,37 +2360,8 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     }
         break;
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
-    case CONFIG_PMR171_GPS:         // the GPS module read, on by default
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_gps_en, PMR171_GPS_EN_DEFAULT, options, &clr);
-        break;
-    case CONFIG_PMR171_GPS_CLOCK:   // the clock from GPS UTC, on by default
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_gps_clock, PMR171_GPS_CLOCK_DEFAULT, options, &clr);
-        break;
-    case CONFIG_PMR171_GPS_GRID:    // the station grid from GPS, RAM only, on by default
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_gps_grid, PMR171_GPS_GRID_DEFAULT, options, &clr);
-        break;
     case CONFIG_PMR171_GPS_STATE:   // read only: satellites and grid
         Pmr171Gps_StatusText(options, 32);
-        break;
-    case CONFIG_PMR171_APRS_INT:    // the APRS beacon interval in minutes, off by default
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_aprs_int, 0, APRS_INT_MAX, APRS_INT_DEFAULT, 1);
-        if (pmr171_aprs_int) snprintf(options, 32, "%2u MIN", pmr171_aprs_int);
-        else txt_ptr = "OFF";
-        break;
-    case CONFIG_PMR171_APRS_SSID:   // 9 by default
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_aprs_ssid, 0, APRS_SSID_MAX, APRS_SSID_DEFAULT, 1);
-        snprintf(options, 32, "%2u", pmr171_aprs_ssid);
-        break;
-    case CONFIG_PMR171_APRS_PATH:   // WIDE1-1 by default
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_aprs_path, 0, APRS_PATH_MAX, APRS_PATH_DEFAULT, 1);
-        txt_ptr = Pmr171Aprs_PathName(pmr171_aprs_path);
-        break;
-    case CONFIG_PMR171_APRS_SYM:    // car by default
-        var_change = UiDriverMenuItemChangeUInt8(var, mode, &pmr171_aprs_sym, 0, APRS_SYM_MAX, APRS_SYM_DEFAULT, 1);
-        txt_ptr = Pmr171Aprs_SymbolName(pmr171_aprs_sym);
-        break;
-    case CONFIG_PMR171_KISS_TNC:    // KISS frames sent on the air; off by default
-        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &pmr171_kiss_tnc, KISS_TNC_DEFAULT, options, &clr);
         break;
 #endif
 #ifdef PMR171_BOARD
