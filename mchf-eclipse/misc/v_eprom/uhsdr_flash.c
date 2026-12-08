@@ -971,11 +971,12 @@ uint16_t Flash_Init(void)
 {
     uint16_t res;
     pmr171_flash_unlock();
+    const uint32_t seen = pmr171_unlock_seen;   /* the boot's: each store write below unlocks again and writes it */
     /* bank 2 still locked: no erase or program is tried (store-review 5) */
     res = (FLASH->CR2 & FLASH_CR_LOCK) ? pmr171_flash_fail(PMR171_ST_LOCKED, 0, 0, 0u)
         : Pmr171Store_Open() == 0 ? HAL_OK : HAL_ERROR;
     HAL_FLASH_Lock();
-    pmr171_store_state[0] = res | pmr171_unlock_seen << 16;
+    pmr171_store_state[0] = res | seen << 16;
     return res;
 }
 
