@@ -1254,11 +1254,11 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             tx_ok = false;
             why = txpr != TXPR_OK ? txr_from_txpr((txpr_reason_t)txpr) : txr_from_txp(txp);
         }
-        else if (Pmr171TxSwitch_KeyUpRefused(tune_new)) // a TX switching value this band needs is not known: nothing switches
+        else if ((txpr = Pmr171TxSwitch_KeyUpRefused(tune_new)) != 0) // no TX path known here, or a value this band needs: nothing switches
         {
             tx_ok = false;
             ts.ptt_req = false;
-            why = TXR_TX_NOT_KNOWN; // the links get 45; the protection's strip shows the text
+            why = txr_from_txpr((txpr_reason_t)txpr); // the links get 46 or 45; the protection's strip shows the text
         }
 #ifdef PMR171_CAT
         else if (Pmr171Hop_TxRefuse()) // Hop on: no TX hops yet (PMR171_HOP_TX_REASON in the strip); nothing keys

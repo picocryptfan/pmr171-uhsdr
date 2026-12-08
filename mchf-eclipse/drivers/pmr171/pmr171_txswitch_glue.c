@@ -31,17 +31,23 @@ static const txsw_row_t *row(void)
 int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
 {
     key_hz = hz;
+    txpr_reason_t why = TXPR_TX_NOT_KNOWN;
 #ifndef PMR171_RX_ONLY
-    if (txsw_missing(row(), hz) == 0u && hdac.Instance != NULL)
+    const txsw_refuse_t r = txsw_refused(row(), hz);
+    if (r == TXSW_MAY_KEY && hdac.Instance != NULL)
     {
         return 0;
     }
+    if (r == TXSW_NO_PATH)
+    {
+        why = TXPR_TX_PATH_UNKNOWN;               /* no TX path known at this frequency */
+    }
 #endif
-    Pmr171TxProtect_Refused(TXPR_TX_NOT_KNOWN);   /* the protection's strip text and latch */
+    Pmr171TxProtect_Refused(why);                 /* the protection's strip text and latch */
 #ifdef PMR171_CAT
-    CatDriver_DropPtt();                          /* the links are told by the key-up's TXR_TX_NOT_KNOWN note */
+    CatDriver_DropPtt();                          /* the links are told by the key-up's note */
 #endif
-    return 1;
+    return (int)why;
 }
 
 unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops)

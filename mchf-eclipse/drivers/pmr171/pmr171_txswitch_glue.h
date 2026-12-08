@@ -11,7 +11,7 @@
 
 /* After every other TX check: 1 (refused, the reason shown, nothing switched) while a
  * value the band of hz needs is not known or DAC1 isn't started. */
-int      Pmr171TxSwitch_KeyUpRefused(uint32_t hz);
+int      Pmr171TxSwitch_KeyUpRefused(uint32_t hz);   /* 0: may key; else the txpr_reason_t shown */
 unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops);    /* steps 4-6 */
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops);  /* step 10 */
 unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops);  /* the unkey's steps; none unless keyed */
