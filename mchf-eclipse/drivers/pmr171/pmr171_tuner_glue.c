@@ -406,6 +406,12 @@ int Pmr171Tuner_SimState(int s)
         tun_bypass(&tn, &o);
     if (s == 2)
         (void)tun_recall(&tn, hz, &o);
+    if (s == 3 && r != TUN_RES_NONE)   /* no tune ran (the sim's TX check refuses: no filter selection, stubs.c):
+                                          the state a tune that found no match leaves, bypassed and failed */
+    {
+        tun_bypass(&tn, &o);
+        tn.failed = 1;
+    }
     last_on = pmr171_tuner_on;
     last_band = b;
     return r;
