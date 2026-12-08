@@ -187,7 +187,7 @@ void Pmr171Expander_ApplyAnswer(void)
     (void)rfp_board_apply(&pmr171_board_in, pmr171_model_ask, &pmr171_board);
 }
 
-bool Pmr171Expander_ModelAsk(void)
+_Bool Pmr171Expander_ModelAsk(void)
 {
     return rfp_board_mismatch(&pmr171_board_in) && pmr171_model_ask == RFP_ASK_NONE;
 }
