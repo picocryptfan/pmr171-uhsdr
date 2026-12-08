@@ -152,13 +152,21 @@ volatile uint8_t pmr171_saved_model = EEPROMCAL_MODEL_NONE;
 volatile uint8_t pmr171_saved_head[2];   /* bytes 0-1 (type, in-use) of the start-up read, for an SWD read */
 volatile uint8_t pmr171_i2c_slow;        /* 1: a quarter of the bus speed (unused since tx-enable-2: the slow reads served nothing) */
 
+/* The tuner relay start-up's waits (expander_start_ms), on the bus delay's cycle counter. */
+static void Pmr171Expander_WaitMs(unsigned ms)
+{
+    for (unsigned m = 0; m < ms; m++)
+        for (unsigned u = 0; u < 1000u; u += PMR171_I2C_HALF_US)
+            Pmr171I2c_Delay(0);
+}
+
 void Pmr171Expander_Init(void)
 {
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk; /* the cycle counter for the delay */
     DWT->LAR = 0xC5ACCE55u;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
     Pmr171I2c_PinsInit();
-    pmr171_expanders_failed = expander_start(&pmr171_expanders, &pmr171_i2c);
+    pmr171_expanders_failed = expander_start_ms(&pmr171_expanders, &pmr171_i2c, Pmr171Expander_WaitMs);
     /* the stock's saved model (setting 63), read again at every start-up: the import
      * runs once and later, and this needs no setting of ours. Bytes 0-127 only,
      * through the import's read path (read only). Not readable: today's rules. */
