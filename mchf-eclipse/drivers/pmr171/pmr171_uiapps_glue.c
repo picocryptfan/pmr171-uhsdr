@@ -74,6 +74,10 @@
 #include "aprsapp.h"
 #include "pmr171_version.h"   /* Pmr171_FirmwareName */
 #include "rfp_board.h"         /* rfp_board_name */
+#include "pmr171_fm_glue.h"     /* menu-out-fix: the broadcast FM rows */
+#include "pmr171_koch_glue.h"   /* the Koch rows */
+#include "pmr171_cwtext_glue.h" /* the CW beacon rows */
+#include "osc_interface.h"      /* osc->setPPM: frequency calibration */
 #include <math.h>   /* the GPS rose */
 #include <stdio.h>
 #include <string.h>
@@ -447,6 +451,30 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_LOWV_AT:   return (ts.low_power_config & LOW_POWER_THRESHOLD_MASK) + LOW_POWER_THRESHOLD_OFFSET;   /* 0.1 V */
     case ST_R_MODEL_ASK: return pmr171_model_ask;
     case ST_R_CALIB:     return pmr171_calib_imported;   /* settings-g11: read only */
+    /* menu-out-fix: the features and settings UHSDR's menu held, the same fields */
+    case ST_R_FM_ON:     return pmr171_fm_open ? 1 : 0;
+    case ST_R_FM_FREQ:   return pmr171_fm_freq;
+    case ST_R_FM_VOL:    return pmr171_fm_vol;
+    case ST_R_MIC_TYPE:  return ts.tx_mic_boost ? 1 : 0;
+    case ST_R_CW_OFFSET: return RadioManagement_CWConfigValueToModeEntry(ts.cw_offset_mode)->dial_mode;
+    case ST_R_BEACON_ON: return Pmr171CwBeacon_Running() ? 1 : 0;
+    case ST_R_BEACON_MODE: return pmr171_cw_beacon_mode;
+    case ST_R_BEACON_DOT: return pmr171_cw_beacon_dot;
+    case ST_R_KOCH_ON:   return Pmr171Koch_Running() ? 1 : 0;
+    case ST_R_KOCH_LESSON: return pmr171_koch_lesson;
+    case ST_R_KOCH_WPM:  return pmr171_koch_wpm;
+    case ST_R_KOCH_EFF:  return pmr171_koch_eff;
+    case ST_R_FREQ_CAL:  return ts.freq_cal;
+    case ST_R_DBM_CAL:   return ts.dbm_constant;
+    case ST_R_VOLT_CAL:  return (int32_t)ts.voltmeter_calibrate;
+    case ST_R_IQ_MODE:   return ts.iq_freq_mode;
+    case ST_R_RX_CODEC:  return ts.rf_codec_gain;
+    case ST_R_TX_MUTE:   return ts.txrx_switch_audio_muting_timing;
+    case ST_R_ALC_REL:   return (int32_t)ts.alc_decay_var;
+    case ST_R_ALC_GAIN:  return (int32_t)ts.alc_tx_postfilt_gain_var;
+    case ST_R_XVTR_MULT: return (int32_t)(ts.xverter_mode & 0xfu);
+    case ST_R_IQ_AUTO:   return ts.iq_auto_correction;
+    case ST_R_RXIQ0 ... ST_R_RXIQ3: case ST_R_TXIQ0 ... ST_R_TXIQ19: return *iq_row(row);
 #ifdef PMR171_CAT
     case ST_R_SAT_TRACK: return Pmr171Sat_On();
 #endif
@@ -490,6 +518,22 @@ static int32_t row_get(void *ctx, unsigned row)
     }
 }
 
+/* menu-out-fix: the IQ rows' fields, as UHSDR's menu and the store (ui_configuration.c) name them:
+ * RX 80m and 10m, gain then phase; TX 80m, 20m, 15m, 10m, 10m up, each gain and phase with translation on, then off (CW) */
+static volatile int32_t *iq_row(unsigned row)
+{
+    static const uint8_t band[5] = { IQ_80M, IQ_20M, IQ_15M, IQ_10M, IQ_10M_UP };
+    if (row <= ST_R_RXIQ3)
+    {
+        const unsigned i = row - ST_R_RXIQ0;
+        iq_adjust_balance_t *b = &iq_adjust[i < 2u ? IQ_80M : IQ_10M].adj.rx;
+        return (i & 1u) ? &b->phase : &b->gain;
+    }
+    const unsigned i = row - ST_R_TXIQ0;
+    iq_adjust_balance_t *b = &iq_adjust[band[i / 4u]].adj.tx[(i & 2u) ? IQ_TRANS_OFF : IQ_TRANS_ON];
+    return (i & 1u) ? &b->phase : &b->gain;
+}
+
 static int row_set(void *ctx, unsigned row, int32_t v)
 {
     (void)ctx;
@@ -500,6 +544,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     if (ts.txrx_mode == TRX_MODE_TX || ts.ptt_req)   /* on or asked for */
     {   /* VOX and its level: only arming it is refused, never off or down */
         const int arms = row == ST_R_VOX ? v && !pmr171_vox_en
+                       : row == ST_R_BEACON_ON ? v && !Pmr171CwBeacon_Running()   /* menu-out-fix: stopping the beacon never refused */
                        : row == ST_R_VOX_LEVEL ? pmr171_vox_en && !pmr171_vox_threshold && v
                        : (st_table[row].flags & ST_F_TX) != 0;
         if (arms) { refused = busy; return 1; }
@@ -585,6 +630,69 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_CW_ST_GAIN:    ts.cw_sidetone_gain = (uint8_t)v; if (ts.dmod_mode == DEMOD_CW) UiDriver_RefreshEncoderDisplay(); break;
     case ST_R_CW_PADDLE_REV: ts.cw_paddle_reverse = (uint8_t)v; break;   /* read by the keyer */
     case ST_R_CW_DELAY:      ts.cw_rx_delay = (uint8_t)v; break;         /* a TX row; read at each element's end */
+    /* menu-out-fix: each as UHSDR's menu item did */
+    case ST_R_FM_ON:
+        if (v && !pmr171_fm_open) { if (Pmr171Fm_Open() != PMR171_FM_OK) return 1; }
+        else if (!v && pmr171_fm_open) Pmr171Fm_Close();
+        break;
+    case ST_R_FM_FREQ:   Pmr171Fm_SetFreq((uint16_t)v); break;
+    case ST_R_FM_VOL:    Pmr171Fm_SetVol((uint8_t)v); break;
+    case ST_R_MIC_TYPE:  ts.tx_mic_boost = v ? MIC_BOOST_DYNAMIC : 0; break;   /* a TX row */
+    case ST_R_CW_OFFSET: /* a TX row: the dial part alone, the sideband kept */
+    {
+        const cw_mode_map_entry_t *cur = RadioManagement_CWConfigValueToModeEntry(ts.cw_offset_mode);
+        cw_mode_map_entry_t nm;
+        nm.sideband_mode = cur->sideband_mode;
+        nm.dial_mode = (uint8_t)v;
+        ts.cw_offset_mode = RadioManagement_CWModeEntryToConfigValue(&nm);
+        ts.cw_lsb = RadioManagement_CalculateCWSidebandMode();
+        UiDriver_FrequencyUpdateLOandDisplay(true);
+        break;
+    }
+    case ST_R_BEACON_ON:   /* a TX row: starting it keys up; why it can't, on the page */
+        if (v && !Pmr171CwBeacon_Running()) { const char *why = Pmr171CwBeacon_Start(); if (why) { refused = why; return 1; } }
+        else if (!v) Pmr171CwBeacon_Stop();
+        break;
+    case ST_R_BEACON_MODE: pmr171_cw_beacon_mode = (uint8_t)v; break;
+    case ST_R_BEACON_DOT:  pmr171_cw_beacon_dot = (uint8_t)v; break;
+    case ST_R_KOCH_ON:
+        if (v && !Pmr171Koch_Running()) { const char *why = Pmr171Koch_Start(); if (why) { refused = why; return 1; } }
+        else if (!v) Pmr171Koch_Stop();
+        break;
+    case ST_R_KOCH_LESSON: pmr171_koch_lesson = (uint8_t)v; break;   /* the next start reads them */
+    case ST_R_KOCH_WPM:    pmr171_koch_wpm = (uint8_t)v; break;
+    case ST_R_KOCH_EFF:    pmr171_koch_eff = (uint8_t)v; break;
+    case ST_R_FREQ_CAL:  /* a TX row: the LO's ppm, and a retune */
+        ts.freq_cal = v;
+        osc->setPPM(((float32_t)ts.freq_cal) / 10.0f);
+        df.temp_factor_changed = true;
+        break;
+    case ST_R_DBM_CAL:   ts.dbm_constant = v; break;
+    case ST_R_VOLT_CAL:  ts.voltmeter_calibrate = (uint32_t)v; break;
+    case ST_R_IQ_MODE:   /* a TX row; off is not offered in AM, SAM and FM */
+        if (v == FREQ_IQ_CONV_MODE_OFF && (ts.dmod_mode == DEMOD_AM || ts.dmod_mode == DEMOD_SAM || ts.dmod_mode == DEMOD_FM)) v = FREQ_IQ_CONV_P6KHZ;
+        ts.iq_freq_mode = v;
+        UiDriver_FrequencyUpdateLOandDisplay(true);
+        break;
+    case ST_R_RX_CODEC:  ts.rf_codec_gain = (uint8_t)v; break;
+    case ST_R_TX_MUTE:   ts.txrx_switch_audio_muting_timing = (uint8_t)v; break;
+    case ST_R_ALC_REL:   /* a TX row; as the menu, set only at the custom compressor level */
+        if (ts.tx_comp_level != TX_AUDIO_COMPRESSION_MAX) return 1;
+        ts.alc_decay_var = (uint32_t)v;
+        AudioManagement_CalcALCDecay();
+        if (ts.tx_comp_level == TX_AUDIO_COMPRESSION_SV) ts.alc_decay = ts.alc_decay_var;
+        break;
+    case ST_R_ALC_GAIN:
+        if (ts.tx_comp_level != TX_AUDIO_COMPRESSION_MAX) return 1;
+        ts.alc_tx_postfilt_gain_var = (uint32_t)v;
+        if (ts.tx_comp_level == TX_AUDIO_COMPRESSION_SV) ts.alc_tx_postfilt_gain = ts.alc_tx_postfilt_gain_var;
+        break;
+    case ST_R_XVTR_MULT: ts.xverter_mode = (ts.xverter_mode & 0xfffffff0u) | (uint32_t)v; UiDriver_FrequencyUpdateLOandDisplay(true); break;
+    case ST_R_IQ_AUTO:   ts.iq_auto_correction = (uint8_t)v; break;
+    case ST_R_RXIQ0 ... ST_R_RXIQ3: case ST_R_TXIQ0 ... ST_R_TXIQ19:   /* TX ones are TX rows */
+        *iq_row(row) = v;
+        AudioManagement_CalcIqPhaseGainAdjust(ts.tune_freq);
+        break;
     /* settings-move-6: the CW decoder and FM, each as UHSDR's menu did */
     case ST_R_CW_DECODER:    /* the mode's display again in CW; the decoder's red LED off */
         ts.cw_decoder_enable = (uint8_t)v;

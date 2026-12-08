@@ -169,6 +169,14 @@ static void retune(void)
         (void)fmchip_tune(&fm, HAL_GetTick(), pmr171_fm_freq);
 }
 
+/* menu-out-fix: the Settings rows' setters, as the menu items' frequency and volume cases */
+void Pmr171Fm_SetFreq(uint16_t f) { pmr171_fm_freq = f; retune(); }
+void Pmr171Fm_SetVol(uint8_t v)
+{
+    pmr171_fm_vol = v;
+    if (pmr171_fm_open && !closing) (void)fmchip_volume(&fm, pmr171_fm_vol);
+}
+
 int Pmr171Fm_MenuItem(unsigned item, int var, unsigned mode, char *o, const char **txt)
 {
     static const char *const why[] = { "OFF", "no model row", "not in TX", "no FM chip", "bus error", "BT MUSIC" };
