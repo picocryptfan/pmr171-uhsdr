@@ -257,7 +257,9 @@ static bool pmr171_data_only;   // the text or FT8 screen is up: the FFT and the
 #else
 #define SPECTRUM_DRAWS true
 #endif
+#ifndef PMR171_SCOPE_NEW
 static void     UiSpectrum_DrawFrequencyBar();
+#endif
 static void		UiSpectrum_CalculateDBm();
 
 // FIXME: This is partially application logic and should be moved to UI and/or radio management
@@ -461,6 +463,7 @@ static void UiSpectrum_FFTWindowFunction(char mode)
 
 }
 
+#ifndef PMR171_SCOPE_NEW
 static void UiSpectrum_SpectrumTopBar_GetText(char* wfbartext)
 {
 
@@ -479,6 +482,7 @@ static void UiSpectrum_SpectrumTopBar_GetText(char* wfbartext)
 
 
 }
+#endif
 
 /**
  * tells us if x is on a vertical grid line. Called for all slayout.scope.w lines
@@ -515,6 +519,7 @@ static bool UiSpectrum_Draw_XposIsOnVertGrid(const uint16_t x)
     return repaint_v_grid;
 }
 
+#ifndef PMR171_SCOPE_NEW
 static void UiSpectrum_DrawLine(uint16_t x, uint16_t y_pos_prev, uint16_t y_pos, uint16_t clr)
 {
 
@@ -720,6 +725,24 @@ void UiSpectrum_Clear()
     // Clear screen under spectrum scope by drawing a single, black block (faster with SPI!)
     ts.VirtualKeysShown_flag=false;	//if virtual keypad was shown, switch it off
 }
+#else
+/* scope-out: UiSpectrum_CreateDrawArea's PMR-171 part: the grid's colours and rows (UiSpectrum_Pmr171Repaint
+ * draws them from these), the edge labels; the box's columns no longer as drawn. */
+static void UiSpectrum_Pmr171Area(void)
+{
+    UiSpectrum_UpdateSpectrumPixelParameters();
+    sd.scope_grid_colour_active = Pmr171MainView_Scope()->grid;
+    sd.scope_centre_grid_colour_active = Pmr171MainView_Scope()->centre;
+    if (slayout.graticule.h > 0) { UiLcdHy28_DrawFullRect(slayout.graticule.x, slayout.graticule.y, slayout.graticule.h, slayout.graticule.w, SCOPE_BG); }
+    sd.upper_horiz_gridline = slayout.scope.h / pos_spectrum->SCOPE_GRID_HORIZ;
+    for (int i = 0; i < sd.upper_horiz_gridline; i++) { sd.horz_grid_id[i] = (slayout.scope.y + slayout.scope.h - ((i + 1) * pos_spectrum->SCOPE_GRID_HORIZ)); }
+    sd.vert_grid = slayout.scope.w / pos_spectrum->SCOPE_GRID_VERT_COUNT;
+    for (int i = 1; i < pos_spectrum->SCOPE_GRID_VERT_COUNT; i++) { sd.vert_grid_id[i - 1] = (i * sd.vert_grid - 1); }
+    UiSpectrum_UpdateSpectrumPixelParameters();
+    Pmr171Scope_Labels();
+    Pmr171Scope_Forget(0, SPECTRUM_WIDTH_MAX);
+}
+#endif
 
 // This version of "Draw Scope" is revised from the original in that it interleaves the erasure with the drawing
 // of the spectrum to minimize visible flickering  (KA7OEI, 20140916, adapted from original)
@@ -730,7 +753,7 @@ void UiSpectrum_Clear()
 //
 //  This should reduce the amount of CGRAM access - especially via SPI mode - to a minimum.
 
-#ifdef PMR171_BOARD
+#if defined(PMR171_BOARD) && !defined(PMR171_SCOPE_NEW)
 /* drawSpec's trace as a joined line: a column's top colour runs up to one row under the
  * higher of its neighbours' tops, so steep sides join. old_pos keeps the fill's top; this
  * keeps the top of the line drawn above it, so the next frame erases only that. */
@@ -772,6 +795,7 @@ void UiSpectrum_Pmr171Repaint(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
 }
 #endif
 
+#ifndef PMR171_SCOPE_NEW
 static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
 {
 
@@ -1075,6 +1099,7 @@ static void    UiSpectrum_DrawScope(uint16_t *old_pos, float32_t *fft_new)
         }
     }
 }
+#endif
 
 
 
@@ -1264,6 +1289,7 @@ void UiSpectrum_WaterfallClearData()
 }
 
 
+#ifndef PMR171_SCOPE_NEW
 static void UiSpectrum_DrawWaterfall()
 {
     sd.wfall_line %= sd.wfall_size; // make sure that the circular buffer is clipped to the size of the display area
@@ -1461,6 +1487,7 @@ static void UiSpectrum_DrawWaterfall()
     }
 
 }
+#endif
 
 #ifdef PMR171_BOARD
 /* The scope's own scale (UiSpectrum_ScaleFFTValue: the sliding offset plus
@@ -1510,6 +1537,7 @@ void UiSpectrum_Pmr171Scale(int16_t *floor_x10, uint8_t *step_x10)
 }
 #endif
 
+#ifndef PMR171_SCOPE_NEW
 static float32_t  UiSpectrum_ScaleFFTValue(const float32_t value, float32_t* min_p)
 {
     float32_t sig = sd.display_offset + Math_log10f_fast(value) * sd.db_scale;     // take FFT data, do a log10 and multiply it to scale 10dB (fixed)
@@ -1618,6 +1646,7 @@ static void UiSpectrum_Pmr171MaxBins(float32_t samples[], uint16_t from_len, uin
     }
 }
 #endif
+#endif
 
 // Spectrum Display code rewritten by C. Turner, KA7OEI, September 2014, May 2015
 // Waterfall Display code written by C. Turner, KA7OEI, May 2015 entirely from "scratch"
@@ -1628,7 +1657,11 @@ static void UiSpectrum_Pmr171MaxBins(float32_t samples[], uint16_t from_len, uin
  * should not be called directly, go through UiSpectrum_Redraw which implements a rate limiter
  * it relies on the audio driver implementing the first stage of data collection.
  */
+#ifdef PMR171_SCOPE_NEW
+static void UiSpectrum_Pmr171Spectrum()   // scope-out: UiSpectrum_RedrawSpectrum's FFT steps; the glue draws
+#else
 static void UiSpectrum_RedrawSpectrum()
+#endif
 {
 	bool is_RedrawActive=(ts.menu_mode == false)					//if this flag is false we do only dBm calculation (for S-meter and tune helper)
 						&& (sd.enabled == true)
@@ -1733,7 +1766,11 @@ static void UiSpectrum_RedrawSpectrum()
             if(ts.dial_moved && SPECTRUM_DRAWS)   // kept set while not drawn: the bar is drawn when the spectrum is back
             {
                 ts.dial_moved = 0;	// Dial moved - reset indicator
+#ifdef PMR171_SCOPE_NEW
+                UiSpectrum_UpdateSpectrumPixelParameters(); Pmr171Scope_Labels();
+#else
                 UiSpectrum_DrawFrequencyBar();	// redraw frequency bar on the bottom of the display
+#endif
             }
         	sd.state++;
         }
@@ -1749,6 +1786,9 @@ static void UiSpectrum_RedrawSpectrum()
     case 4:
     	if (is_RedrawActive)		//this is needed for overwrite prevention if menu was drawn when sd.state>4
     	{
+#ifdef PMR171_SCOPE_NEW
+    	  Pmr171Scope_Columns(sd.FFT_AVGData, sd.spec_len, sd.FFT_Samples);
+#else
 #ifdef PMR171_BOARD
     	  if (!pmr171_scope_old) { Pmr171Scope_Columns(sd.FFT_AVGData, sd.spec_len, sd.FFT_Samples); }
     	  else
@@ -1779,6 +1819,7 @@ static void UiSpectrum_RedrawSpectrum()
 		sd.display_offset -= sd.agc_rate*min1/5;
 #endif
     	  }
+#endif
     	}
     	sd.state++;
     	break;
@@ -1786,6 +1827,22 @@ static void UiSpectrum_RedrawSpectrum()
     case 5:	// rescale waterfall horizontally, apply brightness/contrast, process pallate and put vertical line on screen, if enabled.
     	if (is_RedrawActive)		//this is needed for overwrite prevention if menu was drawn when sd.state>4
     	{
+#ifdef PMR171_SCOPE_NEW
+    		Pmr171Scope_FrameStart();
+    		if((sd.RedrawType&Redraw_SCOPE) && SPECTRUM_DRAWS)
+    		{
+    			UiSpectrum_UpdateSpectrumPixelParameters();
+    			Pmr171Scope_Draw(sd.FFT_Samples);
+    			if (Pmr171MainView_Active()) { UiSpectrum_UpdateSpectrumPixelParameters(); Pmr171Scope_Labels(); Pmr171MainView_AlertDraw(true); }   // the edge labels and the alert lie on the trace: after it
+    		}
+    		if(sd.RedrawType&Redraw_WATERFALL)
+    		{
+    			UiSpectrum_UpdateSpectrumPixelParameters();   // sd.hz_per_pixel for the stored lines' shift
+    			Pmr171Scope_Waterfall(SPECTRUM_DRAWS);
+    			if (Pmr171MainView_Active()) { Pmr171MainView_AlertDraw(false); }   // with no scope the alert lies on the waterfall's top
+    		}
+    		Pmr171Scope_FrameEnd();
+#else
 #ifdef PMR171_BOARD
     		static uint8_t drawn_old = 0;
     		if (pmr171_scope_old != drawn_old)
@@ -1818,6 +1875,7 @@ static void UiSpectrum_RedrawSpectrum()
     		}
 #ifdef PMR171_BOARD
     		Pmr171Scope_FrameEnd();
+#endif
 #endif
 
 
@@ -1884,9 +1942,14 @@ void UiSpectrum_Init()
     UiSpectrum_CalculateLayout(ts.spectrum_size == SPECTRUM_BIG, &ts.Layout->SpectrumWindow, ts.Layout->SpectrumWindowPadding);
     UiSpectrum_InitSpectrumDisplayData();
     UiSpectrum_Clear();         // clear display under spectrum scope
+#ifdef PMR171_SCOPE_NEW
+    UiSpectrum_Pmr171Area();
+#else
     UiSpectrum_CreateDrawArea();
+#endif
     UiSpectrum_DisplayFilterBW();	// Update on-screen indicator of filter bandwidth
 }
+#ifndef PMR171_SCOPE_NEW
 /**
  * @brief Calculate parameters for display filter bar. This function is used also for spectrum BW highlight.
  */
@@ -2096,6 +2159,7 @@ static void UiSpectrum_DrawFrequencyBar()
     }
 #endif
 }
+#endif
 
 
 
@@ -2142,44 +2206,17 @@ void UiSpectrum_Redraw()
                 sd.RedrawType|=Redraw_SCOPE;
             }
         }
+#ifdef PMR171_SCOPE_NEW
+        UiSpectrum_Pmr171Spectrum();
+#else
         UiSpectrum_RedrawSpectrum();
-    }
-}
-
-
-
-
-#ifdef PMR171_BOARD
-// The text screen's small spectrum (the mockup's vDec): the centre eighth of the newest waterfall lines, zoomed
-// into x..x+w by y..y+h, newest at the top, with the passband edges in edge. Draws only when a new line is in,
-// or always with force.
-void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force)   // uint8_t: bool is int here, _Bool in the glue
-{
-    static uint32_t drawn_line = 0xFFFFFFFFu;
-    const uint16_t ww = slayout.wfall.w, cw = ww / 8, sx = (ww - cw) / 2;
-    if (w == 0 || h == 0 || cw == 0 || sd.wfall_size == 0 || ts.txrx_mode != TRX_MODE_RX) { return; }
-    if (!force && sd.wfall_line == drawn_line) { return; }
-    drawn_line = sd.wfall_line;
-    float32_t bw_px, left_px;
-    UiSpectrum_CalculateDisplayFilterBW(&bw_px, &left_px);
-    const int32_t ea = (int32_t)((left_px - sx) * w / cw), eb = (int32_t)((left_px + bw_px - sx) * w / cw);
-    uint16_t buf[w];
-    UiLcdHy28_BulkPixel_OpenWrite(x, w, y, h);
-    uint32_t lptr = sd.wfall_line % sd.wfall_size;
-    for (uint16_t r = 0; r < h; r++)
-    {
-        lptr = lptr ? lptr - 1 : sd.wfall_size - 1u;   // the main waterfall's order: the newest complete line first
-        const uint8_t* const line = &sd.waterfall[lptr * ww];
-        for (uint16_t i = 0; i < w; i++)
-        {
-            const uint8_t v = r < sd.wfall_size ? line[sx + (uint32_t)i * cw / w] : 0;
-            buf[i] = (i == ea || i == eb) ? edge : sd.waterfall_colours[v < NUMBER_WATERFALL_COLOURS ? v : NUMBER_WATERFALL_COLOURS - 1];
-        }
-        UiLcdHy28_BulkPixel_PutBuffer(buf, w);
-    }
-    UiLcdHy28_BulkPixel_CloseWrite();
-}
 #endif
+    }
+}
+
+
+
+
 
 //void ui_spectrum_init_cw_snap_display (bool visible)
 void UiSpectrum_InitCwSnapDisplay (bool visible)

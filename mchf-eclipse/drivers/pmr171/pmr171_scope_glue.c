@@ -2,9 +2,11 @@
  * ui_spectrum.c keeps the FFT, the averaging, the waterfall's line store and its scroll timing,
  * and calls these under PMR171_BOARD: the column heights and the AGC, each scope column's changed
  * rows from the model's pixel kinds, the waterfall's colour line and each stored line's shift.
+ * scope-out: the waterfall's line store and scroll, the edge labels, UiSpectrum_Clear and the text
+ * screen's zoom too; UHSDR's drawing is compiled out (ui_spectrum.h, PMR171_SCOPE_NEW).
  * Frame time: pmr171_scope_cycles (the last scope and waterfall update, CPU cycles) and
- * pmr171_scope_cycles_max, read over SWD by symbol; pmr171_scope_old set to 1 over SWD draws with
- * UHSDR's code again (the before count), 0 with the model. */
+ * pmr171_scope_cycles_max, read over SWD by symbol. A PMR171_SCOPE_OLD build only: pmr171_scope_old
+ * set to 1 over SWD draws with UHSDR's code again (the before count), 0 with the model. */
 #include "uhsdr_board.h"
 #include "ui_lcd_hy28.h"
 #include "ui_spectrum.h"
@@ -16,9 +18,13 @@
 #include "scope.h"
 #include "uhsdr_math.h"   /* Math_log10f_fast */
 #include "mainview.h"   /* mv_wf_colour_rows */
+#include "pmr171_power_glue.h"   /* pmr171_diag */
+#include "pmr171_font.h"
 #include <string.h>
 
+#ifdef PMR171_SCOPE_OLD
 volatile uint8_t  pmr171_scope_old;
+#endif
 volatile uint32_t pmr171_scope_cycles;
 volatile uint32_t pmr171_scope_cycles_max;
 
@@ -132,4 +138,107 @@ void Pmr171Scope_WfRow(const uint8_t* line, uint16_t w, int32_t line_hz, int32_t
     if (w > SCOPE_W_MAX) { w = SCOPE_W_MAX; }
     scope_wf_shift(line, w, line_hz, cur_hz, sd.hz_per_pixel, row);
     for (uint16_t i = 0; i < w; i++) { out[i] = sd.waterfall_colours[row[i]]; }
+}
+
+void Pmr171Scope_Waterfall(uint8_t draws)
+{   /* UiSpectrum_DrawWaterfall's PMR-171 path: the new colour line into the line store; each
+       vert_step_size lines, the stored lines from the newest down, each shifted to today's centre */
+    const UiArea_t* const wf = &sd.Slayout->wfall;
+    sd.wfall_line %= sd.wfall_size;
+    Pmr171Scope_WfLine(sd.FFT_Samples, wf->w, &sd.waterfall[sd.wfall_line * wf->w]);
+    sd.waterfall_frequencies[sd.wfall_line] = sd.FFT_frequency;
+    static uint8_t repeat_start = 0;
+    repeat_start--;   /* the newest line's repeat count changes line by line, so repeated lines scroll smoothly */
+    if (repeat_start == 0xff) { repeat_start = sd.repeatWaterfallLine; sd.wfall_line++; }
+    uint32_t lptr = sd.wfall_line;
+    sd.wfall_line_update++;
+    sd.wfall_line_update %= ts.waterfall.vert_step_size;
+    if (sd.wfall_line_update || !draws) { return; }
+    lptr = lptr ? lptr - 1 : sd.wfall_size - 1;
+    lptr %= sd.wfall_size;
+    const uint16_t wf_h = Pmr171MainView_WaterfallRows(wf->y, wf->h);   /* the key line's rows stay its own */
+    UiLcdHy28_BulkPixel_OpenWrite(wf->x, wf->w, wf->y, wf_h);
+    uint16_t px[wf->w];
+    const int32_t cur_hz = sd.FFT_frequency;
+    uint8_t rep = repeat_start;
+    for (uint16_t lcnt = 0; ts.ptt_req == false && lcnt < wf_h;)
+    {
+        Pmr171Scope_WfRow(&sd.waterfall[lptr * wf->w], wf->w, sd.waterfall_frequencies[lptr], cur_hz, px);
+        for (; rep < sd.repeatWaterfallLine + 1; rep++)
+        {
+            UiLcdHy28_BulkPixel_PutBuffer(px, wf->w);
+            lcnt++;
+            if (lcnt == wf_h) { break; }
+        }
+        rep = 0;
+        lptr = lptr ? lptr - 1 : sd.wfall_size - 1;
+        lptr %= sd.wfall_size;
+    }
+    UiLcdHy28_BulkPixel_CloseWrite();
+    pmr171_diag.wf_lines++;
+}
+
+void Pmr171Scope_Labels(void)
+{   /* the edge frequencies (scope_labels) typed over the grid and trace in the box's bottom rows, glyph
+       pixels only; a changed label's box goes back to the grid first. Off the main view: none. */
+    static char shown[2][12];
+    static uint16_t shown_x[2], shown_w[2], shown_y;
+    if (!Pmr171MainView_Active()) { return; }
+    setup();
+    char t[2][12];
+    if (!scope_labels(&sbox, RadioManagement_GetRXDialFrequency(), ts.dmod_mode == DEMOD_CW ? RadioManagement_GetCWDialOffset() : 0,
+                      AudioDriver_GetTranslateFreq(), t[0], t[1]))
+    { shown_w[0] = shown_w[1] = 0; return; }   /* the waterfall alone: no scope, no labels */
+    const uint16_t bx = sd.Slayout->scope.x, y = sd.scope_ystart + sbox.h - SCOPE_LABEL_ROWS;
+    const uint16_t rw = Pmr171Font_Width(t[1], P171_FONT_13), re = bx + sd.Slayout->scope.w - SCOPE_LABEL_PAD;
+    const uint16_t tx[2] = { (uint16_t)(bx + SCOPE_LABEL_PAD), (uint16_t)(rw > re ? 0 : re - rw) };
+    for (int i = 0; i < 2; i++)
+    {
+        if (y != shown_y || tx[i] != shown_x[i] || strcmp(t[i], shown[i]) != 0)
+        {
+            if (shown_w[i] > 0 && y == shown_y) { UiSpectrum_Pmr171Repaint(shown_x[i], shown_y, shown_w[i], Pmr171Font_Height(P171_FONT_13) + 3); }
+            memcpy(shown[i], t[i], sizeof shown[i]);
+            shown_x[i] = tx[i];
+        }
+        shown_w[i] = (uint16_t)(Pmr171Font_PrintOver(tx[i], y, t[i], Pmr171MainView_Dim(), Pmr171MainView_Scope()->bg, P171_FONT_13) - tx[i] + 1);
+    }
+    shown_y = y;
+}
+
+void Pmr171Scope_Clear(void)
+{   /* UiSpectrum_Clear: the spectrum window black, the scope's box its background, no column as drawn */
+    const SpectrumAreas_t* const a = sd.Slayout;
+    UiLcdHy28_DrawFullRect(a->full.x, a->full.y, a->full.h, a->full.w, Black);
+    UiLcdHy28_DrawFullRect(a->scope.x, a->scope.y, a->scope.h, a->scope.w, Pmr171MainView_Scope()->bg);
+    Pmr171Scope_Forget(0, SCOPE_W_MAX);
+    if (Pmr171MainView_KeyBarOn()) { Pmr171MainView_SetKeyBar(true); }   /* the key line sits over the waterfall's last rows */
+    ts.VirtualKeysShown_flag = false;   /* the virtual keypad, if shown, is gone */
+}
+
+/* The text screen's small spectrum (the mockup's vDec): the centre eighth of the newest waterfall lines
+ * zoomed into x..x+w by y..y+h (scope_zoom_row), newest at the top, the passband's edges in edge. Draws
+ * only when a new line is in, or always with force. uint8_t force: bool is int in UHSDR files. */
+void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force)
+{
+    static uint32_t drawn_line = 0xFFFFFFFFu;
+    static const uint8_t blank[SCOPE_W_MAX];   /* rows past the line store */
+    const uint16_t ww = sd.Slayout->wfall.w;
+    if (w == 0 || h == 0 || ww / 8u == 0 || ww > SCOPE_W_MAX || sd.wfall_size == 0 || ts.txrx_mode != TRX_MODE_RX) { return; }
+    if (!force && sd.wfall_line == drawn_line) { return; }
+    drawn_line = sd.wfall_line;
+    setup();
+    float lp, wp;
+    (void)passband(&lp, &wp);
+    uint8_t row[w];
+    uint16_t buf[w];
+    UiLcdHy28_BulkPixel_OpenWrite(x, w, y, h);
+    uint32_t lptr = sd.wfall_line % sd.wfall_size;
+    for (uint16_t r = 0; r < h; r++)
+    {
+        lptr = lptr ? lptr - 1 : sd.wfall_size - 1u;   /* the main waterfall's order: the newest complete line first */
+        scope_zoom_row(r < sd.wfall_size ? &sd.waterfall[lptr * ww] : blank, ww, w, lp, wp, row);
+        for (uint16_t i = 0; i < w; i++) { buf[i] = row[i] == SCOPE_WF_EDGE ? edge : sd.waterfall_colours[row[i]]; }
+        UiLcdHy28_BulkPixel_PutBuffer(buf, w);
+    }
+    UiLcdHy28_BulkPixel_CloseWrite();
 }

@@ -32,11 +32,22 @@ typedef struct
 
 
 void UiSpectrum_Init(void);
+#if defined(PMR171_BOARD) && !defined(PMR171_SCOPE_OLD)
+/* scope-out (purge D7): the glue (pmr171_scope_glue.c) draws the scope, the waterfall, the edge
+ * labels and the text screen's zoom from firmware/scope; UHSDR's drawing is compiled out. A build
+ * with PMR171_SCOPE_OLD=1 (tools/build-uhsdr.sh) has it back, switched by pmr171_scope_old over
+ * SWD, for the frame-time count. */
+#define PMR171_SCOPE_NEW
+void Pmr171Scope_Clear(void);
+#define UiSpectrum_Clear() Pmr171Scope_Clear()
+#define UiSpectrum_DisplayFilterBW() ((void)0)   /* no passband bar: the trace marks it */
+#else
 void UiSpectrum_Clear(void);
+void UiSpectrum_DisplayFilterBW(void);
+#endif
 void UiSpectrum_Redraw(void);
 void UiSpectrum_WaterfallClearData(void);
 void UiSpectrum_CalculateDisplayFilterBW(float32_t* width_pixel_, float32_t* left_filter_border_pos_);
-void UiSpectrum_DisplayFilterBW(void);
 
 void UiSpectrum_InitCwSnapDisplay (bool visible);
 void UiSpectrum_ResetSpectrum(void);
