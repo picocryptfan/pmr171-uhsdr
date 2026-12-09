@@ -1414,6 +1414,15 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 #endif
             why = TXR_UNKEY_FAILED;
         }
+        else if (Pmr171TxCarrier_IfRefused(tune_new)) // txif-import: the TX IF (stock ids 74, 73) not loaded or out of range: nothing switches
+        {
+            tx_ok = false;
+            ts.ptt_req = false;
+#ifdef PMR171_CAT
+            CatDriver_DropPtt();
+#endif
+            why = TXR_TX_IF_UNKNOWN; // its own reason, on the screen and to the links (56)
+        }
         else if ((txpr = Pmr171TxSwitch_KeyUpRefused(tune_new)) != 0) // no TX path known here, or a value this band needs: nothing switches
         {
             tx_ok = false;
