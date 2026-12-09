@@ -165,6 +165,13 @@ static void FLASH_SetErrorCode(uint32_t Bank);
 /* PMR-171 (store-14): bank 2's SR2 as the program's wait ended, before EOP is cleared: tells
  * the store's read-back whether the program ended inside the wait */
 volatile uint32_t pmr171_hal_sr2;
+/* PMR-171 (store-16): the first bank 2 program this HAL refused since start, read over SWD:
+ * [0] bank 2 programs since start (bits 0-15) and the refused one's number (bits 16-31, 0 none);
+ * [1] the wait before the word's writes (bits 0-7) and the wait after them (bits 8-15, 0xFF not
+ * reached), each a HAL_StatusTypeDef; [2] SR2 and [3] CR2 as the failing wait saw its error, before
+ * it cleared the flags. Set only after the program, so the program's own timing is unchanged. */
+volatile uint32_t pmr171_hal_rec[4] __attribute__((used));
+static uint32_t pmr171_hal_err_sr2, pmr171_hal_err_cr2;
 
 HAL_StatusTypeDef HAL_FLASH_Program(uint32_t TypeProgram, uint32_t FlashAddress, uint64_t DataAddress)
 {
@@ -192,6 +199,8 @@ HAL_StatusTypeDef HAL_FLASH_Program(uint32_t TypeProgram, uint32_t FlashAddress,
   
   /* Wait for last operation to be completed */
   status = FLASH_WaitForLastOperation((uint32_t)FLASH_TIMEOUT_VALUE, bank);
+  const uint32_t pmr171_first = (uint32_t)status;
+  uint32_t pmr171_second = 0xFFu;
   
   if(status == HAL_OK)
   {
@@ -237,6 +246,7 @@ HAL_StatusTypeDef HAL_FLASH_Program(uint32_t TypeProgram, uint32_t FlashAddress,
     }
     else
     {
+      pmr171_second = (uint32_t)status;
       pmr171_hal_sr2 = FLASH->SR2;
 
       /* Check FLASH End of Operation flag  */
@@ -251,6 +261,18 @@ HAL_StatusTypeDef HAL_FLASH_Program(uint32_t TypeProgram, uint32_t FlashAddress,
     }
   }
 
+  if(bank == FLASH_BANK_2)
+  {
+    const uint32_t n = ((pmr171_hal_rec[0] & 0xFFFFU) + 1U) & 0xFFFFU;
+    pmr171_hal_rec[0] = (pmr171_hal_rec[0] & 0xFFFF0000U) | n;
+    if(status != HAL_OK && (pmr171_hal_rec[0] >> 16) == 0U)
+    {
+      pmr171_hal_rec[1] = (pmr171_first & 0xFFU) | (pmr171_second & 0xFFU) << 8;
+      pmr171_hal_rec[2] = pmr171_hal_err_sr2;
+      pmr171_hal_rec[3] = pmr171_hal_err_cr2;
+      pmr171_hal_rec[0] |= (n != 0U ? n : 0xFFFFU) << 16;
+    }
+  }
   /* Process Unlocked */
   __HAL_UNLOCK(&pFlash);
 
@@ -807,6 +829,11 @@ HAL_StatusTypeDef FLASH_WaitForLastOperation(uint32_t Timeout, uint32_t Bank)
 
   if(errorflag != 0)
   {
+    if(Bank == FLASH_BANK_2)
+    {
+      pmr171_hal_err_sr2 = FLASH->SR2;   /* PMR-171 (store-16): kept for pmr171_hal_rec */
+      pmr171_hal_err_cr2 = FLASH->CR2;
+    }
     /*Save the error code*/
     FLASH_SetErrorCode(Bank);
     
