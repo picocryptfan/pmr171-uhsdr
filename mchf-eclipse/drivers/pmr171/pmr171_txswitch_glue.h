@@ -16,6 +16,7 @@ unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line); /* steps 4-6; fro
                                                    (PA9 with PB1 on HF), never a CAT, link or tune key-up */
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops);  /* step 10 */
 unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops);  /* the unkey's steps; none unless keyed */
+int      Pmr171TxSwitch_HfKeyed(uint32_t hz);     /* 1: steps 4-6 ran and hz is on an HF path the switch allows */
 int      Pmr171TxSwitch_Other(const txsw_op_t *o); /* a tuner, expander or DAC step: 0 done, 1 failed */
 extern uint8_t pmr171_txsw_pins_up;
 extern volatile uint16_t pmr171_txsw_unkey_fails;  /* the unkey's and step 10's failed steps, for the diagnostics (SWD) */

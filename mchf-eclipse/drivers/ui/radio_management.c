@@ -61,6 +61,7 @@
 #ifdef PMR171_CAT
 #include "pmr171_hop_glue.h"
 #include "pmr171_crypt_clear.h"
+#include "pmr171_txcarrier_glue.h"
 #endif
 #include "pmr171_txrefuse_glue.h"
 #include "pmr171_txpolicy_glue.h"
@@ -1408,7 +1409,34 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         }
 
         df.tune_new = tune_new;
+#ifdef PMR171_BOARD
+        if (txrx_mode_final == TRX_MODE_RX)
+        {
+            Pmr171TxCarrier_Unkey(0); // tx-carrier: the stock's receive frequency set, the Si5351 first
+        }
+#endif
         RadioManagement_ChangeFrequency(false,df.tune_new, txrx_mode_final);
+#ifdef PMR171_BOARD
+        if (txrx_mode_final == TRX_MODE_RX)
+        {
+            Pmr171TxCarrier_Unkey(1); // then the BK4819 receive-on and the exp 7 code
+        }
+        else if (Pmr171TxCarrier_Key(tune_new) != 0)
+        {
+            // step 8 (the TX frequency set) refused or a write failed: undone, then the
+            // switch's unkey and the rest as the switch to receive, the reason shown
+            Pmr171TxCarrier_Unkey(0);
+            Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_UnkeyOps(txsw_ops), 0);
+            ts.ptt_req = false;
+#ifdef PMR171_CAT
+            CatDriver_DropPtt();
+#endif
+            Pmr171TxRefuse_Note(TXR_SWITCH_FAILED);
+            txrx_mode_final = TRX_MODE_RX;
+            RadioManagement_ChangeFrequency(false,df.tune_new, txrx_mode_final);
+            Pmr171TxCarrier_Unkey(1);
+        }
+#endif
         // ts.audio_dac_muting_flag = true; // let the audio being muted initially as long as we need it
 
         // there might have been a band change between the modes, make sure to have the power settings fitting the mode
