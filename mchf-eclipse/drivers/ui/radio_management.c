@@ -919,35 +919,6 @@ void RadioManagement_SetPaBias()
 static __IO bool  radioManagement_SwitchTxRx_running; // defined below, with RadioManagement_SwitchTxRx
 #endif
 
-#ifdef PMR171_BOARD
-/* An off-band move's TX end: tune off, or the switch to RX, or the stop asked */
-static void RadioManagement_Pmr171EndTx(void)
-{
-    if (ts.tune)
-    {
-        ts.tune = RadioManagement_Tune(false);
-    }
-    else if (RadioManagement_SwitchTxRx_Possible())
-    {
-        RadioManagement_SwitchTxRx(TRX_MODE_RX, false);
-    }
-    else
-    {
-        ts.tx_stop_req = true;
-    }
-}
-
-/* tx-review-5 finding 3: the full unkey at once, as an off-band move's below */
-static void RadioManagement_Pmr171UnkeyNow(void)
-{
-    ts.ptt_req = false;
-#ifdef PMR171_CAT
-    CatDriver_DropPtt();
-#endif
-    RadioManagement_Pmr171EndTx();
-}
-#endif
-
 bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8_t txrx_mode)
 {
     // everything else uses main VFO frequency
@@ -979,7 +950,18 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
             {
                 df.tune_new = df.tune_old; // the dial shows where TX was (protocol.md 6.7); RX comes back there
             }
-            RadioManagement_Pmr171EndTx(); // its own ChangeFrequency is in RX
+            if (ts.tune)
+            {
+                ts.tune = RadioManagement_Tune(false);
+            }
+            else if (RadioManagement_SwitchTxRx_Possible())
+            {
+                RadioManagement_SwitchTxRx(TRX_MODE_RX, false); // its own ChangeFrequency is in RX
+            }
+            else
+            {
+                ts.tx_stop_req = true;
+            }
             if (off_band && ts.txrx_mode == TRX_MODE_RX && !is_splitmode())
             {
                 df.tune_new = dial_freq; // unkeyed at the old frequency: the main loop moves there in RX
@@ -1080,11 +1062,12 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
                     pmr171_rx_after_lo(tune_freq_real); // expander 4 receive bits, then the BK4819 receive-on
                 }
             }
-            else if (txrx_mode == TRX_MODE_TX && Pmr171TxCarrier_Move(dial_freq, RadioManagement_Pmr171UnkeyNow) != 0)
+            else if (txrx_mode == TRX_MODE_TX && Pmr171TxCarrier_Move(dial_freq) != 0)
             {
                 // tx-review-4 finding 5: a keyed move re-runs step 8's frequency set; a write failed: TX ends,
-                // tx-review-5 finding 3: at once, by the full unkey (the RX change ran inside it)
-                return true;
+                // tx-review-5 finding 3: at once. The move is now refused (Pmr171TxCarrier_MoveRefused), so
+                // this call again takes the off-band path above: the full unkey, as an off-band move's
+                return RadioManagement_ChangeFrequency(force_update, dial_freq, txrx_mode);
             }
 #endif
             AudioManagement_CalcIqPhaseGainAdjust(tune_freq_real);

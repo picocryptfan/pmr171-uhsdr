@@ -19,6 +19,7 @@ __attribute__((used)) volatile uint16_t pmr171_txc_unkey_fails; /* unkey writes 
 static uint8_t txc_fault;       /* one did, or no unkey plan: every key-up is refused until a restart */
 static volatile uint8_t txc_inv_sb; /* the key-up's txc_invert_sb, read by the TX DSP */
 static uint8_t txc_keyed;       /* step 8 began: the unkey undoes it */
+static uint8_t txc_move_failed; /* a keyed move failed: every move refused, so the caller unkeys at once */
 static uint32_t txc_key_hz;
 static txc_seq_t txc_seq;
 
@@ -160,6 +161,7 @@ int Pmr171TxCarrier_Key(uint32_t hz)
         return 1;               /* nothing written */
     }
     txc_keyed = 1;
+    txc_move_failed = 0;
     txc_key_hz = hz;
     txc_inv_sb = (uint8_t)txc_invert_sb(in.iq_path);
     return txc_run(0, txc_seq.n, 1, 1);
@@ -193,11 +195,12 @@ void Pmr171TxCarrier_Unkey(int part)
     {
         (void)txc_run(tune + 1u, txc_seq.n, 0, 0);
         txc_keyed = 0;
+        txc_move_failed = 0;
         txc_inv_sb = 0;
     }
 }
 
-int Pmr171TxCarrier_Move(uint32_t hz, void (*unkey)(void))
+int Pmr171TxCarrier_Move(uint32_t hz)
 {
     txc_in_t in;
     if (!txc_keyed || hz == txc_key_hz)
@@ -209,24 +212,15 @@ int Pmr171TxCarrier_Move(uint32_t hz, void (*unkey)(void))
     if (!txc_fill(&in, hz) || txc_retune(&in, &txc_seq) != TXC_MAY)
     {
         pmr171_txc_fails++;
-        if (unkey != NULL)
-        {
-            unkey();            /* nothing written: unkeyed at once */
-        }
+        txc_move_failed = 1;    /* nothing written: refused, the caller unkeys */
         return 1;
     }
     txc_key_hz = hz;
     /* tx-review-5 finding 3: a write that failed (0x38 out, 0x39 not) leaves the BK4819 between two
-     * frequencies at drive: the full unkey runs at once, as an off-band move's, not at the next PTT pass */
-    if (txc_run(0, txc_seq.n, 1, 1) != 0)
-    {
-        if (unkey != NULL)
-        {
-            unkey();
-        }
-        return 1;
-    }
-    return 0;
+     * frequencies at drive: every move is refused from here (MoveRefused), so the caller's off-band
+     * path runs the full unkey at once, not the next PTT pass */
+    txc_move_failed = txc_run(0, txc_seq.n, 1, 1) != 0;
+    return txc_move_failed;
 }
 
 int Pmr171TxCarrier_InvertSb(void)
@@ -236,7 +230,7 @@ int Pmr171TxCarrier_InvertSb(void)
 
 int Pmr171TxCarrier_MoveRefused(uint32_t hz)
 {
-    return txc_keyed && hz != txc_key_hz && Pmr171TxCarrier_Refused(hz) != 0u;
+    return txc_keyed && (txc_move_failed || (hz != txc_key_hz && Pmr171TxCarrier_Refused(hz) != 0u));
 }
 
 void Pmr171TxCarrier_Abort(void (*rx_tune)(void))
