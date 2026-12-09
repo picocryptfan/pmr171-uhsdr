@@ -22,6 +22,8 @@ extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layo
 int32_t Pmr171UiApps_RowGet(unsigned row);
 void Pmr171UiApps_RowSet(unsigned row, int32_t v);
 int Pmr171UiApps_RowSetLink(unsigned row, int32_t v);
+unsigned Pmr171UiApps_AboutOffset(void);   /* panel simulator only: About's picked value, characters shifted left as drawn */
+unsigned Pmr171UiApps_AboutHidden(void);   /* panel simulator only: its characters cut off at the start (0: fits) */
 const char *Pmr171UiApps_SetSelLabel(void);   /* panel simulator only (PMR171_PANELSIM) */
 /* The link's SET_TEXT on a text row: 0, 7 (busy) or 3 (refused). */
 int Pmr171UiApps_TextSetLink(unsigned row, const char *t);

@@ -1321,13 +1321,28 @@ static void draw_links(void)
 #define PMR171_MAIN_COMMIT ""   /* the Makefile sets it from the main repository's git */
 #endif
 #define AB_TOP 48   /* the list's first row, under the title */
-#define AB_RH  22   /* UA_ABOUT_SHOWN rows: 48-223 */
-static void draw_about(void)
+#define AB_RH  21   /* UA_ABOUT_SHOWN rows: 48-215, none under the key line (216 and down) */
+/* about-scroll: the knob picks a row (highlighted); a picked value too long for its place scrolls sideways,
+ * ua_about_offset's pace; only the picked row redraws while it does. */
+static ua_about_row_t ab_r[UA_ABOUT_ROWS];
+static unsigned ab_n;
+static unsigned ab_hidden;   /* the picked value's characters cut off at its start (0: it fits) */
+static unsigned ab_off;      /* the characters it is shifted left as last drawn */
+static uint32_t ab_t0;       /* when a key last came (the scroll starts again from there) */
+static unsigned ab_skip(const char *t, unsigned chars)   /* the bytes of that many whole UTF-8 characters */
 {
-    const mv_colours_t *c = C();
-    const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint);
+    unsigned b = 0;
+    while (chars > 0u && t[b])
+    {
+        do { b++; } while ((t[b] & 0xC0) == 0x80);
+        chars--;
+    }
+    return b;
+}
+static int ab_avail(const char *label) { return W - 10 - (6 + (int)Pmr171Font_Width(label, F11)) - 8; }
+static void ab_fill(void)
+{
     ua_about_t in;
-    ua_about_row_t r[UA_ABOUT_ROWS];
     memset(&in, 0, sizeof in);
     in.release = Pmr171_FirmwareName();
     in.main_commit = PMR171_MAIN_COMMIT;
@@ -1336,22 +1351,64 @@ static void draw_about(void)
     in.board = rfp_board_name(&pmr171_board);
     Pmr171About_Uid(in.uid);
     in.cal = Pmr171About_Cal();
-    const unsigned n = ua_about_rows(&in, r);
-    strip("About", NULL, NULL);
-    text(6, mid(16, AB_TOP - 16, F17B), "OpenPMR", col(c->amb), bg, F17B, 0);
-    for (unsigned k = 0; k < UA_ABOUT_SHOWN && s.about_top + k < n; k++)
+    ab_n = ua_about_rows(&in, ab_r);
+    ab_hidden = 0;
+    if (s.about_sel < ab_n)
     {
-        const unsigned i = s.about_top + k;
-        const int y = AB_TOP + (int)k * AB_RH, base = mid(y, AB_RH, F11);
-        char v[UA_ABOUT_VALUE];
-        const int lx = text(6, base, r[i].label, dim, bg, F11, 0);
-        text(W - 10, base, fit(r[i].value, F11, W - 10 - lx - 8, v, sizeof v), fg, bg, F11, 2);
-        rect(6, y + AB_RH - 1, W - 16, 1, faint);
+        const char *v = ab_r[s.about_sel].value;
+        const int avail = ab_avail(ab_r[s.about_sel].label);
+        while (v[ab_skip(v, ab_hidden)] && Pmr171Font_Width(v + ab_skip(v, ab_hidden), F11) > avail)
+            ab_hidden++;
     }
-    /* the scroll's mark: where the rows shown sit in the list */
-    const int th = (int)UA_ABOUT_SHOWN * AB_RH;
-    rect(W - 4, AB_TOP, 2, th, faint);
-    rect(W - 4, AB_TOP + th * (int)s.about_top / (int)n, 2, th * (int)UA_ABOUT_SHOWN / (int)n, col(c->amb));
+}
+/* one row, every pixel of its full width (so it can go out as a band of its own) */
+static void ab_paint(unsigned k)
+{
+    const mv_colours_t *c = C();
+    const unsigned i = s.about_top + k;
+    const bool pick = i == s.about_sel;
+    const uint16_t bg = pick ? col(c->ambd) : col(c->bg), fg = col(c->fg), dim = pick ? fg : col(c->dim);
+    const int y = AB_TOP + (int)k * AB_RH, base = mid(y, AB_RH, F11);
+    char v[UA_ABOUT_VALUE];
+    rect(0, y, W, AB_RH, bg);
+    const int lx = text(6, base, ab_r[i].label, dim, bg, F11, 0), avail = W - 10 - lx - 8;
+    if (pick && ab_hidden > 0u)
+    {
+        ab_off = ua_about_offset(ab_hidden, HAL_GetTick() - ab_t0);
+        fit(ab_r[i].value + ab_skip(ab_r[i].value, ab_off), F11, avail, v, sizeof v);
+        text(lx + 8, base, v, fg, bg, F11, 0);
+    }
+    else
+    {
+        if (pick) ab_off = 0;
+        text(W - 10, base, fit(ab_r[i].value, F11, avail, v, sizeof v), fg, bg, F11, 2);
+    }
+    rect(6, y + AB_RH - 1, W - 16, 1, col(c->faint));
+    /* the scroll's mark: where the rows shown sit in the list (this row's slice of it) */
+    const int th = (int)UA_ABOUT_SHOWN * AB_RH, t0 = AB_TOP + th * (int)s.about_top / (int)ab_n, t1 = t0 + th * (int)UA_ABOUT_SHOWN / (int)ab_n;
+    rect(W - 4, y, 2, AB_RH, col(c->faint));
+    rect(W - 4, t0 > y ? t0 : y, 2, (t1 < y + AB_RH ? t1 : y + AB_RH) - (t0 > y ? t0 : y), col(c->amb));
+}
+static unsigned ab_band_k;
+static void ab_band(void) { ab_paint(ab_band_k); }
+unsigned Pmr171UiApps_AboutOffset(void) { return ab_off; }
+unsigned Pmr171UiApps_AboutHidden(void) { return ab_hidden; }
+static void draw_about(void)
+{
+    const mv_colours_t *c = C();
+    ab_fill();
+    strip("About", NULL, NULL);
+    text(6, mid(16, AB_TOP - 16, F17B), "OpenPMR", col(c->amb), col(c->bg), F17B, 0);
+    for (unsigned k = 0; k < UA_ABOUT_SHOWN && s.about_top + k < ab_n; k++)
+        ab_paint(k);
+}
+/* the picked long value's next step, on the loop's clock: its row alone */
+static void about_poll(uint32_t now)
+{
+    if (ab_hidden == 0u || ua_about_offset(ab_hidden, now - ab_t0) == ab_off)
+        return;
+    ab_band_k = s.about_sel - s.about_top;
+    banded(AB_TOP + (int)ab_band_k * AB_RH, AB_RH, ab_band);
 }
 
 /* ---- GPS (DIR in the stock): the fix, the clock, the sun, the rose and the locator ---- */
@@ -2442,6 +2499,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     const uint8_t was = s.app, vwas = s.view;
     if (s.view == UA_V_APRS) aprs_read();   /* the counts the keys hold the pick to */
     const ua_out_t o = ua_press(&s, key, is_long, arg, &io);
+    if (s.view == UA_V_ABOUT) ab_t0 = HAL_GetTick();   /* about-scroll: a key starts the picked line's scroll again */
     if (s.view == UA_V_FM && vwas != UA_V_FM)   /* RADIO: the chip on; its screen says why when it can't */
     {
         fm_mine = 1;
@@ -2657,6 +2715,8 @@ void Pmr171UiApps_Poll(bool home_free)
             }
         }
     }
+    if (up && s.view == UA_V_ABOUT)
+        about_poll(now);
     if (up && s.view == UA_V_KEYS)   /* the entry's multi-tap letter, or a PBKDF2 slice */
     {
         const int r = ks_poll(&kscr, KS_SLICE, now, Pmr171Crypt_Io());
