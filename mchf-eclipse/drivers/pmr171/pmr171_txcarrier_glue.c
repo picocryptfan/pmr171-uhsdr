@@ -14,12 +14,14 @@
 int Pmr171RfPath_GetVariant(rfp_variant_t *v);   /* defined in the rfpath glue */
 
 __attribute__((used)) volatile uint16_t pmr171_txc_fails;
+__attribute__((used)) volatile uint16_t pmr171_txc_unkey_fails; /* unkey BK4819 writes that never went out */
+static uint8_t txc_fault;       /* one did: every key-up is refused until a restart */
 static uint8_t txc_keyed;       /* step 8 began: the unkey undoes it */
 static uint32_t txc_key_hz;
 static txc_seq_t txc_seq;
 
 /* Our settings as the stock's inputs. Defaults where ours has no counterpart: the TX IF
- * at the stock's reset value; ts+0x1f8 (the Si5351 offset) as 0; the BK4819 calibration
+ * at the stock's reset value; the BK4819 calibration
  * (store +0x5dc) as 0, uncalibrated; FM from 17 MHz's PA and bandwidth words not known. */
 static int txc_fill(txc_in_t *in, uint32_t hz)
 {
@@ -39,6 +41,8 @@ static int txc_fill(txc_in_t *in, uint32_t hz)
     in->tone = ts.fm_subaudible_tone_gen_select != 0;
     in->xtal_hz = SI5351_CLK0_HZ;   /* CLK0 is the crystal itself (si5351_plan.h) */
     in->tx_if_hz = TXC_TX_IF_DEFAULT;
+    /* tx-review-4 finding 1: CLK2 follows our own TX DSP's translation, by the stock's rule */
+    in->si_offset_hz = txc_si_offset(ts.iq_freq_mode, in->mode, RadioManagement_IsTxAtZeroIF(ts.dmod_mode, ts.digital_mode));
     in->pa36_fm_hi = -1;
     in->bw43_fm_hi = -1;
     if (!Pmr171RfPath_GetVariant(&v))
@@ -52,11 +56,44 @@ static int txc_fill(txc_in_t *in, uint32_t hz)
 unsigned Pmr171TxCarrier_Refused(uint32_t hz)
 {
     txc_in_t in;
+    if (txc_fault)
+    {
+        return 0x200u;          /* an unkey's BK4819 write failed: Pmr171TxCarrier_Faulted */
+    }
     if (!txc_fill(&in, hz))
     {
         return 0x100u;
     }
     return (unsigned)txc_refused(&in);
+}
+
+int Pmr171TxCarrier_Faulted(void)
+{
+    return txc_fault;
+}
+
+/* tx-review-4 finding 2: an unkey BK4819 write waits out a busy SPI2 (the display's DMA,
+ * the panel), up to TXC_UNKEY_TRIES tries 1 ms apart; one that never goes out latches
+ * the fault, so nothing keys again over a BK4819 left in its TX state. */
+static int txc_bk_unkey(uint8_t reg, uint16_t v)
+{
+    for (unsigned t = 0; t < TXC_UNKEY_TRIES; t++)
+    {
+        if (t != 0u)
+        {
+            HAL_Delay(1);
+        }
+        if (Pmr171Bk_WriteKeyed(reg, v, 0) == 0)
+        {
+            return 0;
+        }
+    }
+    txc_fault = 1;
+    if (pmr171_txc_unkey_fails < 0xFFFFu)
+    {
+        pmr171_txc_unkey_fails++;
+    }
+    return 1;
 }
 
 static int txc_run(unsigned from, unsigned to, int keyed, int stop)
@@ -72,7 +109,7 @@ static int txc_run(unsigned from, unsigned to, int keyed, int stop)
             bad = Pmr171Si5351_Write(txc_seq.si.w[o->a].reg, txc_seq.si.w[o->a].val, txc_seq.si.w[o->a].len) != 0;
             break;
         case TXC_OP_BK:
-            bad = Pmr171Bk_WriteKeyed(o->a, o->v, keyed);
+            bad = keyed ? Pmr171Bk_WriteKeyed(o->a, o->v, 1) : txc_bk_unkey(o->a, o->v);
             break;
         case TXC_OP_WAIT:
             HAL_Delay(o->v);
@@ -143,4 +180,38 @@ void Pmr171TxCarrier_Unkey(int part)
         (void)txc_run(tune + 1u, txc_seq.n, 0, 0);
         txc_keyed = 0;
     }
+}
+
+int Pmr171TxCarrier_Move(uint32_t hz)
+{
+    txc_in_t in;
+    if (!txc_keyed || hz == txc_key_hz)
+    {
+        return 0;
+    }
+    /* tx-review-4 finding 5: a TX move the checks let through re-runs the frequency set,
+     * as the stock does: the Si5351 TX state, then 0x38/0x39 at the new dial */
+    if (!txc_fill(&in, hz) || txc_retune(&in, &txc_seq) != TXC_MAY)
+    {
+        pmr171_txc_fails++;
+        return 1;               /* nothing written: the caller unkeys */
+    }
+    txc_key_hz = hz;
+    return txc_run(0, txc_seq.n, 1, 1);
+}
+
+int Pmr171TxCarrier_MoveRefused(uint32_t hz)
+{
+    return txc_keyed && hz != txc_key_hz && Pmr171TxCarrier_Refused(hz) != 0u;
+}
+
+void Pmr171TxCarrier_Abort(void (*rx_tune)(void))
+{
+    /* tx-review-4 finding 6: step 8 refused or failed, undone in the stock's unkey order:
+     * the Si5351 receive state, the receive tune, the BK4819 receive-on, then the switch */
+    static txsw_op_t ops[TXSW_MAX_OPS];
+    Pmr171TxCarrier_Unkey(0);
+    rx_tune();
+    Pmr171TxCarrier_Unkey(1);
+    (void)Pmr171TxSwitch_Run(ops, Pmr171TxSwitch_UnkeyOps(ops), 0);
 }
