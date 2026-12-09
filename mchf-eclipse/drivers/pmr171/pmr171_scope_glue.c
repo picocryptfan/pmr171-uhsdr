@@ -66,6 +66,29 @@ void Pmr171Scope_Forget(uint16_t x0, uint16_t x1)
     if (x0 < x1) { memset(&st_old[x0], 0, x1 - x0); }
 }
 
+/* Pmr171Scope_Overlay: screen rows an overlay holds over the box (the link's CONTROL prompt); the
+   columns skip them while it is up, and its end gives them back to the background and grid. */
+static uint16_t ov_y0, ov_y1;
+void Pmr171Scope_Overlay(uint16_t y0, uint16_t y1)
+{
+    if (y1 < y0) { y1 = y0; }
+    if (ov_y1 > ov_y0 && (y0 != ov_y0 || y1 != ov_y1))
+    {   /* without this the box keeps the overlay's black: the columns redraw only their changed rows */
+        const uint16_t a = ov_y0, b = ov_y1;
+        ov_y0 = ov_y1 = 0;
+        UiSpectrum_Pmr171Repaint(sd.Slayout->scope.x, a, sd.Slayout->scope.w, b - a);   /* Forgets the columns too */
+    }
+    ov_y0 = y0; ov_y1 = y1;
+}
+
+static void put_rows(uint16_t x, uint16_t y, const uint16_t* px, uint16_t n)
+{
+    if (n == 0) { return; }
+    UiLcdHy28_BulkPixel_OpenWrite(x, 1, y, n);
+    UiLcdHy28_BulkPixel_PutBuffer((uint16_t*)px, n);
+    UiLcdHy28_BulkPixel_CloseWrite();
+}
+
 static void setup(void)
 {
     scope_set_log10(Math_log10f_fast);   /* UiSpectrum_ScaleFFTValue's: the same columns as today's, and cheaper than log10f */
@@ -103,6 +126,7 @@ void Pmr171Scope_Draw(const float* cols)
     const uint16_t bx = sd.Slayout->scope.x, by = sd.scope_ystart;
     uint8_t kinds[SCOPE_H_MAX];
     uint16_t px[SCOPE_H_MAX];
+    const uint16_t oa = ov_y0 > by ? ov_y0 - by : 0, ob = ov_y1 > by ? ov_y1 - by : 0;   /* the overlay's rows in the box */
     for (uint16_t x = 0; x < sbox.w && ts.ptt_req == false; x++)
     {
         uint8_t st = ST_DRAWN;
@@ -121,9 +145,9 @@ void Pmr171Scope_Draw(const float* cols)
         if (y0 >= y1) { continue; }
         scope_column(&sbox, x, ft[x], lt[x], (st & ST_BAND) != 0, (st & ST_MARKER) != 0, y0, y1, kinds);
         for (uint16_t i = 0; i < y1 - y0; i++) { px[i] = clr[kinds[i]]; }
-        UiLcdHy28_BulkPixel_OpenWrite(bx + x, 1, by + y0, y1 - y0);
-        UiLcdHy28_BulkPixel_PutBuffer(px, y1 - y0);
-        UiLcdHy28_BulkPixel_CloseWrite();
+        if (ob <= oa || y1 <= oa || y0 >= ob) { put_rows(bx + x, by + y0, px, y1 - y0); continue; }
+        if (y0 < oa) { put_rows(bx + x, by + y0, px, oa - y0); }   /* above the overlay */
+        if (y1 > ob) { put_rows(bx + x, by + ob, px + (ob - y0), y1 - ob); }   /* below it */
     }
 }
 

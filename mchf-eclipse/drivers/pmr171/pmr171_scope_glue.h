@@ -14,6 +14,7 @@ extern volatile uint32_t pmr171_scope_cycles_max;
 
 float Pmr171Scope_Columns(const float* avg, uint16_t n, float* cols);   /* heights and the AGC; the lowest level */
 void  Pmr171Scope_Draw(const float* cols);                               /* each column's changed rows */
+void  Pmr171Scope_Overlay(uint16_t y0, uint16_t y1);                     /* screen rows y0 to y1 - 1 an overlay holds; 0, 0: none (its rows back) */
 void  Pmr171Scope_Forget(uint16_t x0, uint16_t x1);                      /* box columns x0 to x1 - 1 no longer as drawn */
 void  Pmr171Scope_WfLine(const float* cols, uint16_t w, uint8_t* line);  /* the waterfall's new colour line */
 void  Pmr171Scope_WfRow(const uint8_t* line, uint16_t w, int32_t line_hz, int32_t cur_hz, uint16_t* out);   /* a stored line, shifted, as pixels */
