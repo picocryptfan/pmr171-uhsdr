@@ -1133,6 +1133,50 @@ static uint16_t pmr171_finish_transfer(uint8_t fromPage, uint8_t toPage)
     return retval;
 }
 
+/* dmr-bootblock-fix: a move that fails at run time (a flash error, not a power cut) is undone,
+ * so later writes in the old page can't lose to the new page's older copies at the next start.
+ * Set when the undo's erase failed too: the next write erases that page first, or is refused. */
+static bool pmr171_other_dirty;
+
+/* before a write in the valid page: a failed move's page still there is erased first */
+static uint16_t pmr171_other_clean(uint8_t page)
+{
+    uint16_t retval = HAL_OK;
+    if (pmr171_other_dirty)
+    {
+        retval = Flash_Check_And_EraseIfNeeded(page == PAGE0 ? PAGE1 : PAGE0);
+        pmr171_other_dirty = retval != HAL_OK;
+    }
+    return retval;
+}
+
+/* a move's start: the other page erased and marked receiving */
+static uint16_t pmr171_move_start(uint8_t other)
+{
+    uint16_t retval = Flash_Check_And_EraseIfNeeded(other);
+    if (retval == HAL_OK)
+    {
+        retval = Flash_Program(pmr171_page_base(other), pmr171_mark_receive);
+    }
+    return retval;
+}
+
+/* a move's end: the rest copied (retval HAL_OK so far), or undone. The undo erases the new page
+ * while the old one still reads valid; once the old page's erase has gone through, the new page
+ * holds everything and Flash_InitA marks it valid at the next start (no valid page till then). */
+static uint16_t pmr171_move_end(uint8_t page, uint8_t other, uint16_t retval)
+{
+    if (retval == HAL_OK)
+    {
+        retval = pmr171_finish_transfer(page, other);
+    }
+    if (retval != HAL_OK && pmr171_page_state(page) == PMR171_PG_VALID)
+    {
+        pmr171_other_dirty = Flash_Check_And_EraseIfNeeded(other) != HAL_OK;
+    }
+    return retval;
+}
+
 /* makes the page an empty valid one (the other page is left for the caller) */
 static uint16_t pmr171_mark_page_valid(uint8_t page)
 {
@@ -1162,6 +1206,7 @@ static HAL_StatusTypeDef Flash_Format(void)
 uint16_t Flash_InitA(void)
 {
     pmr171_tab_page = 0xFF;   /* pf2-fix: rebuilt at the first look-up */
+    pmr171_other_dirty = false;   /* the start settles both pages itself */
     pmr171_page_state_t s0 = pmr171_page_state(PAGE0);
     pmr171_page_state_t s1 = pmr171_page_state(PAGE1);
     uint8_t best = s0 >= s1 ? PAGE0 : PAGE1;
@@ -1256,24 +1301,21 @@ uint16_t Flash_WriteVariable(uint16_t addr, uint16_t value)
     pmr171_flash_unlock();
     if (page != NO_VALID_PAGE)
     {
-        retval = pmr171_write_to_page(page, virtAddress, value);
+        retval = pmr171_other_clean((uint8_t)page);
+        if (retval == HAL_OK)
+        {
+            retval = pmr171_write_to_page(page, virtAddress, value);
+        }
         if (retval == PAGE_FULL)
         {
             /* the new value goes first into the new page, then the rest follows */
             uint8_t other = page == PAGE0 ? PAGE1 : PAGE0;
-            retval = Flash_Check_And_EraseIfNeeded(other);
-            if (retval == HAL_OK)
-            {
-                retval = Flash_Program(pmr171_page_base(other), pmr171_mark_receive);
-            }
+            retval = pmr171_move_start(other);
             if (retval == HAL_OK)
             {
                 retval = pmr171_write_to_page(other, virtAddress, value);
             }
-            if (retval == HAL_OK)
-            {
-                retval = pmr171_finish_transfer(page, other);
-            }
+            retval = pmr171_move_end((uint8_t)page, other, retval);
         }
     }
     pmr171_store_state[1] = ((pmr171_store_state[1] & 0xFFFF0000u) + 0x10000u) | retval;
@@ -1308,24 +1350,21 @@ int Pmr171Flash_KeyPut(uint8_t slot, const uint8_t rec[48])
     pmr171_flash_unlock();
     if (page != NO_VALID_PAGE)
     {
-        retval = pmr171_key_to_page((uint8_t)page, slot, rec);
+        retval = pmr171_other_clean((uint8_t)page);
+        if (retval == HAL_OK)
+        {
+            retval = pmr171_key_to_page((uint8_t)page, slot, rec);
+        }
         if (retval == PAGE_FULL)
         {
             /* as Flash_WriteVariable: the record first into the new page, then the rest */
             uint8_t other = page == PAGE0 ? PAGE1 : PAGE0;
-            retval = Flash_Check_And_EraseIfNeeded(other);
-            if (retval == HAL_OK)
-            {
-                retval = Flash_Program(pmr171_page_base(other), pmr171_mark_receive);
-            }
+            retval = pmr171_move_start(other);
             if (retval == HAL_OK)
             {
                 retval = pmr171_key_to_page(other, slot, rec);
             }
-            if (retval == HAL_OK)
-            {
-                retval = pmr171_finish_transfer((uint8_t)page, other);
-            }
+            retval = pmr171_move_end((uint8_t)page, other, retval);
         }
     }
     HAL_FLASH_Lock();
@@ -1370,24 +1409,21 @@ int Pmr171Flash_BlobPut(uint8_t id, const uint8_t rec[2048])
     pmr171_flash_unlock();
     if (page != NO_VALID_PAGE)
     {
-        retval = pmr171_blob_to_page((uint8_t)page, id, rec, 0, 0);
+        retval = pmr171_other_clean((uint8_t)page);
+        if (retval == HAL_OK)
+        {
+            retval = pmr171_blob_to_page((uint8_t)page, id, rec, 0, 0);
+        }
         if (retval == PAGE_FULL)
         {
             /* as Pmr171Flash_KeyPut: the record first into the new page, then the rest */
             uint8_t other = page == PAGE0 ? PAGE1 : PAGE0;
-            retval = Flash_Check_And_EraseIfNeeded(other);
-            if (retval == HAL_OK)
-            {
-                retval = Flash_Program(pmr171_page_base(other), pmr171_mark_receive);
-            }
+            retval = pmr171_move_start(other);
             if (retval == HAL_OK)
             {
                 retval = pmr171_blob_to_page(other, id, rec, 0, 0);
             }
-            if (retval == HAL_OK)
-            {
-                retval = pmr171_finish_transfer((uint8_t)page, other);
-            }
+            retval = pmr171_move_end((uint8_t)page, other, retval);
         }
     }
     HAL_FLASH_Lock();
