@@ -1378,7 +1378,11 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
                        "txprotect's step constants are radio_management's");
         const int steps = Pmr171EepromCal_PowerSteps();
         if (load_eeprom_defaults) { if (steps) { pmr171_pwr_steps = 1; } }   /* a fresh store: the defaults */
-        else { (void)txpr_power_store_step(&ts.power_level, &ts.tune_power_level, &pmr171_pwr_steps, steps); }
+        else
+        {
+            uint8_t lvl = ts.power_level, tune = ts.tune_power_level;   /* ts is volatile */
+            if (txpr_power_store_step(&lvl, &tune, &pmr171_pwr_steps, steps)) { ts.power_level = lvl; ts.tune_power_level = tune; }
+        }
     }
     // KEY-VOLUME: the key beep is on whenever its volume is above 0, as the stock's
     if (ts.beep_loudness) { ts.flags2 |= FLAGS2_KEY_BEEP_ENABLE; }
