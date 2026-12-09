@@ -27,6 +27,13 @@ int Pmr171EepromCal_Loaded(void)
 {
     return pmr171_eepromcal_result == PMR171_EEPROMCAL_IMPORTED || pmr171_eepromcal_result == PMR171_EEPROMCAL_ALREADY;
 }
+/* import-boot: a defaults load keeps the ids the import wrote while the store holds its mark */
+int Pmr171EepromCal_LoadDefault(uint16_t id, int load_default, int marked)
+{
+    static const eepromcal_store_ids_t ids = { EEPROM_PMR171_FWD_TRIM, EEPROM_PMR171_SWR_TRIM,
+                                               EEPROM_PMR171_TX_LEVEL, EEPROM_PMR171_CALIB_IMPORTED };
+    return eepromcal_load_default(&ids, id, load_default, marked);
+}
 static uint8_t pmr171_eepromcal_img[EEPROMCAL_IMAGE_LEN];
 txsw_cal_t pmr171_txcal;
 volatile uint8_t pmr171_txcal_status = EEPROMCAL_BADARG;

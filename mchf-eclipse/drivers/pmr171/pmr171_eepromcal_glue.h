@@ -59,6 +59,9 @@ int Pmr171EepromCal_PowerSteps(void);
 uint8_t Pmr171EepromCal_StepInEffect(uint8_t step);
 
 void Pmr171EepromCal_Import(void);
+/* import-boot: 1 gives id its default at a settings load; a defaults load reads the ids the import
+ * wrote from the store while it holds the mark (marked), so the start that imports keeps them */
+int Pmr171EepromCal_LoadDefault(uint16_t id, int load_default, int marked);
 /* The stock's per-band trims and TX level (EEPROM_PMR171_FWD_TRIM, _SWR_TRIM,
  * _TX_LEVEL; descriptors in ui_configuration.c): written to the store once, by the
  * import above under the same setting, then loaded like any setting. Never
