@@ -6394,7 +6394,7 @@ static bool startUpError = false;
 #endif
 #include "rfp_startup.h"
 /* legacy-startup: the rows and which of them a model has come from rfp_startup.c, by model id and board variant */
-enum { SU_TEMP = RFP_SU_PA_TEMP, SU_EEPROM = RFP_SU_EEPROM, SU_PA = RFP_SU_TX_CAL, SU_STORE = RFP_SU_STORE, SU_PANEL = RFP_SU_PANEL, SU_CHECKS = RFP_SU_COUNT };
+enum { SU_TEMP = RFP_SU_PA_TEMP, SU_EEPROM = RFP_SU_EEPROM, SU_PA = RFP_SU_TX_CAL, SU_STORE = RFP_SU_STORE, SU_PANEL = RFP_SU_PANEL, SU_SYNTH = RFP_SU_SYNTH, SU_CHECKS = RFP_SU_COUNT };
 static const rfp_su_row_t* su_row;   /* the board's row, set once the board is read (start-up finish); NULL before */
 static const char* su_status[SU_CHECKS];
 static uint16_t su_clr[SU_CHECKS];
@@ -6512,7 +6512,7 @@ static void Pmr171_StartupModel(void)
     su_row = rfp_su_row_or_pmr171(pmr171_board.model, pmr171_board.a);
     for (int i = 0; i < SU_CHECKS; i++) { if (su_row->how[i] != RFP_SU_RUN) { Pmr171_StartupSet(i, "", SU_DIM); } }
 }
-/* The five checks, once they have run */
+/* The checks, once they have run */
 static void Pmr171_StartupChecks(void)
 {
 #ifdef PMR171_RX_ONLY
@@ -6523,6 +6523,9 @@ static void Pmr171_StartupChecks(void)
     else if (Pmr171EepromCal_Loaded()) { Pmr171_StartupSet(SU_PA, "ok", SU_DIM); }
     else { Pmr171_StartupSet(SU_PA, "none: TX off", SU_RED); }   /* TX refused: TXP_REFUSED_NO_CALIB */
 #endif
+    /* the Si5351-class clock synth (osc_si5351a.c, Pmr171Si5351_Ready at its init): without it the
+     * radio runs on osc_dummy (osc_interface.c); review 1 of legacy-startup */
+    Pmr171_StartupSet(SU_SYNTH, Si5351a_IsPresent() ? "ok" : "not found", Si5351a_IsPresent() ? SU_DIM : SU_RED);
     switch (pmr171_eepromcal_result)    /* the stock calibration, read once and never written */
     {
     case PMR171_EEPROMCAL_ALREADY:  Pmr171_StartupSet(SU_EEPROM, "ok", SU_DIM); break;
@@ -6637,8 +6640,9 @@ void UiDriver_StartUpScreenFinish()
 
 #ifdef PMR171_BOARD
 	(void)tx;
-	/* legacy-startup: the model's own checks (rfp_startup.c). UHSDR's oscillator, MCP9801, SWR
-	 * bridge mod, PA bias and firmware version checks are not this radio's, nor its EEPROM type
+	/* legacy-startup: the model's own checks (rfp_startup.c), the oscillator's among them as the
+	 * clock synth row. UHSDR's MCP9801, SWR bridge mod, PA bias and firmware version checks are
+	 * not this radio's, nor its EEPROM type
 	 * (the PMR-171's settings live in the flash store; the EEPROM row is the calibration read) */
 	Pmr171_StartupModel();
 	{   /* legacy-temp: the PA's NTC (PB0), which the TX protection and the fan read; no LO sensor here */
