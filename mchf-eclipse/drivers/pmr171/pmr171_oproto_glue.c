@@ -32,6 +32,7 @@
 #include "oproto.h"
 #include "keymsg.h"
 #include "pmr171_crypt_glue.h"
+#include "pmr171_scope_glue.h"   /* Pmr171Scope_Overlay */
 #include "pmr171_sat_glue.h"
 #include "serupd.h"
 #include "gps.h"                /* after UHSDR's headers: its <stdbool.h> would change their bool */
@@ -408,6 +409,7 @@ static bool set_state(const struct oproto_msg *m, uint8_t seq)
 }
 
 /* ---- the operator's panel: the prompt, and the notice when control is taken back ---- */
+#define OP_PANEL_ROWS 42   /* panel_draw's three lines, 14 rows apart */
 static void panel_draw(uint8_t what, bool show, const struct op_port *p)
 {
     char line[OPROTO_NAME_MAX + 24];
@@ -444,8 +446,10 @@ static void panel_poll(uint32_t now)
     if (shown_what && (shown_what != want || shown_port != who)) {
         panel_draw(shown_what, false, shown_port);
         shown_what = 0;
+        Pmr171Scope_Overlay(0, 0);   /* the prompt's rows back to the scope (the photos of 9 Dec: black boxes left) */
     }
     if (want && (shown_what != want || now - panel_ms >= 250u)) {   /* the scope draws over it */
+        Pmr171Scope_Overlay(sd.Slayout->full.y + 4, sd.Slayout->full.y + 4 + OP_PANEL_ROWS);   /* the scope draws under it, not over it */
         panel_draw(want, true, who);
         shown_what = want;
         shown_port = who;
