@@ -52,7 +52,7 @@ const char *Pmr171SwrSweep_Start(uint32_t lo, uint32_t hi, _Bool live)
         return sws_err_text(e);
     saved_level = ts.tune_power_level;
     saved_freq = df.tune_new;
-    ts.tune_power_level = PA_LEVEL_MINIMAL;   /* the lowest step, never more */
+    ts.tune_power_level = RadioManagement_PowerLevelMin();   /* the lowest step, never more */
     last_ms = HAL_GetTick();
     active = changed = true;
     return live ? "Live sweep, lowest power: MENU stops" : "Sweeping, lowest power: MENU stops";
@@ -76,7 +76,7 @@ void Pmr171SwrSweep_Tick(uint32_t ms)
         .ptt = ts.ptt_req || CatDriver_CatPttActive() || Board_PttDahLinePressed(),
         .keyed = keyed,
         /* unkeyed: the level the tune key-up will set */
-        .power_is_lowest = (keyed ? ts.power_level : ts.tune_power_level) == PA_LEVEL_MINIMAL,
+        .power_is_lowest = (keyed ? ts.power_level : ts.tune_power_level) == RadioManagement_PowerLevelMin(),
         .tripped = (txpr_reason_t)Pmr171TxProtect_KeyUp(),
         .tot_s = pmr171_tot_timer,
         .reading = rd_new,

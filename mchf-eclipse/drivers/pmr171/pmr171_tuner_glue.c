@@ -266,7 +266,7 @@ const char *Pmr171Tuner_Tick(uint32_t ms)
         return NULL;
     const int tx = ts.txrx_mode == TRX_MODE_TX;
     const int keyed = tx && ts.tune;
-    rly_step(!tx || (tuning && keyed && ts.power_level == PA_LEVEL_MINIMAL));
+    rly_step(!tx || (tuning && keyed && ts.power_level == RadioManagement_PowerLevelMin()));
     const uint32_t hz = df.tune_new;
     tun_out_t o = { 0 };
     if (pend_start) {   /* every relay to a known position (bypass), then the search */
@@ -284,7 +284,7 @@ const char *Pmr171Tuner_Tick(uint32_t ms)
             } else {
                 pmr171_tuner_on = last_on = 1;   /* a tune uses the tuner */
                 saved_level = ts.tune_power_level;
-                ts.tune_power_level = PA_LEVEL_MINIMAL;   /* the lowest step, never more */
+                ts.tune_power_level = RadioManagement_PowerLevelMin();   /* the lowest step, never more */
                 tuning = 1;
                 wall_ms = 0;
                 end_res = TUN_RES_NONE;
@@ -299,7 +299,7 @@ const char *Pmr171Tuner_Tick(uint32_t ms)
             .stop_key = stop_req || sweep_running() || wall_ms > tn.cfg.time_limit_ms + 3000u,
             .ptt = ts.ptt_req || CatDriver_CatPttActive() || Board_PttDahLinePressed(),
             .keyed = keyed,
-            .power_is_lowest = (keyed ? ts.power_level : ts.tune_power_level) == PA_LEVEL_MINIMAL,
+            .power_is_lowest = (keyed ? ts.power_level : ts.tune_power_level) == RadioManagement_PowerLevelMin(),
             .tripped = (txpr_reason_t)Pmr171TxProtect_KeyUp(),
             .tot_s = pmr171_tot_timer,
             .reading = rd_new && !busy,

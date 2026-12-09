@@ -52,7 +52,19 @@ int Pmr171EepromCal_BkCal(int32_t *c)
 }
 static uint8_t pmr171_hfp_blk[EEPROMCAL_BLOCK_LEN];
 
-int Pmr171EepromCal_HfFactor(uint32_t hz, uint32_t mw, float *pf)
+int Pmr171EepromCal_PowerSteps(void)
+{
+    const int known = rfp_board_known(&pmr171_board);
+    return eepromcal_power_steps(known ? pmr171_board.model : pmr171_rfpath_model);   /* power-steps-3: by the model table, a model not read too */
+}
+
+uint8_t Pmr171EepromCal_StepInEffect(uint8_t step)
+{
+    const uint8_t s = pmr171_txcal.ok ? eepromcal_hfp_step(step, pmr171_txcal.range) : 0u;
+    return s != 0u ? s : step;
+}
+
+int Pmr171EepromCal_HfFactor(uint32_t hz, uint8_t step, float *pf)
 {
     /* hf-fix: a board not known on the PMR-171's TX row (the TX switch's row()) is refused, -1 */
     const int known = rfp_board_known(&pmr171_board);
@@ -64,21 +76,21 @@ int Pmr171EepromCal_HfFactor(uint32_t hz, uint32_t mw, float *pf)
     float f = 0;
     if (!pmr171_txcal.ok || !eepromcal_hfp_factor(pmr171_board.model, pmr171_board.a, &pmr171_hfp,
                                                   Pmr171EepromCal_BandIndex(hz), pmr171_txcal.range,
-                                                  eepromcal_hfp_step(mw, pmr171_txcal.range), &f))
+                                                  eepromcal_hfp_step(step, pmr171_txcal.range), &f))
         return -1;
     if (pf)
         *pf = f;
     return 1;
 }
 
-/* the factor at each of our levels, -1 where refused or not the rule */
+/* power-steps: the factor at steps 1, 5, 10, 15 and 20, -1 where refused or not the rule */
 static void hfp_fill(txsw_cal_check_t *k)
 {
+    static const uint8_t st[TXSW_HFP_LEVELS] = { 1u, 5u, 10u, 15u, 20u };
     for (unsigned j = 0; j < TXSW_HFP_LEVELS; j++)
     {
         float f = -1.0f;
-        if (j >= mchf_power_levelsInfo.count
-                || Pmr171EepromCal_HfFactor(k->hz, (uint32_t)mchf_power_levelsInfo.levels[j].mW, &f) <= 0)
+        if (Pmr171EepromCal_HfFactor(k->hz, st[j], &f) <= 0)
             f = -1.0f;
         k->hf_pf[j] = f;
     }

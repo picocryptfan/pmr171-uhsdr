@@ -316,6 +316,60 @@ const pa_power_levels_info_t mchf_power_levelsInfo =
         .count = sizeof(mchf_rf_power_levels)/sizeof(*mchf_rf_power_levels),
 };
 
+#ifdef PMR171_BOARD
+/* power-steps-3: on the PMR-171 family (Pmr171EepromCal_PowerSteps) the level is 25 - step: 0 step 25 (the most), 24 step 1.
+ * No watts: mW 0 for all; the drive is the stock's rule (Pmr171EepromCal_HfFactor) at the step. */
+#define PS_(i) { .id = (power_level_t)(i), .mW = 0 }
+static const power_level_desc_t pmr171_step_levels[PMR171_POWER_STEPS] =
+{
+        PS_(0), PS_(1), PS_(2), PS_(3), PS_(4), PS_(5), PS_(6), PS_(7), PS_(8), PS_(9),
+        PS_(10), PS_(11), PS_(12), PS_(13), PS_(14), PS_(15), PS_(16), PS_(17), PS_(18), PS_(19),
+        PS_(20), PS_(21), PS_(22), PS_(23), PS_(24),
+};
+#undef PS_
+static const pa_power_levels_info_t pmr171_step_levelsInfo = { .levels = pmr171_step_levels, .count = PMR171_POWER_STEPS };
+static uint8_t pmr171_step_now;   /* the step in effect from the last RadioManagement_SetPowerLevel, 0 none */
+#endif
+
+const pa_power_levels_info_t* RadioManagement_PowerLevels(void)
+{
+#ifdef PMR171_BOARD
+    if (Pmr171EepromCal_PowerSteps())
+    {
+        return &pmr171_step_levelsInfo;
+    }
+#endif
+    return &mchf_power_levelsInfo;
+}
+
+uint8_t RadioManagement_PowerLevelMin(void)
+{
+    return (uint8_t)(RadioManagement_PowerLevels()->count - 1u);
+}
+
+uint8_t RadioManagement_PowerStepSet(void)
+{
+#ifdef PMR171_BOARD
+    if (Pmr171EepromCal_PowerSteps() && ts.power_level < PMR171_POWER_STEPS)
+    {
+        return (uint8_t)(PMR171_POWER_STEPS - ts.power_level);
+    }
+#endif
+    return 0;
+}
+
+uint8_t RadioManagement_PowerStep(void)
+{
+    const uint8_t set = RadioManagement_PowerStepSet();
+#ifdef PMR171_BOARD
+    if (set != 0 && pmr171_step_now != 0)
+    {
+        return pmr171_step_now;
+    }
+#endif
+    return set;
+}
+
 #ifdef RF_BRD_MCHF
 const pa_info_t mchf_pa =
 {
@@ -433,7 +487,7 @@ static bool RadioManagement_SetBandPowerFactor(const BandInfo* band, int32_t pow
      * and the key-up is refused (Pmr171TxSwitch_KeyUpRefused). Other models and VHF/UHF: UHSDR's below. */
     {
         float hf_pf = 0;
-        const int hf = Pmr171EepromCal_HfFactor(RadioManagement_GetTXDialFrequency(), power > 0 ? (uint32_t)power : 0u, &hf_pf);
+        const int hf = Pmr171EepromCal_HfFactor(RadioManagement_GetTXDialFrequency(), pmr171_step_now, &hf_pf);   /* power-steps */
         if (hf != 0)
         {
             const float32_t old_pf = ts.tx_power_factor;
@@ -441,6 +495,12 @@ static bool RadioManagement_SetBandPowerFactor(const BandInfo* band, int32_t pow
             ts.power_modified |= (ts.tx_power_factor == 0);
             return ts.tx_power_factor != old_pf;
         }
+    }
+    /* power-steps: VHF/UHF on the PMR-171 (refused at key-up until confirmed): the step does nothing there, the factor
+     * stays UHSDR's at its lowest level, 0.5 W */
+    if (RadioManagement_PowerLevels() != &mchf_power_levelsInfo)
+    {
+        power = mchf_rf_power_levels[PA_LEVEL_MINIMAL].mW;
     }
 #endif
 
@@ -566,7 +626,8 @@ bool RadioManagement_SetPowerLevel(const BandInfo* band, power_level_t power_lev
     bool retval = false;
     bool power_modified = false;
 
-    int32_t power = power_level < mchf_power_levelsInfo.count ? mchf_power_levelsInfo.levels[power_level].mW : -1;
+    const pa_power_levels_info_t* lv = RadioManagement_PowerLevels();
+    int32_t power = power_level < lv->count ? lv->levels[power_level].mW : -1;
 
     if (power != -1 && band != NULL)
     {
@@ -605,6 +666,20 @@ bool RadioManagement_SetPowerLevel(const BandInfo* band, power_level_t power_lev
         }
 
 
+#ifdef PMR171_BOARD
+        /* power-steps: the step in effect: AM keeps UHSDR's AM limit as the step it gave (max_am_power / 1000, step 2),
+         * and the stock's power range holds it at its top (12 on range 1); either marks the power modified */
+        pmr171_step_now = 0;
+        if (lv != &mchf_power_levelsInfo)
+        {
+            const uint8_t set = (uint8_t)(PMR171_POWER_STEPS - power_level);
+            const uint8_t am = (uint8_t)(mchf_pa.max_am_power / 1000);
+            uint8_t st = (ts.dmod_mode == DEMOD_AM && set > am) ? am : set;
+            st = Pmr171EepromCal_StepInEffect(st);
+            power_modified |= st != set;
+            pmr171_step_now = st;
+        }
+#endif
         // Calculate TX power factor - see if power changed
         bool pf_change = RadioManagement_SetBandPowerFactor(band, power);
 
@@ -2297,7 +2372,7 @@ bool RadioManagement_UpdatePowerAndVSWR()
                 swrm.high_vswr_detected = true;
 
                 // change output power to "PA_LEVEL_0_5W" when VSWR protection is active
-                RadioManagement_SetPowerLevel ( RadioManagement_GetBand ( df.tune_new), PA_LEVEL_MINIMAL );
+                RadioManagement_SetPowerLevel ( RadioManagement_GetBand ( df.tune_new), (power_level_t)RadioManagement_PowerLevelMin() );
             }
         }
 

@@ -52,7 +52,11 @@ void Pmr171EepromCal_LoadTx(void);
  * board at hz and our level's mW (0: full); -1 on the PMR-171's HF path with the rule's inputs not
  * known (HF key-ups refused as not known); 0 not that path (another model, an unknown board,
  * VHF/UHF, no TX path): UHSDR's own factor. */
-int Pmr171EepromCal_HfFactor(uint32_t hz, uint32_t mw, float *pf);
+int Pmr171EepromCal_HfFactor(uint32_t hz, uint8_t step, float *pf);   /* power-steps: our step 1-25 */
+/* power-steps-3: 1 when the power is steps 1-25: eepromcal_power_steps of the board's model, else the TX row's (a model not read too) */
+int Pmr171EepromCal_PowerSteps(void);
+/* power-steps: the step held to the stock's power range (eepromcal_hfp_step), the step itself when not loaded */
+uint8_t Pmr171EepromCal_StepInEffect(uint8_t step);
 
 void Pmr171EepromCal_Import(void);
 /* The stock's per-band trims and TX level (EEPROM_PMR171_FWD_TRIM, _SWR_TRIM,

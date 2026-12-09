@@ -18,6 +18,7 @@
 #include "fm_subaudible_tone_table.h"
 #include "pmr171_tune_glue.h"
 #include "pmr171_chanui_glue.h"
+#include "pmr171_eepromcal_glue.h"   /* Pmr171EepromCal_PowerSteps (power-steps-2) */
 #include "pmr171_vox_glue.h"
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
@@ -120,7 +121,9 @@ static void recall(uint16_t idx)
     set_split(r->rx_hz, r->tx_hz);
     set_tones(r->tx_ctcss, r->rx_ctcss);
     const uint8_t p = chanui_ext_power(idx);        /* 1 minimal .. 5 full; 0 keeps the VFO's */
-    if (p) RadioManagement_SetPowerLevel(ts.band, (power_level_t)(CHANUI_POWERS - p));
+    if (p && Pmr171EepromCal_PowerSteps())          /* power-steps-2: the step no higher than its drive */
+        RadioManagement_SetPowerLevel(ts.band, (power_level_t)(PMR171_POWER_STEPS - chanui_power_step(p)));
+    else if (p) RadioManagement_SetPowerLevel(ts.band, (power_level_t)(CHANUI_POWERS - p));
     UiDriver_UpdateDisplayAfterParamChange();
     cui_dirty = 1;
 }
@@ -135,7 +138,9 @@ static void read_vfo(struct chanui_vfo *v)
     v->tx_tone = (uint8_t)ts.fm_subaudible_tone_gen_select;
     v->rx_tone = (uint8_t)ts.fm_subaudible_tone_det_select;
     v->filter = ts.filter_path;
-    v->power = ts.power_level < CHANUI_POWERS ? (uint8_t)(CHANUI_POWERS - ts.power_level) : 0;
+    const uint8_t step = RadioManagement_PowerStepSet();   /* power-steps-2: 0 not in steps */
+    if (step) v->power = chanui_power_from_step(step);
+    else v->power = ts.power_level < CHANUI_POWERS ? (uint8_t)(CHANUI_POWERS - ts.power_level) : 0;
 }
 
 static void save_vfo(void)
@@ -363,6 +368,7 @@ void Pmr171ChanUi_Tick(void)
 {
     if (!cui_ready) { chanui_init(&cui, CHAN_COUNT); cui_ready = 1; }
     chanui_set_scan(&cui, pmr171_scan_range, pmr171_scan_from, pmr171_scan_to);   /* SET's scan rows */
+    chanui_power_steps(Pmr171EepromCal_PowerSteps() != 0);   /* power-steps-2: the power shown as steps */
     if (cui.scanning) scan_tick();      /* first: PTT stops the scan in the tick it shows up */
     /* TX with the list up: the list closes as LEFT closes it, so the TX screen draws. The TX
      * state is only read; the close's recall or VFO restore waits for RX. */
