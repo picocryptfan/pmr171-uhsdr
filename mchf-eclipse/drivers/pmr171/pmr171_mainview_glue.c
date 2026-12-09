@@ -307,7 +307,9 @@ void Pmr171MainView_Refresh(void)
     pmr171_diag.rx_store = (pmr171_diag.rx_store & 0xFFFF0000u)
             | (ts.filters_p ? (FilterInfo[ts.filters_p->id].width & 0xFFFFu) : 0);
     char pw[24];
-    strip_add(&it, mv_fmt_pa(ts.power_level == PA_LEVEL_FULL, ts.power, pw), C(dim));   /* FULL as the H range, as the CAT's high power */
+    strip_add(&it, RadioManagement_PowerStepSet()   /* power-steps: the step, never watts */
+        ? mv_fmt_pstep(ts.power_level == PA_LEVEL_FULL, RadioManagement_PowerStep(), RadioManagement_PowerStepSet(), pw)
+        : mv_fmt_pa(ts.power_level == PA_LEVEL_FULL, ts.power, pw), C(dim));   /* FULL as the H range, as the CAT's high power */
     strip_add(&it, lock[0] ? crx : "", C(dim));    /* the last receive, last: it drops first when the strip is full */
     bool moved = it.n != strip_last.n;
     for (unsigned i = 0; !moved && i < it.n; i++) { moved = it.x[i] != strip_last.x[i] || (it.x[i] != STRIP_NONE && it.w[i] < strip_last.w[i]); }

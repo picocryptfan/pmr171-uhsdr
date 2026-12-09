@@ -6962,7 +6962,7 @@ static void UiAction_ChangeDemodModeToAlternativeMode()
 void UiAction_ChangePowerLevel()
 {
     uint8_t pl = ts.power_level;
-    incr_wrap_uint8(&pl,0,mchf_power_levelsInfo.count-1);
+    incr_wrap_uint8(&pl,0,RadioManagement_PowerLevelMin());   // power-steps: the PMR-171's 20 steps
 	UiDriver_HandlePowerLevelChange(ts.band_effective, pl);
 
 }
