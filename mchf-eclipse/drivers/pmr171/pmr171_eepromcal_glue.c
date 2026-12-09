@@ -234,6 +234,19 @@ uint8_t Pmr171EepromCal_TxBandIndex(uint32_t freq_hz, uint8_t *other)
     return eepromcal_band_index_tx(model, EEPROMCAL_ANY_VARIANT, Pmr171EepromCal_Plan(), freq_hz, other);
 }
 
+void Pmr171EepromCal_FwdTrimsTx(uint32_t freq_hz, uint16_t *drive, uint16_t *other)
+{
+    uint8_t model = pmr171_rfpath_model == PMR171_RFPATH_MODEL_UNSET ? EEPROMCAL_MODEL_PMR171 : pmr171_rfpath_model;
+    eepromcal_fwd_trims_tx(model, EEPROMCAL_ANY_VARIANT, Pmr171EepromCal_Plan(), &pmr171_cal_bands, freq_hz, drive, other);
+}
+
+float Pmr171EepromCal_MoveFactor(uint32_t hz, uint8_t step, float keyed)
+{
+    float pf = 0;
+    const int r = Pmr171EepromCal_HfFactor(hz, step, &pf);
+    return eepromcal_hfp_move(keyed, r, pf);
+}
+
 void __attribute__((noinline)) Pmr171EepromCal_Import(void)
 {
     uint16_t done = 0;

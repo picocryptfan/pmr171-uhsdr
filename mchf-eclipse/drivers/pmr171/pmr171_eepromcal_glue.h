@@ -72,6 +72,10 @@ uint8_t Pmr171EepromCal_Plan(void);
 uint8_t Pmr171EepromCal_BandIndex(uint32_t freq_hz);
 /* tx-vu-3: the band index the key-up's TX values come from (eepromcal_band_index_tx) */
 uint8_t Pmr171EepromCal_TxBandIndex(uint32_t freq_hz, uint8_t *other);
+/* tx-vu-4: the meter's forward trims at freq_hz (eepromcal_fwd_trims_tx): the drive's band, the other neighbour */
+void Pmr171EepromCal_FwdTrimsTx(uint32_t freq_hz, uint16_t *drive, uint16_t *other);
+/* tx-vu-4: the power factor after a move keyed to hz at our step: never above a key-up's there (eepromcal_hfp_move) */
+float Pmr171EepromCal_MoveFactor(uint32_t hz, uint8_t step, float keyed);
 void Pmr171EepromCal_UseCoupling(void);   /* tx-vu-3: the held factors (50-150) into the meter; after UiDriver_Init */
 int Pmr171EepromCal_CouplingHeld(uint32_t freq_hz);   /* tx-vu-2: 1 when the store gave the frequency's coupling factor at start-up (none from 60 MHz) */
 int Pmr171EepromCal_BkCal(int32_t *c);  /* 0: the BK4819 calibration (id 546, 0.1 ppm) loaded, in range */

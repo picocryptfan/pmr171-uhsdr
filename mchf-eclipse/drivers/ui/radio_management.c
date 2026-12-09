@@ -983,6 +983,12 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
             }
             return true;
         }
+        // tx-vu-4 (tx-review-8 finding 2): the factor was the key-up's; a move that goes on never leaves it
+        // above what a key-up here would get (between bands, the lower neighbour's), and never raises it
+        if (radioManagement_SwitchTxRx_running == false)
+        {
+            ts.tx_power_factor = Pmr171EepromCal_MoveFactor(dial_freq, pmr171_step_now, ts.tx_power_factor);
+        }
     }
 #endif
     // Calculate actual tune frequency
