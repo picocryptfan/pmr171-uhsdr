@@ -61,9 +61,9 @@
 #ifdef PMR171_CAT
 #include "pmr171_hop_glue.h"
 #include "pmr171_crypt_clear.h"
-#include "pmr171_txcarrier_glue.h"
 #endif
 #include "pmr171_txrefuse_glue.h"
+#include "pmr171_txcarrier_glue.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
 #include "pttpin.h"
