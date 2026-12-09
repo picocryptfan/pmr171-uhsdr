@@ -188,6 +188,7 @@ static void edit_open(unsigned slot)
     const size_t n = strlen(b);
     memcpy(ed.text, b, n + 1);
     ed.len = (uint8_t)n;
+    t9_set_max(&ed, 2 * PMR171_ACL_TEXT_IDS);   /* apps-fix-2: keys stop at what a slot saves, 32 */
     ed_slot = (int8_t)slot;
 }
 
@@ -229,7 +230,7 @@ int Pmr171Acall_Ui(int code, unsigned row)
             return 0;
         }
         if (code >= UA_ACL_T9 && code < UA_ACL_T9 + 16 && !t9_key(&ed, code - UA_ACL_T9, HAL_GetTick()))
-            note = "That key does nothing here";
+            note = t9_left(&ed) <= 0 ? "32 characters at most" : "That key does nothing here";
         return 1;
     }
     if (code >= 0x10 && code < 0x18) {
@@ -326,7 +327,7 @@ void Pmr171Acall_Line(unsigned i, char *buf, size_t n)
     else if (i < 11) { load(); acl_slot_line(&cfg, i - 3, buf, n); }
     else if (note && !acl_running(&run)) snprintf(buf, n, "%s", note);
     else if (ed_slot >= 0) {
-        const int left = (int)(2 * PMR171_ACL_TEXT_IDS) - (int)ed.len - (int)strlen(t9_pending(&ed));
+        const int left = t9_left(&ed);
         snprintf(buf, n, "%s %d left. Press: set, hold: back", ed.mode == T9_PREDICT ? "T9" : ed.mode == T9_MULTITAP ? "ABC" : "123", left);
     }
     else acl_state_line(&run, HAL_GetTick(), buf, n);
