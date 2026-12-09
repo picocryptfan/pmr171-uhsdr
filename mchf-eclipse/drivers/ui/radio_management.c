@@ -1444,7 +1444,7 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 #endif
             why = TXR_FM_HI_UNKNOWN; // 58
         }
-        else if (!Pmr171EepromCal_PwrCalHeld(tune_new)) // tx-vu-2: the band's forward and SWR factors not the unit's own (not in its store): its own reason
+        else if (!Pmr171EepromCal_CouplingHeld(tune_new)) // tx-vu-2: the meter's coupling factor not the unit's own (not in its store, or above 60 MHz): its own reason
         {
             tx_ok = false;
             ts.ptt_req = false;
