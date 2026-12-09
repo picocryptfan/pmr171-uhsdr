@@ -47,7 +47,8 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
 #ifndef PMR171_RX_ONLY
     const txsw_refuse_t r = txsw_refused(row(), hz);
     if (r == TXSW_MAY_KEY && txsw_step_refused(row(), hz, power()) == 0u
-            && txsw_cal_refused(row(), hz, Pmr171EepromCal_BandIndex(hz), &pmr171_txcal) == 0u && hdac.Instance != NULL)
+            && txsw_cal_refused(row(), hz, Pmr171EepromCal_BandIndex(hz), &pmr171_txcal) == 0u
+            && Pmr171EepromCal_HfFactor(hz, 0u, NULL) >= 0 && hdac.Instance != NULL)  /* hf-power: its inputs known */
     {
         return 0;
     }

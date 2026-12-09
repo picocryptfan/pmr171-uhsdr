@@ -67,6 +67,7 @@
 #include "pmr171_txprotect_glue.h"
 #include "pttpin.h"
 #include "pmr171_txswitch_glue.h"
+#include "pmr171_eepromcal_glue.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_fm_glue.h"
 #include "pmr171_cat_glue.h"
@@ -424,6 +425,23 @@ float32_t RadioManagement_CalculatePowerFactorScale(float32_t powerMw)
 static bool RadioManagement_SetBandPowerFactor(const BandInfo* band, int32_t power)
 {
     float32_t   pf_bandvalue;    // used as a holder for percentage of power output scaling
+
+#ifdef PMR171_BOARD
+    /* hf-power: on the PMR-171's HF path the stock's own rule (eepromcal_hfp_factor): the band's row or
+     * table B by variant A, our level as the stock's step S, capped at 0.55. Inputs not known: no drive,
+     * and the key-up is refused (Pmr171TxSwitch_KeyUpRefused). Other models and VHF/UHF: UHSDR's below. */
+    {
+        float hf_pf = 0;
+        const int hf = Pmr171EepromCal_HfFactor(RadioManagement_GetTXDialFrequency(), power > 0 ? (uint32_t)power : 0u, &hf_pf);
+        if (hf != 0)
+        {
+            const float32_t old_pf = ts.tx_power_factor;
+            ts.tx_power_factor = hf > 0 ? hf_pf : 0;
+            ts.power_modified |= (ts.tx_power_factor == 0);
+            return ts.tx_power_factor != old_pf;
+        }
+    }
+#endif
 
 #ifdef PMR171_BOARD
     /* menu-out-fix-6: outside every band of the set (between bands, or a band the set lacks: 27.185 MHz, 7.25 MHz in

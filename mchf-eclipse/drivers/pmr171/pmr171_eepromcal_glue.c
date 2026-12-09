@@ -11,6 +11,7 @@
 #include "pmr171_eepromcal_glue.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_rfpath_glue.h"
+#include "radio_management.h"
 
 volatile uint8_t pmr171_eepromcal_result = PMR171_EEPROMCAL_NOT_RUN;
 volatile uint8_t pmr171_eepromcal_flagged;
@@ -34,6 +35,41 @@ __attribute__((used)) volatile txsw_cal_check_t pmr171_txcal_check;
 /* The same at 7.1 MHz (the stock's band index 3 in every list, tx-cal-3), to compare with the
  * stock's keyed HF read, which was on that index. */
 __attribute__((used)) volatile txsw_cal_check_t pmr171_txcal_check40;
+/* hf-power: the stock's HF power row and table B (eepromcal_hfp_t), loaded with the drive's inputs */
+static eepromcal_hfp_t pmr171_hfp;
+static uint8_t pmr171_hfp_blk[EEPROMCAL_BLOCK_LEN];
+
+int Pmr171EepromCal_HfFactor(uint32_t hz, uint32_t mw, float *pf)
+{
+    /* hf-fix: a board not known on the PMR-171's TX row (the TX switch's row()) is refused, -1 */
+    const int known = rfp_board_known(&pmr171_board);
+    const txsw_row_t *r = txsw_row(known ? pmr171_board.model : pmr171_rfpath_model, TXSW_ANY_VARIANT);
+    const int path = eepromcal_hfp_path(known, pmr171_board.model, pmr171_rfpath_model,
+                                        r != NULL && txsw_band(r, hz) == TXSW_HF);
+    if (path <= 0)
+        return path;
+    float f = 0;
+    if (!pmr171_txcal.ok || !eepromcal_hfp_factor(pmr171_board.model, pmr171_board.a, &pmr171_hfp,
+                                                  Pmr171EepromCal_BandIndex(hz), pmr171_txcal.range,
+                                                  eepromcal_hfp_step(mw, pmr171_txcal.range), &f))
+        return -1;
+    if (pf)
+        *pf = f;
+    return 1;
+}
+
+/* the factor at each of our levels, -1 where refused or not the rule */
+static void hfp_fill(txsw_cal_check_t *k)
+{
+    for (unsigned j = 0; j < TXSW_HFP_LEVELS; j++)
+    {
+        float f = -1.0f;
+        if (j >= mchf_power_levelsInfo.count
+                || Pmr171EepromCal_HfFactor(k->hz, (uint32_t)mchf_power_levelsInfo.levels[j].mW, &f) <= 0)
+            f = -1.0f;
+        k->hf_pf[j] = f;
+    }
+}
 static void check_fill(uint8_t st)
 {
     txsw_cal_check_t k;
@@ -41,9 +77,11 @@ static void check_fill(uint8_t st)
     const uint8_t model = pmr171_rfpath_model == PMR171_RFPATH_MODEL_UNSET ? TXSW_PMR171 : pmr171_rfpath_model;
     txsw_cal_check_fill(&k, txsw_row(model, TXSW_ANY_VARIANT), &pmr171_txcal, 14200000u,
                         Pmr171EepromCal_BandIndex(14200000u), Pmr171EepromCal_Plan(), st);
+    hfp_fill(&k);
     memcpy((void *)&pmr171_txcal_check, &k, sizeof k);
     txsw_cal_check_fill(&k, txsw_row(model, TXSW_ANY_VARIANT), &pmr171_txcal, 7100000u,
                         Pmr171EepromCal_BandIndex(7100000u), Pmr171EepromCal_Plan(), st);
+    hfp_fill(&k);
     memcpy((void *)&pmr171_txcal_check40, &k, sizeof k);
 }
 _Static_assert(EEPROMCAL_TX_SLOTS == TXSW_CAL_SLOTS && EEPROMCAL_BIAS_SLOTS == TXSW_LEVEL_SLOTS
@@ -62,6 +100,12 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
     unsigned flagged = 0;
     uint16_t bad_id = 0;
     eepromcal_status_t st = eepromcal_extract_txcal(pmr171_eepromcal_img, got, model, variant, &t);
+    /* hf-power: the HF power row (ids 510-526) from the same image, table B from the stock's
+     * block at chip address 0x1000; read only. Not loaded: HF key-ups refused as not known. */
+    memset(pmr171_hfp_blk, 0xFF, sizeof pmr171_hfp_blk);
+    const size_t got_b = Pmr171I2c_EepromReadAt(EEPROMCAL_BLOCK_ADDR, pmr171_hfp_blk, sizeof pmr171_hfp_blk);
+    (void)eepromcal_extract_hfp(pmr171_eepromcal_img, got, pmr171_hfp_blk, got_b, model, variant, &pmr171_hfp);
+    memset(pmr171_hfp_blk, 0, sizeof pmr171_hfp_blk);
     if (st == EEPROMCAL_OK && t.ok)
     {
         st = eepromcal_import(pmr171_eepromcal_img, got, model, variant, v, &b, &flagged, &bad_id);
