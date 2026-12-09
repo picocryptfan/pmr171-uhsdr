@@ -316,13 +316,14 @@ const pa_power_levels_info_t mchf_power_levelsInfo =
 };
 
 #ifdef PMR171_BOARD
-/* power-steps: on the PMR-171 (Pmr171EepromCal_PowerSteps) the level is 20 - step: 0 step 20 (the most), 19 step 1.
+/* power-steps-3: on the PMR-171 family (Pmr171EepromCal_PowerSteps) the level is 25 - step: 0 step 25 (the most), 24 step 1.
  * No watts: mW 0 for all; the drive is the stock's rule (Pmr171EepromCal_HfFactor) at the step. */
 #define PS_(i) { .id = (power_level_t)(i), .mW = 0 }
 static const power_level_desc_t pmr171_step_levels[PMR171_POWER_STEPS] =
 {
         PS_(0), PS_(1), PS_(2), PS_(3), PS_(4), PS_(5), PS_(6), PS_(7), PS_(8), PS_(9),
         PS_(10), PS_(11), PS_(12), PS_(13), PS_(14), PS_(15), PS_(16), PS_(17), PS_(18), PS_(19),
+        PS_(20), PS_(21), PS_(22), PS_(23), PS_(24),
 };
 #undef PS_
 static const pa_power_levels_info_t pmr171_step_levelsInfo = { .levels = pmr171_step_levels, .count = PMR171_POWER_STEPS };
@@ -666,7 +667,7 @@ bool RadioManagement_SetPowerLevel(const BandInfo* band, power_level_t power_lev
 
 #ifdef PMR171_BOARD
         /* power-steps: the step in effect: AM keeps UHSDR's AM limit as the step it gave (max_am_power / 1000, step 2),
-         * and the stock's power range holds it at its top (10 on range 1); either marks the power modified */
+         * and the stock's power range holds it at its top (12 on range 1); either marks the power modified */
         pmr171_step_now = 0;
         if (lv != &mchf_power_levelsInfo)
         {

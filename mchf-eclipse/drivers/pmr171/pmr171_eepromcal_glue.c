@@ -42,7 +42,7 @@ static uint8_t pmr171_hfp_blk[EEPROMCAL_BLOCK_LEN];
 int Pmr171EepromCal_PowerSteps(void)
 {
     const int known = rfp_board_known(&pmr171_board);
-    return (known ? pmr171_board.model : pmr171_rfpath_model) == EEPROMCAL_MODEL_PMR171;
+    return eepromcal_power_steps(known ? pmr171_board.model : pmr171_rfpath_model);   /* power-steps-3: by the model table, a model not read too */
 }
 
 uint8_t Pmr171EepromCal_StepInEffect(uint8_t step)

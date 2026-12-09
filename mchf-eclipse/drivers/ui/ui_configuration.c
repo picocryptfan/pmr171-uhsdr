@@ -618,7 +618,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_USB_SDR, &pmr171_usb_sdr, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ},
     { ConfigEntry_UInt8, EEPROM_PMR171_RS232, &pmr171_rs232, PMR171_RS232_STOCK, PMR171_RS232_OFF, PMR171_RS232_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_SWR_STEP, &pmr171_swr_step, 0, 0, 1},
-    { ConfigEntry_UInt8, EEPROM_PMR171_PWR_STEPS, &pmr171_pwr_steps, 0, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_PWR_STEPS, &pmr171_pwr_steps, 0, 0, TXPR_MARK_STEPS},   /* power-steps-3: 2 for 1-25 */
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     // broadcast FM: on/off is not a setting (start-up is always off)
     { ConfigEntry_UInt16, EEPROM_PMR171_FM_FREQ, &pmr171_fm_freq, PMR171_FM_FREQ_DEFAULT, PMR171_FM_FREQ_MIN, PMR171_FM_FREQ_MAX},
@@ -1377,7 +1377,7 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
         _Static_assert(TXPR_POWER_STEPS == PMR171_POWER_STEPS && TXPR_TUNE_AS_TX == PA_LEVEL_TUNE_KEEP_CURRENT,
                        "txprotect's step constants are radio_management's");
         const int steps = Pmr171EepromCal_PowerSteps();
-        if (load_eeprom_defaults) { if (steps) { pmr171_pwr_steps = 1; } }   /* a fresh store: the defaults */
+        if (load_eeprom_defaults) { if (steps) { pmr171_pwr_steps = TXPR_MARK_STEPS; } }   /* a fresh store: the defaults */
         else
         {
             uint8_t lvl = ts.power_level, tune = ts.tune_power_level;   /* ts is volatile */
