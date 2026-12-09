@@ -1328,6 +1328,10 @@ void UiAction_CopyVfoAB()
 
 void UiAction_ToggleVfoAB()
 {
+	if (ts.txrx_mode == TRX_MODE_TX)
+	{
+		return;   // tx-vu-3: no swap while keyed, by any route (CAT 0x1B, the A/B key, the link's keys): the mode and frequency would change with no TX check
+	}
 
 	uint32_t old_dmod_mode = ts.dmod_mode;
 
@@ -1361,6 +1365,10 @@ void UiAction_ToggleVfoAB()
 
 void UiDriver_SetSplitMode(bool mode_active)
 {
+	if (ts.txrx_mode == TRX_MODE_TX)
+	{
+		return;   // tx-vu-3: no split change while keyed: it would move the TX frequency with no TX check
+	}
 	if(mode_active)      // are we in SPLIT mode?
 	{
 		ts.vfo_mem_mode |= VFO_MEM_MODE_SPLIT;      // yes - turn on MSB to activate SPLIT
