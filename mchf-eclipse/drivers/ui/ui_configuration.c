@@ -82,6 +82,7 @@ uint8_t pmr171_hvol = PMR171_HVOL_DEFAULT; // EEPROM_PMR171_HVOL: the AF panel's
 uint8_t pmr171_cw_practice; // EEPROM_PMR171_CW_PRACTICE: the CW_SET panel's TRAINING, stored only
 uint8_t pmr171_usb_sdr = PMR171_USB_SDR_AUDIO; // EEPROM_PMR171_USB_SDR: what the USB audio stream carries in receive
 uint8_t pmr171_swr_step; // EEPROM_PMR171_SWR_STEP: the one-time VSWR-THRESHOLD step done
+uint8_t pmr171_pwr_steps; // EEPROM_PMR171_PWR_STEPS: the store holds the power as steps (power-steps-2)
 eepromcal_bands_t pmr171_cal_bands; // EEPROM_PMR171_FWD_TRIM, _SWR_TRIM, _TX_LEVEL: the stock's per-band trims and TX level
 uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_apps_order, pmr171_clock_src, pmr171_meter;
 uint8_t pmr171_model_ask;   /* owner-asks: RFP_ASK_* */
@@ -617,6 +618,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_USB_SDR, &pmr171_usb_sdr, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_AUDIO, PMR171_USB_SDR_IQ},
     { ConfigEntry_UInt8, EEPROM_PMR171_RS232, &pmr171_rs232, PMR171_RS232_STOCK, PMR171_RS232_OFF, PMR171_RS232_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_SWR_STEP, &pmr171_swr_step, 0, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_PWR_STEPS, &pmr171_pwr_steps, 0, 0, 1},
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     // broadcast FM: on/off is not a setting (start-up is always off)
     { ConfigEntry_UInt16, EEPROM_PMR171_FM_FREQ, &pmr171_fm_freq, PMR171_FM_FREQ_DEFAULT, PMR171_FM_FREQ_MIN, PMR171_FM_FREQ_MAX},
@@ -1369,6 +1371,14 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
         {
             ts.vswr_protection_threshold = thr;
         }
+    }
+    // power-steps-2: a store from before the power was a step loads as step 1, tune keeps its meaning
+    {
+        _Static_assert(TXPR_POWER_STEPS == PMR171_POWER_STEPS && TXPR_TUNE_AS_TX == PA_LEVEL_TUNE_KEEP_CURRENT,
+                       "txprotect's step constants are radio_management's");
+        const int steps = Pmr171EepromCal_PowerSteps();
+        if (load_eeprom_defaults) { if (steps) { pmr171_pwr_steps = 1; } }   /* a fresh store: the defaults */
+        else { (void)txpr_power_store_step(&ts.power_level, &ts.tune_power_level, &pmr171_pwr_steps, steps); }
     }
     // KEY-VOLUME: the key beep is on whenever its volume is above 0, as the stock's
     if (ts.beep_loudness) { ts.flags2 |= FLAGS2_KEY_BEEP_ENABLE; }

@@ -733,7 +733,8 @@ uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save w
 #define EEPROM_PMR171_ACL_TEXT                      686     // PMR-171 A-CALL: 686-813 the slots' texts, 16 ids each, 2 characters an id, low byte first (empty)
 #define EEPROM_PMR171_FM_PRESET_9                   814     // PMR-171 broadcast FM: preset 9 (fmapp; 675 before apps-join)
 #define EEPROM_PMR171_FM_PRESET_10                  815     // PMR-171 broadcast FM: preset 10, key 0 (fmapp; 676 before apps-join)
-#define EEPROM_FIRST_UNUSED                         816		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_PWR_STEPS                     816     // PMR-171 power-steps-2: 1 once the store holds the power as steps (0, or absent: an earlier build's UHSDR levels)
+#define EEPROM_FIRST_UNUSED                         817		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif
