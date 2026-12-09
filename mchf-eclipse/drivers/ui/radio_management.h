@@ -363,7 +363,9 @@ bool RadioManagement_IsApplicableDemodMode(uint32_t demod_mode);
 void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode);
 bool RadioManagement_LSBActive(uint16_t dmod_mode);
 bool RadioManagement_USBActive(uint16_t dmod_mode);
+#ifndef PMR171_BOARD // legacy-startup: UHSDR's PA bias, not in the PMR-171 build
 void RadioManagement_SetPaBias(void);
+#endif
 bool RadioManagement_CalculateCWSidebandMode(void);
 void RadioManagement_SetDemodMode(uint8_t new_mode);
 void RadioManagement_HandleRxIQSignalCodecGain(void);

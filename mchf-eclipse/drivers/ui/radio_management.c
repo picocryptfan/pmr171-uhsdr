@@ -892,6 +892,7 @@ void RadioManagement_DisablePaBias()
  * Please note that at the mcHF BIAS is only applied if the PTT HW Signal
  * is active (which is controlled using MchfBoard_EnableTXSignalPath())
  */
+#ifndef PMR171_BOARD // legacy-startup (T2): the PMR-171's bias and drive come from firmware/txswitch at step 10
 void RadioManagement_SetPaBias()
 {
 
@@ -913,6 +914,7 @@ void RadioManagement_SetPaBias()
     }
     Board_SetPaBiasValue(calc_var);
 }
+#endif // !PMR171_BOARD
 
 
 #ifdef PMR171_BOARD
@@ -1588,9 +1590,12 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 
             if (txrx_mode_final == TRX_MODE_TX)
             {
-                RadioManagement_SetPaBias();
 #ifdef PMR171_BOARD
+                // legacy-startup (T2): UHSDR's RadioManagement_SetPaBias stood here and wrote nothing (its value is
+                // at least BIAS_OFFSET 25, and Board_SetPaBiasValue writes only for 0): firmware/test/test_keyup_ops.c
                 Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_DriveOps(txsw_ops), 0); // step 10, after the codec (step 9)
+#else
+                RadioManagement_SetPaBias();
 #endif
                 uint32_t input_mute_time = 0, dac_mute_time = 0, dac_mute_time_mode = 0, input_mute_time_mode = 0; // aka 1.3ms
                 // calculate expire time for audio muting in interrupts, it is 15 interrupts per 10ms

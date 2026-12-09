@@ -3018,7 +3018,11 @@ static void UiDriver_ShowTxErrorMessages()
     // or effective bias is 0 (== no or very distorted output)
     // inform operator
 	const bool no_tx_power = ts.tx_power_factor == 0.0;
+#ifdef PMR171_BOARD
+	const bool no_bias = false;   /* legacy-startup: the PA bias is our power glue's (firmware/txswitch), not UHSDR's setting */
+#else
 	const bool no_bias = (ts.dmod_mode != DEMOD_CW && ts.pa_bias == 0) || (ts.dmod_mode == DEMOD_CW && ts.pa_cw_bias == 0 && ts.pa_bias == 0);
+#endif
 	
 
     if (RadioManagement_IsTxDisabled() == false && (no_tx_power || no_bias))
@@ -6388,13 +6392,20 @@ static bool startUpError = false;
 #ifdef PMR171_CAT
 #include "pmr171_lights_glue.h"   /* legacy-temp-2: the fan's failed-sensor rule before the start-up hold */
 #endif
-enum { SU_TEMP, SU_EEPROM, SU_PA, SU_STORE, SU_PANEL, SU_CHECKS };
-static const char* const su_label[SU_CHECKS] = { "PA temperature", "serial EEPROM", "PA bias", "flash store", "panel" };
+#include "rfp_startup.h"
+/* legacy-startup: the rows and which of them a model has come from rfp_startup.c, by model id and board variant */
+enum { SU_TEMP = RFP_SU_PA_TEMP, SU_EEPROM = RFP_SU_EEPROM, SU_PA = RFP_SU_TX_CAL, SU_STORE = RFP_SU_STORE, SU_PANEL = RFP_SU_PANEL, SU_SYNTH = RFP_SU_SYNTH, SU_CHECKS = RFP_SU_COUNT };
+static const rfp_su_row_t* su_row;   /* the board's row, set once the board is read (start-up finish); NULL before */
 static const char* su_status[SU_CHECKS];
 static uint16_t su_clr[SU_CHECKS];
 
 static void Pmr171_StartupSet(int i, const char* status, uint16_t clr)
 {
+    if (su_row != NULL && su_row->how[i] != RFP_SU_RUN)   /* a check this model hasn't, or not known yet: never red */
+    {
+        status = su_row->how[i] == RFP_SU_NOT_FITTED ? "not fitted" : "not known";
+        clr = SU_DIM;
+    }
     su_status[i] = status;
     su_clr[i] = clr;
     if (clr == SU_RED) { startUpError = true; }   /* held 6 s or to a key (hold_time below; UHSDR's red lines hold 15 s) */
@@ -6481,7 +6492,7 @@ static void Pmr171_StartupScreen(void)
     snprintf(tx, sizeof tx, "version %s", Pmr171_FirmwareName());   /* a release's name, or dev and the fork's commit */
     Pmr171Font_Print(16, 58, tx, SU_DIM, SU_BG, P171_FONT_13);
     UiLcdHy28_DrawFullRect(16, 76, 1, 288, SU_FAINT);
-    for (int i = 0; i < SU_CHECKS; i++) { Pmr171_StartupSet(i, "\xE2\x80\xA6", SU_DIM); Pmr171_StartupRow(SU_ROW0 + 16 * i, su_label[i], su_status[i], SU_DIM); }
+    for (int i = 0; i < SU_CHECKS; i++) { Pmr171_StartupSet(i, "\xE2\x80\xA6", SU_DIM); Pmr171_StartupRow(SU_ROW0 + 16 * i, rfp_su_label(i), su_status[i], SU_DIM); }
     /* what each check says when it doesn't run */
     Pmr171_StartupSet(SU_TEMP, "not used", SU_DIM);
 #ifdef USE_CONFIGSTORAGE_FLASH
@@ -6494,9 +6505,41 @@ static void Pmr171_StartupScreen(void)
     Pmr171Font_Print(16, 226, PMR171_PROJECT_URL, SU_DIM, SU_BG, P171_FONT_13);   /* one line: 31 characters fit */
     startUpScreen_nextLineY = SU_ROW0 + 16 * SU_CHECKS;
 }
-/* The five checks, once they have run */
+/* The board's row, once Pmr171Expander_Init has read the board: an unknown board takes the
+ * PMR-171's checks (its strip says unknown board) */
+static void Pmr171_StartupModel(void)
+{
+    su_row = rfp_su_row_or_pmr171(pmr171_board.model, pmr171_board.a);
+    for (int i = 0; i < SU_CHECKS; i++) { if (su_row->how[i] != RFP_SU_RUN) { Pmr171_StartupSet(i, "", SU_DIM); } }
+}
+/* The checks, once they have run */
 static void Pmr171_StartupChecks(void)
 {
+#ifdef PMR171_RX_ONLY
+    Pmr171_StartupSet(SU_PA, "receive only", SU_DIM);
+#else
+    /* the TX calibration the read gave (TX power per band; the PA bias is our power glue's, firmware/txswitch) */
+    if (RadioManagement_IsTxDisabled()) { Pmr171_StartupSet(SU_PA, "TX off", SU_DIM); }
+    else if (!Pmr171EepromCal_Loaded()) { Pmr171_StartupSet(SU_PA, "none: TX off", SU_RED); }   /* TX refused: TXP_REFUSED_NO_CALIB */
+    else
+    {   /* the store's imported flag is from an earlier boot: ok only when this boot's drive read
+         * (Pmr171EepromCal_LoadTx) passed, as every HF key-up needs (txsw_cal_refused on pmr171_txcal) */
+        const char *why;
+        switch (pmr171_txcal_status)
+        {
+        case EEPROMCAL_OK:           why = pmr171_txcal.ok ? NULL : "not loaded"; break;
+        case EEPROMCAL_SHORT:        why = "read short"; break;
+        case EEPROMCAL_BAD_TYPE:     why = "unknown chip type"; break;
+        case EEPROMCAL_NOT_IN_USE:   why = "chip not filled"; break;
+        case EEPROMCAL_OUT_OF_RANGE: why = "value out of range"; break;
+        default:                     why = "not read"; break;
+        }
+        Pmr171_StartupSet(SU_PA, why ? why : "ok", why ? SU_RED : SU_DIM);
+    }
+#endif
+    /* the Si5351-class clock synth (osc_si5351a.c, Pmr171Si5351_Ready at its init): osc is it when it
+     * answered, else osc_dummy (osc_interface.c), whose isPresent is false; review 1 of legacy-startup */
+    { const bool synth = osc->isPresent(); Pmr171_StartupSet(SU_SYNTH, synth ? "ok" : "not found", synth ? SU_DIM : SU_RED); }
     switch (pmr171_eepromcal_result)    /* the stock calibration, read once and never written */
     {
     case PMR171_EEPROMCAL_ALREADY:  Pmr171_StartupSet(SU_EEPROM, "ok", SU_DIM); break;
@@ -6504,11 +6547,7 @@ static void Pmr171_StartupChecks(void)
     case PMR171_EEPROMCAL_NOT_RUN:  Pmr171_StartupSet(SU_EEPROM, "not read", SU_DIM); break;
     default:                        Pmr171_StartupSet(SU_EEPROM, "not found", SU_RED); break;
     }
-    for (int i = 0; i < SU_CHECKS; i++) { Pmr171_StartupRow(SU_ROW0 + 16 * i, su_label[i], su_status[i], su_clr[i]); }
-    if (!Pmr171EepromCal_Loaded())
-    {
-        Pmr171_StartupLine("No calibration found: TX off", "", SU_RED);   /* TX refused: TXP_REFUSED_NO_CALIB */
-    }
+    for (int i = 0; i < SU_CHECKS; i++) { Pmr171_StartupRow(SU_ROW0 + 16 * i, rfp_su_label(i), su_status[i], su_clr[i]); }
 }
 #endif
 void UiDriver_StartupScreen_LogIfProblem(bool isProblem, const char* txt)
@@ -6524,6 +6563,7 @@ void UiDriver_StartupScreen_LogIfProblem(bool isProblem, const char* txt)
 	}
 }
 
+#ifndef PMR171_BOARD // legacy-startup: UHSDR's version numbers, which ours never change
 static uint16_t fw_version_number_major = 0;    // save new F/W version
 static uint16_t fw_version_number_release = 0;
 static uint16_t fw_version_number_minor = 0;
@@ -6554,6 +6594,7 @@ static void UiDriver_FirmwareVersionUpdateConfig()
 
 	}
 }
+#endif // !PMR171_BOARD
 
 
 /**
@@ -6611,11 +6652,13 @@ void UiDriver_StartUpScreenFinish()
 	bool fw_changed = false;
 	(void)fw_changed;   /* read only in the PMR-171 build */
 
-	bool osc_present_problem = osc->isPresent() == false;
-
-	UiDriver_StartupScreen_LogIfProblem(osc_present_problem, "Local Oscillator NOT Detected!");
-
 #ifdef PMR171_BOARD
+	(void)tx;
+	/* legacy-startup: the model's own checks (rfp_startup.c), the oscillator's among them as the
+	 * clock synth row. UHSDR's MCP9801, SWR bridge mod, PA bias and firmware version checks are
+	 * not this radio's, nor its EEPROM type
+	 * (the PMR-171's settings live in the flash store; the EEPROM row is the calibration read) */
+	Pmr171_StartupModel();
 	{   /* legacy-temp: the PA's NTC (PB0), which the TX protection and the fan read; no LO sensor here */
 		const char *pa = Pmr171Meters_StartupTempRow();
 		const bool pa_ok = strcmp(pa, "ok") == 0;
@@ -6624,30 +6667,29 @@ void UiDriver_StartUpScreenFinish()
 		if (!pa_ok) { Pmr171Lights_StartupFailed(); }   /* legacy-temp-2: the fan runs now, not after the 6 s hold */
 #endif
 	}
+#ifdef USE_CONFIGSTORAGE_FLASH
+	if (ts.configstore_in_use == CONFIGSTORE_IN_USE_ERROR && ts.ee_init_stat != HAL_OK) { Pmr171_StartupSet(SU_STORE, "error", SU_RED); }
+#endif
+	Pmr171_StartupChecks();
 #else
+	bool osc_present_problem = osc->isPresent() == false;
+
+	UiDriver_StartupScreen_LogIfProblem(osc_present_problem, "Local Oscillator NOT Detected!");
+
 	if(!Si5351a_IsPresent() && RadioManagement_TcxoIsEnabled())
 	{
 		UiDriver_StartupScreen_LogIfProblem(lo.sensor_present == false, "MCP9801 Temp Sensor NOT Detected!");
 	}
-#endif
 
 	if(ts.configstore_in_use == CONFIGSTORE_IN_USE_ERROR)                                   // problem with EEPROM init
 	{
 #ifdef USE_CONFIGSTORAGE_FLASH
-#ifdef PMR171_BOARD
-	    if (ts.ee_init_stat != HAL_OK) { Pmr171_StartupSet(SU_STORE, "error", SU_RED); }
-#else
 	    UiDriver_StartupScreen_LogIfProblem(ts.ee_init_stat != HAL_OK, "Config Flash Error");
-#endif
 #endif
 	    if (SerialEEPROM_eepromTypeDescs[ts.ser_eeprom_type].size == 0)
 	    {
 	        snprintf(tx,100,"Config EEPROM: %s", SerialEEPROM_eepromTypeDescs[ts.ser_eeprom_type].name);
-#ifdef PMR171_BOARD // the PMR-171 keeps its settings without UHSDR's EEPROM
-	        /* as expected: its settings live in the flash store; the EEPROM row shows the calibration read */
-#else
 	        UiDriver_StartupScreen_LogIfProblem(true, tx);
-#endif
 	    }
 	}
 
@@ -6661,33 +6703,19 @@ void UiDriver_StartUpScreenFinish()
     if (RadioManagement_IsTxDisabled() == false && osc_present_problem == false)
     {
         bool pa_bias_problem = ts.pa_bias == 0;
-#ifdef PMR171_RX_ONLY // receive only: no PA bias is expected
-        Pmr171_StartupSet(SU_PA, pa_bias_problem ? "0, receive only" : "ok", SU_DIM);
-#elif defined(PMR171_BOARD)
-        Pmr171_StartupSet(SU_PA, pa_bias_problem ? "0, TX not possible" : "ok", pa_bias_problem ? SU_RED : SU_DIM);
-#else
         UiDriver_StartupScreen_LogIfProblem(pa_bias_problem,
               "PA Bias is 0, TX not possible");
-#endif
     }
 
 	if (UiDriver_FirmwareVersionCheck())
 	{
 		hold_time = 10000; // 10s
-		fw_changed = true;  // PMR-171: a warning on the start-up screen (parity-fix)
+		fw_changed = true;
 		txp = "Firmware change detected!\nPlease review settings!";
-#ifdef PMR171_BOARD
-		Pmr171_StartupLine("firmware changed", "check settings", SU_AMB);
-#else
 		startUpScreen_nextLineY = UiLcdHy28_PrintTextCentered(ts.Layout->StartUpScreen_START.x,startUpScreen_nextLineY + 10,320,txp,White,Black,0);
-#endif
 
 		UiDriver_FirmwareVersionUpdateConfig();
 	}
-
-
-#ifdef PMR171_BOARD
-	Pmr171_StartupChecks();
 #endif
 	if(startUpError == true)
 	{
