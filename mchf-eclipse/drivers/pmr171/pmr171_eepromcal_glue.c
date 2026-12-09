@@ -89,11 +89,16 @@ int Pmr171EepromCal_HfFactor(uint32_t hz, uint8_t step, float *pf)
                                         r != NULL && txsw_band(r, hz) == TXSW_HF);
     if (path <= 0)
         return path;
-    float f = 0;
+    float f = 0, fo = 0;
+    uint8_t other;   /* tx-vu-3: between bands, the nearest band's row, never above the other neighbour's */
+    const uint8_t bi = Pmr171EepromCal_TxBandIndex(hz, &other);
+    const uint8_t s = eepromcal_hfp_step(step, pmr171_txcal.range);
     if (!pmr171_txcal.ok || !eepromcal_hfp_factor(pmr171_board.model, pmr171_board.a, &pmr171_hfp,
-                                                  Pmr171EepromCal_BandIndex(hz), pmr171_txcal.range,
-                                                  eepromcal_hfp_step(step, pmr171_txcal.range), &f))
+                                                  bi, pmr171_txcal.range, s, &f))
         return -1;
+    if (other != EEPROMCAL_NO_BAND && eepromcal_hfp_factor(pmr171_board.model, pmr171_board.a, &pmr171_hfp,
+                                                           other, pmr171_txcal.range, s, &fo) && fo < f)
+        f = fo;
     if (pf)
         *pf = f;
     return 1;
@@ -221,6 +226,12 @@ uint8_t Pmr171EepromCal_BandIndex(uint32_t freq_hz)
 {
     uint8_t model = pmr171_rfpath_model == PMR171_RFPATH_MODEL_UNSET ? EEPROMCAL_MODEL_PMR171 : pmr171_rfpath_model;
     return eepromcal_band_index(model, EEPROMCAL_ANY_VARIANT, Pmr171EepromCal_Plan(), freq_hz);
+}
+
+uint8_t Pmr171EepromCal_TxBandIndex(uint32_t freq_hz, uint8_t *other)
+{
+    uint8_t model = pmr171_rfpath_model == PMR171_RFPATH_MODEL_UNSET ? EEPROMCAL_MODEL_PMR171 : pmr171_rfpath_model;
+    return eepromcal_band_index_tx(model, EEPROMCAL_ANY_VARIANT, Pmr171EepromCal_Plan(), freq_hz, other);
 }
 
 void __attribute__((noinline)) Pmr171EepromCal_Import(void)

@@ -68,7 +68,7 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
 #ifndef PMR171_RX_ONLY
     const txsw_refuse_t r = txsw_refused(row(), hz);
     if (r == TXSW_MAY_KEY && txsw_step_refused(row(), hz, power()) == 0u
-            && txsw_cal_refused(row(), hz, Pmr171EepromCal_BandIndex(hz), &pmr171_txcal) == 0u
+            && txsw_cal_refused(row(), hz, Pmr171EepromCal_TxBandIndex(hz, NULL), &pmr171_txcal) == 0u
             && Pmr171EepromCal_HfFactor(hz, 0u, NULL) >= 0 && hdac.Instance != NULL  /* hf-power: its inputs known */
             && Pmr171TxCarrier_Refused(hz) == 0u           /* tx-carrier: step 8's values known */
             && exp2_hf(hz) >= 0)                           /* tx-review-5 finding 2: the stock's exp 2 branch known */
@@ -99,14 +99,14 @@ unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line)
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)
 {
     /* HF from the radio's own calibration (tx-cal), VHF/UHF as before */
-    return latch.keyed ? txsw_drive_cal(row(), latch.key_hz, Pmr171EepromCal_BandIndex(latch.key_hz), &pmr171_txcal, power(), ops) : 0u;
+    return latch.keyed ? txsw_drive_cal(row(), latch.key_hz, Pmr171EepromCal_TxBandIndex(latch.key_hz, NULL), &pmr171_txcal, power(), ops) : 0u;
 }
 
 int Pmr171TxSwitch_MoveRefused(uint32_t hz)
 {
     /* the stock's band index too: the DAC values were for the key-up's (tx-review-3 finding 2) */
-    return latch.keyed && txsw_move_refused(row(), latch.key_hz, Pmr171EepromCal_BandIndex(latch.key_hz),
-                                            hz, Pmr171EepromCal_BandIndex(hz)) != 0u; /* nothing switched: nothing to undo */
+    return latch.keyed && txsw_move_refused(row(), latch.key_hz, Pmr171EepromCal_TxBandIndex(latch.key_hz, NULL),
+                                            hz, Pmr171EepromCal_TxBandIndex(hz, NULL)) != 0u; /* nothing switched: nothing to undo */
 }
 
 int Pmr171TxSwitch_HfKeyed(uint32_t hz)
