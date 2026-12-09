@@ -65,15 +65,18 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     meters_t *m = Pmr171Meters_State();
     uint16_t fwd = Pmr171Meters_Read(m->b->in.fwd_adc, m->b->in.fwd_ch);
     uint16_t rev = Pmr171Meters_Read(m->b->in.rev_adc, m->b->in.rev_ch);
-    /* the stock's trims for its band index (x1 when never imported or in no band) */
+    /* the shown SWR's trim for the stock's band index (x1 when never imported or in no band, the cautious side) */
     const uint32_t tx_hz = RadioManagement_GetTXDialFrequency();
     uint8_t band = Pmr171EepromCal_BandIndex(tx_hz);
     /* tx-vu-2: UHSDR's coupling table ends at 60 MHz (radio_management.c, mchf_rf_coupling); above it no
      * band's factor is left over from the last band tuned: x1 (a key-up there is refused, 59).
      * tx-vu-3: the band from the TX dial, as refusal 59 checks it, not ts.coupling_band (the LO's) */
     const uint8_t coupling = eepromcal_cpl_factor(tx_hz, swrm.coupling_calc, SWR_COUPLING_DEFAULT);
-    if (!meters_feed_pwr(m, fwd, rev, swrm.sensor_null, coupling,
-                         eepromcal_fwd_trim(&pmr171_cal_bands, band)))
+    /* tx-vu-4: the forward trim of the band the drive comes from (shown), and between bands the other
+     * neighbour's too: the SWR trip takes the larger SWR, the watt limit the larger forward watts */
+    uint16_t trim, trim_other;
+    Pmr171EepromCal_FwdTrimsTx(tx_hz, &trim, &trim_other);
+    if (!meters_feed_pwr_trip(m, fwd, rev, swrm.sensor_null, coupling, trim, trim_other))
         return false;
     swrm.fwd_pwr = m->pwr.fwd_w;
     swrm.rev_pwr = m->pwr.rev_w;
@@ -85,7 +88,7 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     float shown = Pmr171Tuner_TrimApplies(ts.txrx_mode == TRX_MODE_TX)
                 ? eepromcal_swr_trimmed(m->pwr.swr, eepromcal_swr_trim(&pmr171_cal_bands, band), band) : m->pwr.swr;
     swrm.vswr = shown >= 1.0f ? shown : 1.0f;   /* clamped only for the bar and UHSDR's uses */
-    Pmr171TxProtect_SwrResult(m->pwr.swr, m->pwr.fwd_w);  /* the SWR and watt trips count results; NaN counts as over */
+    Pmr171TxProtect_SwrResult(m->trip_swr, m->trip_fwd_w);  /* the SWR and watt trips count results; NaN counts as over */
     Pmr171SwrSweep_Reading(m->pwr.fwd_w, m->pwr.rev_w);
     Pmr171Tuner_Reading(m->pwr.fwd_w, m->pwr.rev_w);
     return true;
