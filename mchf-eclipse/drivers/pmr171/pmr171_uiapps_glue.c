@@ -1388,7 +1388,7 @@ static void gps_body(void)
     char v[UA_ABOUT_VALUE];
     int dd;
     const int data = ua_gps_data(&gps_in);
-    rect(0, 16, W, 212, bg);
+    rect(0, 16, W, 208, bg);   /* 16-223: the key line's rows 224-239 are drawBar's */
     const unsigned n = ua_gps_rows(&gps_in, r);
     for (unsigned i = 0; i < n; i++)
     {
@@ -1448,7 +1448,7 @@ static void hop_body(void)
     const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint), amb = col(c->amb);
     ua_about_row_t r[UA_HOP_ROWS];
     char v[UA_ABOUT_VALUE];
-    rect(0, 16, W, 212, bg);
+    rect(0, 16, W, 208, bg);   /* 16-223: the key line's rows 224-239 are drawBar's */
     const unsigned n = ua_hop_rows(&hop_in, r);
     for (unsigned i = 0; i < n; i++)
     {
@@ -1493,7 +1493,7 @@ static void aprs_body(void)
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint), amb = col(c->amb), pan = col(c->panel);
     char t[48], u[24];
-    rect(0, 16, W, 212, bg);
+    rect(0, 16, W, 208, bg);   /* 16-223: the key line's rows 224-239 are drawBar's */
     ap_drawn = HAL_GetTick();
     if (s.aprs_view == UA_APRS_DETAIL && s.aprs_n)
     {
@@ -1673,7 +1673,7 @@ static void mu_body(void)
     const uint16_t bg = col(c->bg), fg = col(c->fg), dim = col(c->dim), faint = col(c->faint), amb = col(c->amb);
     mu_row_t r[MU_ROWS];
     char v[MU_VALUE];
-    rect(0, 16, W, 212, bg);
+    rect(0, 16, W, 208, bg);   /* 16-223: the key line's rows 224-239 are drawBar's */
     const unsigned n = mu_rows(&mu_in, r);
     for (unsigned i = 0; i < n; i++)
     {
@@ -2586,7 +2586,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         else if (c.op == MU_OP_VOL && mu_vol_known(Pmr171Bt_Family()))
             pmr171_bt_music_vol = mu_vol_step(pmr171_bt_music_vol, c.val);   /* the bt glue's poll sends it */
         mu_read();
-        banded(16, 212, mu_body);
+        banded(16, 208, mu_body);
         break;
     }
     case UA_A_FM: {   /* RADIO: a key's change to the saved values, then to the chip */
@@ -2606,7 +2606,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
     case UA_A_HOP:   /* HFSS: the Hop row changed as the menu changes it; a refused start says why on the bottom line */
         s.msg = Pmr171Hop_Ui(o.arg);
         hop_read();
-        banded(16, 212, hop_body);
+        banded(16, 208, hop_body);
         break;
     default: break;
     }
@@ -2678,14 +2678,14 @@ void Pmr171UiApps_Poll(bool home_free)
     if (up && s.view == UA_V_GPS && now - gps_ms >= 1000u)   /* the GPS screen, once a second */
     {
         gps_read();
-        banded(16, 212, gps_body);
+        banded(16, 208, gps_body);
     }
     if (up && s.view == UA_V_APRS && now - ap_ms >= 1000u)   /* APRS: a station or message filed, or the ages every 10 s */
     {
         const uint32_t was = ap_changes;
         aprs_read();
         if (ap_changes != was || now - ap_drawn >= 10000u)
-            banded(16, 212, aprs_body);
+            banded(16, 208, aprs_body);
     }
     if (Pmr171Acall_Poll(up && s.view == UA_V_ACALL) && up && s.view == UA_V_ACALL)   /* acall: the run, and its line */
         banded(16, 208, acall_body);
@@ -2694,7 +2694,7 @@ void Pmr171UiApps_Poll(bool home_free)
     if (up && s.view == UA_V_MUSIC && now - mu_ms >= 500u)   /* MUSIC: the link and an end, twice a second */
     {
         mu_read();
-        banded(16, 212, mu_body);
+        banded(16, 208, mu_body);
     }
     if (up && s.view == UA_V_FM && now - fm_ms >= 500u)   /* RADIO: the signal, stereo and a seek's station, twice a second */
     {
@@ -2704,7 +2704,7 @@ void Pmr171UiApps_Poll(bool home_free)
     if (up && s.view == UA_V_HOP && now - hop_ms >= 500u)   /* the HFSS screen: sync and the current hop, twice a second */
     {
         hop_read();
-        banded(16, 212, hop_body);
+        banded(16, 208, hop_body);
     }
     if (Pmr171SwrSweep_TakeChanged() && up && s.view == UA_V_SWR)
         draw_swr();
