@@ -9,6 +9,9 @@
 /* Non-zero while a value step 8 needs at hz in the current mode is not known (the
  * txc_refuse_t, or 0x100 with the board variant not read): the key-up is refused. */
 unsigned Pmr171TxCarrier_Refused(uint32_t hz);
+/* txif-import: 1 when a key-up at hz in the current mode uses the TX IF and the unit's is not loaded or
+ * out of range (TXR_TX_IF_UNKNOWN); 0 otherwise. */
+int      Pmr171TxCarrier_IfRefused(uint32_t hz);
 /* Step 8 after the switch keyed an HF path (none otherwise): 0 done or not needed,
  * 1 refused or a write failed (the caller unkeys). */
 int      Pmr171TxCarrier_Key(uint32_t hz);

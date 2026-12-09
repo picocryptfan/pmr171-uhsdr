@@ -42,7 +42,10 @@ static int txc_fill(txc_in_t *in, uint32_t hz)
     in->fm_5k = (ts.flags2 & FLAGS2_FM_MODE_DEVIATION_5KHZ) != 0;
     in->tone = ts.fm_subaudible_tone_gen_select != 0;
     in->xtal_hz = SI5351_CLK0_HZ;   /* CLK0 is the crystal itself (si5351_plan.h) */
-    in->tx_if_hz = TXC_TX_IF_DEFAULT;
+    /* txif-import: the unit's TX IF (stock ids 74 and 73), 0 when not loaded or out of range: a key-up that
+     * uses the IF is then refused (TXC_NK_IF), never keyed on the stock's 45 MHz reset value */
+    uint32_t tx_if = 0;
+    in->tx_if_hz = Pmr171EepromCal_TxIf(&tx_if) == 0 ? tx_if : 0u;
     in->pa36_fm_hi = -1;
     in->bw43_fm_hi = -1;
     if (!Pmr171RfPath_GetVariant(&v))
@@ -56,6 +59,14 @@ static int txc_fill(txc_in_t *in, uint32_t hz)
     in->si_offset_hz = txc_si_offset(ts.iq_freq_mode, in->mode, RadioManagement_IsTxAtZeroIF(ts.dmod_mode, ts.digital_mode), in->iq_path);
     /* tx-review-4 finding 4: the BK4819's calibration c, ts+0x5dc = stock id 546 */
     return Pmr171EepromCal_BkCal(&in->bk_cal) == 0;
+}
+
+_Static_assert(EEPROMCAL_TX_IF_MIN == TXC_TX_IF_MIN && EEPROMCAL_TX_IF_MAX == TXC_TX_IF_MAX, "the TX IF's range");
+int Pmr171TxCarrier_IfRefused(uint32_t hz)
+{
+    txc_in_t in;
+    (void)txc_fill(&in, hz);    /* the mode and the IF are set before anything that can fail */
+    return !txc_fm_hi(&in) && !txc_if_ok(in.tx_if_hz);
 }
 
 unsigned Pmr171TxCarrier_Refused(uint32_t hz)

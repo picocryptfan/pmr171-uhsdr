@@ -40,6 +40,21 @@ static eepromcal_hfp_t pmr171_hfp;
 /* tx-carrier-2: the BK4819's calibration c (stock id 546, 0.1 ppm), loaded with the TX inputs */
 static int32_t pmr171_bk_cal;
 static uint8_t pmr171_bk_cal_ok;
+/* txif-import: the TX IF (settings +0x4c, stock ids 74 and 73), loaded with the TX inputs; the value as read
+ * and its eepromcal_status_t go to the check (pmr171_txcal_check bytes 72-76) */
+static uint32_t pmr171_tx_if_raw;
+static uint32_t pmr171_tx_if_hz;
+static uint8_t pmr171_tx_if_st = EEPROMCAL_BADARG;
+
+int Pmr171EepromCal_TxIf(uint32_t *hz)
+{
+    if (pmr171_tx_if_st != EEPROMCAL_OK)
+    {
+        return -1;              /* not loaded, never written or out of range: a key-up that uses the IF is refused */
+    }
+    *hz = pmr171_tx_if_hz;
+    return 0;
+}
 
 int Pmr171EepromCal_BkCal(int32_t *c)
 {
@@ -94,6 +109,9 @@ static void hfp_fill(txsw_cal_check_t *k)
             f = -1.0f;
         k->hf_pf[j] = f;
     }
+    k->tx_if_hz = pmr171_tx_if_raw;     /* txif-import */
+    k->tx_if_status = pmr171_tx_if_st;
+    memset(k->tx_if_pad, 0, sizeof k->tx_if_pad);
 }
 static void check_fill(uint8_t st)
 {
@@ -131,6 +149,8 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
     const size_t got_b = Pmr171I2c_EepromReadAt(EEPROMCAL_BLOCK_ADDR, pmr171_hfp_blk, sizeof pmr171_hfp_blk);
     (void)eepromcal_extract_hfp(pmr171_eepromcal_img, got, pmr171_hfp_blk, got_b, model, variant, &pmr171_hfp);
     pmr171_bk_cal_ok = eepromcal_bk_cal(pmr171_eepromcal_img, got, &pmr171_bk_cal) == EEPROMCAL_OK; /* tx-carrier-2 */
+    pmr171_tx_if_raw = 0;
+    pmr171_tx_if_st = (uint8_t)eepromcal_tx_if(pmr171_eepromcal_img, got, &pmr171_tx_if_raw, &pmr171_tx_if_hz); /* txif-import */
     memset(pmr171_hfp_blk, 0, sizeof pmr171_hfp_blk);
     if (st == EEPROMCAL_OK && t.ok)
     {
