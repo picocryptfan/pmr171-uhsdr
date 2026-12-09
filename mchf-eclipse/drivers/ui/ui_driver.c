@@ -6537,9 +6537,9 @@ static void Pmr171_StartupChecks(void)
         Pmr171_StartupSet(SU_PA, why ? why : "ok", why ? SU_RED : SU_DIM);
     }
 #endif
-    /* the Si5351-class clock synth (osc_si5351a.c, Pmr171Si5351_Ready at its init): without it the
-     * radio runs on osc_dummy (osc_interface.c); review 1 of legacy-startup */
-    Pmr171_StartupSet(SU_SYNTH, Si5351a_IsPresent() ? "ok" : "not found", Si5351a_IsPresent() ? SU_DIM : SU_RED);
+    /* the Si5351-class clock synth (osc_si5351a.c, Pmr171Si5351_Ready at its init): osc is it when it
+     * answered, else osc_dummy (osc_interface.c), whose isPresent is false; review 1 of legacy-startup */
+    { const bool synth = osc->isPresent(); Pmr171_StartupSet(SU_SYNTH, synth ? "ok" : "not found", synth ? SU_DIM : SU_RED); }
     switch (pmr171_eepromcal_result)    /* the stock calibration, read once and never written */
     {
     case PMR171_EEPROMCAL_ALREADY:  Pmr171_StartupSet(SU_EEPROM, "ok", SU_DIM); break;
