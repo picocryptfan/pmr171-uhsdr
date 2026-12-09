@@ -1444,6 +1444,15 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 #endif
             why = TXR_FM_HI_UNKNOWN; // 58
         }
+        else if (!Pmr171EepromCal_PwrCalHeld(tune_new)) // tx-vu-2: the band's forward and SWR factors not the unit's own (not in its store): its own reason
+        {
+            tx_ok = false;
+            ts.ptt_req = false;
+#ifdef PMR171_CAT
+            CatDriver_DropPtt();
+#endif
+            why = TXR_PWR_CAL_UNKNOWN; // 59
+        }
         else if ((txpr = Pmr171TxSwitch_KeyUpRefused(tune_new)) != 0) // no TX path known here, or a value this band needs: nothing switches
         {
             tx_ok = false;

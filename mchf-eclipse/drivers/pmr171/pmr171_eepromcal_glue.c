@@ -129,8 +129,11 @@ static void check_fill(uint8_t st)
 }
 _Static_assert(EEPROMCAL_TX_SLOTS == TXSW_CAL_SLOTS && EEPROMCAL_BIAS_SLOTS == TXSW_LEVEL_SLOTS
                && EEPROMCAL_BIAS_MAX == TXSW_LEVEL_MAX, "the drive's inputs: the import's slots");
+static eepromcal_bands_t pmr171_held;   /* tx-vu-2: the store's bands as read at start-up, for the held masks */
+
 void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
 {
+    eepromcal_bands_default(&pmr171_held);   /* tx-vu-2: nothing held until this load gives it */
     /* the stock loads them from this chip at every start-up: so do we, read only; the TX level
      * from the same read (ids 547-562).  Anything not loaded leaves ok 0. */
     const uint8_t model = pmr171_board.model, variant = pmr171_board.a;
@@ -163,6 +166,7 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
         check_fill((uint8_t)st);
         return;
     }
+    pmr171_held = b;
     pmr171_txcal.range = t.range;
     pmr171_txcal.hf_power = t.hf_power;
     for (unsigned k = 0; k < TXSW_CAL_SLOTS; k++)
@@ -177,6 +181,11 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
     pmr171_txcal.vu_power = t.vu_power;
     pmr171_txcal.ok = 1u;
     check_fill((uint8_t)st);
+}
+
+int Pmr171EepromCal_PwrCalHeld(uint32_t freq_hz)
+{
+    return eepromcal_pwr_cal_held(&pmr171_held, Pmr171EepromCal_BandIndex(freq_hz));
 }
 
 uint8_t Pmr171EepromCal_Plan(void)
