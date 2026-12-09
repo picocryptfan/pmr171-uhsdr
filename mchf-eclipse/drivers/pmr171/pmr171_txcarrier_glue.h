@@ -16,9 +16,11 @@ int      Pmr171TxCarrier_Key(uint32_t hz);
  * state), part 1 after it (the BK4819 receive-on, the exp 7 code). */
 void     Pmr171TxCarrier_Unkey(int part);
 int      Pmr171TxCarrier_Faulted(void);          /* an unkey BK4819 write failed: no key-up until a restart */
-int      Pmr171TxCarrier_Move(uint32_t hz);      /* keyed TX move: the frequency set again; 1 failed */
+/* keyed TX move: the frequency set again; 1 failed, and unkey() has run (the full unkey, at once) */
+int      Pmr171TxCarrier_Move(uint32_t hz, void (*unkey)(void));
+int      Pmr171TxCarrier_InvertSb(void);         /* keyed on a plain exciter: UHSDR's SSB sideband inverted */
 int      Pmr171TxCarrier_MoveRefused(uint32_t hz); /* keyed: step 8 can't be set at hz */
 void     Pmr171TxCarrier_Abort(void (*rx_tune)(void)); /* step 8 failed: undone, the receive tune, the switch */
 extern volatile uint16_t pmr171_txc_fails;  /* writes that failed at key-up or unkey */
-extern volatile uint16_t pmr171_txc_unkey_fails; /* unkey BK4819 writes that never went out (the latch) */
+extern volatile uint16_t pmr171_txc_unkey_fails; /* unkey writes (BK4819, Si5351, exp 7) that never went out (the latch) */
 #endif

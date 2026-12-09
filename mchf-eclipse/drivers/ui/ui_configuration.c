@@ -1387,6 +1387,7 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
             uint8_t lvl = ts.power_level, tune = ts.tune_power_level;   /* ts is volatile */
             if (txpr_power_store_step(&lvl, &tune, &pmr171_pwr_steps, steps)) { ts.power_level = lvl; ts.tune_power_level = tune; }
         }
+        ts.power_level = txpr_level_held(ts.power_level, steps);   /* tx-review-5 finding 5: a stored 25 is step 1 in steps */
     }
     // KEY-VOLUME: the key beep is on whenever its volume is above 0, as the stock's
     if (ts.beep_loudness) { ts.flags2 |= FLAGS2_KEY_BEEP_ENABLE; }

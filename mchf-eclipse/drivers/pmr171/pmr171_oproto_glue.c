@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * PMR-171 open firmware: the open protocol on USB (pmr171_oproto_glue.h). */
 #include "uhsdr_board.h"
+#include "txprotect.h"
 #include "pmr171_ft8_glue.h"
 #include "pmr171_tuner_glue.h"
 #include "pmr171_aprs_glue.h"
@@ -395,11 +396,12 @@ static bool set_state(const struct oproto_msg *m, uint8_t seq)
     }
     if ((mask & OPROTO_SET_FILTER) && ts.txrx_mode != TRX_MODE_TX)
         set_filter(v->filter_hz);           /* STATE answers with the path's own width */
-    if ((mask & OPROTO_SET_STEP) && RadioManagement_PowerStepSet()) {   /* power-steps: held to 1-20 */
+    const int in_steps = RadioManagement_PowerLevels() != &mchf_power_levelsInfo;   /* tx-review-5 finding 5: by the table */
+    if ((mask & OPROTO_SET_STEP) && in_steps) {   /* power-steps: held to 1-25 */
         const uint8_t st = v->power_step < 1u ? 1u : v->power_step > PMR171_POWER_STEPS ? PMR171_POWER_STEPS : v->power_step;
         RadioManagement_SetPowerLevel(ts.band, (power_level_t)(PMR171_POWER_STEPS - st));
     }
-    if ((mask & OPROTO_SET_POWER) && !RadioManagement_PowerStepSet()) {   /* power-steps: watts ignored in steps */
+    if (mask & OPROTO_SET_POWER) {   /* power-steps: watts ignored in steps (txpr_req_level keeps the step) */
         uint32_t best = 0;
         int32_t best_d = INT32_MAX;
         for (uint32_t i = 0; i < mchf_power_levelsInfo.count; i++) {
@@ -407,7 +409,7 @@ static bool set_state(const struct oproto_msg *m, uint8_t seq)
             if (d < 0) d = -d;
             if (d < best_d) { best_d = d; best = i; }
         }
-        RadioManagement_SetPowerLevel(ts.band, (power_level_t)best);
+        RadioManagement_SetPowerLevel(ts.band, (power_level_t)txpr_req_level(in_steps, 0u, (uint8_t)best, ts.power_level));
     }
     return true;
 }

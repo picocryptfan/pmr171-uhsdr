@@ -15,8 +15,9 @@
 int Pmr171RfPath_GetVariant(rfp_variant_t *v);   /* defined in the rfpath glue */
 
 __attribute__((used)) volatile uint16_t pmr171_txc_fails;
-__attribute__((used)) volatile uint16_t pmr171_txc_unkey_fails; /* unkey BK4819 writes that never went out */
-static uint8_t txc_fault;       /* one did: every key-up is refused until a restart */
+__attribute__((used)) volatile uint16_t pmr171_txc_unkey_fails; /* unkey writes that never went out */
+static uint8_t txc_fault;       /* one did, or no unkey plan: every key-up is refused until a restart */
+static volatile uint8_t txc_inv_sb; /* the key-up's txc_invert_sb, read by the TX DSP */
 static uint8_t txc_keyed;       /* step 8 began: the unkey undoes it */
 static uint32_t txc_key_hz;
 static txc_seq_t txc_seq;
@@ -41,8 +42,6 @@ static int txc_fill(txc_in_t *in, uint32_t hz)
     in->tone = ts.fm_subaudible_tone_gen_select != 0;
     in->xtal_hz = SI5351_CLK0_HZ;   /* CLK0 is the crystal itself (si5351_plan.h) */
     in->tx_if_hz = TXC_TX_IF_DEFAULT;
-    /* tx-review-4 finding 1: CLK2 follows our own TX DSP's translation, by the stock's rule */
-    in->si_offset_hz = txc_si_offset(ts.iq_freq_mode, in->mode, RadioManagement_IsTxAtZeroIF(ts.dmod_mode, ts.digital_mode));
     in->pa36_fm_hi = -1;
     in->bw43_fm_hi = -1;
     if (!Pmr171RfPath_GetVariant(&v))
@@ -50,6 +49,10 @@ static int txc_fill(txc_in_t *in, uint32_t hz)
         return 0;
     }
     in->code_swap = v.a == 2 || v.a == 3;
+    /* tx-review-5 finding 1: the exciter's mirror from the model table, and CLK2's offset by it
+     * (tx-review-4 finding 1: CLK2 follows our own TX DSP's translation, by the stock's rule) */
+    in->iq_path = txc_iq_path(v.a, v.b);
+    in->si_offset_hz = txc_si_offset(ts.iq_freq_mode, in->mode, RadioManagement_IsTxAtZeroIF(ts.dmod_mode, ts.digital_mode), in->iq_path);
     /* tx-review-4 finding 4: the BK4819's calibration c, ts+0x5dc = stock id 546 */
     return Pmr171EepromCal_BkCal(&in->bk_cal) == 0;
 }
@@ -73,10 +76,42 @@ int Pmr171TxCarrier_Faulted(void)
     return txc_fault;
 }
 
+static void txc_latch(void)
+{
+    txc_fault = 1;
+    if (pmr171_txc_unkey_fails < 0xFFFFu)
+    {
+        pmr171_txc_unkey_fails++;
+    }
+}
+
+/* One write of the sequence; non-zero: it didn't go out. */
+static int txc_once(const txc_op_t *o, int keyed)
+{
+    switch (o->kind)
+    {
+    case TXC_OP_SI:
+        return Pmr171Si5351_Write(txc_seq.si.w[o->a].reg, txc_seq.si.w[o->a].val, txc_seq.si.w[o->a].len) != 0;
+    case TXC_OP_BK:
+        return Pmr171Bk_WriteKeyed(o->a, o->v, keyed) != 0;
+    case TXC_OP_WAIT:
+        HAL_Delay(o->v);
+        return 0;
+    case TXC_OP_EXP:
+    {
+        const txsw_op_t t = { TXSW_OP_EXP, o->a, o->b, o->n, o->v };
+        return Pmr171TxSwitch_Other(&t) != 0;
+    }
+    default:
+        return 0;
+    }
+}
+
 /* tx-review-4 finding 2: an unkey BK4819 write waits out a busy SPI2 (the display's DMA,
  * the panel), up to TXC_UNKEY_TRIES tries 1 ms apart; one that never goes out latches
- * the fault, so nothing keys again over a BK4819 left in its TX state. */
-static int txc_bk_unkey(uint8_t reg, uint16_t v)
+ * the fault, so nothing keys again over a BK4819 left in its TX state. tx-review-5 finding 4:
+ * the Si5351 receive state and the exp 7 code the same, so CLK2 is never left in TX unlatched. */
+static int txc_unkey_op(const txc_op_t *o)
 {
     for (unsigned t = 0; t < TXC_UNKEY_TRIES; t++)
     {
@@ -84,16 +119,12 @@ static int txc_bk_unkey(uint8_t reg, uint16_t v)
         {
             HAL_Delay(1);
         }
-        if (Pmr171Bk_WriteKeyed(reg, v, 0) == 0)
+        if (txc_once(o, 0) == 0)
         {
             return 0;
         }
     }
-    txc_fault = 1;
-    if (pmr171_txc_unkey_fails < 0xFFFFu)
-    {
-        pmr171_txc_unkey_fails++;
-    }
+    txc_latch();
     return 1;
 }
 
@@ -103,27 +134,7 @@ static int txc_run(unsigned from, unsigned to, int keyed, int stop)
     for (unsigned i = from; i < to && i < txc_seq.n; i++)
     {
         const txc_op_t *o = &txc_seq.op[i];
-        int bad = 0;
-        switch (o->kind)
-        {
-        case TXC_OP_SI:
-            bad = Pmr171Si5351_Write(txc_seq.si.w[o->a].reg, txc_seq.si.w[o->a].val, txc_seq.si.w[o->a].len) != 0;
-            break;
-        case TXC_OP_BK:
-            bad = keyed ? Pmr171Bk_WriteKeyed(o->a, o->v, 1) : txc_bk_unkey(o->a, o->v);
-            break;
-        case TXC_OP_WAIT:
-            HAL_Delay(o->v);
-            break;
-        case TXC_OP_EXP:
-        {
-            const txsw_op_t t = { TXSW_OP_EXP, o->a, o->b, o->n, o->v };
-            bad = Pmr171TxSwitch_Other(&t);
-            break;
-        }
-        default:
-            break;
-        }
+        const int bad = keyed ? txc_once(o, 1) : txc_unkey_op(o);
         if (bad)
         {
             failed = 1;
@@ -150,6 +161,7 @@ int Pmr171TxCarrier_Key(uint32_t hz)
     }
     txc_keyed = 1;
     txc_key_hz = hz;
+    txc_inv_sb = (uint8_t)txc_invert_sb(in.iq_path);
     return txc_run(0, txc_seq.n, 1, 1);
 }
 
@@ -165,6 +177,7 @@ void Pmr171TxCarrier_Unkey(int part)
     if (txc_unkey(&in, &txc_seq) != 0)
     {
         pmr171_txc_fails++;
+        txc_latch();            /* tx-review-5 finding 4: no receive plan, the Si5351 left in TX */
         txc_keyed = part == 0;
         return;
     }
@@ -180,10 +193,11 @@ void Pmr171TxCarrier_Unkey(int part)
     {
         (void)txc_run(tune + 1u, txc_seq.n, 0, 0);
         txc_keyed = 0;
+        txc_inv_sb = 0;
     }
 }
 
-int Pmr171TxCarrier_Move(uint32_t hz)
+int Pmr171TxCarrier_Move(uint32_t hz, void (*unkey)(void))
 {
     txc_in_t in;
     if (!txc_keyed || hz == txc_key_hz)
@@ -195,10 +209,29 @@ int Pmr171TxCarrier_Move(uint32_t hz)
     if (!txc_fill(&in, hz) || txc_retune(&in, &txc_seq) != TXC_MAY)
     {
         pmr171_txc_fails++;
-        return 1;               /* nothing written: the caller unkeys */
+        if (unkey != NULL)
+        {
+            unkey();            /* nothing written: unkeyed at once */
+        }
+        return 1;
     }
     txc_key_hz = hz;
-    return txc_run(0, txc_seq.n, 1, 1);
+    /* tx-review-5 finding 3: a write that failed (0x38 out, 0x39 not) leaves the BK4819 between two
+     * frequencies at drive: the full unkey runs at once, as an off-band move's, not at the next PTT pass */
+    if (txc_run(0, txc_seq.n, 1, 1) != 0)
+    {
+        if (unkey != NULL)
+        {
+            unkey();
+        }
+        return 1;
+    }
+    return 0;
+}
+
+int Pmr171TxCarrier_InvertSb(void)
+{
+    return txc_keyed && txc_inv_sb;
 }
 
 int Pmr171TxCarrier_MoveRefused(uint32_t hz)

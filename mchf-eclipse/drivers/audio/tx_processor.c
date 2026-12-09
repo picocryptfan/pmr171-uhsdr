@@ -12,6 +12,9 @@
  ************************************************************************************/
 #include <assert.h>
 #include "uhsdr_board.h"
+#ifdef PMR171_BOARD
+#include "pmr171_txcarrier_glue.h"
+#endif
 #include "profiling.h"
 
 #include "audio_driver.h"
@@ -1021,7 +1024,13 @@ void TxProcessor_Run(AudioSample_t * const srcCodec, IqSample_t * const dst, Aud
     {
         bool runFilter = (ts.flags1 & FLAGS1_SSB_TX_FILTER_DISABLE) == false;
         TxProcessor_PrepareVoice(adb.a_buffer[0], src, blockSize, SSB_ALC_GAIN_CORRECTION, runFilter);
-        signal_active = TxProcessor_SSB(adb.a_buffer[0], &adb.iq_buf, blockSize, AudioDriver_GetTranslateFreq(), dmod_mode == DEMOD_LSB);
+#ifdef PMR171_BOARD
+        // tx-review-5 finding 1: a plain exciter and the BK4819's mirror: the sideband inverted (txc_invert_sb)
+        const bool ssb_lsb = (dmod_mode == DEMOD_LSB) != (Pmr171TxCarrier_InvertSb() != 0);
+#else
+        const bool ssb_lsb = dmod_mode == DEMOD_LSB;
+#endif
+        signal_active = TxProcessor_SSB(adb.a_buffer[0], &adb.iq_buf, blockSize, AudioDriver_GetTranslateFreq(), ssb_lsb);
         iq_gain_comp = SSB_GAIN_COMP;
     }
     else if(dmod_mode == DEMOD_AM)

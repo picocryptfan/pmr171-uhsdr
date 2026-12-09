@@ -18,6 +18,9 @@
 #include "rfp_board.h"   /* the board found at start-up (firmware/rfpath, on the path for PMR-171 builds only) */
 #endif
 #include "radio_management.h"
+#ifdef PMR171_BOARD
+#include "txprotect.h"
+#endif
 #ifdef PMR171_RX_ONLY
 #include "pmr171_txpolicy_glue.h"
 #endif
@@ -350,12 +353,11 @@ uint8_t RadioManagement_PowerLevelMin(void)
 uint8_t RadioManagement_PowerStepSet(void)
 {
 #ifdef PMR171_BOARD
-    if (Pmr171EepromCal_PowerSteps() && ts.power_level < PMR171_POWER_STEPS)
-    {
-        return (uint8_t)(PMR171_POWER_STEPS - ts.power_level);
-    }
-#endif
+    /* tx-review-5 finding 5: in steps by the power levels table; a stored 25 is step 1, never "not in steps" */
+    return txpr_step_set(ts.power_level, RadioManagement_PowerLevels() != &mchf_power_levelsInfo);
+#else
     return 0;
+#endif
 }
 
 uint8_t RadioManagement_PowerStep(void)
@@ -627,6 +629,9 @@ bool RadioManagement_SetPowerLevel(const BandInfo* band, power_level_t power_lev
     bool power_modified = false;
 
     const pa_power_levels_info_t* lv = RadioManagement_PowerLevels();
+#ifdef PMR171_BOARD
+    power_level = (power_level_t)txpr_level_held((uint8_t)power_level, lv != &mchf_power_levelsInfo); // tx-review-5 finding 5: steps 1-25
+#endif
     int32_t power = power_level < lv->count ? lv->levels[power_level].mW : -1;
 
     if (power != -1 && band != NULL)
@@ -914,6 +919,29 @@ void RadioManagement_SetPaBias()
 static __IO bool  radioManagement_SwitchTxRx_running; // defined below, with RadioManagement_SwitchTxRx
 #endif
 
+#ifdef PMR171_BOARD
+/* tx-review-5 finding 3: the full unkey at once, as an off-band move's below */
+static void RadioManagement_Pmr171UnkeyNow(void)
+{
+    ts.ptt_req = false;
+#ifdef PMR171_CAT
+    CatDriver_DropPtt();
+#endif
+    if (ts.tune)
+    {
+        ts.tune = RadioManagement_Tune(false);
+    }
+    else if (RadioManagement_SwitchTxRx_Possible())
+    {
+        RadioManagement_SwitchTxRx(TRX_MODE_RX, false);
+    }
+    else
+    {
+        ts.tx_stop_req = true;
+    }
+}
+#endif
+
 bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8_t txrx_mode)
 {
     // everything else uses main VFO frequency
@@ -1057,11 +1085,11 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
                     pmr171_rx_after_lo(tune_freq_real); // expander 4 receive bits, then the BK4819 receive-on
                 }
             }
-            else if (txrx_mode == TRX_MODE_TX && Pmr171TxCarrier_Move(dial_freq) != 0)
+            else if (txrx_mode == TRX_MODE_TX && Pmr171TxCarrier_Move(dial_freq, RadioManagement_Pmr171UnkeyNow) != 0)
             {
-                // tx-review-4 finding 5: a keyed move re-runs step 8's frequency set; a write failed: TX ends
-                ts.ptt_req = false;
-                ts.tx_stop_req = true;
+                // tx-review-4 finding 5: a keyed move re-runs step 8's frequency set; a write failed: TX ends,
+                // tx-review-5 finding 3: at once, by the full unkey (the RX change ran inside it)
+                return true;
             }
 #endif
             AudioManagement_CalcIqPhaseGainAdjust(tune_freq_real);
