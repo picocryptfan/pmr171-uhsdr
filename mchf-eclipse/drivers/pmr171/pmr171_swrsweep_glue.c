@@ -13,6 +13,7 @@
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_swrsweep_glue.h"
 #include "pmr171_eepromcal_glue.h"
+#include "pmr171_txrefuse_glue.h"
 
 #ifndef PMR171_RX_ONLY
 static sws_t sw;
@@ -38,6 +39,8 @@ static _Bool select_of(void *ctx, uint32_t hz, txp_sel_t *sel)
 }
 
 static uint8_t scan_level = PA_LEVEL_MINIMAL;   /* the level this sweep keys at */
+static bool key_asked;          /* a key-up asked this sweep */
+static uint32_t txr_seen;       /* pmr171_txr_count when it was asked */
 
 const char *Pmr171SwrSweep_Start(uint32_t lo, uint32_t hi, _Bool live)
 {
@@ -58,6 +61,7 @@ const char *Pmr171SwrSweep_Start(uint32_t lo, uint32_t hi, _Bool live)
     /* the stock's scan drive on its HF rule's path, else the lowest step; never more (sws_scan_level) */
     scan_level = sws_scan_level(Pmr171EepromCal_HfFactor(lo, 0u, NULL), PA_LEVEL_FULL, PA_LEVEL_MINIMAL);
     ts.tune_power_level = scan_level;
+    key_asked = false;
     last_ms = HAL_GetTick();
     active = changed = true;
     return live ? "Live sweep: MENU stops" : "Sweeping: MENU stops";
@@ -85,6 +89,8 @@ void Pmr171SwrSweep_Tick(uint32_t ms)
         .tripped = (txpr_reason_t)Pmr171TxProtect_KeyUp(),
         .tot_s = pmr171_tot_timer,
         .reading = rd_new,
+        /* a refusal noted since the key-up was asked: the refusal table's text */
+        .refusal = key_asked && pmr171_txr_count != txr_seen ? txr_text((txr_reason_t)pmr171_txr_last) : NULL,
         .fwd_w = rd_fwd,
         .rev_w = rd_rev,
     };
@@ -97,7 +103,10 @@ void Pmr171SwrSweep_Tick(uint32_t ms)
     if (o.freq_hz)
         df.tune_new = o.freq_hz;   /* the policy allowed it (port.check) before it is tuned */
     if (o.key && !keyed)
+    {
+        if (!key_asked) { key_asked = true; txr_seen = pmr171_txr_count; }
         ts.tune = RadioManagement_Tune(true);
+    }
     else if (!o.key && keyed)
         ts.tune = RadioManagement_Tune(false);
     if (!sws_running(&sw))
