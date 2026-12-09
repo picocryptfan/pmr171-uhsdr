@@ -6520,8 +6520,22 @@ static void Pmr171_StartupChecks(void)
 #else
     /* the TX calibration the read gave (TX power per band; the PA bias is our power glue's, firmware/txswitch) */
     if (RadioManagement_IsTxDisabled()) { Pmr171_StartupSet(SU_PA, "TX off", SU_DIM); }
-    else if (Pmr171EepromCal_Loaded()) { Pmr171_StartupSet(SU_PA, "ok", SU_DIM); }
-    else { Pmr171_StartupSet(SU_PA, "none: TX off", SU_RED); }   /* TX refused: TXP_REFUSED_NO_CALIB */
+    else if (!Pmr171EepromCal_Loaded()) { Pmr171_StartupSet(SU_PA, "none: TX off", SU_RED); }   /* TX refused: TXP_REFUSED_NO_CALIB */
+    else
+    {   /* the store's imported flag is from an earlier boot: ok only when this boot's drive read
+         * (Pmr171EepromCal_LoadTx) passed, as every HF key-up needs (txsw_cal_refused on pmr171_txcal) */
+        const char *why;
+        switch (pmr171_txcal_status)
+        {
+        case EEPROMCAL_OK:           why = pmr171_txcal.ok ? NULL : "not loaded"; break;
+        case EEPROMCAL_SHORT:        why = "read short"; break;
+        case EEPROMCAL_BAD_TYPE:     why = "unknown chip type"; break;
+        case EEPROMCAL_NOT_IN_USE:   why = "chip not filled"; break;
+        case EEPROMCAL_OUT_OF_RANGE: why = "value out of range"; break;
+        default:                     why = "not read"; break;
+        }
+        Pmr171_StartupSet(SU_PA, why ? why : "ok", why ? SU_RED : SU_DIM);
+    }
 #endif
     /* the Si5351-class clock synth (osc_si5351a.c, Pmr171Si5351_Ready at its init): without it the
      * radio runs on osc_dummy (osc_interface.c); review 1 of legacy-startup */
