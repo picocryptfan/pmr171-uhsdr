@@ -126,6 +126,16 @@ uint16_t Pmr171Font_PrintRight(uint16_t right, uint16_t y, const char* s, uint16
     return x;
 }
 
+uint16_t Pmr171Font_PrintCentered(uint16_t x, uint16_t y, uint16_t w, const char* s, uint16_t fg, uint16_t bg, uint8_t font)
+{
+    const uint16_t tw = Pmr171Font_Width(s, font), h = Pmr171Font_Height(font);
+    const uint16_t off = tw > w ? 0 : (uint16_t)((w - tw + 1) / 2);
+    if (off) { UiLcdHy28_DrawFullRect(x, y, h, off, bg); }
+    const uint16_t x1 = Pmr171Font_Print((uint16_t)(x + off), y, s, fg, bg, font);
+    if (x1 < x + w) { UiLcdHy28_DrawFullRect(x1, y, h, (uint16_t)(x + w - x1), bg); }
+    return (uint16_t)(x + off);
+}
+
 uint16_t Pmr171Font_PrintOver(uint16_t x, uint16_t y, const char* s, uint16_t fg, uint16_t bg, uint8_t font)
 {
     const p171_font_t* f = font_of(font);

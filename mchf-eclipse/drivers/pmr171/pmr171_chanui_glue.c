@@ -321,19 +321,22 @@ static void draw(void)
     else
     {
     const uint16_t x = ts.Layout->TextMsgLine.x, y = ts.Layout->TextMsgLine.y;
-    unsigned w = x < 320u ? (320u - x) / SMALL_FONT_WIDTH : 0;
+    unsigned w = x < 320u ? (320u - x) / Pmr171Font_Width(" ", P171_FONT_13) : 0;   /* legacy-fonts: our font, UHSDR's 8x12 bold before */
     if (w > CHANUI_LINE) w = CHANUI_LINE;
     for (size_t i = strlen(line); i < w; i++) line[i] = ' ';   /* blank what an older line left */
     line[w] = 0;
-    UiLcdHy28_PrintText(x, y, line, c == CUI_C_SCAN ? Yellow : White, Black, 0);
+    Pmr171Font_Print(x, y, line, c == CUI_C_SCAN ? Yellow : White, Black, P171_FONT_13);
     if (cur >= 0 && (unsigned)cur < w) {
         const char ch[2] = { line[cur], 0 };
-        UiLcdHy28_PrintText(x + cur * SMALL_FONT_WIDTH, y, ch, Black, White, 0);
+        line[cur] = 0;   /* the cursor's x: the width of the characters before it */
+        const uint16_t cx = (uint16_t)(x + Pmr171Font_Width(line, P171_FONT_13));
+        Pmr171Font_Print(cx, y, ch, Black, White, P171_FONT_13);
+        line[cur] = ch[0];
     }
     }
     if (lab[0]) {
-        UiLcdHy28_PrintText(ts.Layout->MEMORYLABEL.x, ts.Layout->MEMORYLABEL.y, lab,
-                            c == CUI_C_PICK ? Red : c == CUI_C_SCAN ? Yellow : Green, Black, 0);
+        Pmr171Font_Print(ts.Layout->MEMORYLABEL.x, ts.Layout->MEMORYLABEL.y, lab,
+                         c == CUI_C_PICK ? Red : c == CUI_C_SCAN ? Yellow : Green, Black, P171_FONT_13);
         cui_label_shown = 1;
     } else if (cui_label_shown) {
         cui_label_shown = 0;

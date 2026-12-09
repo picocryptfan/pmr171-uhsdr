@@ -767,6 +767,7 @@ const unsigned short GL_ASCII16x24_Table [] UHSDR_FONT_ROM =
     0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000
 };
 
+#ifndef PMR171_BOARD   /* legacy-fonts: the PMR-171 draws its text in pmr171_font.c; the boot screen keeps 16x24 and 8x12 */
 const unsigned short GL_ASCII12x12_Table [] UHSDR_FONT_ROM =
 {
     0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
@@ -866,6 +867,7 @@ const unsigned short GL_ASCII12x12_Table [] UHSDR_FONT_ROM =
     0x0000, 0x0000, 0x0000, 0x0000, 0x7400, 0x5800, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
     0x0000, 0x0000, 0x7000, 0x5000, 0x5000, 0x5000, 0x5000, 0x5000, 0x5000, 0x7000, 0x0000, 0x0000
 };
+#endif
 
 //const unsigned short GL_ASCII8x12_Table [] =
 const uint8_t GL_ASCII8x12_Table [] UHSDR_FONT_ROM =
@@ -968,6 +970,7 @@ const uint8_t GL_ASCII8x12_Table [] UHSDR_FONT_ROM =
     0x00, 0x00, 0x00, 0x00, 0xe0, 0xa0, 0xa0, 0xa0, 0xa0, 0xa0, 0xe0, 0x00
 };
 
+#ifndef PMR171_BOARD   /* legacy-fonts: the PMR-171 draws its text in pmr171_font.c; the boot screen keeps 16x24 and 8x12 */
 /* New Font added by Massimo Panzica - Systems LAB
    ASCII Font8x12: each character is 8 column (8dots large) and 12 raw (12 dots high) */
 //const unsigned short GL_ASCII8x12_bold_Table[] =
@@ -1277,6 +1280,7 @@ const uint8_t GL_ASCII8x12_bold_Table[] UHSDR_FONT_ROM =
     0x00,  0x00,  0x00,  0x7E,  0x7E,  0x7E,  0x7E,  0x7E,  0x7E,  0x00,  0x00,  0x00,   /* 254 */
     0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00,  0x00    /* 255 */
 };
+#endif
 
 /* New Font added by Massimo Panzica - Systems LAB
    ASCII Font8x12: each character is 8 column (8dots large) and 12 raw (12 dots high) */
@@ -1383,6 +1387,7 @@ const uint8_t GL_ASCII8x12_bold_short_Table[] UHSDR_FONT_ROM =
     0x00,  0x00,  0x00,  0x10,  0x38,  0x38,  0x6C,  0x6C,  0xFE,  0x00,  0x00,  0x00,   /* ' ' 127 */
 };
 
+#ifndef PMR171_BOARD   /* legacy-fonts: the PMR-171 draws its text in pmr171_font.c; the boot screen keeps 16x24 and 8x12 */
 //const unsigned short GL_ASCII8x8_Table [] =
 const uint8_t GL_ASCII8x8_Table [] UHSDR_FONT_ROM =
 {
@@ -1857,6 +1862,7 @@ const symbolData_t SY_ASCII16x24_8b_Square[]=
 };
 
 #endif
+#endif
 
 
 
@@ -1869,6 +1875,7 @@ const sFONT GL_Font16x24 =
 	.BitCount = 1
 };
 
+#ifndef PMR171_BOARD   /* legacy-fonts: the PMR-171 draws its text in pmr171_font.c; the boot screen keeps 16x24 and 8x12 */
 const sFONT GL_Font12x12 =
 {
     GL_ASCII12x12_Table,
@@ -1877,6 +1884,7 @@ const sFONT GL_Font12x12 =
     .maxCode = 0x7f,
 	.BitCount =  1
 };
+#endif
 
 const sFONT GL_Font8x12 =
 {
@@ -1887,6 +1895,7 @@ const sFONT GL_Font8x12 =
 	.BitCount = 1
 };
 
+#ifndef PMR171_BOARD   /* legacy-fonts: the PMR-171 draws its text in pmr171_font.c; the boot screen keeps 16x24 and 8x12 */
 const sFONT GL_Font8x12_bold =
 {
     GL_ASCII8x12_bold_Table,
@@ -1895,6 +1904,7 @@ const sFONT GL_Font8x12_bold =
     .maxCode = 0xff,
 	.BitCount = 1
 };
+#endif
 
 // only upto 0x7F
 const sFONT GL_Font8x12_bold_short =
@@ -1907,6 +1917,7 @@ const sFONT GL_Font8x12_bold_short =
 };
 
 
+#ifndef PMR171_BOARD   /* legacy-fonts: the PMR-171 draws its text in pmr171_font.c; the boot screen keeps 16x24 and 8x12 */
 const sFONT GL_Font8x8 =
 {
     GL_ASCII8x8_Table,
@@ -1915,7 +1926,9 @@ const sFONT GL_Font8x8 =
     .maxCode = 0x7f,
 	.BitCount = 1
 };
+#endif
 
+#ifndef PMR171_BOARD   /* legacy-fonts: the PMR-171 draws its text in pmr171_font.c; the boot screen keeps 16x24 and 8x12 */
 #ifdef USE_8bit_FONT
 const sFONT GL_Font16x24_8b_Square =
 {
@@ -1929,4 +1942,5 @@ const sFONT GL_Font16x24_8b_Square =
         .offsetTable = (const uint16_t*)SY_Font16x24_8b_Square_Offset
 };
 
+#endif
 #endif
