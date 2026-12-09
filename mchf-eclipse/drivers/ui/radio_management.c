@@ -1808,12 +1808,18 @@ void RadioManagement_Request_TxOn()
     tx_from_line = 0; // any other key-up: CAT, a link, an app
 #endif
 #ifdef PMR171_RX_ONLY
-    (void)Pmr171Music_End(MU_END_TX); // MUSIC ends on any TX request, taken or not
+    if (__get_IPSR() == 0) // apps-review finding 2: MUSIC's route close writes the expander, never from an interrupt
+    {
+        (void)Pmr171Music_End(MU_END_TX); // MUSIC ends on any TX request, taken or not
+    }
     Pmr171TxPolicy_RxOnlyRefuse(); // PTT, CAT, the link, CW keying: no TX request is taken
     Pmr171TxRefuse_Note(TXR_RX_ONLY);
 #else
 #ifdef PMR171_BOARD
-    if (RadioManagement_FmRefuse())
+    // apps-review finding 2: closing MUSIC or FM writes the expander on the soft I2C bus, which has no lock against
+    // an interrupt (cw_gen.c's digi buffer asks TX from the I2S callback). From an interrupt the request is only
+    // noted; SwitchTxRx, on the main loop, closes them (FmRefuse) before any TX switch write, as for every key-up.
+    if (__get_IPSR() == 0 && RadioManagement_FmRefuse())
     {
         return; // PTT, CAT, the link, CW keying: refused while broadcast FM is open
     }
