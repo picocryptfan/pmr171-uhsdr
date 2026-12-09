@@ -497,6 +497,15 @@ build-ftl/%.o: $(FTL)/%.c
 	$(ECHO) "  [CC] $@"
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -w -MT $@ -MMD -MP -MF $(@:.o=.d) -std=gnu11 -c ${INC_DIRS} $< -o $@
+# room: ft8_lib's tables (the LDPC generator and check lists, Costas, Gray) in flash sectors 8-9: constants.c
+# holds only const data, read by the FT8 decode and the send's encoder in the main loop (layout check 5). The
+# submodule stays clean, so no section attribute: built without LTO (which hides an object's sections) and
+# each .rodata* section renamed into .bank2_ro (the linker's *(.bank2_ro*)); unused ones are still dropped.
+build-ftl/ft8/constants.o: $(FTL)/ft8/constants.c
+	$(ECHO) "  [CC] $@ (no LTO, tables to .bank2_ro)"
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -w -fno-lto -MT $@ -MMD -MP -MF $(@:.o=.d) -std=gnu11 -c ${INC_DIRS} $< -o $@
+	$(OC) $$($(PREFIX)arm-none-eabi-objdump -h $@ | awk '$$2 ~ /^\.rodata/ { printf " --rename-section %s=.bank2_ro.ftl%s", $$2, $$2 }') $@
 -include $(FTL_OBJS:.o=.d)
 endif
 
