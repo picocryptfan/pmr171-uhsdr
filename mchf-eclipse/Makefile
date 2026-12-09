@@ -351,6 +351,7 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 	$(PMR171_FW)/keys/keys_map.c \
 	$(PMR171_FW)/spipll/spipll.c \
 	$(PMR171_FW)/eepromcal/eepromcal.c \
+	$(PMR171_FW)/rfpath/rfp_startup.c \
 	$(PMR171_FW)/norflash/norflash.c \
 	$(PMR171_FW)/rfpath/rfp_exp4.c \
 	$(PMR171_FW)/rfpath/rfp_tune.c \

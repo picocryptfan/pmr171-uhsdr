@@ -264,7 +264,9 @@ typedef struct TransceiverState
 
     uint8_t	rf_codec_gain;		// gain for codec (A/D converter) in receive mode
     uint8_t	cw_sidetone_gain;
+#ifndef PMR171_BOARD // legacy-startup (T2): the PA bias is our power glue's (firmware/txswitch)
     uint8_t	pa_bias;
+#endif
     uint8_t	pa_cw_bias;
 
     // timer for muting of input into signal processing chains (TX/RX)
