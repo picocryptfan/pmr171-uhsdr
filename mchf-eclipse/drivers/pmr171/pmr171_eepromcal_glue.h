@@ -70,6 +70,7 @@ extern eepromcal_bands_t pmr171_cal_bands; /* kept with its descriptors in ui_co
 uint8_t Pmr171EepromCal_Plan(void);
 /* The stock's band index for freq_hz on this board (unset model: the PMR-171). */
 uint8_t Pmr171EepromCal_BandIndex(uint32_t freq_hz);
+void Pmr171EepromCal_UseCoupling(void);   /* tx-vu-3: the held factors (50-150) into the meter; after UiDriver_Init */
 int Pmr171EepromCal_CouplingHeld(uint32_t freq_hz);   /* tx-vu-2: 1 when the store gave the frequency's coupling factor at start-up (none from 60 MHz) */
 int Pmr171EepromCal_BkCal(int32_t *c);  /* 0: the BK4819 calibration (id 546, 0.1 ppm) loaded, in range */
 int Pmr171EepromCal_TxIf(uint32_t *hz); /* 0: the TX IF (ids 74, 73, Hz) loaded, 45-200 MHz (txif-import) */

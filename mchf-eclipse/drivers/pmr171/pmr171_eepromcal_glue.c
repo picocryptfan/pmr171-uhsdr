@@ -132,6 +132,8 @@ _Static_assert(EEPROMCAL_TX_SLOTS == TXSW_CAL_SLOTS && EEPROMCAL_BIAS_SLOTS == T
                && EEPROMCAL_BIAS_MAX == TXSW_LEVEL_MAX, "the drive's inputs: the import's slots");
 /* tx-vu-2: bit k, the store gave coupling band k's factor (COUPLING_2200M + k) at start-up */
 static uint8_t pmr171_cpl_held;
+/* tx-vu-3: the store's factors, put in place by Pmr171EepromCal_UseCoupling after UHSDR's config load */
+static uint8_t pmr171_cpl_raw[EEPROMCAL_CPL_BANDS];
 _Static_assert(COUPLING_2200M == 0 && COUPLING_160M == 2 && COUPLING_6M == EEPROMCAL_CPL_BANDS - 1,
                "eepromcal_cpl_ids follows UHSDR's coupling band order");
 
@@ -170,15 +172,9 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
         check_fill((uint8_t)st);
         return;
     }
-    for (uint8_t k = 0; k < EEPROMCAL_CPL_BANDS; k++)
-    {
-        uint8_t raw;
-        if (eepromcal_cpl_held(v, k, &raw))
-        {
-            pmr171_cpl_held |= (uint8_t)(1u << k);
-            swrm.coupling_calc[k] = raw;   /* tx-vu-2: the unit's own factor, read at every start-up */
-        }
-    }
+    /* tx-vu-3: only a factor in 50-150 is held (59 refuses the rest); it goes into the meter
+     * after UiDriver_Init, which loads UHSDR's saved factors (Pmr171EepromCal_UseCoupling) */
+    pmr171_cpl_held = eepromcal_cpl_take(v, pmr171_cpl_raw);
     pmr171_txcal.range = t.range;
     pmr171_txcal.hf_power = t.hf_power;
     for (unsigned k = 0; k < TXSW_CAL_SLOTS; k++)
@@ -193,6 +189,13 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
     pmr171_txcal.vu_power = t.vu_power;
     pmr171_txcal.ok = 1u;
     check_fill((uint8_t)st);
+}
+
+void Pmr171EepromCal_UseCoupling(void)
+{
+    for (uint8_t k = 0; k < EEPROMCAL_CPL_BANDS; k++)
+        if (pmr171_cpl_held & (1u << k))
+            swrm.coupling_calc[k] = pmr171_cpl_raw[k];   /* the unit's own factor wins over UHSDR's saved one */
 }
 
 int Pmr171EepromCal_CouplingHeld(uint32_t freq_hz)
