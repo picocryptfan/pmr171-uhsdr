@@ -487,6 +487,15 @@ build-fw/settings/settings.o: $(PMR171_FW)/settings/settings.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) -fno-lto -MT $@ -MMD -MP -MF $(@:.o=.d) -std=gnu11 -c ${INC_DIRS} $< -o $@
 	$(OC) --rename-section .rodata.str1.1=.bank2_ro.st_str1 --rename-section .rodata.str1.4=.bank2_ro.st_str4 $@
+# room: the app screens' text and tables to flash sectors 8-9, the same way: these files draw and edit screens
+# from the main loop only (layout check 5), so each is built without LTO and every .rodata* section renamed
+# into .bank2_ro (unused ones are still dropped by --gc-sections).
+ROOM_B2 := uiapps/uiapps keyscreen/keyscreen chanui/chanui chansets/chansets fmapp/fmapp musicapp/musicapp aprsapp/aprsapp uikeys/uikeys btmod/btmod
+$(patsubst %,build-fw/%.o,$(ROOM_B2)): build-fw/%.o: $(PMR171_FW)/%.c
+	$(ECHO) "  [CC] $@ (no LTO, read-only data to .bank2_ro)"
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) -fno-lto -MT $@ -MMD -MP -MF $(@:.o=.d) -std=gnu11 -c ${INC_DIRS} $< -o $@
+	$(OC) $$($(PREFIX)arm-none-eabi-objdump -h $@ | awk '$$2 ~ /^\.rodata/ { printf " --rename-section %s=.bank2_ro.ui%s", $$2, $$2 }') $@
 endif
 
 ifneq ($(FTL_SRC),)
@@ -497,6 +506,15 @@ build-ftl/%.o: $(FTL)/%.c
 	$(ECHO) "  [CC] $@"
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -w -MT $@ -MMD -MP -MF $(@:.o=.d) -std=gnu11 -c ${INC_DIRS} $< -o $@
+# room: ft8_lib's tables (the LDPC generator and check lists, Costas, Gray) in flash sectors 8-9: constants.c
+# holds only const data, read by the FT8 decode and the send's encoder in the main loop (layout check 5). The
+# submodule stays clean, so no section attribute: built without LTO (which hides an object's sections) and
+# each .rodata* section renamed into .bank2_ro (the linker's *(.bank2_ro*)); unused ones are still dropped.
+build-ftl/ft8/constants.o: $(FTL)/ft8/constants.c
+	$(ECHO) "  [CC] $@ (no LTO, tables to .bank2_ro)"
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -w -fno-lto -MT $@ -MMD -MP -MF $(@:.o=.d) -std=gnu11 -c ${INC_DIRS} $< -o $@
+	$(OC) $$($(PREFIX)arm-none-eabi-objdump -h $@ | awk '$$2 ~ /^\.rodata/ { printf " --rename-section %s=.bank2_ro.ftl%s", $$2, $$2 }') $@
 -include $(FTL_OBJS:.o=.d)
 endif
 
