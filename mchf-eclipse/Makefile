@@ -246,6 +246,8 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_hop_glue.c   # receive hopping, the Hop rows (hop-glue)
     SRC += drivers/pmr171/pmr171_crypt_glue.c $(PMR171_FW)/keyslot/keyslot.c $(PMR171_FW)/keyslot/keymsg.c $(PMR171_FW)/crypt/crypt.c $(PMR171_FW)/third_party/monocypher/src/monocypher.c $(PMR171_FW)/third_party/monocypher/src/optional/monocypher-ed25519.c   # the key slots, KEY_* (crypt cap bit 19), over Monocypher
     INC_DIRS += -I$(PMR171_FW)/keyslot -I$(PMR171_FW)/crypt -I$(PMR171_FW)/third_party/monocypher/src -I$(PMR171_FW)/third_party/monocypher/src/optional
+    SRC += drivers/pmr171/pmr171_dmrboot_glue.c $(PMR171_FW)/dmrboot/dmrboot.c   # the DMR boot block's store record, DMRBOOT_* (dmr-bootblock)
+    INC_DIRS += -I$(PMR171_FW)/dmrboot
     SRC += $(PMR171_FW)/cryptdata/cryptdata.c $(PMR171_FW)/cryptlink/cryptlink.c $(PMR171_FW)/rng/rng.c $(PMR171_FW)/hop/hop.c $(PMR171_FW)/hop/hopsync.c $(PMR171_FW)/hop/hoprun.c   # sealed data on the packet paths (crypt-glue)
     INC_DIRS += -I$(PMR171_FW)/cryptdata -I$(PMR171_FW)/cryptlink -I$(PMR171_FW)/rng -I$(PMR171_FW)/hop -I$(PMR171_FW)/aprsapp
     SRC += drivers/pmr171/pmr171_fwprog.c drivers/pmr171/fwprog/fwprog_blob.S   # the serial update's writer, carried in sectors 8-9, and its handoff (fwprog)

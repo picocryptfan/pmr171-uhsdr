@@ -32,6 +32,7 @@
 #include "oproto.h"
 #include "keymsg.h"
 #include "pmr171_crypt_glue.h"
+#include "pmr171_dmrboot_glue.h"
 #include "pmr171_scope_glue.h"   /* Pmr171Scope_Overlay */
 #include "pmr171_sat_glue.h"
 #include "serupd.h"
@@ -1164,6 +1165,17 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         if (e) send_error((uint8_t)e, m->type, seq);
         else oproto_link_send(l, &a.msg, seq);
         if (!e && m->type != OP_KEY_LIST) Pmr171Crypt_KeysChanged();   /* the held keys again */
+        break;
+    }
+    case OP_DMRBOOT_BEGIN:                  /* the DMR boot block (firmware/dmrboot): the link takes BEGIN, CHUNK */
+    case OP_DMRBOOT_CHUNK:                  /* and END in control only; each is answered with DMRBOOT_STATE */
+    case OP_DMRBOOT_END:
+    case OP_DMRBOOT_STATE: {
+        static uint8_t st[PMR171_DMRBOOT_STATE_LEN];
+        struct oproto_msg a = { .type = OP_DMRBOOT_STATE };
+        a.u.dmrboot.len = Pmr171DmrBoot_Answer((uint8_t)m->type, m->u.dmrboot.data, m->u.dmrboot.len, ts.txrx_mode == TRX_MODE_TX, st);
+        a.u.dmrboot.data = st;
+        oproto_link_send(l, &a, seq);
         break;
     }
     case OP_SAT_LIST:                       /* the satellite sets, RAM only; the link takes SET and CLEAR in control only */

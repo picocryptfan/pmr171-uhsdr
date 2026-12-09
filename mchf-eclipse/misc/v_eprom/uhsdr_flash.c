@@ -1021,6 +1021,77 @@ static uint16_t pmr171_key_to_page(uint8_t page, uint8_t slot, const uint8_t* re
     return retval;
 }
 
+/* Blob records (firmware/dmrboot: the DMR module's boot block, one 2048-byte record per
+ * id). A record is PMR171_BLOB_PARTS adjacent flash words, each as a key part: word 0 =
+ * PMR171_BLOB_TAG | id << 8 | part, word 1 the same check, words 2-7 24 bytes (the last
+ * part's tail 0). The tag's high half 0x424C is never a variable's address, so pmr171_find
+ * and the key scan skip these words. The newest whole record of an id wins; a torn one
+ * fails a part's check and an older whole one, if any, is read. */
+#define PMR171_BLOB_TAG   0x424C0000u   /* "BL" */
+#define PMR171_BLOB_IDS   4u
+#define PMR171_BLOB_LEN   2048u
+#define PMR171_BLOB_PARTS ((PMR171_BLOB_LEN + 23u) / 24u)   /* 86 */
+
+static bool pmr171_blob_word(const uint32_t* w, uint8_t id, uint32_t part)
+{
+    return w[0] == (PMR171_BLOB_TAG | ((uint32_t)id << 8) | part) && w[1] == pmr171_key_check(w);
+}
+
+/* the first slot of the newest whole record of id in a page; 0 none (slots start at 2) */
+static uint32_t pmr171_blob_find(uint8_t page, uint8_t id)
+{
+    uint32_t w[PMR171_FW_WORDS];
+    for (uint32_t s = pmr171_next_free_slot(page); s > PMR171_SLOT_FIRST; s--)
+    {
+        const uint32_t first = s - 1;
+        if (first + PMR171_BLOB_PARTS > PMR171_SLOTS || !pmr171_fw_read(pmr171_slot_addr(page, first), w, PMR171_FW_WORDS)
+            || !pmr171_blob_word(w, id, 0))
+        {
+            continue;
+        }
+        bool whole = true;
+        for (uint32_t part = 1; whole && part < PMR171_BLOB_PARTS; part++)
+        {
+            whole = pmr171_fw_read(pmr171_slot_addr(page, first + part), w, PMR171_FW_WORDS) && pmr171_blob_word(w, id, part);
+        }
+        if (whole)
+        {
+            return first;
+        }
+    }
+    return 0;
+}
+
+/* writes a record at the page's next free slots; PAGE_FULL when they don't fit. src: the
+ * bytes (from == 0), or the first slot of the same id's record in page from_page (a copy) */
+static uint16_t pmr171_blob_to_page(uint8_t page, uint8_t id, const uint8_t* src, uint8_t from_page, uint32_t from)
+{
+    const uint32_t s = pmr171_next_free_slot(page);
+    uint32_t w[PMR171_FW_WORDS];
+    uint16_t retval = s + PMR171_BLOB_PARTS <= PMR171_SLOTS ? HAL_OK : PAGE_FULL;
+    for (uint32_t part = 0; retval == HAL_OK && part < PMR171_BLOB_PARTS; part++)
+    {
+        if (from != 0)
+        {
+            if (!pmr171_fw_read(pmr171_slot_addr(from_page, from + part), w, PMR171_FW_WORDS) || !pmr171_blob_word(w, id, part))
+            {
+                retval = HAL_ERROR;
+                break;
+            }
+        }
+        else
+        {
+            const uint32_t at = part * 24u, n = PMR171_BLOB_LEN - at < 24u ? PMR171_BLOB_LEN - at : 24u;
+            memset(&w[2], 0, 24);
+            memcpy(&w[2], src + at, n);
+            w[0] = PMR171_BLOB_TAG | ((uint32_t)id << 8) | part;
+            w[1] = pmr171_key_check(w);
+        }
+        retval = Flash_Program(pmr171_slot_addr(page, s + part), w);
+    }
+    return retval;
+}
+
 /* copies each variable the new page lacks, erases the old page, marks the new one valid */
 static uint16_t pmr171_finish_transfer(uint8_t fromPage, uint8_t toPage)
 {
@@ -1042,6 +1113,14 @@ static uint16_t pmr171_finish_transfer(uint8_t fromPage, uint8_t toPage)
             retval = pmr171_key_to_page(toPage, k, rec);
         }
         pmr171_wipe(rec, sizeof rec);
+    }
+    for (uint8_t id = 0; retval == HAL_OK && id < PMR171_BLOB_IDS; id++)
+    {
+        const uint32_t from = pmr171_blob_find(fromPage, id);   /* a record the new page lacks, word for word */
+        if (from != 0 && pmr171_blob_find(toPage, id) == 0)
+        {
+            retval = pmr171_blob_to_page(toPage, id, NULL, fromPage, from);
+        }
     }
     if (retval == HAL_OK)
     {
@@ -1242,6 +1321,68 @@ int Pmr171Flash_KeyPut(uint8_t slot, const uint8_t rec[48])
             if (retval == HAL_OK)
             {
                 retval = pmr171_key_to_page(other, slot, rec);
+            }
+            if (retval == HAL_OK)
+            {
+                retval = pmr171_finish_transfer((uint8_t)page, other);
+            }
+        }
+    }
+    HAL_FLASH_Lock();
+    return retval == HAL_OK ? 0 : -1;
+}
+
+int Pmr171Flash_BlobGet(uint8_t id, uint8_t rec[2048])
+{
+    const uint16_t page = pmr171_valid_page();
+    uint32_t w[PMR171_FW_WORDS];
+    memset(rec, 0, PMR171_BLOB_LEN);
+    if (id >= PMR171_BLOB_IDS || page == NO_VALID_PAGE)
+    {
+        return -1;
+    }
+    const uint32_t first = pmr171_blob_find((uint8_t)page, id);
+    if (first == 0)
+    {
+        return 0;
+    }
+    for (uint32_t part = 0; part < PMR171_BLOB_PARTS; part++)
+    {
+        const uint32_t at = part * 24u, n = PMR171_BLOB_LEN - at < 24u ? PMR171_BLOB_LEN - at : 24u;
+        if (!pmr171_fw_read(pmr171_slot_addr((uint8_t)page, first + part), w, PMR171_FW_WORDS) || !pmr171_blob_word(w, id, part))
+        {
+            memset(rec, 0, PMR171_BLOB_LEN);
+            return 0;
+        }
+        memcpy(rec + at, &w[2], n);
+    }
+    return 1;
+}
+
+int Pmr171Flash_BlobPut(uint8_t id, const uint8_t rec[2048])
+{
+    const uint16_t page = pmr171_valid_page();
+    uint16_t retval = NO_VALID_PAGE;
+    if (id >= PMR171_BLOB_IDS || rec == NULL)
+    {
+        return -1;
+    }
+    pmr171_flash_unlock();
+    if (page != NO_VALID_PAGE)
+    {
+        retval = pmr171_blob_to_page((uint8_t)page, id, rec, 0, 0);
+        if (retval == PAGE_FULL)
+        {
+            /* as Pmr171Flash_KeyPut: the record first into the new page, then the rest */
+            uint8_t other = page == PAGE0 ? PAGE1 : PAGE0;
+            retval = Flash_Check_And_EraseIfNeeded(other);
+            if (retval == HAL_OK)
+            {
+                retval = Flash_Program(pmr171_page_base(other), pmr171_mark_receive);
+            }
+            if (retval == HAL_OK)
+            {
+                retval = pmr171_blob_to_page(other, id, rec, 0, 0);
             }
             if (retval == HAL_OK)
             {
