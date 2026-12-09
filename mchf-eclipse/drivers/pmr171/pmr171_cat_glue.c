@@ -8,6 +8,7 @@
 #include "pmr171_cat_glue.h"
 #include "pmr171_cwtext_glue.h"
 #include "pmr171_fm_glue.h"
+#include "pmr171_compass_glue.h"
 #ifdef PMR171_BOARD
 #include "pmr171_lights_glue.h"
 #endif
@@ -877,6 +878,7 @@ void CatDriver_HandleProtocol(void)
 #endif
 #ifdef PMR171_BOARD
     Pmr171Fm_Poll();       /* broadcast FM: the chip's start-up, STC and status polls */
+    Pmr171Compass_Poll();  /* the compass module: the start-up probe, then its set-up */
     Pmr171Lights_Poll();   /* the fan rule; PG12 set up on the first pass */
     Pmr171Nor_Poll();      /* the SPI NOR, read only: the probe, then a chunk nor-read asked for */
     Pmr171Oproto_PassStart();   /* review-pf2b: the protocol's per-pass caps, once a pass (ServiceMid polls it too) */

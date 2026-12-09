@@ -1471,7 +1471,10 @@ static void gps_body(void)
     if (hd != UA_HD_NONE)
         for (int k = 6; k <= GP_R - 28; k += 2)
             gps_dot(dd, k, 3, amb);
-    const char *cap = hd == UA_HD_COURSE ? "GPS course" : hd == UA_HD_COMPASS ? "Compass" : "No compass";
+    char cap[32];
+    ua_gps_caption(&gps_in, hd, cap, sizeof cap);
+    if ((int)Pmr171Font_Width(cap, F11) > 2 * GP_R + 8 && gps_in.attitude)   /* too wide: the tilt alone */
+        snprintf(cap, sizeof cap, "P%+d R%+d", (gps_in.pitch_dd + (gps_in.pitch_dd < 0 ? -5 : 5)) / 10, (gps_in.roll_dd + (gps_in.roll_dd < 0 ? -5 : 5)) / 10);
     text(GP_CX - (int)Pmr171Font_Width(cap, F11) / 2, mid(GP_CY + GP_R + 4, 18, F11), cap, hd == UA_HD_NONE ? dim : fg, bg, F11, 0);
     /* the locator, 6 characters, under the rose */
     char gr[7] = "------";

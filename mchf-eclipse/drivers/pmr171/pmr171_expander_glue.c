@@ -240,6 +240,22 @@ int Pmr171Fm_Read(uint8_t addr7, const uint8_t *wr, size_t wlen, uint8_t *rd, si
     return softi2c_write_read(&pmr171_i2c, PMR171_FM_ADDR7, wr, wlen, rd, rlen) == SOFTI2C_OK ? 0 : -1;
 }
 
+static int cmp_addr(uint8_t a) { return a == 0x68u || a == 0x0Cu || a == 0x19u || a == 0x1Eu; }
+
+int Pmr171Cmp_Write(uint8_t addr7, const uint8_t *data, size_t len)
+{
+    if (!cmp_addr(addr7)) return -1;
+    if (i2c_hold_held(&pmr171_i2c_hold)) return -2;
+    return softi2c_write(&pmr171_i2c, addr7, data, len) == SOFTI2C_OK ? 0 : -1;
+}
+
+int Pmr171Cmp_Read(uint8_t addr7, uint8_t reg, uint8_t *rd, size_t rlen)
+{
+    if (!cmp_addr(addr7)) return -1;
+    if (i2c_hold_held(&pmr171_i2c_hold)) return -2;
+    return softi2c_write_read(&pmr171_i2c, addr7, &reg, 1, rd, rlen) == SOFTI2C_OK ? 0 : -1;
+}
+
 void Pmr171Expander_SpeakerAmp(void)
 {
     static uint8_t on;

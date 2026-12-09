@@ -9,6 +9,7 @@
 #include "gps.h"
 #include "uiapps.h"   /* ua_gps_t, after gps.h: both portable */
 #include "pmr171_gps_glue.h"
+#include "pmr171_compass_glue.h"
 #include "pmr171_crypt_glue.h"
 
 #ifndef USART_CR1_RXNEIE
@@ -323,6 +324,7 @@ void Pmr171Gps_Screen(struct ua_gps *g)
 {
     struct gps_fix f;
     memset(g, 0, sizeof *g);
+    Pmr171Compass_Fill(g);   /* the compass module's heading and tilt, when it answers */
     g->line_age_ms = running && have_line ? HAL_GetTick() - line_ms : UINT32_MAX;
     if (Pmr171Gps_Now(&f, g->grid) != 8)
         g->grid[0] = 0;
