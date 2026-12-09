@@ -94,6 +94,13 @@ void Pmr171Bk_RxChange(uint32_t hz)
     Pmr171Bk_Count();
 }
 
+int Pmr171Bk_WriteKeyed(uint8_t reg, uint16_t value, int keyed)
+{
+    bk_missed = 0;
+    const bk4819_status_t r = bk4819_write_keyed(&pmr171_bk, reg, value, keyed);
+    return r != BK4819_OK || bk_missed;
+}
+
 void Pmr171Bk_Init(void)
 {
     pmr171_rx_after_lo = Pmr171Bk_RxChange;

@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * The stock's TX frequency set (key-up step 8) and its undo, from firmware/txcarrier,
+ * sent to the Si5351, the BK4819 and the expanders (docs/reports/tx-carrier.md).
+ * RadioManagement_SwitchTxRx calls these after every TX check has passed. */
+#ifndef PMR171_TXCARRIER_GLUE_H
+#define PMR171_TXCARRIER_GLUE_H
+#include <stdint.h>
+
+/* Non-zero while a value step 8 needs at hz in the current mode is not known (the
+ * txc_refuse_t, or 0x100 with the board variant not read): the key-up is refused. */
+unsigned Pmr171TxCarrier_Refused(uint32_t hz);
+/* Step 8 after the switch keyed an HF path (none otherwise): 0 done or not needed,
+ * 1 refused or a write failed (the caller unkeys). */
+int      Pmr171TxCarrier_Key(uint32_t hz);
+/* The undo, only after a key-up: part 0 before the receive tune (the Si5351's receive
+ * state), part 1 after it (the BK4819 receive-on, the exp 7 code). */
+void     Pmr171TxCarrier_Unkey(int part);
+int      Pmr171TxCarrier_Faulted(void);          /* an unkey BK4819 write failed: no key-up until a restart */
+int      Pmr171TxCarrier_Move(uint32_t hz);      /* keyed TX move: the frequency set again; 1 failed */
+int      Pmr171TxCarrier_MoveRefused(uint32_t hz); /* keyed: step 8 can't be set at hz */
+void     Pmr171TxCarrier_Abort(void (*rx_tune)(void)); /* step 8 failed: undone, the receive tune, the switch */
+extern volatile uint16_t pmr171_txc_fails;  /* writes that failed at key-up or unkey */
+extern volatile uint16_t pmr171_txc_unkey_fails; /* unkey BK4819 writes that never went out (the latch) */
+#endif

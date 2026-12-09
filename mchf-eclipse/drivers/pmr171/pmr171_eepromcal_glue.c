@@ -37,6 +37,19 @@ __attribute__((used)) volatile txsw_cal_check_t pmr171_txcal_check;
 __attribute__((used)) volatile txsw_cal_check_t pmr171_txcal_check40;
 /* hf-power: the stock's HF power row and table B (eepromcal_hfp_t), loaded with the drive's inputs */
 static eepromcal_hfp_t pmr171_hfp;
+/* tx-carrier-2: the BK4819's calibration c (stock id 546, 0.1 ppm), loaded with the TX inputs */
+static int32_t pmr171_bk_cal;
+static uint8_t pmr171_bk_cal_ok;
+
+int Pmr171EepromCal_BkCal(int32_t *c)
+{
+    if (!pmr171_bk_cal_ok)
+    {
+        return -1;              /* not loaded, never written or out of range: the key-up is refused */
+    }
+    *c = pmr171_bk_cal;
+    return 0;
+}
 static uint8_t pmr171_hfp_blk[EEPROMCAL_BLOCK_LEN];
 
 int Pmr171EepromCal_PowerSteps(void)
@@ -117,6 +130,7 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
     memset(pmr171_hfp_blk, 0xFF, sizeof pmr171_hfp_blk);
     const size_t got_b = Pmr171I2c_EepromReadAt(EEPROMCAL_BLOCK_ADDR, pmr171_hfp_blk, sizeof pmr171_hfp_blk);
     (void)eepromcal_extract_hfp(pmr171_eepromcal_img, got, pmr171_hfp_blk, got_b, model, variant, &pmr171_hfp);
+    pmr171_bk_cal_ok = eepromcal_bk_cal(pmr171_eepromcal_img, got, &pmr171_bk_cal) == EEPROMCAL_OK; /* tx-carrier-2 */
     memset(pmr171_hfp_blk, 0, sizeof pmr171_hfp_blk);
     if (st == EEPROMCAL_OK && t.ok)
     {

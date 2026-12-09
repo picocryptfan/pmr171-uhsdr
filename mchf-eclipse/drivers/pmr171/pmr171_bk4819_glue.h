@@ -29,4 +29,8 @@ void Pmr171Bk_RxChange(uint32_t hz);
 /* One 24-bit write, select low around it. Nothing on a busy bus. */
 void Pmr171Bk_Send(void *ctx, const uint8_t frame[3]);
 
+/* One write through bk4819_write_keyed: a transmit value goes out only with keyed set (the
+ * TX switch keyed an HF path) and only the stock's. 0 sent, 1 refused or not sent. */
+int Pmr171Bk_WriteKeyed(uint8_t reg, uint16_t value, int keyed);
+
 #endif

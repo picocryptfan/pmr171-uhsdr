@@ -14,6 +14,7 @@
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txswitch_glue.h"
 #include "pmr171_eepromcal_glue.h"
+#include "pmr171_txcarrier_glue.h"
 #ifdef PMR171_CAT
 #include "cat_driver.h"
 #include "pmr171_cat_glue.h"
@@ -48,7 +49,8 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
     const txsw_refuse_t r = txsw_refused(row(), hz);
     if (r == TXSW_MAY_KEY && txsw_step_refused(row(), hz, power()) == 0u
             && txsw_cal_refused(row(), hz, Pmr171EepromCal_BandIndex(hz), &pmr171_txcal) == 0u
-            && Pmr171EepromCal_HfFactor(hz, 0u, NULL) >= 0 && hdac.Instance != NULL)  /* hf-power: its inputs known */
+            && Pmr171EepromCal_HfFactor(hz, 0u, NULL) >= 0 && hdac.Instance != NULL  /* hf-power: its inputs known */
+            && Pmr171TxCarrier_Refused(hz) == 0u)          /* tx-carrier: step 8's values known */
     {
         return 0;
     }
@@ -84,6 +86,11 @@ int Pmr171TxSwitch_MoveRefused(uint32_t hz)
     /* the stock's band index too: the DAC values were for the key-up's (tx-review-3 finding 2) */
     return latch.keyed && txsw_move_refused(row(), latch.key_hz, Pmr171EepromCal_BandIndex(latch.key_hz),
                                             hz, Pmr171EepromCal_BandIndex(hz)) != 0u; /* nothing switched: nothing to undo */
+}
+
+int Pmr171TxSwitch_HfKeyed(uint32_t hz)
+{
+    return latch.keyed && txsw_refused(row(), hz) == TXSW_MAY_KEY && txsw_band(row(), hz) == TXSW_HF;
 }
 
 unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops)

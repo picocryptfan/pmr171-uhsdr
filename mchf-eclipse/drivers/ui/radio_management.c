@@ -63,6 +63,7 @@
 #include "pmr171_crypt_clear.h"
 #endif
 #include "pmr171_txrefuse_glue.h"
+#include "pmr171_txcarrier_glue.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
 #include "pttpin.h"
@@ -813,6 +814,14 @@ int32_t RadioManagement_GetCWDialOffset()
 /**
  * @brief returns true if the mode parameters tell us we will TX at zero if as opposed to offset frequency
  */
+#ifdef PMR171_BOARD
+/* the receive tune inside step 8's undo (Pmr171TxCarrier_Abort) */
+static void RadioManagement_Pmr171RxTune(void)
+{
+    RadioManagement_ChangeFrequency(false, df.tune_new, TRX_MODE_RX);
+}
+#endif
+
 bool RadioManagement_IsTxAtZeroIF(uint8_t dmod_mode, uint8_t digital_mode)
 {
     return  (
@@ -920,7 +929,8 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
         const txp_result_t txp = Pmr171TxPolicy_Check(dial_freq, ts.dmod_mode);
         // tx-fix: a move off the key-up's TX switch band (PB1 or PA9 and its drive values), or
         // where the path or a value is not known, unkeys fully first; the stock's own is not known.
-        const bool off_band = txp == TXP_OK && Pmr171TxSwitch_MoveRefused(dial_freq);
+        // tx-carrier-2: also where step 8's frequency set can't be redone (Pmr171TxCarrier_Move)
+        const bool off_band = txp == TXP_OK && (Pmr171TxSwitch_MoveRefused(dial_freq) || Pmr171TxCarrier_MoveRefused(dial_freq));
         if (txp != TXP_OK || off_band)
         {
             ts.ptt_req = false;
@@ -1046,6 +1056,12 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
                 {
                     pmr171_rx_after_lo(tune_freq_real); // expander 4 receive bits, then the BK4819 receive-on
                 }
+            }
+            else if (txrx_mode == TRX_MODE_TX && Pmr171TxCarrier_Move(dial_freq) != 0)
+            {
+                // tx-review-4 finding 5: a keyed move re-runs step 8's frequency set; a write failed: TX ends
+                ts.ptt_req = false;
+                ts.tx_stop_req = true;
             }
 #endif
             AudioManagement_CalcIqPhaseGainAdjust(tune_freq_real);
@@ -1383,6 +1399,15 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             tx_ok = false;
             why = txpr != TXPR_OK ? txr_from_txpr((txpr_reason_t)txpr) : txr_from_txp(txp);
         }
+        else if (Pmr171TxCarrier_Faulted()) // tx-review-4 finding 2: an unkey's BK4819 write never went out: no key-up until a restart
+        {
+            tx_ok = false;
+            ts.ptt_req = false;
+#ifdef PMR171_CAT
+            CatDriver_DropPtt();
+#endif
+            why = TXR_UNKEY_FAILED;
+        }
         else if ((txpr = Pmr171TxSwitch_KeyUpRefused(tune_new)) != 0) // no TX path known here, or a value this band needs: nothing switches
         {
             tx_ok = false;
@@ -1483,7 +1508,32 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         }
 
         df.tune_new = tune_new;
+#ifdef PMR171_BOARD
+        if (txrx_mode_final == TRX_MODE_RX)
+        {
+            Pmr171TxCarrier_Unkey(0); // tx-carrier: the stock's receive frequency set, the Si5351 first
+        }
+#endif
         RadioManagement_ChangeFrequency(false,df.tune_new, txrx_mode_final);
+#ifdef PMR171_BOARD
+        if (txrx_mode_final == TRX_MODE_RX)
+        {
+            Pmr171TxCarrier_Unkey(1); // then the BK4819 receive-on and the exp 7 code
+        }
+        else if (Pmr171TxCarrier_Key(tune_new) != 0)
+        {
+            // step 8 (the TX frequency set) refused or a write failed: undone, then the
+            // switch's unkey and the rest as the switch to receive, the reason shown
+            // tx-review-4 finding 6: in the stock's unkey order, the BK4819's receive-on before PB1 low
+            ts.ptt_req = false;
+#ifdef PMR171_CAT
+            CatDriver_DropPtt();
+#endif
+            Pmr171TxRefuse_Note(TXR_SWITCH_FAILED);
+            txrx_mode_final = TRX_MODE_RX;
+            Pmr171TxCarrier_Abort(RadioManagement_Pmr171RxTune);
+        }
+#endif
         // ts.audio_dac_muting_flag = true; // let the audio being muted initially as long as we need it
 
         // there might have been a band change between the modes, make sure to have the power settings fitting the mode

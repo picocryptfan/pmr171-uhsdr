@@ -70,4 +70,6 @@ extern eepromcal_bands_t pmr171_cal_bands; /* kept with its descriptors in ui_co
 uint8_t Pmr171EepromCal_Plan(void);
 /* The stock's band index for freq_hz on this board (unset model: the PMR-171). */
 uint8_t Pmr171EepromCal_BandIndex(uint32_t freq_hz);
+int Pmr171EepromCal_BkCal(int32_t *c);  /* 0: the BK4819 calibration (id 546, 0.1 ppm) loaded, in range */
+
 #endif
