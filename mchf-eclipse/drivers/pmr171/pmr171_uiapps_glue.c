@@ -1839,6 +1839,8 @@ static void draw_swr(void)
         snprintf(t, sizeof t, w->cfg.live ? "live, %s, sweep %lu" : "sweeping, %s", band_name(), (unsigned long)w->sweeps + 1u);
     else if (w->stop == SWS_STOP_DONE)
         snprintf(t, sizeof t, "last sweep, %s", band_name());
+    else if (w->stop == SWS_STOP_NO_READING)
+        snprintf(t, sizeof t, "no reading, %s", band_name());
     else
         snprintf(t, sizeof t, "%s, %s", sws_stop_text(w->stop), band_name());
     strip("VSWR", t, NULL);
@@ -1859,6 +1861,8 @@ static void draw_swr(void)
     text(72, 43, t, col(c->fg), bg, F11, 0);
     swr_at_end = 72 + Pmr171Font_Width(t, F11);
     swr_graph();
+    if (w && !sws_running(w) && w->stop == SWS_STOP_NO_READING)   /* never a blank plot */
+        text(160, 128, sws_stop_text(w->stop), col(c->amb), bg, F11, 1);
     swr_bottom();
 }
 
