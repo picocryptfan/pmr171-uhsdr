@@ -41,11 +41,13 @@ static uint8_t pmr171_hfp_blk[EEPROMCAL_BLOCK_LEN];
 
 int Pmr171EepromCal_HfFactor(uint32_t hz, uint32_t mw, float *pf)
 {
-    if (!rfp_board_known(&pmr171_board) || pmr171_board.model != EEPROMCAL_MODEL_PMR171)
-        return 0;
-    const txsw_row_t *r = txsw_row(pmr171_board.model, TXSW_ANY_VARIANT);
-    if (r == NULL || txsw_band(r, hz) != TXSW_HF)
-        return 0;
+    /* hf-fix: a board not known on the PMR-171's TX row (the TX switch's row()) is refused, -1 */
+    const int known = rfp_board_known(&pmr171_board);
+    const txsw_row_t *r = txsw_row(known ? pmr171_board.model : pmr171_rfpath_model, TXSW_ANY_VARIANT);
+    const int path = eepromcal_hfp_path(known, pmr171_board.model, pmr171_rfpath_model,
+                                        r != NULL && txsw_band(r, hz) == TXSW_HF);
+    if (path <= 0)
+        return path;
     float f = 0;
     if (!pmr171_txcal.ok || !eepromcal_hfp_factor(pmr171_board.model, pmr171_board.a, &pmr171_hfp,
                                                   Pmr171EepromCal_BandIndex(hz), pmr171_txcal.range,
