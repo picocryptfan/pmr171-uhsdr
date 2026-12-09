@@ -920,13 +920,9 @@ static __IO bool  radioManagement_SwitchTxRx_running; // defined below, with Rad
 #endif
 
 #ifdef PMR171_BOARD
-/* tx-review-5 finding 3: the full unkey at once, as an off-band move's below */
-static void RadioManagement_Pmr171UnkeyNow(void)
+/* An off-band move's TX end: tune off, or the switch to RX, or the stop asked */
+static void RadioManagement_Pmr171EndTx(void)
 {
-    ts.ptt_req = false;
-#ifdef PMR171_CAT
-    CatDriver_DropPtt();
-#endif
     if (ts.tune)
     {
         ts.tune = RadioManagement_Tune(false);
@@ -939,6 +935,16 @@ static void RadioManagement_Pmr171UnkeyNow(void)
     {
         ts.tx_stop_req = true;
     }
+}
+
+/* tx-review-5 finding 3: the full unkey at once, as an off-band move's below */
+static void RadioManagement_Pmr171UnkeyNow(void)
+{
+    ts.ptt_req = false;
+#ifdef PMR171_CAT
+    CatDriver_DropPtt();
+#endif
+    RadioManagement_Pmr171EndTx();
 }
 #endif
 
@@ -973,18 +979,7 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
             {
                 df.tune_new = df.tune_old; // the dial shows where TX was (protocol.md 6.7); RX comes back there
             }
-            if (ts.tune)
-            {
-                ts.tune = RadioManagement_Tune(false);
-            }
-            else if (RadioManagement_SwitchTxRx_Possible())
-            {
-                RadioManagement_SwitchTxRx(TRX_MODE_RX, false); // its own ChangeFrequency is in RX
-            }
-            else
-            {
-                ts.tx_stop_req = true;
-            }
+            RadioManagement_Pmr171EndTx(); // its own ChangeFrequency is in RX
             if (off_band && ts.txrx_mode == TRX_MODE_RX && !is_splitmode())
             {
                 df.tune_new = dial_freq; // unkeyed at the old frequency: the main loop moves there in RX
