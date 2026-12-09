@@ -12,6 +12,7 @@
 #include "pmr171_tuner_glue.h"
 #include "pmr171_eepromcal_glue.h"
 #include "meters.h"
+#include "eepromcal.h"
 
 static meters_t meters;
 static bool meters_ready;
@@ -68,8 +69,9 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     const uint32_t tx_hz = RadioManagement_GetTXDialFrequency();
     uint8_t band = Pmr171EepromCal_BandIndex(tx_hz);
     /* tx-vu-2: UHSDR's coupling table ends at 60 MHz (radio_management.c, mchf_rf_coupling); above it no
-     * band's factor is left over from the last band tuned: x1 (a key-up there is refused, 59) */
-    const uint8_t coupling = tx_hz < 60000000u ? swrm.coupling_calc[ts.coupling_band] : SWR_COUPLING_DEFAULT;
+     * band's factor is left over from the last band tuned: x1 (a key-up there is refused, 59).
+     * tx-vu-3: the band from the TX dial, as refusal 59 checks it, not ts.coupling_band (the LO's) */
+    const uint8_t coupling = eepromcal_cpl_factor(tx_hz, swrm.coupling_calc, SWR_COUPLING_DEFAULT);
     if (!meters_feed_pwr(m, fwd, rev, swrm.sensor_null, coupling,
                          eepromcal_fwd_trim(&pmr171_cal_bands, band)))
         return false;

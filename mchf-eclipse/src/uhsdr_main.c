@@ -424,6 +424,9 @@ int mchfMain(void)
     Main_DetectSpecialBootloader();
 
     UiDriver_Init();
+#if defined(PMR171_BOARD) && !defined(PMR171_RX_ONLY)
+    Pmr171EepromCal_UseCoupling(); // tx-vu-3: the store's coupling factors win over UHSDR's saved ones loaded just above
+#endif
 
 
 #ifdef STM32F4

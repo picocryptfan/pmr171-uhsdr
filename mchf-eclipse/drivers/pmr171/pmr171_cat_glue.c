@@ -259,12 +259,16 @@ static void glue_set_ptt(bool tx)
 
 static void glue_select_vfo(bool want_b)
 {
+    if (ts.txrx_mode == TRX_MODE_TX)
+        return;   /* tx-vu-3: no VFO swap in TX (the dispatcher drops it too); UiAction_ToggleVfoAB refuses it as well */
     if (want_b != is_vfo_b())
         UiAction_ToggleVfoAB();
 }
 
 static void glue_set_split(bool on)
 {
+    if (ts.txrx_mode == TRX_MODE_TX)
+        return;   /* tx-vu-3: no split change in TX: it would move the TX frequency with no TX check */
     if (on != is_splitmode())
         UiDriver_SetSplitMode(on);
 }
