@@ -490,7 +490,7 @@ build-fw/settings/settings.o: $(PMR171_FW)/settings/settings.c
 # room: the app screens' text and tables to flash sectors 8-9, the same way: these files draw and edit screens
 # from the main loop only (layout check 5), so each is built without LTO and every .rodata* section renamed
 # into .bank2_ro (unused ones are still dropped by --gc-sections).
-ROOM_B2 := uiapps/uiapps keyscreen/keyscreen chanui/chanui chansets/chansets fmapp/fmapp musicapp/musicapp aprsapp/aprsapp
+ROOM_B2 := uiapps/uiapps keyscreen/keyscreen chanui/chanui chansets/chansets fmapp/fmapp musicapp/musicapp aprsapp/aprsapp uikeys/uikeys btmod/btmod
 $(patsubst %,build-fw/%.o,$(ROOM_B2)): build-fw/%.o: $(PMR171_FW)/%.c
 	$(ECHO) "  [CC] $@ (no LTO, read-only data to .bank2_ro)"
 	@mkdir -p $(dir $@)
