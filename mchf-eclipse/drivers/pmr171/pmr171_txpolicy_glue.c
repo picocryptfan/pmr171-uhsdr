@@ -79,6 +79,12 @@ txp_result_t Pmr171TxPolicy_Check(uint32_t dial_freq, uint8_t dmod_mode)
     return Pmr171TxPolicy_CheckTx(dial_freq, dmod_mode, NULL);
 }
 
+/* tx-vu: RadioManagement_ValidateFrequencyForTX on the PMR-171: our check alone, never UHSDR's PA range */
+int Pmr171TxPolicy_FreqOk(uint32_t dial_freq, uint8_t dmod_mode)
+{
+    return Pmr171TxPolicy_Check(dial_freq, dmod_mode) == TXP_OK;
+}
+
 txp_result_t Pmr171TxPolicy_KeyUp(uint32_t dial_freq, uint8_t dmod_mode)
 {
     uint8_t pa = TXP_PA_NONE;

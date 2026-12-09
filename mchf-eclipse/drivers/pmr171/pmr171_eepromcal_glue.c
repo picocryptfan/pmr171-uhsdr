@@ -6,6 +6,7 @@
 #include "config_storage.h"
 #include "ui_configuration.h"
 #include "eepromcal.h"
+#include "radio_management.h"
 #include "rfp_board.h"
 #include "pmr171_expander_glue.h"
 #include "pmr171_eepromcal_glue.h"
@@ -129,8 +130,14 @@ static void check_fill(uint8_t st)
 }
 _Static_assert(EEPROMCAL_TX_SLOTS == TXSW_CAL_SLOTS && EEPROMCAL_BIAS_SLOTS == TXSW_LEVEL_SLOTS
                && EEPROMCAL_BIAS_MAX == TXSW_LEVEL_MAX, "the drive's inputs: the import's slots");
+/* tx-vu-2: bit k, the store gave coupling band k's factor (COUPLING_2200M + k) at start-up */
+static uint8_t pmr171_cpl_held;
+_Static_assert(COUPLING_2200M == 0 && COUPLING_160M == 2 && COUPLING_6M == EEPROMCAL_CPL_BANDS - 1,
+               "eepromcal_cpl_ids follows UHSDR's coupling band order");
+
 void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
 {
+    pmr171_cpl_held = 0;   /* tx-vu-2: nothing held until this load gives it */
     /* the stock loads them from this chip at every start-up: so do we, read only; the TX level
      * from the same read (ids 547-562).  Anything not loaded leaves ok 0. */
     const uint8_t model = pmr171_board.model, variant = pmr171_board.a;
@@ -163,6 +170,15 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
         check_fill((uint8_t)st);
         return;
     }
+    for (uint8_t k = 0; k < EEPROMCAL_CPL_BANDS; k++)
+    {
+        uint8_t raw;
+        if (eepromcal_cpl_held(v, k, &raw))
+        {
+            pmr171_cpl_held |= (uint8_t)(1u << k);
+            swrm.coupling_calc[k] = raw;   /* tx-vu-2: the unit's own factor, read at every start-up */
+        }
+    }
     pmr171_txcal.range = t.range;
     pmr171_txcal.hf_power = t.hf_power;
     for (unsigned k = 0; k < TXSW_CAL_SLOTS; k++)
@@ -177,6 +193,12 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
     pmr171_txcal.vu_power = t.vu_power;
     pmr171_txcal.ok = 1u;
     check_fill((uint8_t)st);
+}
+
+int Pmr171EepromCal_CouplingHeld(uint32_t freq_hz)
+{
+    const uint8_t k = eepromcal_cpl_band(freq_hz);
+    return k < EEPROMCAL_CPL_BANDS && (pmr171_cpl_held & (1u << k)) != 0;
 }
 
 uint8_t Pmr171EepromCal_Plan(void)

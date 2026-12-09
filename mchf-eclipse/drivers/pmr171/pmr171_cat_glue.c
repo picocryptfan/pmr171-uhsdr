@@ -224,12 +224,15 @@ static void glue_set_mode(uint8_t a_mode, uint8_t b_mode)
     uint8_t dmod;
     bool cw_lsb = ts.cw_lsb;
 
+    if (ts.txrx_mode == TRX_MODE_TX)
+        return;   /* tx-vu-2: no mode change in TX, as the link's SET and the Mode key (the dispatcher drops it too) */
     if (mode_from_cat(on_b ? a_mode : b_mode, &dmod, &cw_lsb))
         other_vfo()->decod_mode = dmod;
 
     cw_lsb = ts.cw_lsb;
     if (mode_from_cat(on_b ? b_mode : a_mode, &dmod, &cw_lsb)
-        && RadioManagement_IsApplicableDemodMode(dmod)
+        && cat_mode_applies(on_b ? b_mode : a_mode, RadioManagement_IsApplicableDemodMode(dmod), // tx-vu: USB/LSB not held to the auto-select
+                            ts.iq_freq_mode != FREQ_IQ_CONV_MODE_OFF) // tx-vu-2: NFM not held to "FM on Mode"; FM needs the I/Q shift
         && (dmod != ts.dmod_mode || cw_lsb != ts.cw_lsb)) {
         sandbox_note();
         ts.cw_lsb = cw_lsb;

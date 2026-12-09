@@ -56,6 +56,11 @@ static const txsw_power_t *power(void)
     return NULL;
 }
 
+int Pmr171TxSwitch_VuRefused(uint32_t hz)
+{
+    return txsw_vu_unknown(row(), hz) != 0u;
+}
+
 int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
 {
     txsw_latch_check(&latch, hz);
