@@ -6,6 +6,7 @@
 #include "pmr171_expander_glue.h"
 #include "pmr171_bk4819_glue.h"
 #include "pmr171_txswitch_glue.h"
+#include "pmr171_eepromcal_glue.h"
 #include "pmr171_txcarrier_glue.h"
 #include "rfpath.h"
 #include "txswitch.h"
@@ -21,8 +22,7 @@ static uint32_t txc_key_hz;
 static txc_seq_t txc_seq;
 
 /* Our settings as the stock's inputs. Defaults where ours has no counterpart: the TX IF
- * at the stock's reset value; the BK4819 calibration
- * (store +0x5dc) as 0, uncalibrated; FM from 17 MHz's PA and bandwidth words not known. */
+ * at the stock's reset value; FM from 17 MHz's PA and bandwidth words not known. */
 static int txc_fill(txc_in_t *in, uint32_t hz)
 {
     rfp_variant_t v;
@@ -50,7 +50,8 @@ static int txc_fill(txc_in_t *in, uint32_t hz)
         return 0;
     }
     in->code_swap = v.a == 2 || v.a == 3;
-    return 1;
+    /* tx-review-4 finding 4: the BK4819's calibration c, ts+0x5dc = stock id 546 */
+    return Pmr171EepromCal_BkCal(&in->bk_cal) == 0;
 }
 
 unsigned Pmr171TxCarrier_Refused(uint32_t hz)
