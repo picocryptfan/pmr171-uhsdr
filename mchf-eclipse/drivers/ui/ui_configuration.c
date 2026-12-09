@@ -1258,12 +1258,21 @@ uint32_t UiConfiguration_SettingsHash(void)
  * @param force_default_above from which parameter index on shall we force loading defaults even if load_defaults is false
  *
  */
+#ifdef PMR171_BOARD
+/* import-boot: the store holds the import's mark (set by UiConfiguration_LoadEepromValues before the
+ * read): a defaults load, as on the start that imports, keeps the unit's calibration in RAM */
+static bool pmr171_cal_marked;
+#endif
 static void __attribute__ ((noinline)) UiConfiguration_ReadConfigEntries(bool load_default, int32_t force_default_above)
 {
     int idx;
     for (idx = 0; ConfigEntryInfo[idx].typeId != ConfigEntry_Stop ; idx++)
     {
-        UiConfiguration_ReadConfigEntryData(&ConfigEntryInfo[idx], (ConfigEntryInfo[idx].id>force_default_above) ? true : load_default);
+        bool d = (ConfigEntryInfo[idx].id>force_default_above) ? true : load_default;
+#ifdef PMR171_BOARD
+        d = Pmr171EepromCal_LoadDefault(ConfigEntryInfo[idx].id, d, pmr171_cal_marked) != 0;   // import-boot
+#endif
+        UiConfiguration_ReadConfigEntryData(&ConfigEntryInfo[idx], d);
     }
 }
 
@@ -1359,6 +1368,9 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
         const uint16_t st = ConfigStorage_ReadVariable(EEPROM_NUMBER_OF_ENTRIES, &n);
         const bool rec = mv_cfg_has_record(ts.configstore_in_use == CONFIGSTORE_IN_USE_FLASH, st, n, EEPROM_FIRST_UNUSED);
         if (!rec) { load_eeprom_defaults = true; }
+        uint16_t mark = 0;   /* import-boot: the import's values stay in RAM on a defaults load (ReadConfigEntries) */
+        pmr171_cal_marked = ts.configstore_in_use == CONFIGSTORE_IN_USE_FLASH
+                && ConfigStorage_ReadVariable(EEPROM_PMR171_CALIB_IMPORTED, &mark) == 0 && mark == 1;
         pmr171_diag.rx_store = (pmr171_diag.rx_store & 0xFFFFu) | (rec ? 1u << 16 : 0) | 1u << 17
                 | (uint32_t)(uint8_t)ts.configstore_in_use << 24;
     }
