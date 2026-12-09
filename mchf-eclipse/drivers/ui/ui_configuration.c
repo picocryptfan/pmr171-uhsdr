@@ -1377,7 +1377,11 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
         _Static_assert(TXPR_POWER_STEPS == PMR171_POWER_STEPS && TXPR_TUNE_AS_TX == PA_LEVEL_TUNE_KEEP_CURRENT,
                        "txprotect's step constants are radio_management's");
         const int steps = Pmr171EepromCal_PowerSteps();
-        if (load_eeprom_defaults) { if (steps) { pmr171_pwr_steps = TXPR_MARK_STEPS; } }   /* a fresh store: the defaults */
+        if (load_eeprom_defaults)   /* a fresh store: step 5 in steps (power-steps-3), else UHSDR's default */
+        {
+            uint8_t lvl = ts.power_level;   /* ts is volatile */
+            if (txpr_power_fresh(&lvl, &pmr171_pwr_steps, steps)) { ts.power_level = lvl; }
+        }
         else
         {
             uint8_t lvl = ts.power_level, tune = ts.tune_power_level;   /* ts is volatile */
