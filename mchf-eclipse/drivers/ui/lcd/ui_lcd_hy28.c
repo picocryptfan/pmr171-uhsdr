@@ -129,6 +129,10 @@ const uhsdr_display_info_t* UiLcdHy28_DisplayInfoGet(mchf_display_types_t displa
     return retval;
 }
 
+#if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD)   /* legacy-fonts: no UHSDR fonts here; its text calls draw in pmr171_font.c */
+#include <string.h>
+#include "pmr171_font.h"
+#else
 #ifndef BOOTLOADER_BUILD
 
 // Saved fonts
@@ -164,6 +168,7 @@ static sFONT *fontList[] =
 
 // we can do this here since fontList is an array variable not just a pointer!
 static const uint8_t fontCount = sizeof(fontList)/sizeof(fontList[0]);
+#endif
 
 
 #ifdef USE_GFX_ILI932x
@@ -2125,6 +2130,78 @@ static void UiLcdHy28_BulkWriteColor(uint16_t Color, uint32_t len)
 }
 
 
+#if defined(PMR171_BOARD) && !defined(BOOTLOADER_BUILD)
+/* legacy-fonts: UHSDR's text calls, drawn in our font (pmr171_font.c). UHSDR's font numbers
+ * (0 8x12 bold, 1 16x24, 2 12x12, 3 8x12, 4 8x8, 5 16x24 digits) map to the nearest of ours. */
+static uint8_t UiLcdHy28_P171Font(uint8_t font)
+{
+    static const uint8_t map[] = { P171_FONT_13, P171_FONT_28B, P171_FONT_14, P171_FONT_13, P171_FONT_13, P171_FONT_28B };
+    return map[font < sizeof(map) ? font : 0];
+}
+
+typedef void (*UiLcdHy28_P171Line)(uint16_t x, uint16_t y, uint16_t w, const char* s, uint16_t fg, uint16_t bg, uint8_t font);
+
+/* each '\n'-separated line of str, one font height apart; returns the y under the last */
+static uint16_t UiLcdHy28_P171Lines(uint16_t x, uint16_t y, uint16_t w, const char* str, uint32_t fg, uint32_t bg, uint8_t font, UiLcdHy28_P171Line draw)
+{
+    const uint8_t f = UiLcdHy28_P171Font(font);
+    while (str != NULL && *str)
+    {
+        char line[64];
+        const char* nl = strchr(str, '\n');
+        size_t n = nl ? (size_t)(nl - str) : strlen(str);
+        if (n >= sizeof(line)) { n = sizeof(line) - 1; pmr171_text_lost++; }
+        memcpy(line, str, n);
+        line[n] = 0;
+        draw(x, y, w, line, (uint16_t)fg, (uint16_t)bg, f);
+        y += Pmr171Font_Height(f);
+        str = nl ? nl + 1 : NULL;
+    }
+    return y;
+}
+
+static void UiLcdHy28_P171Left(uint16_t x, uint16_t y, uint16_t w, const char* s, uint16_t fg, uint16_t bg, uint8_t f)
+{
+    (void)w;
+    Pmr171Font_Print(x, y, s, fg, bg, f);
+}
+
+static void UiLcdHy28_P171Right(uint16_t x, uint16_t y, uint16_t w, const char* s, uint16_t fg, uint16_t bg, uint8_t f)
+{
+    (void)w;
+    Pmr171Font_PrintRight(x, y, s, fg, bg, f);
+}
+
+static void UiLcdHy28_P171Centered(uint16_t x, uint16_t y, uint16_t w, const char* s, uint16_t fg, uint16_t bg, uint8_t f)
+{
+    Pmr171Font_PrintCentered(x, y, w, s, fg, bg, f);
+}
+
+uint16_t UiLcdHy28_PrintText(uint16_t XposStart, uint16_t YposStart, const char *str,const uint32_t clr_fg, const uint32_t clr_bg,uchar font)
+{
+    return UiLcdHy28_P171Lines(XposStart, YposStart, 0, str, clr_fg, clr_bg, font, UiLcdHy28_P171Left);
+}
+
+uint16_t UiLcdHy28_PrintTextRight(uint16_t XposStart, uint16_t YposStart, const char *str,const uint32_t clr_fg, const uint32_t clr_bg,uint8_t font)
+{
+    return UiLcdHy28_P171Lines(XposStart, YposStart, 0, str, clr_fg, clr_bg, font, UiLcdHy28_P171Right);
+}
+
+uint16_t UiLcdHy28_PrintTextCentered(const uint16_t XposStart,const uint16_t YposStart,const uint16_t bbW,const char* str,uint32_t clr_fg,uint32_t clr_bg,uint8_t font)
+{
+    return UiLcdHy28_P171Lines(XposStart, YposStart, bbW, str, clr_fg, clr_bg, font, UiLcdHy28_P171Centered);
+}
+
+uint16_t UiLcdHy28_TextWidth(const char *str_start, uchar font)
+{
+    return str_start != NULL ? Pmr171Font_Width(str_start, UiLcdHy28_P171Font(font)) : 0;
+}
+
+uint16_t UiLcdHy28_TextHeight(uint8_t font)
+{
+    return Pmr171Font_Height(UiLcdHy28_P171Font(font));
+}
+#else
 #ifdef USE_8bit_FONT
 static void UiLcdHy28_DrawChar_8bit(ushort x, ushort y, char symb,ushort Color, ushort bkColor,const sFONT *cf)
 {
@@ -2552,6 +2629,7 @@ uint16_t UiLcdHy28_PrintTextCentered(const uint16_t XposStart,const uint16_t Ypo
     }
     return YposCurrent;
 }
+#endif
 
 
 

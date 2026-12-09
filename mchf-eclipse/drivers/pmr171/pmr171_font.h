@@ -17,6 +17,8 @@ uint16_t Pmr171Font_Print(uint16_t x, uint16_t y, const char* s, uint16_t fg, ui
 uint16_t Pmr171Font_PrintRight(uint16_t right, uint16_t y, const char* s, uint16_t fg, uint16_t bg, uint8_t font);   /* its first x */
 /* glyph pixels only, blended toward bg by their alpha (the faintest skipped); the rest left as it is */
 uint16_t Pmr171Font_PrintOver(uint16_t x, uint16_t y, const char* s, uint16_t fg, uint16_t bg, uint8_t font);   /* the x after it */
+/* centred in the w columns from x, the rest of those columns over the font's height filled with bg */
+uint16_t Pmr171Font_PrintCentered(uint16_t x, uint16_t y, uint16_t w, const char* s, uint16_t fg, uint16_t bg, uint8_t font);   /* its first x */
 uint16_t Pmr171Font_Width(const char* s, uint8_t font);
 uint16_t Pmr171Font_Chars(const char* s);   /* characters, UTF-8 sequences counted once */
 uint8_t Pmr171Font_Height(uint8_t font);

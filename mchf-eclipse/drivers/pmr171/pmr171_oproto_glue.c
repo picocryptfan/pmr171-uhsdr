@@ -18,6 +18,7 @@
 #include "ui_driver.h"
 #include "ui_spectrum.h"
 #include "ui_lcd_hy28.h"
+#include "pmr171_font.h"
 #include "uhsdr_keypad.h"
 #include "pmr171_cat_glue.h"
 #include "pmr171_txpolicy_glue.h"
@@ -420,23 +421,26 @@ static void panel_draw(uint8_t what, bool show, const struct op_port *p)
 {
     char line[OPROTO_NAME_MAX + 24];
     const uint16_t x = sd.Slayout->full.x, y = sd.Slayout->full.y + 4, w = sd.Slayout->full.w;
-    const uint32_t fg = show ? Yellow : Black;
+    const uint16_t fg = show ? Yellow : Black;
+/* each line centred over the scope in our font (legacy-fonts; UHSDR's 8x12 bold before), on black */
+#define PANEL_LINE(dy, s, c) Pmr171Font_PrintCentered(x, (uint16_t)(y + (dy)), w, (s), (c), Black, P171_FONT_13)
     if (what == 3) {                        /* the Bluetooth mic's first PTT this connection */
-        UiLcdHy28_PrintTextCentered(x, y, w, "Allow the Bluetooth mic", fg, Black, 0);
-        UiLcdHy28_PrintTextCentered(x, y + 14, w, "to transmit?", fg, Black, 0);
-        UiLcdHy28_PrintTextCentered(x, y + 28, w, "RIGHT: allow   LEFT: refuse", show ? White : Black, Black, 0);
+        PANEL_LINE(0, "Allow the Bluetooth mic", fg);
+        PANEL_LINE(14, "to transmit?", fg);
+        PANEL_LINE(28, "RIGHT: allow   LEFT: refuse", show ? White : Black);
     } else if (what == 1) {
         strcpy(line, "Allow ");
         strcat(line, p->client[0] ? p->client : "a client");
         strcat(line, p == &ports[1] ? " on Bluetooth" : " on USB");
-        UiLcdHy28_PrintTextCentered(x, y, w, line, fg, Black, 0);
-        UiLcdHy28_PrintTextCentered(x, y + 14, w, "to control and transmit?", fg, Black, 0);
-        UiLcdHy28_PrintTextCentered(x, y + 28, w, "RIGHT: allow   LEFT: refuse", show ? White : Black, Black, 0);
+        PANEL_LINE(0, line, fg);
+        PANEL_LINE(14, "to control and transmit?", fg);
+        PANEL_LINE(28, "RIGHT: allow   LEFT: refuse", show ? White : Black);
     } else {
-        UiLcdHy28_PrintTextCentered(x, y, w, p == &ports[1] ? "Bluetooth control taken back" : "USB control taken back", fg, Black, 0);
-        UiLcdHy28_PrintTextCentered(x, y + 14, w, "the link is listen-only", show ? White : Black, Black, 0);
+        PANEL_LINE(0, p == &ports[1] ? "Bluetooth control taken back" : "USB control taken back", fg);
+        PANEL_LINE(14, "the link is listen-only", show ? White : Black);
     }
 }
+#undef PANEL_LINE
 
 static void panel_poll(uint32_t now)
 {
