@@ -56,6 +56,11 @@ int Pmr171Si5351_Ready(void);
 #define PMR171_FM_ADDR7 0x11u
 int Pmr171Fm_Write(uint8_t addr7, const uint8_t *data, size_t len);
 int Pmr171Fm_Read(uint8_t addr7, const uint8_t *wr, size_t wlen, uint8_t *rd, size_t rlen);
+/* The compass module on the same bus (firmware/compass): 7-bit 0x68, 0x0C, 0x19 and
+ * 0x1E only. A write (len 0: the address alone) and a register read: CMP_OK, CMP_BUSY
+ * with nothing sent while another transaction holds the bus, CMP_NACK otherwise. Main loop only. */
+int Pmr171Cmp_Write(uint8_t addr7, const uint8_t *data, size_t len);
+int Pmr171Cmp_Read(uint8_t addr7, uint8_t reg, uint8_t *rd, size_t rlen);
 
 /* The WM8731-class codec on the same bus (7-bit 0x1A, firmware/codec): one register
  * write, no retry. BUSY, with nothing sent, while another transaction holds the bus.
