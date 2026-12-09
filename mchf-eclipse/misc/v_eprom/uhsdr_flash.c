@@ -169,6 +169,9 @@ extern volatile uint32_t pmr171_hal_sr2;       /* the HAL's: SR2 as its bank 2 p
 #ifndef PMR171_FLASH_SR2
 #define PMR171_FLASH_SR2() (FLASH->SR2)
 #endif
+#ifndef PMR171_FLASH_CR2
+#define PMR171_FLASH_CR2() (FLASH->CR2)
+#endif
 #define PMR171_SR_BUSY (FLASH_SR_BSY | FLASH_SR_WBNE | FLASH_SR_QW)
 #define PMR171_SR_ERRS (FLASH_SR_WRPERR | FLASH_SR_PGSERR | FLASH_SR_STRBERR | FLASH_SR_INCERR \
                         | FLASH_SR_OPERR | FLASH_SR_RDPERR | FLASH_SR_RDSERR | FLASH_SR_SNECCERR \
@@ -570,6 +573,35 @@ static HAL_StatusTypeDef pmr171_readback(uint32_t addr, const uint32_t* words, u
     return HAL_ERROR;
 }
 
+/* store-16: RM0433 Rev 9 (4.3.9, p. 164; 4.7.3, p. 194): a write that reaches bank 2 while PG2 is
+ * clear is rejected with PGSERR2, and the program changes nothing. HAL 1.2.0's HAL_FLASH_Program sets
+ * PG2 (a store to CR2, device memory) and writes the word right after it (normal memory) with no
+ * barrier between; ST's current HAL has __ISB and __DSB there. test.9's first start over the stock
+ * (twice): the format's second program, PGSERR2 seen by the HAL's wait, the word left erased. So PG2
+ * is set here and read back until CR2 shows it, and the barrier keeps the word's writes behind that
+ * read; the HAL's own set then changes nothing. PG2 is cleared once the HAL returns: the HAL clears it
+ * only when its first wait passed. */
+#define PMR171_PG_POLLS 64u
+static bool pmr171_pg_on(void)
+{
+    FLASH->CR2 |= FLASH_CR_PG;
+    for (uint32_t n = 0; n < PMR171_PG_POLLS; n++)
+    {
+        if (PMR171_FLASH_CR2() & FLASH_CR_PG)
+        {
+            __DSB();
+            __ISB();
+            return true;
+        }
+    }
+    FLASH->CR2 &= ~FLASH_CR_PG;
+    return false;
+}
+static void pmr171_pg_off(void)
+{
+    FLASH->CR2 &= ~FLASH_CR_PG;
+    __DSB();
+}
 /* programs one whole, aligned, still erased flash word, and reads it back */
 static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words)
 {
@@ -606,7 +638,12 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
      * lose it; a pass turns that entry into a note. */
     pmr171_hal_sr2 = 0;
     Pmr171Fault_WdgKick();
+    if (!pmr171_pg_on())
+    {
+        return pmr171_flash_fail(PMR171_ST_PROGRAM, where, FLASH->SR2, 0u);
+    }
     const HAL_StatusTypeDef hal = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
+    pmr171_pg_off();
     const bool hal_eop = (pmr171_hal_sr2 & FLASH_SR_EOP) != 0;
     retval = pmr171_flash_done(hal, hal != HAL_OK ? pFlash.ErrorCode : 0u,
                                PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, where);
@@ -636,7 +673,12 @@ static HAL_StatusTypeDef Flash_Program(uint32_t toAddress, const uint32_t* words
             return HAL_ERROR;
         }
         Pmr171Fault_WdgKick();
+        if (!pmr171_pg_on())
+        {
+            return pmr171_flash_fail(PMR171_ST_PROGRAM, where, FLASH->SR2, 0u);
+        }
         const HAL_StatusTypeDef hal2 = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, toAddress, (uintptr_t)buf);
+        pmr171_pg_off();
         retval = pmr171_flash_done(hal2, hal2 != HAL_OK ? pFlash.ErrorCode : 0u,
                                    PMR171_ST_PROGRAM, PMR171_ST_PROGRAM_BUSY, where);
         if (retval == HAL_OK)
