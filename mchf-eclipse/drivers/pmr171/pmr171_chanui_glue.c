@@ -120,10 +120,13 @@ static void recall(uint16_t idx)
     df.tune_new = Pmr171BandPull_Recall(Pmr171Tune_Clamp(r->rx_hz)); /* applied by the main loop, as a CAT set; OUT-BAND-EN */
     set_split(r->rx_hz, r->tx_hz);
     set_tones(r->tx_ctcss, r->rx_ctcss);
-    const uint8_t p = chanui_ext_power(idx);        /* 1 minimal .. 5 full; 0 keeps the VFO's */
-    if (p && Pmr171EepromCal_PowerSteps())          /* power-steps-2: the step no higher than its drive */
-        RadioManagement_SetPowerLevel(ts.band, (power_level_t)(PMR171_POWER_STEPS - chanui_power_step(p)));
-    else if (p) RadioManagement_SetPowerLevel(ts.band, (power_level_t)(CHANUI_POWERS - p));
+    if (Pmr171EepromCal_PowerSteps()) {             /* chan-steps: the stored step 1-25, as the VFO's step path */
+        const uint8_t st = chanui_ext_step(idx);    /* 0 keeps the VFO's */
+        if (st && st <= PMR171_POWER_STEPS) RadioManagement_SetPowerLevel(ts.band, (power_level_t)(PMR171_POWER_STEPS - st));
+    } else {
+        const uint8_t p = chanui_ext_power(idx);    /* 1 minimal .. 5 full; 0 keeps the VFO's */
+        if (p) RadioManagement_SetPowerLevel(ts.band, (power_level_t)(CHANUI_POWERS - p));
+    }
     UiDriver_UpdateDisplayAfterParamChange();
     cui_dirty = 1;
 }
@@ -139,6 +142,7 @@ static void read_vfo(struct chanui_vfo *v)
     v->rx_tone = (uint8_t)ts.fm_subaudible_tone_det_select;
     v->filter = ts.filter_path;
     const uint8_t step = RadioManagement_PowerStepSet();   /* power-steps-2: 0 not in steps */
+    v->step = step <= PMR171_POWER_STEPS ? step : 0;     /* chan-steps: stored as it is */
     if (step) v->power = chanui_power_from_step(step);
     else v->power = ts.power_level < CHANUI_POWERS ? (uint8_t)(CHANUI_POWERS - ts.power_level) : 0;
 }
