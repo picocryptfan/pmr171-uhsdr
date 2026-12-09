@@ -4,6 +4,7 @@
  * steps.  The pin steps run in RadioManagement_SwitchTxRx (pmr171_txswitch_glue.h).
  */
 #include "uhsdr_board.h"
+#include "rfpath.h"
 #include "radio_management.h"
 #include "dac.h"
 #include "pmr171_expander_glue.h"
@@ -31,6 +32,20 @@ static const txsw_row_t *row(void)
     return txsw_row(pmr171_rfpath_model, TXSW_ANY_VARIANT);
 }
 
+int Pmr171RfPath_GetVariant(rfp_variant_t *v);   /* defined in the rfpath glue */
+
+/* tx-review-5 finding 2: exp 2 bit 3 at an HF key-up only where the stock raises it (txsw_exp2_stock:
+ * B the stock's id 63, A its +0x5cf); 1 raise, 0 not, -1 not known (refused) */
+static int exp2_hf(uint32_t hz)
+{
+    rfp_variant_t v;
+    if (txsw_band(row(), hz) != TXSW_HF)
+    {
+        return 1;
+    }
+    return Pmr171RfPath_GetVariant(&v) ? txsw_exp2_stock(v.b, v.a, hz) : -1;
+}
+
 /* The stock's drive inputs at our power step (txsw_power_t).  Not settled: which stock power
  * setting (ts+0x23 HF, ts+0x27 VHF/UHF) each of our power steps is, the power range ts+0x128,
  * and the gain float at 0x24017014 + 0x30, which our import doesn't load (docs/reports/tx-power.md).
@@ -50,7 +65,8 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
     if (r == TXSW_MAY_KEY && txsw_step_refused(row(), hz, power()) == 0u
             && txsw_cal_refused(row(), hz, Pmr171EepromCal_BandIndex(hz), &pmr171_txcal) == 0u
             && Pmr171EepromCal_HfFactor(hz, 0u, NULL) >= 0 && hdac.Instance != NULL  /* hf-power: its inputs known */
-            && Pmr171TxCarrier_Refused(hz) == 0u)          /* tx-carrier: step 8's values known */
+            && Pmr171TxCarrier_Refused(hz) == 0u           /* tx-carrier: step 8's values known */
+            && exp2_hf(hz) >= 0)                           /* tx-review-5 finding 2: the stock's exp 2 branch known */
     {
         return 0;
     }
@@ -72,7 +88,7 @@ unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line)
      * line on the radio (the mic's PTT or the paddle), as the caller says: PA9 with PB1 on HF, as the
      * stock's keyed read; never on a CAT, link or tune key-up (tx-review-3 finding 5) */
     const uint8_t src = txsw_source(from_line, Board_PttDahLinePressed() ? 1 : 0);
-    return txsw_latch_key(&latch, txsw_key_path(row(), latch.check_hz, src, ops));
+    return txsw_latch_key(&latch, txsw_key_path_x(row(), latch.check_hz, src, exp2_hf(latch.check_hz), ops));
 }
 
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)

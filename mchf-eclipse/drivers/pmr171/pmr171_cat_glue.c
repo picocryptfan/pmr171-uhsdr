@@ -478,7 +478,9 @@ static void glue_set_level(uint8_t cmd, int32_t v)
         break;
     case CAT_POWER_LEVEL:   /* the stock's scale for the range, as a percent, onto
                              * UHSDR's five levels: never past UHSDR's own FULL */
-        if (RadioManagement_PowerStepSet())   /* power-steps: the stock's step for the range (cat_power_step) */
+        /* power-steps: the stock's step for the range (cat_power_step); tx-review-5 finding 5: in steps by
+         * the levels table, never a UHSDR level there (a step 0 is held to step 1 by SetPowerLevel) */
+        if (RadioManagement_PowerLevels() != &mchf_power_levelsInfo)
             RadioManagement_SetPowerLevel(ts.band, (power_level_t)(PMR171_POWER_STEPS
                 - cat_power_step(pmr171_pwr_range, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v))));
         else
