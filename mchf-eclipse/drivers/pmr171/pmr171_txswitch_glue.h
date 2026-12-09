@@ -11,6 +11,7 @@
 
 /* After every other TX check: 1 (refused, the reason shown, nothing switched) while a
  * value the band of hz needs is not known or DAC1 isn't started. */
+int      Pmr171TxSwitch_VuRefused(uint32_t hz);      /* tx-vu: 1 on VHF/UHF while its drive is not confirmed */
 int      Pmr171TxSwitch_KeyUpRefused(uint32_t hz);   /* 0: may key; else the txpr_reason_t shown */
 unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line); /* steps 4-6; from_line: the mic's PTT or the paddle
                                                    (PA9 with PB1 on HF), never a CAT, link or tune key-up */

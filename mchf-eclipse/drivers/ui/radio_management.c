@@ -1100,22 +1100,25 @@ void RadioManagement_MuteTemporarilyRxAudio()
 Oscillator_ResultCodes_t RadioManagement_ValidateFrequencyForTX(uint32_t dial_freq)
 {
 #ifdef PMR171_BOARD
-    // PMR-171: the band table and UHSDR's out-of-band TX setting are replaced by
-    // the TX policy module: hardware bound (always), TX lock, region lock.
-    bool band_ok = Pmr171TxPolicy_Check(dial_freq, ts.dmod_mode) == TXP_OK;
+    // PMR-171 (tx-vu): the TX policy alone decides: the TX range setting, the hardware bound
+    // (txp_hw_bound), the board by model id and variant, the calibration, TX lock and region.
+    // UHSDR's PA range (mchf_pa, 1.8-32 MHz) refused every key-up above 32 MHz: not asked here.
+    Oscillator_ResultCodes_t retval = Pmr171TxPolicy_FreqOk(dial_freq, ts.dmod_mode) ? OSC_OK : OSC_TUNE_IMPOSSIBLE;
 #else
     // get bandinfo to check if this is rx_only
     const BandInfo* bi = RadioManagement_GetBand(dial_freq);
     bool band_ok = bi != NULL && bi->rx_only == false;
-#endif
 
     // we also check if our PA is able to support this frequency
     bool pa_ok = dial_freq >= mchf_pa.min_freq && dial_freq <= mchf_pa.max_freq;
 
     Oscillator_ResultCodes_t retval = (pa_ok && band_ok)? OSC_OK : OSC_TUNE_IMPOSSIBLE;
+#endif
 
     if (retval == OSC_OK)
     {
+        // PMR-171: the Si5351 is not the LO; its prepare (osc_si5351a.c) and the dummy's return OSC_OK
+        // at every frequency, so this refuses nothing there (tx-vu item 2)
         // we check with the si570 code if the frequency is tunable, we do not tune to it.
         retval = osc->prepareNextFrequency(RadioManagement_Dial2TuneFrequency(dial_freq, TRX_MODE_TX), df.temp_factor);
     }
@@ -1422,6 +1425,24 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             CatDriver_DropPtt();
 #endif
             why = TXR_TX_IF_UNKNOWN; // its own reason, on the screen and to the links (56)
+        }
+        else if (Pmr171TxSwitch_VuRefused(tune_new)) // tx-vu: VHF/UHF's drive not confirmed (PMR171_VU_CONFIRM): its own reason
+        {
+            tx_ok = false;
+            ts.ptt_req = false;
+#ifdef PMR171_CAT
+            CatDriver_DropPtt();
+#endif
+            why = TXR_VU_UNKNOWN; // 57 to the links, its text on the screen
+        }
+        else if (Pmr171TxCarrier_FmHiRefused(tune_new)) // tx-vu: FM from 17 MHz, a BK4819 direct value not known: its own reason
+        {
+            tx_ok = false;
+            ts.ptt_req = false;
+#ifdef PMR171_CAT
+            CatDriver_DropPtt();
+#endif
+            why = TXR_FM_HI_UNKNOWN; // 58
         }
         else if ((txpr = Pmr171TxSwitch_KeyUpRefused(tune_new)) != 0) // no TX path known here, or a value this band needs: nothing switches
         {

@@ -69,6 +69,12 @@ int Pmr171TxCarrier_IfRefused(uint32_t hz)
     return !txc_fm_hi(&in) && !txc_if_ok(in.tx_if_hz);
 }
 
+int Pmr171TxCarrier_FmHiRefused(uint32_t hz)
+{
+    txc_in_t in;
+    return txc_fill(&in, hz) && txc_fm_hi_unknown(&in);
+}
+
 unsigned Pmr171TxCarrier_Refused(uint32_t hz)
 {
     txc_in_t in;
