@@ -300,6 +300,7 @@ static void fill_state(struct oproto_state *s)
     if (ts.filter_path < AUDIO_FILTER_PATH_NUM)
         s->filter_hz = FilterInfo[FilterPathInfo[ts.filter_path].filter_select_id].width;
     s->power_dw = ts.power > 0 ? (uint16_t)(ts.power / 100) : 0;
+    s->power_step = RadioManagement_PowerStepSet();   /* power-steps (1.6): the step set, 0 not steps */
 }
 
 static void send_state(int seq)
@@ -394,7 +395,11 @@ static bool set_state(const struct oproto_msg *m, uint8_t seq)
     }
     if ((mask & OPROTO_SET_FILTER) && ts.txrx_mode != TRX_MODE_TX)
         set_filter(v->filter_hz);           /* STATE answers with the path's own width */
-    if (mask & OPROTO_SET_POWER) {
+    if ((mask & OPROTO_SET_STEP) && RadioManagement_PowerStepSet()) {   /* power-steps: held to 1-20 */
+        const uint8_t st = v->power_step < 1u ? 1u : v->power_step > PMR171_POWER_STEPS ? PMR171_POWER_STEPS : v->power_step;
+        RadioManagement_SetPowerLevel(ts.band, (power_level_t)(PMR171_POWER_STEPS - st));
+    }
+    if ((mask & OPROTO_SET_POWER) && !RadioManagement_PowerStepSet()) {   /* power-steps: watts ignored in steps */
         uint32_t best = 0;
         int32_t best_d = INT32_MAX;
         for (uint32_t i = 0; i < mchf_power_levelsInfo.count; i++) {
