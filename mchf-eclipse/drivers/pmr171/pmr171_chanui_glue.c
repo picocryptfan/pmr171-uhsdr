@@ -389,11 +389,16 @@ void Pmr171ChanUi_Tick(void)
         cui_dirty = 1;
     }
     if (!tx && tx_held != CUI_A_NONE) { const enum chanui_act a = tx_held; tx_held = CUI_A_NONE; act(a); }
-    if (cat_mode_req != 0xFFu) {        /* CAT 0x42: as BAND held, only when it changes the mode */
+    if (cat_mode_req != 0xFFu) {        /* CAT 0x42 (link-fix): 1 channel mode without the list, 0 VFO mode */
         const uint8_t want = cat_mode_req;
         cat_mode_req = 0xFFu;
-        if (!tx && !cui.scanning && ((want && cui.state == CUI_VFO) || (!want && cui.state == CUI_CHAN)))
-            Pmr171ChanUi_KeyEvent(KEYS_EV_LONG, KEY_BAND);
+        if (!tx && !ts.menu_mode) {     /* refused in TX and with UHSDR's menu up; the rest in chanui_cat_mode */
+            const uint8_t from = cui.state;
+            const enum chanui_act a = chanui_cat_mode(&cui, want);
+            if (a == CUI_A_ENTER && from == CUI_VFO) save_vfo();   /* as BAND held does before the list */
+            act(a);
+            if (a != CUI_A_NONE) cui_dirty = 1;
+        }
     }
     while (q_tail != q_head) {
         const uint8_t k = q_key[q_tail % QN];
