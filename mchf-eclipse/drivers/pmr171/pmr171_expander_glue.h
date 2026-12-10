@@ -19,6 +19,7 @@ extern uint8_t pmr171_expanders_failed; /* bit n: expander n did not answer at s
 /* Sets up PH7/PH8 open drain and puts the expanders in the stock's start-up state.
  * Run once, early, after the power hold. */
 void Pmr171Expander_Init(void);
+void Pmr171Expander_WaitMs(unsigned ms);   /* ms on the bus delay's cycle counter (any context): the tuner latch's wait */
 
 /* The display reset, expander 0 bit 5, with the stock's timing: high, 1 ms, low,
  * 10 ms, high, 300 ms. The stock runs it inside its display start-up; ours runs

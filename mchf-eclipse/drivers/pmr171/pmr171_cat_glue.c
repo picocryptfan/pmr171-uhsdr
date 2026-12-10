@@ -275,7 +275,7 @@ static void glue_set_ptt(bool tx)
         if (!cat_ptt_active)
             Pmr171Ptt_Press();                /* CAT's PTT stops any automatic send first */
         if (RadioManagement_IsTxDisabled() == false) {
-            RadioManagement_Request_TxOn();
+            RadioManagement_Request_TxOnCat();   /* the stock's PTT source 2 (keyup-exp-2) */
             cat_ptt_active = true;
         }
     } else {

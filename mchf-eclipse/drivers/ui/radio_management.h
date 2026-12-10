@@ -390,6 +390,8 @@ uint64_t RadioManagement_Transverter_GetFreq(const uint32_t dial_freq, const uin
 
 void RadioManagement_Request_TxOn(void);
 void RadioManagement_Request_TxOnLine(void); // the mic's PTT or the paddle
+void RadioManagement_Request_TxOnVox(void);  // VOX: the stock's PTT source 2 as CAT's (0x0806bf82)
+void RadioManagement_Request_TxOnCat(void);  // CAT's PTT: the stock's PTT source 2, exp 1 bits 8-10 not written
 void RadioManagement_Request_TxOff(void);
 
 bool RadioManagement_SwitchTxRx_Possible(void);

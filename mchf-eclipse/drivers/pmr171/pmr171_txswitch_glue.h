@@ -13,12 +13,13 @@
  * value the band of hz needs is not known or DAC1 isn't started. */
 int      Pmr171TxSwitch_VuRefused(uint32_t hz);      /* tx-vu: 1 on VHF/UHF while its drive is not confirmed */
 int      Pmr171TxSwitch_KeyUpRefused(uint32_t hz);   /* 0: may key; else the txpr_reason_t shown */
-unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line); /* steps 4-6; from_line: the mic's PTT or the paddle
-                                                   (PA9 with PB1 on HF), never a CAT, link or tune key-up */
+unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int by); /* steps 4-6; by (txsw_by_t): LINE the mic's PTT or the
+                                                   paddle (PA9 with PB1 on HF), CAT and VOX the stock's source 2 (exp 1
+                                                   bits 8-10 not written), OTHER a link or a tune */
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops);  /* step 10 */
 unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops);  /* the unkey's steps; none unless keyed */
 int      Pmr171TxSwitch_HfKeyed(uint32_t hz);     /* 1: steps 4-6 ran and hz is on an HF path the switch allows */
-int      Pmr171TxSwitch_Other(const txsw_op_t *o); /* a tuner, expander or DAC step: 0 done, 1 failed */
+int      Pmr171TxSwitch_Other(const txsw_op_t *o); /* a tuner, expander, wait or DAC step: 0 done, 1 failed */
 extern uint8_t pmr171_txsw_pins_up;
 extern volatile uint16_t pmr171_txsw_unkey_fails;  /* the unkey's and step 10's failed steps, for the diagnostics (SWD) */
 void     Pmr171TxSwitch_PinsInit(void);        /* only from RadioManagement_SwitchTxRx, first RF key-up */

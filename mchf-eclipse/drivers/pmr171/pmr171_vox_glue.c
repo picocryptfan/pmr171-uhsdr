@@ -49,7 +49,7 @@ void Pmr171Vox_Tick(void)
     switch (vox_tick(&vox, &in, pk > VOX_WINDOW ? VOX_WINDOW : (unsigned)pk, level)) {
     case VOX_KEY:
         if (RadioManagement_IsTxDisabled() == false)  /* as CAT TX; otherwise vox sees no TX and drops it */
-            RadioManagement_Request_TxOn();
+            RadioManagement_Request_TxOnVox();   /* the stock's PTT source 2 (0x0806bf82, keyup-exp-3) */
         break;
     case VOX_UNKEY:
         RadioManagement_Request_TxOff();
