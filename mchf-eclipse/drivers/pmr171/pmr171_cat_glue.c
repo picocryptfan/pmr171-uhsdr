@@ -487,7 +487,8 @@ static bool glue_spectrum_read(uint8_t out[CAT_SPEC_POINTS])
 }
 
 extern uint8_t pmr171_meter_top, pmr171_meter_btm;   /* ui_driver.c (cat-fill) */
-void UiAction_CopyVfoAB(void);                        /* ui_driver.c: UHSDR's A=B */
+void UiAction_CopyVfoABQuiet(void);                   /* ui_driver.c: UHSDR's A=B, no 3 s note (cat-fill-2) */
+void UiDriver_PowerOffRequest(void);                  /* ui_driver.c: off as the power key's hold (cat-fill-2) */
 
 /* cat-fill: a CAT control (cat_ctl_map) through the setter the radio's own keys, knob or menus use */
 static void glue_ctl(uint8_t ctl, int32_t v)
@@ -520,7 +521,15 @@ static void glue_ctl(uint8_t ctl, int32_t v)
 static void glue_vfo_copy(void)
 {
     if (ts.txrx_mode != TRX_MODE_TX)
-        UiAction_CopyVfoAB();
+        UiAction_CopyVfoABQuiet();
+}
+
+/* cat-fill-2: 0x0C d0 0, after the echo: the next main-loop pass saves the store and powers off as the
+ * power key's 3 s hold does (UiDriver_PowerDownCleanup(true), Board_HandlePowerDown); RX only, as the key */
+static void glue_power_off(void)
+{
+    if (ts.txrx_mode == TRX_MODE_RX)
+        UiDriver_PowerOffRequest();
 }
 
 /* 0x52: the RTC set as the GPS's clock sets it, then the time base takes it again */
@@ -634,7 +643,7 @@ static uint8_t glue_fill_status(uint8_t out[27])
                            .xit = (int16_t)(Pmr171UiKeys_XitHz() / UK_RX_STEP_HZ),
                            .filter_path = ts.filter_path, .span_code = sd.magnify, .volt_10mv = pwmt.voltage,
                            .h = t.Hours, .m = t.Minutes, .s = t.Seconds,
-                           .top = pmr171_meter_top, .btm = pmr171_meter_btm, .meter_kind = ts.tx_meter_mode };
+                           .top = s.tx ? cat_po_bar(pmr171_pwr_range, swrm.fwd_pwr) : pmr171_meter_top, .btm = pmr171_meter_btm, .meter_kind = ts.tx_meter_mode };
     cat_status_live(&s, &l);
     return cat_status_encode(&s, out);
 }
@@ -769,7 +778,7 @@ static const struct cat_radio_ops glue_ops = {
     .set_clock   = glue_set_clock,
     .spectrum_read = glue_spectrum_read,
     .chan_summary  = chan_summary_wire,  /* 0x44 */
-    .power_off   = NULL,  /* UHSDR's power-down path is static to ui_driver.c */
+    .power_off   = glue_power_off,
     .in_tx       = glue_in_tx,
     .tick        = glue_tick,
     .cal_get     = glue_cal_get,
