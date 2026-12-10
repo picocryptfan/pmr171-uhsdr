@@ -970,7 +970,7 @@ void Pmr171Cat_ServiceMid(void)
 }
 
 /* dead-keys: the SPLIT key's split on or off, CAT's own setter (none in TX) */
-void Pmr171Cat_SetSplit(bool on)
+void Pmr171Cat_SetSplit(int on)
 {
-    glue_set_split(on);
+    glue_set_split(on != 0);
 }
