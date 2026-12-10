@@ -743,7 +743,11 @@ uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save w
 #define EEPROM_PMR171_APP_USE_4                     823     // PMR-171 dead-settings-3: apps 8 and 9 use counts (Apps shown, used ones first)
 #define EEPROM_PMR171_APP_USE_5                     824     // PMR-171 dead-settings-3: apps 10 and 11 use counts (Apps shown, used ones first)
 #define EEPROM_PMR171_APP_USE_6                     825     // PMR-171 dead-settings-3: apps 12 and 13 use counts (Apps shown, used ones first)
-#define EEPROM_FIRST_UNUSED                         826		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_DIAL_KEEP                     826     // PMR-171 small-fixes: 826-873 the modes' last frequencies, 16 slots of 3 ids (firmware/uimodes um_dial_keep), 0 empty
+#define PMR171_DIAL_KEEP_IDS                        48
+#define EEPROM_PMR171_DST                           874     // PMR-171 small-fixes: daylight time, 0 off (default), 1 on: the clock shown one hour more
+#define EEPROM_PMR171_CLOCK_SECS                    875     // PMR-171 small-fixes: the clock's seconds, 0 off, 1 shown (default, as before)
+#define EEPROM_FIRST_UNUSED                         876		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

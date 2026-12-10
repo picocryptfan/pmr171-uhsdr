@@ -239,7 +239,7 @@ static void clock_draw_if(bool force)
     char t[12], v[12], now[sizeof clock_shown];
     bool warn = false;
     uint16_t vc = 0;
-    Pmr171MainView_ClockText(t);
+    Pmr171MainView_ClockText(t, sizeof t);
     Pmr171MainView_VoltsText(v, sizeof v, &warn, &vc);
     snprintf(now, sizeof now, "%s|%s|%d%04x", v, t, (int)warn, (unsigned)vc);
     if (!force && strcmp(now, clock_shown) == 0)
@@ -277,7 +277,7 @@ static void strip(const char *a, const char *b, const char *c3)
     char t[12];
     int cw, vw;
     right_w(&cw, &vw);
-    Pmr171MainView_ClockText(t);
+    Pmr171MainView_ClockText(t, sizeof t);
     const int lim = W - 4 - (t[0] ? cw + 7 : 0) - vw - 7;
     rect(0, 0, W, 16, bg);
     int x = strip_item(4, lim, a, col(c->amb), bg) + 7;
@@ -425,6 +425,8 @@ static int32_t row_get(void *ctx, unsigned row)
         return row == ST_R_TIME_H ? t.Hours : row == ST_R_TIME_M ? t.Minutes : t.Seconds;
     }
     case ST_R_TZ:        return pmr171_tz;
+    case ST_R_DST:       return pmr171_dst;
+    case ST_R_SECS:      return pmr171_clock_secs;
     case ST_R_GPS:       return pmr171_gps_en;
     case ST_R_GPS_CLOCK: return pmr171_gps_clock;
     case ST_R_GPS_GRID:  return pmr171_gps_grid;
@@ -919,6 +921,8 @@ static int row_set(void *ctx, unsigned row, int32_t v)
         pmr171_gps_clock = v == 0 ? 1 : 0;
         break;
     case ST_R_TZ:        pmr171_tz = v; break;
+    case ST_R_DST:       pmr171_dst = (uint8_t)(v != 0); break;
+    case ST_R_SECS:      pmr171_clock_secs = (uint8_t)(v != 0); break;
     case ST_R_TIME_H: case ST_R_TIME_M: case ST_R_TIME_S:   /* settings-time: UHSDR's RTC Hour, Min, Seconds: the RTC set on a change alone */
     {
         RTC_TimeTypeDef t;
@@ -2797,7 +2801,7 @@ void Pmr171UiApps_Poll(bool home_free)
 
 void Pmr171UiApps_LocalTime(uint8_t* h, uint8_t* m)
 {
-    st_local_hm(pmr171_tz, h, m);
+    st_local_hm(st_zone_q(pmr171_tz, pmr171_dst), h, m);
 }
 
 /* dead-keys: long 1-4 on the main screen: A-CALL opens as its tile does and starts the slot as its

@@ -24,6 +24,10 @@ _Static_assert(PMR171_MODE_KEYS_DEF == UK_MODE_KEYS_DEF && PMR171_MODE_KEYS_ALL 
 
 static uint8_t last_ft = 1, last_js = 3;   /* id 523's last FT8 or FT4, and last JS8 submode */
 static uint32_t dial_mem[UM_DIAL_ROWS];    /* the operator's last frequency per dial row: mode and band */
+uint16_t pmr171_dial_keep[UM_DIAL_KEEP_IDS];   /* small-fixes: the most recent of them, saved with the settings (826-873) */
+static uint8_t dial_restored;                /* keep put back in dial_mem, once, after the settings load */
+_Static_assert(UM_DIAL_KEEP_IDS == PMR171_DIAL_KEEP_IDS && EEPROM_PMR171_DIAL_KEEP + PMR171_DIAL_KEEP_IDS <= EEPROM_FIRST_UNUSED,
+               "the kept frequencies' store ids");
 _Static_assert((int)UM_RG_ITU1 == (int)TXP_REGION_ITU1 && (int)UM_RG_ITU2 == (int)TXP_REGION_ITU2 && (int)UM_RG_ITU3 == (int)TXP_REGION_ITU3
                && (int)UM_RG_CANADA == (int)TXP_REGION_CANADA && (int)UM_RG_US == (int)TXP_REGION_US, "the regions as txp_region_t");
 
@@ -83,7 +87,13 @@ int Pmr171ModeKey_Set(unsigned m)
         return 0;
     const unsigned was = Pmr171ModeKey_Now();   /* note()s too */
     const uint32_t hz = df.tune_new;
+    if (!dial_restored)
+    {
+        um_dial_restore(pmr171_dial_keep, pmr171_region, dial_mem);   /* the last start's, saved at power off */
+        dial_restored = 1;
+    }
     um_dial_leave(was, pmr171_region, hz, dial_mem);   /* the frequency the old mode is left at, for next time */
+    um_dial_keep(pmr171_dial_keep, was, pmr171_region, hz);   /* and kept over power off */
     const um_dial_t d = um_dial_digital(m) ? um_dial_start(m, pmr171_region, hz, dial_mem) : (um_dial_t){ 0, 0, UM_SB_USB, 0 };
     uint8_t dm = DEMOD_USB, dig = DigitalMode_None;
     switch (m)

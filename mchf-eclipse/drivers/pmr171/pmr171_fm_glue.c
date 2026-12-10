@@ -107,7 +107,7 @@ static int s_open(void *u, unsigned s)
     return fm_open() == PMR171_FM_OK ? 0 : -1;
 }
 static const fmchip_share_ops_t share_ops = { s_is_open, s_close, s_open, NULL };
-static fmchip_share_t share = { &share_ops, 0, 0 };
+static fmchip_share_t share = { .ops = &share_ops };
 
 pmr171_fm_result_t Pmr171Fm_Open(void)
 {
@@ -220,7 +220,8 @@ void Pmr171Fm_Screen(fa_screen_t *o)
     o->open = pmr171_fm_open && !closing;
     o->starting = o->open && (fm.state == FMCHIP_RESET || fm.state == FMCHIP_WARMUP);
     o->seeking = o->open && fm.state == FMCHIP_SEEKING;
-    o->err = last_error < sizeof err ? err[last_error] : FA_E_IO;
+    o->err = fmchip_share_stuck(&share, FMCHIP_SRC_FM) ? FA_E_STUCK   /* the close given up (FMCHIP_CLOSE_TRIES) */
+           : last_error < sizeof err ? err[last_error] : FA_E_IO;
     o->rssi = fm.rssi;
     o->stereo = fm.stereo;
     o->vol = pmr171_fm_vol;

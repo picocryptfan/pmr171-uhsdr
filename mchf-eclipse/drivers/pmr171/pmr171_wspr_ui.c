@@ -128,7 +128,7 @@ static void strip(bool force)
     const uint16_t bg = col(c->strip);
     char ck[6], b[40];
     const uint32_t hz = (uint32_t)df.tune_new;
-    Pmr171MainView_ClockText(ck);
+    Pmr171MainView_ClockText(ck, sizeof ck);
     snprintf(b, sizeof b, "%lu.%06lu %s", (unsigned long)(hz / 1000000u), (unsigned long)(hz % 1000000u), ck);
     if (!force && strcmp(b, shown_strip) == 0)
         return;

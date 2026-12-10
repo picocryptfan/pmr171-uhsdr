@@ -14,6 +14,7 @@
 extern uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_clock_src, pmr171_meter;
 extern uint8_t pmr171_model_ask;   /* owner-asks: the model question's answer, setting 671 */
 extern int32_t pmr171_tz;   /* the time zone row, in quarter hours from UTC */
+extern uint8_t pmr171_dst, pmr171_clock_secs;   /* small-fixes: daylight time (one hour more) and the clock's seconds */
 /* settings-finish: the RTC's UTC hours and minutes to the time zone row's local time, for the clock shown */
 void Pmr171UiApps_LocalTime(uint8_t* h, uint8_t* m);
 extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layout, config id 561 */
