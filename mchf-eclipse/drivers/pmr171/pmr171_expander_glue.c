@@ -153,7 +153,7 @@ volatile uint8_t pmr171_saved_head[2];   /* bytes 0-1 (type, in-use) of the star
 volatile uint8_t pmr171_i2c_slow;        /* 1: a quarter of the bus speed (unused since tx-enable-2: the slow reads served nothing) */
 
 /* The tuner relay start-up's waits (expander_start_ms), on the bus delay's cycle counter. */
-static void Pmr171Expander_WaitMs(unsigned ms)
+void Pmr171Expander_WaitMs(unsigned ms)
 {
     for (unsigned m = 0; m < ms; m++)
         for (unsigned u = 0; u < 1000u; u += PMR171_I2C_HALF_US)

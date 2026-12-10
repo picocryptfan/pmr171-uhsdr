@@ -47,7 +47,7 @@ static void CatDriver_CatEnableTX(bool enable)
     {
         if(RadioManagement_IsTxDisabled() == false)
         {
-            RadioManagement_Request_TxOn();
+            RadioManagement_Request_TxOnCat();
             cat_driver.cat_ptt_active = true;
         }
     }

@@ -1320,6 +1320,7 @@ bool RadioManagement_SwitchTxRx_Possible()
 
 #ifdef PMR171_BOARD
 static volatile uint8_t tx_from_line; // the pending key-up came from the mic's PTT or the paddle (tx-review-3 finding 5)
+static volatile uint8_t tx_from_cat;  // the pending key-up came from CAT's PTT (keyup-exp-2)
 #endif
 
 void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
@@ -1584,8 +1585,9 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
                 // the stock's steps 4-6 (tuner source code, PB1 or PA9, exp 1 bits 8-10), then the LEDs (step 7).
                 // tx-review-3 finding 3: a failed step undoes them all and the rest runs as the switch to
                 // receive: refused before PB1 or PA9 went high, unkeyed fully after; the reason shown.
-                const unsigned kn = Pmr171TxSwitch_KeyOps(txsw_ops, !tune_mode && tx_from_line);
+                const unsigned kn = Pmr171TxSwitch_KeyOps(txsw_ops, !tune_mode && tx_from_line, !tune_mode && tx_from_cat);
                 tx_from_line = 0;
+                tx_from_cat = 0;
                 if (txsw_key_failed(txsw_ops, kn, Pmr171TxSwitch_Run(txsw_ops, kn, 1)) != TXSW_KEY_DONE)
                 {
                     Pmr171TxSwitch_Run(txsw_ops, Pmr171TxSwitch_UnkeyOps(txsw_ops), 0);
@@ -2054,10 +2056,20 @@ void RadioManagement_Request_TxOnLine()
 #endif
 }
 
+// A key-up from CAT's PTT: the stock's PTT source 2 (0x08094ecc), so exp 1 bits 8-10 are not written
+void RadioManagement_Request_TxOnCat()
+{
+    RadioManagement_Request_TxOn();
+#ifdef PMR171_BOARD
+    tx_from_cat = ts.ptt_req ? 1u : 0u;
+#endif
+}
+
 void RadioManagement_Request_TxOn()
 {
 #ifdef PMR171_BOARD
-    tx_from_line = 0; // any other key-up: CAT, a link, an app
+    tx_from_line = 0; // any other key-up: a link, an app
+    tx_from_cat = 0;
 #endif
 #ifdef PMR171_RX_ONLY
     if (__get_IPSR() == 0) // apps-review finding 2: MUSIC's route close writes the expander, never from an interrupt

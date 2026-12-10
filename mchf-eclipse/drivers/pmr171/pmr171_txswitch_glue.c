@@ -20,6 +20,7 @@
 #include "cat_driver.h"
 #include "pmr171_cat_glue.h"
 #include "pmr171_oproto_glue.h"
+#include "pmr171_swrsweep_glue.h"
 #endif
 
 uint8_t pmr171_txsw_pins_up;            /* PB1 and PA9 set up as outputs (first RF key-up) */
@@ -77,12 +78,15 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
     return (int)why;
 }
 
-unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line)
+unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line, int from_cat)
 {
     /* the stock's PTT source: 1 the wired PTT (exp 1 bits 8-10 = 7), else 0 (= 1); a key-up from a
      * line on the radio (the mic's PTT or the paddle), as the caller says: PA9 with PB1 on HF, as the
      * stock's keyed read; never on a CAT, link or tune key-up (tx-review-3 finding 5) */
-    const uint8_t src = txsw_source(from_line, Board_PttDahLinePressed() ? 1 : 0);
+    /* keyup-exp-2: CAT's PTT is the stock's source 2 (exp 1 bits 8-10 not written); CW outside an SWR sweep's
+     * scan (the stock's ts+0xb3 2 and ts+0x142 not 1) holds the HF strobe low the whole key-up */
+    const int cw = ts.dmod_mode == DEMOD_CW && !Pmr171SwrSweep_Scan();
+    const uint8_t src = txsw_source_ex(from_line, Board_PttDahLinePressed() ? 1 : 0, from_cat, cw);
     return txsw_latch_key(&latch, txsw_key_path_x(row(), latch.check_hz, src, exp2_hf(latch.check_hz), ops));
 }
 
@@ -162,6 +166,9 @@ int Pmr171TxSwitch_Other(const txsw_op_t *o)
         const uint16_t m = (uint16_t)(((1u << o->n) - 1u) << o->b);
         return expander_key_set(&pmr171_expanders, o->a, m, (uint16_t)(((unsigned)o->v << o->b) & m)) != EXP_OK;
     }
+    case TXSW_OP_WAIT:
+        Pmr171Expander_WaitMs(o->v);   /* the tuner latch's wait (0x0805cbf4), on the cycle counter: any context */
+        return 0;
     case TXSW_OP_DAC:
         if (hdac.Instance != NULL)
         {
