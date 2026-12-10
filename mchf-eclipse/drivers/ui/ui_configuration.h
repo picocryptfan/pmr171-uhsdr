@@ -736,7 +736,14 @@ uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save w
 #define EEPROM_PMR171_PWR_STEPS                     816     // PMR-171 power-steps-2: 1 once the store holds the power as steps 1-20, 2 as steps 1-25 (power-steps-3; 0, or absent: an earlier build's UHSDR levels)
 #define EEPROM_PMR171_USB_CONTROL                   817     // PMR-171 usb-control: USB control, 0 Ask on the radio, 1 Allow (OPCTL_USB_DEFAULT)
 #define EEPROM_PMR171_HVOL_MARK                     818     // PMR-171 dead-settings-2: 1 once HVOL drives the handset (0, or absent: a store from before, whose HVOL loads once as 64)
-#define EEPROM_FIRST_UNUSED                         819		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_APP_USE_0                     819     // PMR-171 dead-settings-3: apps 0 and 1 use counts (Apps shown, used ones first)
+#define EEPROM_PMR171_APP_USE_1                     820     // PMR-171 dead-settings-3: apps 2 and 3 use counts (Apps shown, used ones first)
+#define EEPROM_PMR171_APP_USE_2                     821     // PMR-171 dead-settings-3: apps 4 and 5 use counts (Apps shown, used ones first)
+#define EEPROM_PMR171_APP_USE_3                     822     // PMR-171 dead-settings-3: apps 6 and 7 use counts (Apps shown, used ones first)
+#define EEPROM_PMR171_APP_USE_4                     823     // PMR-171 dead-settings-3: apps 8 and 9 use counts (Apps shown, used ones first)
+#define EEPROM_PMR171_APP_USE_5                     824     // PMR-171 dead-settings-3: apps 10 and 11 use counts (Apps shown, used ones first)
+#define EEPROM_PMR171_APP_USE_6                     825     // PMR-171 dead-settings-3: apps 12 and 13 use counts (Apps shown, used ones first)
+#define EEPROM_FIRST_UNUSED                         826		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

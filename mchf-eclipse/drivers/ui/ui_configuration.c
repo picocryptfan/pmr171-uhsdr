@@ -88,7 +88,9 @@ uint8_t pmr171_usb_sdr = PMR171_USB_SDR_AUDIO; // EEPROM_PMR171_USB_SDR: what th
 uint8_t pmr171_swr_step; // EEPROM_PMR171_SWR_STEP: the one-time VSWR-THRESHOLD step done
 uint8_t pmr171_pwr_steps; // EEPROM_PMR171_PWR_STEPS: the store holds the power as steps (power-steps-2)
 eepromcal_bands_t pmr171_cal_bands; // EEPROM_PMR171_FWD_TRIM, _SWR_TRIM, _TX_LEVEL: the stock's per-band trims and TX level
-uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_apps_order, pmr171_clock_src, pmr171_meter;
+uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_clock_src, pmr171_meter;
+extern uint8_t ua_apps_order;      /* firmware/uiapps/uiapps.h: Apps shown (dead-settings-3) */
+extern uint16_t ua_app_use[7];     /* firmware/uiapps/uiapps.h: UA_USE_WORDS, the apps' use counts */
 uint8_t pmr171_model_ask;   /* owner-asks: RFP_ASK_* */
 int32_t pmr171_tz;   // EEPROM_PMR171_TZ: SET (pmr171_uiapps_glue.c) // EEPROM_PMR171_KEY_LABELS to _CLOCK_SRC: SET (pmr171_uiapps_glue.c)
 uint8_t pmr171_rs232 = PMR171_RS232_STOCK; // EEPROM_PMR171_RS232: the RS-232 CAT link, on at the stock baud by default
@@ -597,7 +599,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
 #endif
     { ConfigEntry_UInt8, EEPROM_PMR171_KEY_LABELS, &pmr171_key_labels, 0, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_LINKED_VIEW, &pmr171_linked_view, 0, 0, 1},
-    { ConfigEntry_UInt8, EEPROM_PMR171_APPS_ORDER, &pmr171_apps_order, 0, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_APPS_ORDER, &ua_apps_order, 0, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_CLOCK_SRC, &pmr171_clock_src, 0, 0, 2},
     { ConfigEntry_Int32_16, EEPROM_PMR171_TZ, &pmr171_tz, 0, -48, 56},
     { ConfigEntry_UInt8, EEPROM_PMR171_METER, &pmr171_meter, 0, 0, 2},
@@ -645,6 +647,13 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_AB, &pmr171_ab, PMR171_AB_A, PMR171_AB_A, PMR171_AB_B},
     { ConfigEntry_UInt8, EEPROM_PMR171_HVOL, &pmr171_hvol, PMR171_HVOL_DEFAULT, PMR171_HVOL_MIN, PMR171_HVOL_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_HVOL_MARK, &pmr171_hvol_mark, 0, 0, SPKVOL_HVOL_MARK},   /* dead-settings-2 */
+    { ConfigEntry_UInt16, EEPROM_PMR171_APP_USE_0, &ua_app_use[0], 0, 0, 0xffff},   /* dead-settings-3 */
+    { ConfigEntry_UInt16, EEPROM_PMR171_APP_USE_1, &ua_app_use[1], 0, 0, 0xffff},   /* dead-settings-3 */
+    { ConfigEntry_UInt16, EEPROM_PMR171_APP_USE_2, &ua_app_use[2], 0, 0, 0xffff},   /* dead-settings-3 */
+    { ConfigEntry_UInt16, EEPROM_PMR171_APP_USE_3, &ua_app_use[3], 0, 0, 0xffff},   /* dead-settings-3 */
+    { ConfigEntry_UInt16, EEPROM_PMR171_APP_USE_4, &ua_app_use[4], 0, 0, 0xffff},   /* dead-settings-3 */
+    { ConfigEntry_UInt16, EEPROM_PMR171_APP_USE_5, &ua_app_use[5], 0, 0, 0xffff},   /* dead-settings-3 */
+    { ConfigEntry_UInt16, EEPROM_PMR171_APP_USE_6, &ua_app_use[6], 0, 0, 0xffff},   /* dead-settings-3 */
     { ConfigEntry_UInt8, EEPROM_PMR171_CW_PRACTICE, &pmr171_cw_practice, 0, 0, 1},
     // the stock's per-band trims and TX level, written once by Pmr171EepromCal_Import
     { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 0, &pmr171_cal_bands.fwd[0], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
