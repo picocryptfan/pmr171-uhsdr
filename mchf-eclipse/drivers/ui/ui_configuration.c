@@ -89,6 +89,7 @@ uint8_t pmr171_pwr_steps; // EEPROM_PMR171_PWR_STEPS: the store holds the power 
 eepromcal_bands_t pmr171_cal_bands; // EEPROM_PMR171_FWD_TRIM, _SWR_TRIM, _TX_LEVEL: the stock's per-band trims and TX level
 uint8_t pmr171_key_labels, pmr171_linked_view, pmr171_clock_src, pmr171_meter;
 extern uint8_t ua_apps_order;      /* firmware/uiapps/uiapps.h: Apps shown (dead-settings-3) */
+extern uint16_t pmr171_dial_keep[PMR171_DIAL_KEEP_IDS];   /* pmr171_modekey_glue.c: firmware/uimodes um_dial_keep's slots */
 extern uint16_t ua_app_use[7];     /* firmware/uiapps/uiapps.h: UA_USE_WORDS, the apps' use counts */
 uint8_t pmr171_model_ask;   /* owner-asks: RFP_ASK_* */
 int32_t pmr171_tz;   // EEPROM_PMR171_TZ: SET (pmr171_uiapps_glue.c) // EEPROM_PMR171_KEY_LABELS to _CLOCK_SRC: SET (pmr171_uiapps_glue.c)
@@ -653,6 +654,54 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt16, EEPROM_PMR171_APP_USE_4, &ua_app_use[4], 0, 0, 0xffff},   /* dead-settings-3 */
     { ConfigEntry_UInt16, EEPROM_PMR171_APP_USE_5, &ua_app_use[5], 0, 0, 0xffff},   /* dead-settings-3 */
     { ConfigEntry_UInt16, EEPROM_PMR171_APP_USE_6, &ua_app_use[6], 0, 0, 0xffff},   /* dead-settings-3 */
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 0, &pmr171_dial_keep[0], 0, 0, 0xffff},   /* small-fixes: the modes' last frequencies */
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 1, &pmr171_dial_keep[1], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 2, &pmr171_dial_keep[2], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 3, &pmr171_dial_keep[3], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 4, &pmr171_dial_keep[4], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 5, &pmr171_dial_keep[5], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 6, &pmr171_dial_keep[6], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 7, &pmr171_dial_keep[7], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 8, &pmr171_dial_keep[8], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 9, &pmr171_dial_keep[9], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 10, &pmr171_dial_keep[10], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 11, &pmr171_dial_keep[11], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 12, &pmr171_dial_keep[12], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 13, &pmr171_dial_keep[13], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 14, &pmr171_dial_keep[14], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 15, &pmr171_dial_keep[15], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 16, &pmr171_dial_keep[16], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 17, &pmr171_dial_keep[17], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 18, &pmr171_dial_keep[18], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 19, &pmr171_dial_keep[19], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 20, &pmr171_dial_keep[20], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 21, &pmr171_dial_keep[21], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 22, &pmr171_dial_keep[22], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 23, &pmr171_dial_keep[23], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 24, &pmr171_dial_keep[24], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 25, &pmr171_dial_keep[25], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 26, &pmr171_dial_keep[26], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 27, &pmr171_dial_keep[27], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 28, &pmr171_dial_keep[28], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 29, &pmr171_dial_keep[29], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 30, &pmr171_dial_keep[30], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 31, &pmr171_dial_keep[31], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 32, &pmr171_dial_keep[32], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 33, &pmr171_dial_keep[33], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 34, &pmr171_dial_keep[34], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 35, &pmr171_dial_keep[35], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 36, &pmr171_dial_keep[36], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 37, &pmr171_dial_keep[37], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 38, &pmr171_dial_keep[38], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 39, &pmr171_dial_keep[39], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 40, &pmr171_dial_keep[40], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 41, &pmr171_dial_keep[41], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 42, &pmr171_dial_keep[42], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 43, &pmr171_dial_keep[43], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 44, &pmr171_dial_keep[44], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 45, &pmr171_dial_keep[45], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 46, &pmr171_dial_keep[46], 0, 0, 0xffff},
+    { ConfigEntry_UInt16, EEPROM_PMR171_DIAL_KEEP + 47, &pmr171_dial_keep[47], 0, 0, 0xffff},
     { ConfigEntry_UInt8, EEPROM_PMR171_CW_PRACTICE, &pmr171_cw_practice, 0, 0, 1},
     // the stock's per-band trims and TX level, written once by Pmr171EepromCal_Import
     { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 0, &pmr171_cal_bands.fwd[0], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
