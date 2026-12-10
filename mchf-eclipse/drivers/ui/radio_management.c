@@ -938,6 +938,8 @@ void RadioManagement_SetPaBias()
 
 #ifdef PMR171_BOARD
 static __IO bool  radioManagement_SwitchTxRx_running; // defined below, with RadioManagement_SwitchTxRx
+static int32_t radioManagement_xit_on_air; // dead-keys: the XIT the key-up added to the TX frequency, taken off at the unkey
+int32_t Pmr171UiKeys_XitHz(void);          // pmr171_uikeys_glue.c: R/X's XIT, 0 unless picked
 #endif
 
 bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8_t txrx_mode)
@@ -1388,7 +1390,20 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 #ifdef PMR171_BOARD
     if (txrx_mode == TRX_MODE_TX)
     {
+        if (ts.txrx_mode == TRX_MODE_RX)
+        {   // dead-keys: XIT moves TX only: every key-up check below, and the TX frequency set, get the shifted one
+            radioManagement_xit_on_air = Pmr171UiKeys_XitHz();
+            tune_new = txp_tx_hz(tune_new, radioManagement_xit_on_air);
+        }
         tune_new = Pmr171Tune_Clamp(tune_new); // tx-fix: every key-up check asks for what ChangeFrequency sets
+    }
+    else if (ts.txrx_mode == TRX_MODE_TX)
+    {   // dead-keys: the unkey: the dial back where it was (in split, RX comes from its own VFO)
+        if (!is_splitmode())
+        {
+            tune_new = txp_tx_hz(tune_new, -radioManagement_xit_on_air);
+        }
+        radioManagement_xit_on_air = 0;
     }
 #endif
     if(txrx_mode == TRX_MODE_TX)
@@ -1591,6 +1606,13 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             }
         }
 
+#ifdef PMR171_BOARD
+        if (txrx_mode == TRX_MODE_TX && txrx_mode_final == TRX_MODE_RX && radioManagement_xit_on_air != 0)
+        {   // dead-keys: a refused key-up: the dial stays where it was
+            tune_new = txp_tx_hz(tune_new, -radioManagement_xit_on_air);
+            radioManagement_xit_on_air = 0;
+        }
+#endif
         df.tune_new = tune_new;
 #ifdef PMR171_BOARD
         if (txrx_mode_final == TRX_MODE_RX)
