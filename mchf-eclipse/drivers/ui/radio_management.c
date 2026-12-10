@@ -1409,12 +1409,15 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         // The TX protection (SWR, PA temperature, battery, TX timer) is part of the
         // hardware-bound stage: after the bound, before TX lock and region lock.
         const txp_result_t txp = Pmr171TxPolicy_KeyUp(tune_new, ts.dmod_mode); // sets pmr171_tx_pa from the row
+        const uint8_t why_uhsdr = why; // cat-modes: UHSDR's own refusal (frequency, TX disable): first match wins
+        bool why_policy = false;       // except over the policy's and the protection's reason, as TX lock's
         int txpr = TXPR_OK; // the protection is asked as before: not after the bound or an unknown mode
         if (txp == TXP_REFUSED_HW_BOUND || txp == TXP_REFUSED_BAD_MODE
                 || (txpr = Pmr171TxProtect_KeyUp()) != 0 || txp != TXP_OK)
         {
             tx_ok = false;
             why = txpr != TXPR_OK ? txr_from_txpr((txpr_reason_t)txpr) : txr_from_txp(txp);
+            why_policy = true;
         }
         else if (Pmr171TxCarrier_Faulted()) // tx-review-4 finding 2: an unkey's BK4819 write never went out: no key-up until a restart
         {
@@ -1489,6 +1492,10 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 #endif
         if (!tx_ok)
         {
+            if (why_uhsdr != TXR_NONE && !why_policy)
+            {
+                why = why_uhsdr; // cat-modes: a check after the policy's no longer hides it (test_txchain)
+            }
             Pmr171TxRefuse_Note(why); // the screen and the links say why (tx-indicator)
         }
 #endif
