@@ -9,6 +9,8 @@
 #include "audio_management.h"
 #include "dspctl.h"
 #include "pmr171_menu_glue.h"
+#include "pmr171_oproto_glue.h"
+#include "pmr171_chan_glue.h"
 #include "pmr171_uiapps_glue.h"
 #include "menuwalk.h"
 #include "oproto.h"
@@ -308,17 +310,41 @@ int Pmr171Menu_Get(uint16_t id, int seq, Pmr171MenuSend send)
     return 0;
 }
 
+/* link-fix: Import channels and Load channel sets from a link, asked as the radio's page asks (a second
+ * press): the first SET_STEP +1 answers SETTING with OPROTO_SF_ASK and the question, a second runs it. */
+static struct mw_arm arm;
+static int action_step(const struct mw_entry *e, int8_t steps, int tx_busy, int seq, Pmr171MenuSend send)
+{
+    const unsigned r = (unsigned)e->row;
+    const int x = mw_action_step(&arm, r, Pmr171Oproto_MenuPort(), steps, tx_busy != 0, HAL_GetTick());
+    if (x != MW_ACT_ASK && x != MW_ACT_RUN)
+        return x;
+    struct look o;
+    look_row(e, &o);
+    const char *t = mw_action_text(r);
+    if (x == MW_ACT_RUN)
+        t = (r == ST_R_CHAN_IMPORT ? Pmr171Chan_ImportStock() : Pmr171Chan_LoadSets()) ? "Done" : "Failed";
+    strncpy(o.text, t, sizeof o.text - 1);
+    o.text[sizeof o.text - 1] = 0;
+    send_setting(e, &o, x == MW_ACT_ASK ? OPROTO_SF_ASK : 0u, seq, send);
+    return 0;
+}
+
 int Pmr171Menu_Step(uint16_t id, int8_t steps, int tx_busy, int seq, Pmr171MenuSend send)
 {
     struct mw_entry e;
     if (steps == 0 || !mw_all_find(MODEL, id, &e))
         return MW_ERR_BAD;
+    if (e.row >= 0 && mw_row_kind((unsigned)e.row) == MW_K_ACTION)
+        return action_step(&e, steps, tx_busy, seq, send);
+    arm.on = 0;                             /* any other step takes a question back */
     return row_change(&e, true, steps, tx_busy, seq, send);
 }
 
 int Pmr171Menu_Set(uint16_t id, int32_t value, int tx_busy, int seq, Pmr171MenuSend send)
 {
     struct mw_entry e;
+    arm.on = 0;
     if (!mw_all_find(MODEL, id, &e))
         return MW_ERR_BAD;
     return row_change(&e, false, value, tx_busy, seq, send);
