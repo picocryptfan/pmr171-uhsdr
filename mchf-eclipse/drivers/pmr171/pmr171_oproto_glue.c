@@ -31,6 +31,7 @@
 #endif
 #include "pmr171_js8_glue.h"   /* after UHSDR's headers: its <stdbool.h> would change their bool */
 #include "oproto.h"
+#include "cat_dispatch.h"   /* cat-modes: the mode rule CAT shares */
 #include "keymsg.h"
 #include "pmr171_crypt_glue.h"
 #include "pmr171_scope_glue.h"   /* Pmr171Scope_Overlay */
@@ -277,17 +278,10 @@ static VfoReg *other_vfo(void)
 }
 
 static uint8_t mode_out(void)
-{
-    switch (ts.dmod_mode) {
-    case DEMOD_LSB:  return 0;
-    case DEMOD_USB:  return 1;
-    case DEMOD_CW:   return ts.cw_lsb ? 3 : 2;
-    case DEMOD_AM:
-    case DEMOD_SAM:  return 4;
-    case DEMOD_FM:   return 5;
-    case DEMOD_DIGI: return 7;
-    default:         return 1;
-    }
+{   /* cat-modes: by the shared rule; DIGI's side as 6 (LSB) or 7, as STATE_SET takes it */
+    struct cat_rsel s;
+    Pmr171Cat_ModeNow(ts.dmod_mode, &s);
+    return cat_rsel_to_link(&s);
 }
 
 static void fill_state(struct oproto_state *s)
@@ -384,16 +378,10 @@ static bool set_state(const struct oproto_msg *m, uint8_t seq)
     if ((mask & OPROTO_SET_TX) && is_splitmode())
         other_vfo()->dial_value = v->tx_hz;             /* without split TX is RX */
     if (mask & OPROTO_SET_MODE) {
-        static const uint8_t dmod[8] = { DEMOD_LSB, DEMOD_USB, DEMOD_CW, DEMOD_CW,
-                                         DEMOD_AM, DEMOD_FM, DEMOD_DIGI, DEMOD_DIGI };
-        const uint8_t d = dmod[v->mode & 7u];
-        const bool cw_lsb = v->mode == 3 ? true : v->mode == 2 ? false : ts.cw_lsb;
-        if (ts.txrx_mode != TRX_MODE_TX && RadioManagement_IsApplicableDemodMode(d)
-            && (d != ts.dmod_mode || cw_lsb != ts.cw_lsb)) {
-            ts.cw_lsb = cw_lsb;
-            RadioManagement_SetDemodMode(d);
+        struct cat_rsel s;   /* cat-modes: CAT 0x0A's rule: AM, NFM with the I/Q shift, USB/LSB not held to the auto side */
+        Pmr171Cat_ModeNow(ts.dmod_mode, &s);
+        if (ts.txrx_mode != TRX_MODE_TX && cat_rsel_from_link(v->mode, &s) && Pmr171Cat_ModeApply(&s, 1))
             UiDriver_UpdateDisplayAfterParamChange();
-        }
     }
     if ((mask & OPROTO_SET_FILTER) && ts.txrx_mode != TRX_MODE_TX)
         set_filter(v->filter_hz);           /* STATE answers with the path's own width */

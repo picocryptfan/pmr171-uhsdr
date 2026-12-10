@@ -170,35 +170,56 @@ static VfoReg *other_vfo(void)
     return &vfo[is_vfo_b() ? VFO_A : VFO_B].band[ts.band->band_mode];
 }
 
-static uint8_t mode_to_cat(uint8_t dmod)
+/* cat-modes: UHSDR's demod mode as the mode rule CAT and the link share (cat_dispatch.h); SAM is AM,
+ * and a mode none of these is CAT_RM_COUNT (read back as USB; any set moves it). */
+void Pmr171Cat_ModeNow(uint8_t dmod, struct cat_rsel *s)
 {
+    s->cw_lsb = ts.cw_lsb;
+    s->digi_lsb = ts.digi_lsb;
     switch (dmod) {
-    case DEMOD_USB:  return CAT_M_USB;
-    case DEMOD_LSB:  return CAT_M_LSB;
-    case DEMOD_CW:   return ts.cw_lsb ? CAT_M_CWL : CAT_M_CWR;
+    case DEMOD_USB:  s->mode = CAT_RM_USB;  break;
+    case DEMOD_LSB:  s->mode = CAT_RM_LSB;  break;
+    case DEMOD_CW:   s->mode = CAT_RM_CW;   break;
     case DEMOD_AM:
-    case DEMOD_SAM:  return CAT_M_AM;
-    case DEMOD_FM:   return CAT_M_NFM;
-    case DEMOD_DIGI: return CAT_M_DIGI;
-    default:         return CAT_M_USB;
+    case DEMOD_SAM:  s->mode = CAT_RM_AM;   break;
+    case DEMOD_FM:   s->mode = CAT_RM_FM;   break;
+    case DEMOD_DIGI: s->mode = CAT_RM_DIGI; break;
+    default:         s->mode = CAT_RM_COUNT; break;
     }
 }
 
-/* false: no UHSDR equivalent (WFM, PKT, DMR) */
-static bool mode_from_cat(uint8_t m, uint8_t *dmod, bool *cw_lsb)
+uint8_t Pmr171Cat_ModeDemod(uint8_t rm)
 {
-    switch (m) {
-    case CAT_M_USB:  *dmod = DEMOD_USB;  return true;
-    case CAT_M_LSB:  *dmod = DEMOD_LSB;  return true;
-    case CAT_M_CWR:  *dmod = DEMOD_CW;   *cw_lsb = false; return true;
-    case CAT_M_CWL:  *dmod = DEMOD_CW;   *cw_lsb = true;  return true;
-    case CAT_M_AM:   *dmod = DEMOD_AM;   return true;
-    case CAT_M_NFM:  *dmod = DEMOD_FM;   return true;
-    case CAT_M_DIGI:   /* plain DIGI, no codec, unless a DIGI mode is on already */
-        if (ts.dmod_mode != DEMOD_DIGI) ts.digital_mode = DigitalMode_None;
-        *dmod = DEMOD_DIGI; return true;
-    default:         return false;
-    }
+    static const uint8_t d[CAT_RM_COUNT] = { DEMOD_LSB, DEMOD_USB, DEMOD_CW, DEMOD_AM, DEMOD_FM, DEMOD_DIGI };
+    return rm < CAT_RM_COUNT ? d[rm] : DEMOD_USB;
+}
+
+static uint8_t mode_to_cat(uint8_t dmod)
+{
+    struct cat_rsel s;
+    Pmr171Cat_ModeNow(dmod, &s);
+    return cat_rsel_to_cat(&s);
+}
+
+/* The mode a set leaves: 1 when it moved.  Plain DIGI, no codec, unless a DIGI mode is on already. */
+int Pmr171Cat_ModeApply(const struct cat_rsel *want, int digi_named)
+{
+    struct cat_rsel now, w = *want;
+    Pmr171Cat_ModeNow(ts.dmod_mode, &now);
+    const int en = RadioManagement_IsApplicableDemodMode(Pmr171Cat_ModeDemod(w.mode)); // CW, DIGI: UHSDR's enable; DIGI under the LSB/USB auto-select sets ts.digi_lsb by the frequency
+    if (digi_named)
+        ts.digi_lsb = now.digi_lsb;   /* the link names DIGI's side: no auto side */
+    else
+        w.digi_lsb = ts.digi_lsb;     /* CAT names none: the auto side, as before cat-modes */
+    if (!cat_rsel_set(&now, &w, en, ts.iq_freq_mode != FREQ_IQ_CONV_MODE_OFF)) // tx-vu-2: FM needs the I/Q shift
+        return 0;
+    const uint8_t d = Pmr171Cat_ModeDemod(now.mode);
+    if (d == DEMOD_DIGI && ts.dmod_mode != DEMOD_DIGI)
+        ts.digital_mode = DigitalMode_None;
+    ts.cw_lsb = now.cw_lsb;
+    ts.digi_lsb = now.digi_lsb;
+    RadioManagement_SetDemodMode(d);
+    return 1;
 }
 
 /* ---- struct cat_radio_ops ---------------------------------------------- */
@@ -221,22 +242,17 @@ static void glue_set_freq(uint32_t a_hz, uint32_t b_hz)
 static void glue_set_mode(uint8_t a_mode, uint8_t b_mode)
 {
     const bool on_b = is_vfo_b();
-    uint8_t dmod;
-    bool cw_lsb = ts.cw_lsb;
+    struct cat_rsel s;
 
     if (ts.txrx_mode == TRX_MODE_TX)
         return;   /* tx-vu-2: no mode change in TX, as the link's SET and the Mode key (the dispatcher drops it too) */
-    if (mode_from_cat(on_b ? a_mode : b_mode, &dmod, &cw_lsb))
-        other_vfo()->decod_mode = dmod;
+    Pmr171Cat_ModeNow(other_vfo()->decod_mode, &s);
+    if (cat_rsel_from_cat(on_b ? a_mode : b_mode, &s))
+        other_vfo()->decod_mode = Pmr171Cat_ModeDemod(s.mode);
 
-    cw_lsb = ts.cw_lsb;
-    if (mode_from_cat(on_b ? b_mode : a_mode, &dmod, &cw_lsb)
-        && cat_mode_applies(on_b ? b_mode : a_mode, RadioManagement_IsApplicableDemodMode(dmod), // tx-vu: USB/LSB not held to the auto-select
-                            ts.iq_freq_mode != FREQ_IQ_CONV_MODE_OFF) // tx-vu-2: NFM not held to "FM on Mode"; FM needs the I/Q shift
-        && (dmod != ts.dmod_mode || cw_lsb != ts.cw_lsb)) {
+    Pmr171Cat_ModeNow(ts.dmod_mode, &s);   /* cat-modes: the link's rule (cat_mode_applies), AM included */
+    if (cat_rsel_from_cat(on_b ? b_mode : a_mode, &s) && Pmr171Cat_ModeApply(&s, 0)) {
         sandbox_note();
-        ts.cw_lsb = cw_lsb;
-        RadioManagement_SetDemodMode(dmod);
         UiDriver_UpdateDisplayAfterParamChange();
     }
 }
