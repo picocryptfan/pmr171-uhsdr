@@ -293,18 +293,19 @@ static void strip(const char *a, const char *b, const char *c3)
 static void tile(unsigned i)
 {
     const mv_colours_t *c = C();
-    const unsigned pg = s.app / UA_PER_PAGE, n = pg * UA_PER_PAGE + i;
+    const unsigned pg = ua_slot_of(s.app) / UA_PER_PAGE, n = pg * UA_PER_PAGE + i;
     const int x = (int)(i % 4) * 80, y = 16 + (int)(i / 4) * TILE_H;
     if (n >= UA_APPS)
         return;
-    const bool sel = n == s.app;
+    const unsigned a = ua_app_at(n);   /* dead-settings-3: Apps shown's order */
+    const bool sel = a == s.app;
     const uint16_t bg = sel ? col(c->amb) : col(c->panel), ink = col(c->bg);
     rect(x + 2, y + 2, 76, TILE_H - 4, bg);
     char d[4];   /* every tile numbered; the number keys open 1 to 9, the knob reaches 10 to 12 */
     snprintf(d, sizeof d, "%u", i + 1u);
     text(x + 7, y + 15, d, sel ? ink : col(c->dim), bg, F11, 0);
-    text(x + 40, y + 35, ua_apps[n].code, sel ? ink : col(c->fg), bg, F17B, 1);
-    text(x + 40, y + 51, ua_apps[n].name, sel ? ink : col(c->dim), bg, sel ? F11B : F10, 1);   /* bold on amber: readable */
+    text(x + 40, y + 35, ua_apps[a].code, sel ? ink : col(c->fg), bg, F17B, 1);
+    text(x + 40, y + 51, ua_apps[a].name, sel ? ink : col(c->dim), bg, sel ? F11B : F10, 1);   /* bold on amber: readable */
 }
 
 static void apps_bottom(void)
@@ -334,7 +335,7 @@ static void apps_bottom(void)
 static void draw_apps(void)
 {
     char pg[16];
-    snprintf(pg, sizeof pg, "page %u of %u", (unsigned)(s.app / UA_PER_PAGE + 1), (unsigned)((UA_APPS + UA_PER_PAGE - 1u) / UA_PER_PAGE));
+    snprintf(pg, sizeof pg, "page %u of %u", (unsigned)(ua_slot_of(s.app) / UA_PER_PAGE + 1), (unsigned)((UA_APPS + UA_PER_PAGE - 1u) / UA_PER_PAGE));
     strip("Apps", pg, NULL);
     for (unsigned i = 0; i < UA_PER_PAGE; i++)
         tile(i);
@@ -379,7 +380,7 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_OOB_KEEP:  return (ts.flags2 & FLAGS2_FREQ_MEM_LIMIT_RELAX) ? 1 : 0;
     case ST_R_RX_MODEL:  return pmr171_rfpath_model > 7 ? 8 : pmr171_rfpath_model;   /* 8: not set */
     case ST_R_LINKED:    return pmr171_linked_view;
-    case ST_R_APPS:      return pmr171_apps_order;
+    case ST_R_APPS:      return ua_apps_order;
     case ST_R_KEYLED:    return pmr171_key_led;
     case ST_R_LEDLVL:    return pmr171_led_level;
     case ST_R_DBM:       return ts.display_dbm;
@@ -463,7 +464,6 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_TUNER_STEPS: return pmr171_tuner_steps;
     /* menu-out-fix-5: the last ROW_NEXT fields; a bit field's row reads its own bits */
     case ST_R_TXLINE_COL: return ts.spectrum_centre_line_colour;
-    case ST_R_FREQ_FONT: return ts.FreqDisplayFont;
     case ST_R_SM_ATTACK: return sm.config.alphaSplit.AttackAlpha;
     case ST_R_SM_DECAY:  return sm.config.alphaSplit.DecayAlpha;
     case ST_R_TX_METER:  return ts.tx_meter_mode;
@@ -828,7 +828,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_WEFAX_LPM:     pmr171_wefax_lpm = (uint8_t)v; break;
     case ST_R_WEFAX_IOC:     pmr171_wefax_ioc = (uint8_t)v; break;
     case ST_R_LINKED:    pmr171_linked_view = (uint8_t)v; break;
-    case ST_R_APPS:      pmr171_apps_order = (uint8_t)v; break;
+    case ST_R_APPS:      ua_apps_order = (uint8_t)v; break;
     /* as UHSDR's menu set them: the value alone; the lights glue, the dBm readout and the spectrum read it */
     case ST_R_KEYLED:    pmr171_key_led = (uint8_t)v; break;
     case ST_R_LEDLVL:    pmr171_led_level = (uint8_t)v; break;
@@ -849,7 +849,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
             UiDriver_RefreshEncoderDisplay();
         }
         break;
-    case ST_R_HVOL:      pmr171_hvol = (uint8_t)v; break;   /* stored only */
+    case ST_R_HVOL:      pmr171_hvol = (uint8_t)v; Codec_VolumeLineOut(ts.txrx_mode); break;   /* dead-settings: register 3 now */
     case ST_R_LINEOUT:   ts.lineout_gain = (uint8_t)v; Codec_VolumeLineOut(ts.txrx_mode); break;
     case ST_R_BASS: case ST_R_TREBLE: case ST_R_EQ500: case ST_R_EQ1K: case ST_R_EQ2K:
         if (row == ST_R_BASS) ts.dsp.bass_gain = v; else if (row == ST_R_TREBLE) ts.dsp.treble_gain = v;
@@ -966,7 +966,6 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_TUNER_STEPS: pmr171_tuner_steps = (uint8_t)v; break;
     /* menu-out-fix-5: each bit field or half of a pair changes only its own bits */
     case ST_R_TXLINE_COL: ts.spectrum_centre_line_colour = (uint8_t)v; break;
-    case ST_R_FREQ_FONT: ts.FreqDisplayFont = (uint8_t)v; break;
     case ST_R_SM_ATTACK: sm.config.alphaSplit.AttackAlpha = (uint8_t)v; break;
     case ST_R_SM_DECAY:  sm.config.alphaSplit.DecayAlpha = (uint8_t)v; break;
     case ST_R_TX_METER:  ts.tx_meter_mode = (uint8_t)v; break;
@@ -2559,7 +2558,7 @@ bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg)
         draw();
         break;
     }
-    case UA_A_SEL:    tile((unsigned)o.arg % UA_PER_PAGE); tile(s.app % UA_PER_PAGE); (void)was; apps_bottom(); break;
+    case UA_A_SEL:    tile((unsigned)o.arg % UA_PER_PAGE); tile(ua_slot_of(s.app) % UA_PER_PAGE); (void)was; apps_bottom(); break;
     case UA_A_ROW:
     {
         const uint32_t c0 = us_start();

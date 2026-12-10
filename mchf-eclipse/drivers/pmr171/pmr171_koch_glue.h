@@ -17,4 +17,6 @@ char Pmr171Koch_NewChar(uint8_t lesson);   /* the character a lesson adds (no st
 void Pmr171Koch_Poll(void);
 /* The receive audio interrupt, once a block: steps the sender and adds the tone, with soft edges. */
 void Pmr171Koch_Mix(float *left, float *right, uint32_t n);
+/* CW practice's sidetone in receive (dead-settings): the paddles through firmware/cwprac's keyer. */
+void Pmr171CwPrac_Mix(float *left, float *right, uint32_t n);
 #endif

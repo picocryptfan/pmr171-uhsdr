@@ -71,6 +71,11 @@
 //
 
 #include "misc/TestCPlusPlusInterface.h"
+#ifdef PMR171_BOARD
+#include "cwprac.h"   /* CW practice's paddle rule (dead-settings) */
+extern uint8_t pmr171_cw_practice;
+#define PMR171_CW_LIKE() (ts.dmod_mode == DEMOD_CW || is_demod_rtty() || is_demod_psk() || ts.cw_text_entry)
+#endif
 
 void HAL_GPIO_EXTI_Callback (uint16_t GPIO_Pin)
 {
@@ -88,6 +93,34 @@ void HAL_GPIO_EXTI_Callback (uint16_t GPIO_Pin)
         {
         case BUTTON_PWR:
             break;
+#ifdef PMR171_BOARD
+        // dead-settings: cwprac_paddle is UHSDR's rule below, and with CW practice on asks for nothing:
+        // the receive keyer (Pmr171CwPrac_Mix) sounds the sidetone and nothing transmits.
+        case PADDLE_DAH:
+        {
+            if (Board_PttDahLinePressed())
+            {
+                Pmr171Ptt_Press();  // the PTT or dah line stops any automatic send first
+            }
+            const unsigned pa = cwprac_paddle(pmr171_cw_practice != 0, CWPRAC_LINE_DAH, Board_PttDahLinePressed(), PMR171_CW_LIKE(),
+                    ts.cw_keyer_mode == CW_KEYER_MODE_STRAIGHT, RadioManagement_IsTxDisabledBy(TX_DISABLE_RXMODE));
+            if (pa & CWPRAC_REQ_TX) { RadioManagement_Request_TxOnLine(); }
+            if (pa & CWPRAC_KEYER) { CwGen_DahIRQ(); }
+            break;
+        }
+        case PADDLE_DIT:
+        {
+            if (Board_DitLinePressed())
+            {
+                Pmr171Ptt_Press();  // the dit paddle stops any automatic send first
+            }
+            const unsigned pa = cwprac_paddle(pmr171_cw_practice != 0, CWPRAC_LINE_DIT, Board_DitLinePressed(), PMR171_CW_LIKE(),
+                    ts.cw_keyer_mode == CW_KEYER_MODE_STRAIGHT, RadioManagement_IsTxDisabledBy(TX_DISABLE_RXMODE));
+            if (pa & CWPRAC_REQ_TX) { RadioManagement_Request_TxOnLine(); }
+            if (pa & CWPRAC_KEYER) { CwGen_DitIRQ(); }
+            break;
+        }
+#else
         case PADDLE_DAH:
             // Call handler
 #ifdef PMR171_BOARD
@@ -121,6 +154,7 @@ void HAL_GPIO_EXTI_Callback (uint16_t GPIO_Pin)
                 CwGen_DitIRQ();
             }
             break;
+#endif
         }
     }
 }

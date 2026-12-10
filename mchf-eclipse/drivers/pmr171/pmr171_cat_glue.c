@@ -5,6 +5,7 @@
  * RadioManagement_Request_TxOn()/_TxOff() path and the same checks.
  */
 #include "uhsdr_board.h"
+#include "codec.h"   /* Codec_VolumeLineOut: HVOL (dead-settings) */
 #include "pmr171_cat_glue.h"
 #include "pmr171_cwtext_glue.h"
 #include "pmr171_fm_glue.h"
@@ -338,7 +339,7 @@ static void glue_rx_ctl(rxp_ctl_t c, int32_t f)
     case RXP_SVOL:
         ts.rx_gain[RX_AUDIO_SPKR].value = (uint8_t)(f > AUDIO_GAIN_MAX ? AUDIO_GAIN_MAX : f);
         break;
-    case RXP_HVOL: pmr171_hvol = (uint8_t)f; break;  /* stored only: target untraced */
+    case RXP_HVOL: pmr171_hvol = (uint8_t)f; Codec_VolumeLineOut(ts.txrx_mode); break;  /* dead-settings: register 3 now */
     default: break;
     }
 }

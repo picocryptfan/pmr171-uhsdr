@@ -68,6 +68,7 @@ extern uint8_t pmr171_meter;   /* settings-finish: the meter choice is the saved
 #define meter pmr171_meter
 static uint8_t s_count;   /* the VFO line's right (vfoLine): 0 S units, 1 dBm, 2 supply */
 static int16_t s_dbm = -127;
+static int16_t s_dbmhz = -145;   /* dead-settings: Signal in dBm, per Hz (ts.display_dbm 2) */
 static void vfo_left(void);
 static struct { char label[8]; char value[8]; bool active; } enc[2][3];   /* UHSDR's encoder values, for ui-keys' panels */
 
@@ -405,7 +406,8 @@ static void vfo_right(void)
     char s[16];
     uint16_t c = C(fg);
     const bool warn = volts[0] && volts_level == MV_BAT_RED;   /* red takes the S label's place */
-    if (warn || meter == 2)
+    const unsigned lbl = mv_meter_label(meter, ts.display_dbm);   /* dead-settings: Signal in dBm, the stock's DBM_EN */
+    if (warn || lbl == MV_LBL_VOLTS)
     {
         const char* v = volts[0] == ' ' ? volts + 1 : volts;
         const char* d = strchr(v, '.');
@@ -413,7 +415,7 @@ static void vfo_right(void)
         snprintf(s, sizeof s, "%.*s V", n, v);
         if (volts_level != MV_BAT_NONE) { c = volts_col; }
     }
-    else if (meter == 1) { snprintf(s, sizeof s, s_dbm <= -100 ? "%ddBm" : "%d dBm", s_dbm); }   /* 7 characters at most */
+    else if (lbl != MV_LBL_S) { char t[8]; snprintf(s, sizeof s, "%s", mv_dbm_text(lbl == MV_LBL_DBMHZ ? s_dbmhz : s_dbm, lbl == MV_LBL_DBMHZ, t)); }   /* 7 characters at most */
     else { mv_s_label_count(s_count, s); }
     if (strcmp(s, s_last) == 0 && c == s_last_col) { return; }
     snprintf(s_last, sizeof s_last, "%s", s);
@@ -619,6 +621,7 @@ void Pmr171MainView_Voltage(const char* digits, uint16_t colour)
 void Pmr171MainView_NextMeter(void) { meter = (uint8_t)((meter + 1) % 3); vfo_right(); }
 uint8_t Pmr171MainView_Meter(void) { return meter; }
 void Pmr171MainView_Dbm(int dbm) { s_dbm = (int16_t)dbm; }
+void Pmr171MainView_DbmHz(int dbm) { s_dbmhz = (int16_t)dbm; }
 void Pmr171MainView_Hide(bool on) { hidden = on; }
 static uint8_t vfo_font = MV_F_VFO;   /* the VFO line's font as last drawn */
 void Pmr171MainView_Popup(bool on)

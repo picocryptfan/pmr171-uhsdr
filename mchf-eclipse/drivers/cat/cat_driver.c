@@ -72,9 +72,16 @@ bool CatDriver_CWKeyPressed()
     return cdcvcp_ctrllines.dtr != 0;
 }
 
+#ifdef PMR171_BOARD
+extern _Bool rtsrule_ptt(_Bool enabled, _Bool keyed);   /* rtsrule.h; its <stdbool.h> must not come after uhsdr_types.h here */
+#endif
 bool CatDriver_PTTKeyPressed()
 {
+#ifdef PMR171_BOARD
+    return rtsrule_ptt(ts.enable_ptt_rts, cdcvcp_ctrllines.rts != 0); // dead-settings: off by default, the RTS rule's key
+#else
     return ts.enable_ptt_rts? (cdcvcp_ctrllines.rts != 0) : false;
+#endif
 }
 
 bool CatDriver_PTTKeyChangedState()

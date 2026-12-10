@@ -66,6 +66,7 @@
 #include "pmr171_crypt_clear.h"
 #endif
 #include "pmr171_txrefuse_glue.h"
+extern uint8_t pmr171_cw_practice;   /* dead-settings: CW practice refuses TX */
 #include "pmr171_txcarrier_glue.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_txprotect_glue.h"
@@ -1436,6 +1437,11 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             tx_ok = false;
             why = txpr != TXPR_OK ? txr_from_txpr((txpr_reason_t)txpr) : txr_from_txp(txp);
             why_policy = true;
+        }
+        else if (pmr171_cw_practice != 0) // dead-settings: CW practice (the stock's TRAINING): no TX at all
+        {
+            tx_ok = false;
+            why = TXR_PRACTICE;
         }
         else if (Pmr171TxCarrier_Faulted()) // tx-review-4 finding 2: an unkey's BK4819 write never went out: no key-up until a restart
         {

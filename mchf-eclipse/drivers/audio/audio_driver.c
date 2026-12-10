@@ -2898,6 +2898,7 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
 
 #ifdef PMR171_BOARD
     Pmr171Koch_Mix(adb.a_buffer[0], adb.a_buffer[1], blockSize);   // the Koch sender: sidetone only, never TX
+    Pmr171CwPrac_Mix(adb.a_buffer[0], adb.a_buffer[1], blockSize); // CW practice: sidetone only, never TX (dead-settings)
 #endif
 
     // Transfer processed audio to DMA buffer

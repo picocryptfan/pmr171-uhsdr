@@ -83,3 +83,36 @@ void Pmr171Koch_Mix(float *left, float *right, uint32_t n)
     softdds_addSingleTone(&k_dds, right, n, ads.beep_loudness_factor * k_gain);
 #endif
 }
+
+/* dead-settings: CW practice, the stock's TRAINING.  In receive, in CW, with practice on, the paddles
+ * step a keyer of our own (firmware/cwprac: UHSDR's keyer runs only in TX) and its marks sound at the
+ * CW sidetone pitch, ramped as the Koch sender's.  The paddle interrupt asks for no TX meanwhile
+ * (uhsdr_main.c) and the TX check refuses one (TXR_PRACTICE). */
+#include "cwprac.h"
+extern uint8_t pmr171_cw_practice;
+static struct cwprac p_k;
+static uint8_t p_mode = 0xFF, p_wpm;
+static uint32_t p_hz;
+static float p_gain;
+static soft_dds_t p_dds;
+
+void Pmr171CwPrac_Mix(float *left, float *right, uint32_t n)
+{
+    if (!pmr171_cw_practice || ts.txrx_mode != TRX_MODE_RX || ts.dmod_mode != DEMOD_CW) { p_gain = 0.0f; p_mode = 0xFF; return; }
+    const uint8_t m = ts.cw_keyer_mode == CW_KEYER_MODE_STRAIGHT ? CWPRAC_STRAIGHT : ts.cw_keyer_mode == CW_KEYER_MODE_IAM_A ? CWPRAC_IAMBIC_A
+                    : ts.cw_keyer_mode == CW_KEYER_MODE_ULTIMATE ? CWPRAC_ULTIMATE : CWPRAC_IAMBIC_B;
+    if (m != p_mode || ts.cw_keyer_speed != p_wpm) { cwprac_init(&p_k, (enum cwprac_mode)m, ts.cw_keyer_speed); p_mode = m; p_wpm = ts.cw_keyer_speed; }
+    if (p_hz != ts.cw_sidetone_freq) { softdds_setFreqDDS(&p_dds, ts.cw_sidetone_freq, ts.samp_rate, false); p_hz = ts.cw_sidetone_freq; }
+    bool dit = Board_DitLinePressed(), dah = Board_PttDahLinePressed();
+    if (ts.cw_paddle_reverse && m != CWPRAC_STRAIGHT) { const bool t = dit; dit = dah; dah = t; }
+    const bool down = cwprac_step(&p_k, dit, dah, HAL_GetTick());
+    p_gain += down ? K_RAMP : -K_RAMP;
+    if (p_gain > 1.0f) p_gain = 1.0f;
+    if (p_gain <= 0.0f) { p_gain = 0.0f; return; }
+#ifdef USE_TWO_CHANNEL_AUDIO
+    softdds_addSingleToneToTwobuffers(&p_dds, left, right, n, ads.beep_loudness_factor * p_gain);
+#else
+    (void)left;
+    softdds_addSingleTone(&p_dds, right, n, ads.beep_loudness_factor * p_gain);
+#endif
+}
