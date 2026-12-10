@@ -169,10 +169,7 @@ static int c_store(uint16_t idx, const chan_record_t *r)
 
 static bool c_load_ext(uint16_t idx, uint8_t ext[CHAN_EXT_SIZE])
 {
-    const uint8_t *p = cs_open ? chanstore_get_ext(&cs, idx) : NULL;
-    if (p)
-        memcpy(ext, p, CHAN_EXT_SIZE);
-    return p != NULL;
+    return cs_open && chanstore_get_ext(&cs, idx, ext);   /* chan-capacity: copied out */
 }
 
 /* Not queued: in TX a copy can't run, so a save that needs one is refused. */
@@ -238,7 +235,19 @@ const char *Pmr171Chan_Note(void)
     return n;
 }
 
-static const struct chan_backend backend = { c_load, c_store, NULL, c_load_ext, c_store_ext };
+/* chan-capacity: a record and its ext stored together or not at all (chanstore_put_both). Not
+ * queued, as c_store_ext; refused while a save of the channel waits, which would land after it. */
+static int c_store_both(uint16_t idx, const chan_record_t *r, const uint8_t ext[CHAN_EXT_SIZE])
+{
+    if (!cs_open)
+        return refused();
+    for (uint8_t i = 0; i < n_waiting; i++)
+        if (waiting[i].idx == idx)
+            return refused();
+    return chanstore_put_both(&cs, idx, (const uint8_t *)r, ext, may_erase()) == CHS_OK ? 0 : refused();
+}
+
+static const struct chan_backend backend = { c_load, c_store, NULL, c_load_ext, c_store_ext, c_store_both };
 
 const struct chan_backend *Pmr171Chan_Backend(void)
 {
