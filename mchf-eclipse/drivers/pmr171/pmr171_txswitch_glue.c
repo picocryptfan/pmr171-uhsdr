@@ -46,16 +46,6 @@ static int exp2_hf(uint32_t hz)
     return Pmr171RfPath_GetVariant(&v) ? txsw_exp2_stock(v.b, v.a, hz) : -1;
 }
 
-/* The stock's drive inputs at our power step (txsw_power_t).  Not settled: which stock power
- * setting (ts+0x23 HF, ts+0x27 VHF/UHF) each of our power steps is, the power range ts+0x128,
- * and the gain float at 0x24017014 + 0x30, which our import doesn't load (docs/reports/tx-power.md).
- * NULL: with the gate (TXSW_K_DRIVE_STEPS) clear the filled value drives every step; set, every
- * key-up is refused as not known until this is filled. */
-static const txsw_power_t *power(void)
-{
-    return NULL;
-}
-
 int Pmr171TxSwitch_VuRefused(uint32_t hz)
 {
     return txsw_vu_unknown(row(), hz) != 0u;
@@ -67,7 +57,7 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
     txpr_reason_t why = TXPR_TX_NOT_KNOWN;
 #ifndef PMR171_RX_ONLY
     const txsw_refuse_t r = txsw_refused(row(), hz);
-    if (r == TXSW_MAY_KEY && txsw_step_refused(row(), hz, power()) == 0u
+    if (r == TXSW_MAY_KEY
             && txsw_cal_refused(row(), hz, Pmr171EepromCal_TxBandIndex(hz, NULL), &pmr171_txcal) == 0u
             && Pmr171EepromCal_HfFactor(hz, 0u, NULL) >= 0 && hdac.Instance != NULL  /* hf-power: its inputs known */
             && Pmr171TxCarrier_Refused(hz) == 0u           /* tx-carrier: step 8's values known */
@@ -99,7 +89,7 @@ unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line)
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)
 {
     /* HF from the radio's own calibration (tx-cal), VHF/UHF as before */
-    return latch.keyed ? txsw_drive_cal(row(), latch.key_hz, Pmr171EepromCal_TxBandIndex(latch.key_hz, NULL), &pmr171_txcal, power(), ops) : 0u;
+    return latch.keyed ? txsw_drive_cal(row(), latch.key_hz, Pmr171EepromCal_TxBandIndex(latch.key_hz, NULL), &pmr171_txcal, ops) : 0u;
 }
 
 int Pmr171TxSwitch_MoveRefused(uint32_t hz)
