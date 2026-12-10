@@ -55,6 +55,7 @@ void Pmr171MainView_Voltage(const char* digits, uint16_t colour);
 void Pmr171MainView_NextMeter(void);
 uint8_t Pmr171MainView_Meter(void);
 void Pmr171MainView_Dbm(int dbm);
+void Pmr171MainView_DbmHz(int dbm);   /* dead-settings: sm.dbmhz, for Signal in dBm per Hz */
 bool Pmr171MainView_Active(void);
 void Pmr171MainView_Popup(bool on);  /* a popup is up: no part draws (it would cover the popup) but the key bar */
 void Pmr171MainView_Hide(bool on);   /* an apps screen covers the main view: its draws stop */

@@ -598,9 +598,10 @@ void Codec_VolumeLineOut(uint8_t txrx_mode)
     uint16_t lov =  ts.lineout_gain + 0x2F;
 #ifdef PMR171_BOARD
     {
-        // PMR-171: the handset follows the volume step (spkvol), top at the stock's HVOL 64
+        // PMR-171: the handset follows the volume step (spkvol), top at the stock's HVOL (dead-settings)
+        extern uint8_t pmr171_hvol;
         spkvol_t sv;
-        spkvol_map(ts.rx_gain[RX_AUDIO_SPKR].value, &sv);
+        spkvol_map_hvol(ts.rx_gain[RX_AUDIO_SPKR].value, pmr171_hvol, &sv);
         lov = sv.line_reg;
     }
 #endif

@@ -233,7 +233,7 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
 	$(PMR171_FW)/rxpanel/rxpanel.c \
 	$(PMR171_FW)/rxpanel/cwpanel.c \
 	$(PMR171_FW)/channel/channel_manager.c
-  INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/cat -I$(PMR171_FW)/rxpanel -I$(PMR171_FW)/dspctl -I$(PMR171_FW)/spidma -I$(PMR171_FW)/channel -I$(PMR171_FW)/power
+  INC_DIRS += -I$(ROOTLOC)/drivers/pmr171 -I$(PMR171_FW)/cwprac -I$(PMR171_FW)/cat -I$(PMR171_FW)/rxpanel -I$(PMR171_FW)/dspctl -I$(PMR171_FW)/spidma -I$(PMR171_FW)/channel -I$(PMR171_FW)/power
   ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_uart_glue.c   # CAT on the RS-232 jack, UART7
     SRC += drivers/pmr171/pmr171_bt_glue.c $(PMR171_FW)/btmod/btmod.c   # the Bluetooth module, USART1
@@ -281,6 +281,7 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     INC_DIRS += -I$(PMR171_FW)/acall
     SRC += $(PMR171_FW)/t9/t9.c $(PMR171_FW)/t9/t9_words.c $(PMR171_FW)/t9/t9_noen.c $(PMR171_FW)/cwtext/ita2.c   # acall-2: A-CALL's slot texts typed on the keypad; radio words only (t9_noen.c says why)
     INC_DIRS += -I$(PMR171_FW)/t9
+    SRC += $(PMR171_FW)/cwprac/cwprac.c   # CW practice's keyer (dead-settings); both images
     SRC += drivers/pmr171/pmr171_koch_glue.c   # the Koch sender, sidetone only (cw-glue-2); both images
     SRC += drivers/pmr171/pmr171_kbdrx_glue.c   # the CW, RTTY and PSK decoders' text to the link (TEXT, stream 4; kbd-rx); both images
     CONFIGFLAGS += -DUSE_LEAKY_LMS

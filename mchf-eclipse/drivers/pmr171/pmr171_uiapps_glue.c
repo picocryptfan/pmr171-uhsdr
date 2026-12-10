@@ -849,7 +849,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
             UiDriver_RefreshEncoderDisplay();
         }
         break;
-    case ST_R_HVOL:      pmr171_hvol = (uint8_t)v; break;   /* stored only */
+    case ST_R_HVOL:      pmr171_hvol = (uint8_t)v; Codec_VolumeLineOut(ts.txrx_mode); break;   /* dead-settings: register 3 now */
     case ST_R_LINEOUT:   ts.lineout_gain = (uint8_t)v; Codec_VolumeLineOut(ts.txrx_mode); break;
     case ST_R_BASS: case ST_R_TREBLE: case ST_R_EQ500: case ST_R_EQ1K: case ST_R_EQ2K:
         if (row == ST_R_BASS) ts.dsp.bass_gain = v; else if (row == ST_R_TREBLE) ts.dsp.treble_gain = v;

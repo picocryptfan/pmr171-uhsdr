@@ -43,15 +43,15 @@ uint16_t Pmr171Spectrum_Read(uint8_t *out, uint16_t points);
 #define PMR171_RFG_MAX      100u  /* 48 with B */
 #define PMR171_AB_A         0u
 #define PMR171_AB_B         1u
-#define PMR171_HVOL_DEFAULT 73u
+#define PMR171_HVOL_DEFAULT 64u   /* dead-settings: the handset top spkvol measured (the stock's code: 73) */
 #define PMR171_HVOL_MIN     50u
 #define PMR171_HVOL_MAX     80u
 extern uint8_t pmr171_rfg;   /* sent as the SPI4 gain word (pmr171_pll_glue) */
 extern uint8_t pmr171_ab;    /* saved; narrows RFG; drives no pin yet */
-extern uint8_t pmr171_cw_practice; /* the CW_SET panel's TRAINING: saved and
-                                    * reported only, its meaning untraced  */
-extern uint8_t pmr171_hvol;  /* stored and kept in range only: the stock applies it
-                              * through a routine whose target is untraced */
+extern uint8_t pmr171_cw_practice; /* the CW_SET panel's TRAINING: CW practice, the paddles sound the
+                                    * sidetone in receive and TX is refused (dead-settings) */
+extern uint8_t pmr171_hvol;  /* the AF panel's HVOL: the handset's level, codec register 3 at the
+                              * top step (spkvol_map_hvol, Codec_VolumeLineOut; dead-settings) */
 
 /* The TX backstop and the link's take-back: both CAT drivers' PTT flags clear, so
  * HandlePttOnOff's release runs and no CAT key-up outlives them. The program's next

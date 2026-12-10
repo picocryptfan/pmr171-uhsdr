@@ -5062,6 +5062,7 @@ static void UiDriver_HandleSMeter()
 			// make sure that the S meter always reads something!
 #ifdef PMR171_BOARD // legacy-guard: the main view's S-meter, as UiDriver_UpdateTopMeterA did (M1)
             Pmr171MainView_Dbm((int)sm.dbm);
+            Pmr171MainView_DbmHz((int)sm.dbmhz);
             Pmr171MainView_SMeter((uchar)((s_count>0) ? s_count : 1));
 #else
 			UiDriver_UpdateTopMeterA((s_count>0) ? s_count : 1);
