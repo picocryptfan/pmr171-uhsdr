@@ -88,8 +88,7 @@ void Pmr171Hop_Changed(void)
     if (e == HOP_OK) e = hop_set_build(&set, &s, NULL, &v, &txs, Pmr171TxPolicy_Mode(ts.dmod_mode), &bad);
     uint8_t m[32];
     struct keyslot_info ki;
-    if (e == HOP_OK && (keyslot_master(Pmr171Crypt_Io(), pmr171_crypt_slot, m) != 0
-            || keyslot_info(Pmr171Crypt_Io(), pmr171_crypt_slot, &ki) != 0 || !ki.present)) e = HOP_ERR_KEY;
+    if (e == HOP_OK && keyslot_load(Pmr171Crypt_Io(), pmr171_crypt_slot, m, &ki) != KEYSLOT_OK) e = HOP_ERR_KEY;   /* keyslot-fix: setting 1-4, slot 0-3 */
     if (e == HOP_OK) e = hop_begin(&hop, &set, s.pattern, m);
     if (e == HOP_OK && hs_rendezvous(m, set.n, rkey, &rdv) != 0) { hop_end(&hop); e = HOP_ERR_KEY; }
     wipe(m, sizeof m);
@@ -260,7 +259,7 @@ void Pmr171Hop_Screen(struct ua_hop *h)
     else
     {
         struct keyslot_info ki;
-        if (keyslot_info(Pmr171Crypt_Io(), pmr171_crypt_slot, &ki) == 0 && ki.present) { h->key_ok = 1; h->key_id = ki.id; }
+        if (keyslot_info(Pmr171Crypt_Io(), keyslot_index(pmr171_crypt_slot), &ki) == 0 && ki.present) { h->key_ok = 1; h->key_id = ki.id; }
     }
 }
 

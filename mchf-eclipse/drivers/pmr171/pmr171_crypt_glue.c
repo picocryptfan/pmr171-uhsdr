@@ -160,7 +160,7 @@ void Pmr171Crypt_Tick(void)
         memset(&m, 0, sizeof m);
         m.type = OP_CRYPT_STATE;
         m.u.crypt_state.on = s.on;
-        m.u.crypt_state.slot = (uint8_t)(s.slot - 1u);   /* 0-3 on the link */
+        m.u.crypt_state.slot = keyslot_index(s.slot);   /* 0-3 on the link */
         m.u.crypt_state.id = s.id;
         m.u.crypt_state.last = s.last;
         m.u.crypt_state.last_id = s.last_id;
