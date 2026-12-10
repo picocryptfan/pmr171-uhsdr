@@ -110,6 +110,7 @@ struct op_port {
     bool held_on;                           /* a frame decoded past the cap: first on the next pass */
     uint8_t held_seq;
     struct oproto_msg held;
+    struct oproto_pager chan_pg;            /* CHAN_READ's reply, as the port has room (link-fix) */
 };
 static struct op_port *set_port;            /* the port whose SET_VALUE goes on over passes */
 static uint8_t set_seq, set_type;           /* the SET_VALUE or SET_STEP in progress */
@@ -232,10 +233,31 @@ static void link_send(void *ctx, const uint8_t *frame, size_t n)
         CDC_Transmit_FS((uint8_t *)frame, (uint16_t)n);
 }
 
+/* The port's room, so oproto_link_send says when a frame didn't go (link-fix). */
+static size_t link_room(void *ctx)
+{
+    return ctx == &ports[1] ? Pmr171Bt_TxFree() : cdc_room();
+}
+
 /* A stream frame goes only when it fits with room left for replies. */
 static bool stream_fits(size_t n)
 {
     return port_room() >= n + OP_RESERVE;
+}
+
+/* CHAN_READ's frames (link-fix): one CHAN at a time, built when the port has room for it. */
+static uint8_t chan_buf[OPROTO_PAYLOAD_MAX];
+static bool chan_item(void *ctx, uint16_t i, struct oproto_msg *m)
+{
+    const struct oproto_link *l = &((struct op_port *)ctx)->link;
+    const size_t cap = l->client_max > 2u && l->client_max - 2u < sizeof chan_buf ? l->client_max - 2u : sizeof chan_buf;
+    return memmap_chan_get(i, chan_buf, cap, m) == OPE_OK;
+}
+static void chan_last(void *ctx, uint16_t end, struct oproto_msg *m)
+{
+    (void)ctx;
+    m->type = OP_CHAN_END;
+    m->u.chan_end.next = end;
 }
 
 /* CHAN_INFO and CHAN_SET: this model's receive range (the tuning table, keyed by the model). */
@@ -823,6 +845,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     switch (m->type) {
     case OP_HELLO: {
         P->settings_on = false;                /* a new session asks again */
+        P->chan_pg.active = 0;                 /* the last session's CHAN_READ ends, no CHAN_END */
         P->ft8_on = false;
         Pmr171Sstv_SessionEnd((int)(P - ports));   /* the last session's armed picture goes */
         if (P->ctl.access == OPA_CONTROL)
@@ -925,20 +948,15 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         oproto_link_send(l, &a, seq);
         break;
     }
-    case OP_CHAN_READ: {                    /* one CHAN per channel in the range, then CHAN_END */
-        static uint8_t buf[OPROTO_PAYLOAD_MAX];
+    case OP_CHAN_READ: {                    /* one CHAN per channel in the range, then CHAN_END: as the port has room */
         uint16_t end;
         const int e = memmap_chan_range(m->u.chan_read.first, m->u.chan_read.count, &end);
         if (e) { send_error((uint8_t)e, m->type, seq); break; }
-        const size_t cap = l->client_max > 2u && l->client_max - 2u < sizeof buf ? l->client_max - 2u : sizeof buf;
-        struct oproto_msg a;
-        for (uint16_t i = m->u.chan_read.first; i < end; i++)
-            if (memmap_chan_get(i, buf, cap, &a) == OPE_OK)
-                oproto_link_send(l, &a, seq);
-        memset(&a, 0, sizeof a);
-        a.type = OP_CHAN_END;
-        a.u.chan_end.next = end;
-        oproto_link_send(l, &a, seq);
+        if (!oproto_pager_start(&P->chan_pg, m->u.chan_read.first, end, seq)) {
+            send_error(OPE_BUSY, m->type, seq);   /* the last CHAN_READ is still going: ERROR 7 */
+            break;
+        }
+        (void)oproto_pager_pump(&P->chan_pg, l, OP_RESERVE);   /* the rest from the poll */
         break;
     }
     case OP_CHAN_SET: {                     /* the link lets it through only in control */
@@ -1208,7 +1226,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     }
 }
 
-static const struct oproto_handlers handlers = { link_send, on_msg, on_ptt_drop };
+static const struct oproto_handlers handlers = { link_send, on_msg, on_ptt_drop, link_room };
 
 /* ---- streams ------------------------------------------------------------------ */
 static bool due(uint8_t s, uint32_t now)
@@ -1505,6 +1523,7 @@ void Pmr171Oproto_Poll(int connected)
             opctl_init(&ports[i].ctl);
             opctl_share(&ports[i].ctl, port_ctl, OP_PORTS);
             kiss_port_init(&kp[i]);
+            ports[i].chan_pg = (struct oproto_pager){ chan_item, chan_last, &ports[i], 0, 0, 0, 0 };
         }
         rtsrule_init(&rts);
         inited = true;
@@ -1532,6 +1551,8 @@ void Pmr171Oproto_Poll(int connected)
     } else
         usb_pass(now);
     bt_pass(now);
+    for (int i = 0; i < OP_PORTS; i++)      /* CHAN_READ's frames as each port has room (link-fix) */
+        (void)oproto_pager_pump(&ports[i].chan_pg, &ports[i].link, OP_RESERVE);
 
     Pmr171Koch_Poll();                      /* the Koch sender's next group (no TX) */
     const bool line = Board_PttDahLinePressed() != 0;
