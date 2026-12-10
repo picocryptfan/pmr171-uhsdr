@@ -53,6 +53,15 @@ static uint8_t pmr171_bk_cal_ok;
 static uint32_t pmr171_tx_if_raw;
 static uint32_t pmr171_tx_if_hz;
 static uint8_t pmr171_tx_if_st = EEPROMCAL_BADARG;
+/* txc-fm-digi: the BK4819 PA level by band for FM from 28 MHz (stock ids 521-523, 532-544), read with the TX inputs */
+static uint8_t pmr171_fm_pa_lvl[EEPROMCAL_FM_PA_SLOTS] = {
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+_Static_assert(EEPROMCAL_FM_PA_SLOTS == 16u && EEPROMCAL_FM_PA_UNSET == 0xFFu, "the FM PA levels' initialiser");
+
+int Pmr171EepromCal_FmPaLevel(uint8_t band)
+{
+    return band < EEPROMCAL_FM_PA_SLOTS && pmr171_fm_pa_lvl[band] <= EEPROMCAL_FM_PA_MAX ? pmr171_fm_pa_lvl[band] : -1;
+}
 
 int Pmr171EepromCal_TxIf(uint32_t *hz)
 {
@@ -172,6 +181,7 @@ void __attribute__((noinline)) Pmr171EepromCal_LoadTx(void)
     pmr171_bk_cal_ok = eepromcal_bk_cal(pmr171_eepromcal_img, got, &pmr171_bk_cal) == EEPROMCAL_OK; /* tx-carrier-2 */
     pmr171_tx_if_raw = 0;
     pmr171_tx_if_st = (uint8_t)eepromcal_tx_if(pmr171_eepromcal_img, got, &pmr171_tx_if_raw, &pmr171_tx_if_hz); /* txif-import */
+    (void)eepromcal_fm_pa_levels(pmr171_eepromcal_img, got, pmr171_fm_pa_lvl);   /* txc-fm-digi: all unset unless read */
     memset(pmr171_hfp_blk, 0, sizeof pmr171_hfp_blk);
     if (st == EEPROMCAL_OK && t.ok)
     {

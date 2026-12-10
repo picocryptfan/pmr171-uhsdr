@@ -22,6 +22,7 @@ void     Pmr171TxCarrier_Unkey(int part);
 int      Pmr171TxCarrier_Faulted(void);          /* an unkey BK4819 write failed: no key-up until a restart */
 /* keyed TX move: the frequency set again; 1 failed, and every move is refused until the unkey */
 int      Pmr171TxCarrier_Move(uint32_t hz);
+void     Pmr171TxCarrier_Reading(float fwd_w);      /* txc-fm-digi-2: a new forward W; keyed FM from 28 MHz, the power loop */
 int      Pmr171TxCarrier_InvertSb(void);         /* keyed on a plain exciter: UHSDR's SSB sideband inverted */
 int      Pmr171TxCarrier_MoveRefused(uint32_t hz); /* keyed: step 8 can't be set at hz, or a move failed */
 void     Pmr171TxCarrier_Abort(void (*rx_tune)(void)); /* step 8 failed: undone, the receive tune, the switch */

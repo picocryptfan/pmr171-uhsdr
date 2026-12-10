@@ -847,7 +847,11 @@ static bool TxProcessor_Rtty(audio_block_t a_block, iq_buffer_t* iq_buf_p, uint1
         a_block[idx] = Rtty_Modulator_GenSample();
     }
     TxProcessor_FilterAudio(true, false, a_block, a_block, blockSize);
+#ifdef PMR171_BOARD
+    TxProcessor_SSB(a_block, iq_buf_p, blockSize, 0, ts.digi_lsb != (Pmr171TxCarrier_InvertSb() != 0)); // txc-fm-digi: as SSB
+#else
     TxProcessor_SSB(a_block, iq_buf_p, blockSize, 0, ts.digi_lsb);
+#endif
 
     return true;
 }
@@ -870,7 +874,11 @@ static bool TxProcessor_Psk(audio_block_t a_block, iq_buffer_t* iq_buf_p, uint16
     }
 
     TxProcessor_FilterAudio(true,false, a_block, a_block, blockSize);
+#ifdef PMR171_BOARD
+    TxProcessor_SSB(a_block, iq_buf_p, blockSize, 0, ts.digi_lsb != (Pmr171TxCarrier_InvertSb() != 0)); // txc-fm-digi: as SSB
+#else
     TxProcessor_SSB(a_block, iq_buf_p, blockSize, 0, ts.digi_lsb);
+#endif
 
     return true;
 }
