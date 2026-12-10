@@ -100,6 +100,9 @@ static void 	UiDriver_DrawSMeter(ushort color);
 //
 static void 	UiDriver_UpdateTopMeterA(uchar val);
 static void 	UiDriver_UpdateBtmMeter(float val, uchar warn);
+#ifdef PMR171_BOARD
+uint8_t pmr171_meter_top, pmr171_meter_btm;   /* cat-fill: the meters' values as drawn, for CAT 0x0B d22, d23 (the stock keeps them so) */
+#endif
 #endif
 
 static void 	UiDriver_InitFrequency();
@@ -5061,6 +5064,7 @@ static void UiDriver_HandleSMeter()
 
 			// make sure that the S meter always reads something!
 #ifdef PMR171_BOARD // legacy-guard: the main view's S-meter, as UiDriver_UpdateTopMeterA did (M1)
+            pmr171_meter_top = (uint8_t)s_count;   /* cat-fill: the count before it is drawn, as the stock's 0x0804c27e */
             Pmr171MainView_Dbm((int)sm.dbm);
             Pmr171MainView_DbmHz((int)sm.dbmhz);
             Pmr171MainView_SMeter((uchar)((s_count>0) ? s_count : 1));
@@ -5192,12 +5196,14 @@ static void UiDriver_HandleTXMeters()
 		// calculate and display RF power reading
 #ifdef PMR171_BOARD
 		Pmr171MainView_TxPower(swrm.fwd_pwr);   // smeter-fix: watts, red, in the S-meter's bar
+		pmr171_meter_top = (uint8_t)(swrm.fwd_pwr > 42.0f ? 127 : swrm.fwd_pwr * 3);   /* cat-fill: UHSDR's power bar value */
 #else
 		UiDriver_UpdateTopMeterA(swrm.fwd_pwr * 3);
 #endif
 		// show selected bottom meter value
 #ifdef PMR171_BOARD
-		(void)btm_mtr_val; (void)btm_mtr_red_level;   // legacy-guard: no lower meter (M1)
+		(void)btm_mtr_red_level;   // legacy-guard: no lower meter (M1)
+		pmr171_meter_btm = (uint8_t)(btm_mtr_val > 255 ? 255 : btm_mtr_val > 0 ? btm_mtr_val : 0);   /* cat-fill: kept from TX, as the stock's 0x0804f226 */
 #else
 		UiDriver_UpdateBtmMeter(btm_mtr_val, btm_mtr_red_level);   // update the meter, setting the "red" threshold
 #endif

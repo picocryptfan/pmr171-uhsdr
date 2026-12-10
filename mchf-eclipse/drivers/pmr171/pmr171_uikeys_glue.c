@@ -904,6 +904,18 @@ void Pmr171UiKeys_RxText(char* buf, size_t n)
 }
 
 /* dead-keys: CAT's RIT (UHSDR's 20 Hz steps): R/X's RIT offset, RIT picked while nonzero as before */
+/* cat-fill: CAT 0x2A's XIT, as R/X held sets it: read at the next key-up, where every TX check sees it */
+void Pmr171UiKeys_SetXit(int16_t steps)
+{
+    init_once();
+    st.rx.xit = uk_rx_hz((int32_t)steps * UK_RX_STEP_HZ);
+    if (steps != 0)
+        st.rx.sel = UK_RX_XIT;
+    else if (st.rx.sel == UK_RX_XIT)
+        st.rx.sel = UK_RX_OFF;
+    rx_apply();
+}
+
 void Pmr171UiKeys_SetRit(int16_t steps)
 {
     init_once();

@@ -30,6 +30,14 @@
 #include "cw_gen.h"
 #include "cw_decoder.h"
 #include "softdds.h"
+#include "audio_filter.h"
+#include "uhsdr_rtc.h"
+#include "uikeys.h"               /* UK_MENU_*, UK_RX_STEP_HZ */
+#include "settings.h"             /* ST_R_SPEC_SPEED */
+#include "pmr171_menu_glue.h"
+#include "pmr171_uikeys_glue.h"
+#include "pmr171_uiapps_glue.h"
+#include "pmr171_tuner_glue.h"
 #include <string.h>
 
 /* UHSDR's bool is an int typedef (uhsdr_types.h); the portable modules use
@@ -282,7 +290,6 @@ static void glue_select_vfo(bool want_b)
         UiAction_ToggleVfoAB();
 }
 
-void Pmr171UiKeys_SetRit(int16_t steps);   /* pmr171_uikeys_glue.c (dead-keys) */
 
 static void glue_set_split(bool on)
 {
@@ -479,6 +486,64 @@ static bool glue_spectrum_read(uint8_t out[CAT_SPEC_POINTS])
     return Pmr171Spectrum_Read(out, CAT_SPEC_POINTS) != 0;
 }
 
+extern uint8_t pmr171_meter_top, pmr171_meter_btm;   /* ui_driver.c (cat-fill) */
+void UiAction_CopyVfoAB(void);                        /* ui_driver.c: UHSDR's A=B */
+
+/* cat-fill: a CAT control (cat_ctl_map) through the setter the radio's own keys, knob or menus use */
+static void glue_ctl(uint8_t ctl, int32_t v)
+{
+    switch (ctl) {
+    case CAT_CTL_COMP:    Pmr171Menu_ModeSet(UK_MENU_COMP, v); break;     /* the quick menu's COMP, -1..13 */
+    case CAT_CTL_NR:      Pmr171Menu_ModeSet(UK_MENU_NR, v); break;       /* the NR key's on or off */
+    case CAT_CTL_NB:      Pmr171Menu_ModeSet(UK_MENU_NB_ON, v); break;    /* the NB key's on or off */
+    case CAT_CTL_TONE_TX: Pmr171Menu_ModeSet(UK_MENU_TONE_TX, v); break;  /* the menu's tones: its TX check */
+    case CAT_CTL_TONE_RX: Pmr171Menu_ModeSet(UK_MENU_TONE_RX, v); break;
+    case CAT_CTL_SPEC_SPEED: Pmr171UiApps_RowSet(ST_R_SPEC_SPEED, v); break;   /* Settings' row, kept in 0-30 */
+    case CAT_CTL_XIT:     Pmr171UiKeys_SetXit((int16_t)v); break;         /* R/X's XIT, read at the next key-up */
+    case CAT_CTL_TUNE:    (void)Pmr171Tuner_Key((int)v); break;           /* the TUNE key, short or long: its own TX path */
+    case CAT_CTL_FILTER:  /* the stock's direct set (0x0805143c): from path v - 1 up to the next one the mode has,
+                           * kept as the mode's last used, then applied as the link's filter set does */
+    {
+        const uint16_t fm = AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode);
+        const uint8_t p = AudioFilter_NextApplicableFilterPath(PATH_ALL_APPLICABLE | PATH_UP | PATH_DONT_STORE, fm, (uint8_t)(v - 1));
+        if (p && p != ts.filter_path) {
+            ts.filter_path_mem[fm][0] = p;
+            AudioDriver_SetProcessingChain(ts.dmod_mode, false);
+            UiDriver_UpdateDisplayAfterParamChange();
+        }
+        break;
+    }
+    default: break;
+    }
+}
+
+static void glue_vfo_copy(void)
+{
+    if (ts.txrx_mode != TRX_MODE_TX)
+        UiAction_CopyVfoAB();
+}
+
+/* 0x52: the RTC set as the GPS's clock sets it, then the time base takes it again */
+static void glue_set_clock(const uint8_t t[6])
+{
+    static const uint8_t k[12] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };
+    const int y = 2000 + t[0] - (t[1] < 3);
+    const int wd = (y + y / 4 - y / 100 + y / 400 + k[t[1] - 1] + t[2]) % 7;   /* 0 Sunday */
+    RTC_TimeTypeDef h;
+    RTC_DateTypeDef d;
+    memset(&h, 0, sizeof h);
+    memset(&d, 0, sizeof d);
+    h.Hours = t[3]; h.Minutes = t[4]; h.Seconds = t[5];
+    h.TimeFormat = RTC_HOURFORMAT12_AM;
+    h.DayLightSaving = RTC_DAYLIGHTSAVING_NONE;
+    h.StoreOperation = RTC_STOREOPERATION_RESET;
+    d.Year = t[0]; d.Month = t[1]; d.Date = t[2];
+    d.WeekDay = (uint8_t)(wd == 0 ? RTC_WEEKDAY_SUNDAY : wd);   /* HAL: 1 Monday .. 7 Sunday */
+    HAL_RTC_SetTime(&hrtc, &h, RTC_FORMAT_BIN);
+    HAL_RTC_SetDate(&hrtc, &d, RTC_FORMAT_BIN);
+    Pmr171Crypt_RtcSet();
+}
+
 static void glue_set_level(uint8_t cmd, int32_t v)
 {
     rxp_ctl_t c;
@@ -523,8 +588,13 @@ static void glue_set_level(uint8_t cmd, int32_t v)
     case CAT_HPOWER:        /* 0x2C: d0 equal to the range steps it, wrapping */
         pmr171_pwr_range = cat_power_range_step(pmr171_pwr_range, (uint8_t)v, PMR171_PWR_RANGES);
         break;
-    default:
+    default: {
+        struct cat_ctl_set m[2];
+        const uint8_t n = cat_ctl_map(cmd, v, m);
+        for (uint8_t i = 0; i < n; i++)
+            glue_ctl(m[i].ctl, m[i].v);
         break;
+    }
     }
 }
 
@@ -557,7 +627,14 @@ static uint8_t glue_fill_status(uint8_t out[27])
     s.vfo_b  = on_b;                  /* d11: the VFO, 0 A, 1 B, as the stock */
     s.high_power = ts.power_level == PA_LEVEL_FULL;
     /* bt, gps, lora, ecompass: no such hardware support in UHSDR, reported off.
-     * voltage, UTC, meters, filter, span: not wired yet, reported 0. */
+     * cat-fill: XIT, filter, span, volts, the RTC's time and the meters as the stock's builder reads them */
+    RTC_TimeTypeDef t;
+    Rtc_GetTime(&hrtc, &t, RTC_FORMAT_BIN);
+    const cat_live_t l = { .tx = s.tx, .xit = (int16_t)(Pmr171UiKeys_XitHz() / UK_RX_STEP_HZ),
+                           .filter_path = ts.filter_path, .span_code = sd.magnify, .volt_10mv = pwmt.voltage,
+                           .h = t.Hours, .m = t.Minutes, .s = t.Seconds,
+                           .top = pmr171_meter_top, .btm = pmr171_meter_btm, .meter_kind = ts.tx_meter_mode };
+    cat_status_live(&s, &l);
     return cat_status_encode(&s, out);
 }
 
@@ -605,7 +682,7 @@ void Pmr171Cat_CwSet(int c, int32_t v)
 }
 
 /* 0x2E: the 30 bytes in the stock's order (enum cat_param_pos), each the byte its
- * level command takes. Bytes with no UHSDR field yet (CMP, 14-20) report 0. */
+ * level command takes. Bytes 14, 15, 19, 20 (no UHSDR field) report 0. */
 static uint8_t glue_fill_params(uint8_t out[30])
 {
     const rxp_row_t *r = rx_row();
@@ -615,6 +692,10 @@ static uint8_t glue_fill_params(uint8_t out[30])
     out[CAT_P_SVOL]   = rxp_param_byte(r, RXP_SVOL, ab, ts.rx_gain[RX_AUDIO_SPKR].value);
     out[CAT_P_HVOL]   = rxp_param_byte(r, RXP_HVOL, ab, pmr171_hvol);
     out[CAT_P_MIC]    = ts.tx_gain[TX_AUDIO_MIC];
+    out[CAT_P_CMP]    = (uint8_t)(ts.tx_comp_level + 1);   /* cat-fill: as 0x10 sets it */
+    out[CAT_P_SPEC_SPEED] = ts.scope_speed >= 1 && ts.scope_speed <= 30 ? (uint8_t)(31 - ts.scope_speed) : 0;
+    out[CAT_P_17]     = (uint8_t)ts.fm_subaudible_tone_gen_select;   /* 0x26's d0, d1 */
+    out[CAT_P_18]     = (uint8_t)ts.fm_subaudible_tone_det_select;
     out[CAT_P_BASS]   = rxp_param_byte(r, RXP_BAS, ab, ts.dsp.bass_gain);
     out[CAT_P_TREBLE] = rxp_param_byte(r, RXP_TRB, ab, ts.dsp.treble_gain);
     out[CAT_P_RFG]    = rxp_param_byte(r, RXP_RFG, ab, pmr171_rfg);
@@ -682,7 +763,9 @@ static const struct cat_radio_ops glue_ops = {
     .chan_write  = glue_chan_write,
     .fill_status = glue_fill_status,
     .fill_params = glue_fill_params,
-    .fill_meter  = NULL,  /* 0x2D: no reply */
+    .fill_meter  = NULL,  /* 0x2D: 0x0B's d22, d23 (the dispatcher) */
+    .vfo_copy    = glue_vfo_copy,
+    .set_clock   = glue_set_clock,
     .spectrum_read = glue_spectrum_read,
     .chan_summary  = chan_summary_wire,  /* 0x44 */
     .power_off   = NULL,  /* UHSDR's power-down path is static to ui_driver.c */
