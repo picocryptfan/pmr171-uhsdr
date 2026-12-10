@@ -78,7 +78,7 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
     return (int)why;
 }
 
-unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line, int from_cat)
+unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int by)
 {
     /* the stock's PTT source: 1 the wired PTT (exp 1 bits 8-10 = 7), else 0 (= 1); a key-up from a
      * line on the radio (the mic's PTT or the paddle), as the caller says: PA9 with PB1 on HF, as the
@@ -86,7 +86,8 @@ unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int from_line, int from_cat)
     /* keyup-exp-2: CAT's PTT is the stock's source 2 (exp 1 bits 8-10 not written); CW outside an SWR sweep's
      * scan (the stock's ts+0xb3 2 and ts+0x142 not 1) holds the HF strobe low the whole key-up */
     const int cw = ts.dmod_mode == DEMOD_CW && !Pmr171SwrSweep_Scan();
-    const uint8_t src = txsw_source_ex(from_line, Board_PttDahLinePressed() ? 1 : 0, from_cat, cw);
+    /* keyup-exp-3: VOX is source 2 as CAT (0x0806bf82) */
+    const uint8_t src = txsw_source_by((txsw_by_t)by, Board_PttDahLinePressed() ? 1 : 0, cw);
     return txsw_latch_key(&latch, txsw_key_path_x(row(), latch.check_hz, src, exp2_hf(latch.check_hz), ops));
 }
 
