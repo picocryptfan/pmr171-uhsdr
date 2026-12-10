@@ -26,6 +26,7 @@
 #include "pmr171_cat_glue.h"
 #include "pmr171_menu_glue.h"
 #include "uikeys.h"
+#include "settings.h"
 #include "txpolicy.h"
 #include "pmr171_txpolicy_glue.h"
 #include "pmr171_fdv.h"
