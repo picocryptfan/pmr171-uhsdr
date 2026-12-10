@@ -256,10 +256,13 @@ int Pmr171Cmp_Read(uint8_t addr7, uint8_t reg, uint8_t *rd, size_t rlen)
     return softi2c_write_read(&pmr171_i2c, addr7, &reg, 1, rd, rlen) == SOFTI2C_OK ? 0 : -1;
 }
 
+int Pmr171TxSwitch_SpkMayOn(void);   /* defined in the txswitch glue */
+
 void Pmr171Expander_SpeakerAmp(void)
 {
     static uint8_t on;
-    if (!on && expander_set_bit(&pmr171_expanders, 0, 3, 1) == EXP_OK)
+    /* spkamp-tx: not while a key-up holds it off; the unkey turns it on then */
+    if (!on && Pmr171TxSwitch_SpkMayOn() && expander_set_bit(&pmr171_expanders, 0, 3, 1) == EXP_OK)
         on = 1;
 }
 

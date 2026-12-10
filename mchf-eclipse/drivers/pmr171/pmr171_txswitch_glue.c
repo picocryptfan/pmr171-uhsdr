@@ -50,6 +50,32 @@ static int exp2_code(uint32_t hz)
 /* vu-exp2: the last key-up's PTT source, as the stock keeps ts+0x1c for TUNE and the paddle; the mic's before any */
 static uint8_t last_src = TXSW_SRC_FIRST;
 
+/* spkamp-tx: the speaker amp keyed (txsw_spk_key); ours' mode as the stock's ts+0xb3 (only CW and DIGI decide) */
+static txsw_spk_t spk;
+static uint8_t spk_mode(void)
+{
+    switch (ts.dmod_mode)
+    {
+    case DEMOD_LSB:  return TXSW_MODE_LSB;
+    case DEMOD_CW:   return TXSW_MODE_CW;
+    case DEMOD_AM:   return TXSW_MODE_AM;
+    case DEMOD_SAM:  return TXSW_MODE_SAM;
+    case DEMOD_FM:   return TXSW_MODE_FM;
+    case DEMOD_DIGI: return TXSW_MODE_DIGI;
+    default:         return TXSW_MODE_USB;
+    }
+}
+
+static int spk_on(const txsw_row_t *r)
+{
+    return r != NULL && ((expander_output(&pmr171_expanders, r->spk_exp) >> r->spk_bit) & 1u);
+}
+
+int Pmr171TxSwitch_SpkMayOn(void)
+{
+    return txsw_spk_may_on(&spk);
+}
+
 int Pmr171TxSwitch_VuRefused(uint32_t hz)
 {
     return txsw_vu_unknown(row(), hz) != 0u;
@@ -92,7 +118,8 @@ unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int by)
     /* keyup-exp-3: VOX is source 2 as CAT (0x0806bf82) */
     /* vu-exp2: TUNE and the paddle keep the last key-up's source (no ts+0x1c write, keyup-exp-3) */
     const uint8_t src = txsw_source_last(&last_src, (txsw_by_t)by, Board_PttDahLinePressed() ? 1 : 0, cw);
-    return txsw_latch_key(&latch, txsw_key_path_x(row(), latch.check_hz, src, exp2_code(latch.check_hz), ops));
+    const unsigned n = txsw_latch_key(&latch, txsw_key_path_x(row(), latch.check_hz, src, exp2_code(latch.check_hz), ops));
+    return txsw_spk_key(row(), spk_mode(), spk_on(row()), &spk, ops, n);   /* spkamp-tx: the amp off first */
 }
 
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)
@@ -121,7 +148,7 @@ unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops)
     }
     const unsigned n = txsw_unkey(row(), latch.keyed, ops);
     txsw_latch_unkey(&latch);
-    return n;
+    return txsw_spk_unkey(row(), &spk, ops, n);   /* spkamp-tx: the amp on again last, if the key-up turned it off */
 }
 
 #ifndef PMR171_RX_ONLY
