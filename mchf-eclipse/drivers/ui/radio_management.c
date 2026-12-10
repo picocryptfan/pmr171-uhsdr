@@ -1584,7 +1584,7 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
                 // the stock's steps 4-6 (tuner source code, PB1 or PA9, exp 1 bits 8-10), then the LEDs (step 7).
                 // tx-review-3 finding 3: a failed step undoes them all and the rest runs as the switch to
                 // receive: refused before PB1 or PA9 went high, unkeyed fully after; the reason shown.
-                const unsigned kn = Pmr171TxSwitch_KeyOps(txsw_ops, tune_mode ? TXSW_BY_OTHER : tx_by);
+                const unsigned kn = Pmr171TxSwitch_KeyOps(txsw_ops, tune_mode ? TXSW_BY_TUNE : tx_by);
                 tx_by = TXSW_BY_OTHER;
                 if (txsw_key_failed(txsw_ops, kn, Pmr171TxSwitch_Run(txsw_ops, kn, 1)) != TXSW_KEY_DONE)
                 {
@@ -2060,6 +2060,15 @@ void RadioManagement_Request_TxOnCat()
     RadioManagement_Request_TxOn();
 #ifdef PMR171_BOARD
     tx_by = ts.ptt_req ? TXSW_BY_CAT : TXSW_BY_OTHER;
+#endif
+}
+
+// A key-up from the dit or dah paddle: no PTT source write, the last key-up's kept (vu-exp2; the stock's 0x08095174)
+void RadioManagement_Request_TxOnPaddle()
+{
+    RadioManagement_Request_TxOn();
+#ifdef PMR171_BOARD
+    tx_by = ts.ptt_req ? TXSW_BY_PADDLE : TXSW_BY_OTHER;
 #endif
 }
 
