@@ -12,7 +12,7 @@ unsigned Pmr171TxCarrier_Refused(uint32_t hz);
 /* txif-import: 1 when a key-up at hz in the current mode uses the TX IF and the unit's is not loaded or
  * out of range (TXR_TX_IF_UNKNOWN); 0 otherwise. */
 int      Pmr171TxCarrier_IfRefused(uint32_t hz);
-int      Pmr171TxCarrier_FmHiRefused(uint32_t hz);   /* tx-vu: 1 for FM from 17 MHz with a BK4819 direct value not known */
+int      Pmr171TxCarrier_FmHiRefused(uint32_t hz);   /* tx-vu: 1 for FM from 28 MHz with a BK4819 direct value not known */
 /* Step 8 after the switch keyed an HF path (none otherwise): 0 done or not needed,
  * 1 refused or a write failed (the caller unkeys). */
 int      Pmr171TxCarrier_Key(uint32_t hz);

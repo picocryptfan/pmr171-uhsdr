@@ -10,6 +10,7 @@
 #include "pmr171_txcarrier_glue.h"
 #include "rfpath.h"
 #include "txswitch.h"
+#include "fm_subaudible_tone_table.h"
 #include "txcarrier.h"
 
 int Pmr171RfPath_GetVariant(rfp_variant_t *v);   /* defined in the rfpath glue */
@@ -24,7 +25,7 @@ static uint32_t txc_key_hz;
 static txc_seq_t txc_seq;
 
 /* Our settings as the stock's inputs. Defaults where ours has no counterpart: the TX IF
- * at the stock's reset value; FM from 17 MHz's PA and bandwidth words not known. */
+ * at the stock's reset value; FM from 28 MHz's PA and bandwidth words not known. */
 static int txc_fill(txc_in_t *in, uint32_t hz)
 {
     rfp_variant_t v;
@@ -40,7 +41,15 @@ static int txc_fill(txc_in_t *in, uint32_t hz)
     default:        in->mode = TXC_OTHER; break;
     }
     in->fm_5k = (ts.flags2 & FLAGS2_FM_MODE_DEVIATION_5KHZ) != 0;
-    in->tone = ts.fm_subaudible_tone_gen_select != 0;
+    /* txc-cw-tone: the tone in 0.1 Hz from ours's table (the stock's, index for index); an index past it is
+     * 0xFFFF, refused (TXC_NK_TONE) */
+    in->tone_dhz = ts.fm_subaudible_tone_gen_select == 0 ? 0u
+        : ts.fm_subaudible_tone_gen_select < sizeof fm_subaudible_tone_table / sizeof fm_subaudible_tone_table[0]
+        ? (uint16_t)(fm_subaudible_tone_table[ts.fm_subaudible_tone_gen_select] * 10.0f + 0.5f) : 0xFFFFu;
+    in->cw_offset_mode = ts.cw_offset_mode;   /* the stock's 0x080454a8 inputs: ts+0x1f4, +0x1f5, +0x142, +0x120 */
+    in->cw_lsb = ts.cw_lsb ? 1u : 0u;
+    in->tune = ts.tune ? 1u : 0u;
+    in->cw_sidetone_hz = ts.cw_sidetone_freq;
     in->xtal_hz = SI5351_CLK0_HZ;   /* CLK0 is the crystal itself (si5351_plan.h) */
     /* txif-import: the unit's TX IF (stock ids 74 and 73), 0 when not loaded or out of range: a key-up that
      * uses the IF is then refused (TXC_NK_IF), never keyed on the stock's 45 MHz reset value */
