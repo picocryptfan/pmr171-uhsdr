@@ -36,12 +36,15 @@ static const txsw_row_t *row(void)
 int Pmr171RfPath_GetVariant(rfp_variant_t *v);   /* defined in the rfpath glue */
 
 /* vu-exp2: the exp 2 bits the stock writes at a key-up, on every band (txsw_exp2_stock: B the stock's id 63, A its
- * variant A, the stock's band index; its region byte ts+0x5b9 has no equivalent here: not known); -1 not known (refused) */
+ * variant A, the stock's band index; its region byte ts+0x5b9 from ours' plan, cat25-regionx); -1 not known (refused) */
+_Static_assert(EEPROMCAL_PLAN_ALL == 0 && EEPROMCAL_PLAN_ITU1 == 1 && EEPROMCAL_PLAN_ITU2 == 2
+               && EEPROMCAL_PLAN_ITU3 == 3, "ours' plan numbers are the stock's region values (stock-377-5 1)");
 static int exp2_code(uint32_t hz)
 {
     rfp_variant_t v;
     return Pmr171RfPath_GetVariant(&v)
-        ? txsw_exp2_stock(v.b, v.a, hz, Pmr171EepromCal_BandIndex(hz), TXSW_REGION_NONE) : -1;
+        ? txsw_exp2_stock(v.b, v.a, hz, Pmr171EepromCal_BandIndex(hz),
+                          txsw_region_stock(v.b, Pmr171EepromCal_Plan())) : -1;
 }
 
 /* vu-exp2: the last key-up's PTT source, as the stock keeps ts+0x1c for TUNE and the paddle; the mic's before any */
