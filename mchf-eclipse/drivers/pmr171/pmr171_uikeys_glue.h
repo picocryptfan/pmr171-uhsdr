@@ -53,6 +53,7 @@ uint8_t Pmr171UiKeys_BandMode(uint32_t hz);
 void Pmr171UiKeys_FromLink(bool link);
 int32_t Pmr171UiKeys_XitHz(void);                    /* dead-keys: R/X's XIT in Hz, 0 unless picked */
 void Pmr171UiKeys_RxText(char* buf, size_t n);        /* dead-keys: "RIT +120", "XIT -200" or "" */
+void Pmr171UiKeys_SetXit(int16_t steps);              /* cat-fill: CAT's XIT, 20 Hz steps */
 void Pmr171UiKeys_SetRit(int16_t steps);              /* dead-keys: CAT's RIT, 20 Hz steps */
 
 #endif
