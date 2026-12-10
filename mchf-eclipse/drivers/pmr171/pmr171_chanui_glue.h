@@ -17,6 +17,9 @@ extern uint16_t pmr171_scan_from, pmr171_scan_to, pmr171_scan_prio;
 
 /* From the key scan: each keys_step event (kind 1 short, 2 long; code the stock key). Queued. */
 void Pmr171ChanUi_KeyEvent(uint8_t kind, uint8_t code);
+/* Stock CAT 0x42: 0 VFO mode, 1 channel mode. Taken in the tick as BAND held, only from VFO or
+ * channel mode, never in TX or a scan. */
+void Pmr171ChanUi_CatMode(uint8_t chan);
 /* From the encoder read, while channel mode has the encoder. Queued. */
 void Pmr171ChanUi_Turn(int32_t detents);
 /* 1 while MENU, LEFT, RIGHT and the encoder are channel mode's (or a scan runs). */
