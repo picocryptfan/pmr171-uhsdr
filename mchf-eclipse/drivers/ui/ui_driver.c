@@ -1306,7 +1306,8 @@ void UiDriver_DisplaySplitFreqLabels()
 #endif
 }
 
-void UiAction_CopyVfoAB()
+/* cat-fill-2: the copy without the 3 s note, for CAT 0x1B: the stock's A=B (0x080512d4) has no wait */
+void UiAction_CopyVfoABQuiet(void)
 {
 	// Make VFO A = VFO B or VFO B = VFO A, as appropriate
 	VfoReg* vfo_store = &vfo[is_vfo_b()? VFO_A : VFO_B].band[ts.band->band_mode];
@@ -1316,6 +1317,11 @@ void UiAction_CopyVfoAB()
 	vfo_store->digital_mode = ts.digital_mode;
 
 	UiDriver_FrequencyUpdateLOandDisplay(true);
+}
+
+void UiAction_CopyVfoAB()
+{
+	UiAction_CopyVfoABQuiet();
 
 	if (ts.menu_mode == false)
 	{
@@ -5013,6 +5019,8 @@ void RadioManagement_HandleIqGainAndSMeter()
 }
 
 #ifdef PMR171_BOARD
+static volatile bool ui_cat_power_off;   /* cat-fill-2: CAT 0x0C's off, taken where the power key's is */
+void UiDriver_PowerOffRequest(void) { ui_cat_power_off = true; }
 uint8_t pmr171_meter_top, pmr171_meter_btm;   /* cat-fill: the meters' values as drawn, for CAT 0x0B d22, d23 (the stock keeps them so) */
 #endif
 static void UiDriver_HandleSMeter()
@@ -5196,7 +5204,6 @@ static void UiDriver_HandleTXMeters()
 		// calculate and display RF power reading
 #ifdef PMR171_BOARD
 		Pmr171MainView_TxPower(swrm.fwd_pwr);   // smeter-fix: watts, red, in the S-meter's bar
-		pmr171_meter_top = (uint8_t)(swrm.fwd_pwr > 42.0f ? 127 : swrm.fwd_pwr * 3);   /* cat-fill: UHSDR's power bar value */
 #else
 		UiDriver_UpdateTopMeterA(swrm.fwd_pwr * 3);
 #endif
@@ -8307,7 +8314,10 @@ void UiDriver_TaskHandler_MainTasks()
 		case STATE_HANDLE_POWERSUPPLY:
 #ifdef PMR171_BOARD
 			// the power key: off on a 3 s hold, once seen released since start-up (firmware/power)
-			if (Pmr171Power_Poll() && !ts.powering_down && ts.txrx_mode == TRX_MODE_RX)
+			const bool off_key = Pmr171Power_Poll();
+			const bool off_cat = ui_cat_power_off;   // cat-fill-2: CAT 0x0C, the same save and off
+			ui_cat_power_off = false;
+			if ((off_key || off_cat) && !ts.powering_down && ts.txrx_mode == TRX_MODE_RX)
 			{
 				UiDriver_PowerDownCleanup(true);
 			}
