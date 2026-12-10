@@ -38,6 +38,7 @@
 #include "pmr171_menu_glue.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_uiapps_glue.h"
+#include "mainview.h"             /* mv_disp_by_spec */
 #include "pmr171_tuner_glue.h"
 #include <string.h>
 
@@ -492,6 +493,9 @@ extern uint8_t pmr171_meter_top, pmr171_meter_btm;   /* ui_driver.c (cat-fill) *
 void UiAction_CopyVfoABQuiet(void);                   /* ui_driver.c: UHSDR's A=B, no 3 s note (cat-fill-2) */
 void UiDriver_PowerOffRequest(void);                  /* ui_driver.c: off as the power key's hold (cat-fill-2) */
 
+/* cat25-regionx: CAT 0x25, the stock's Spectrum Type (0 both, 1 scope, 2 waterfall): the layout, as Settings' row sets it */
+static void glue_spec_type(uint8_t t) { Pmr171UiApps_RowSet(ST_R_LAYOUT, mv_disp_by_spec(pmr171_mv_disp, t)); }
+
 /* cat-fill: a CAT control (cat_ctl_map) through the setter the radio's own keys, knob or menus use */
 static void glue_ctl(uint8_t ctl, int32_t v)
 {
@@ -780,6 +784,7 @@ static const struct cat_radio_ops glue_ops = {
     .set_clock   = glue_set_clock,
     .spectrum_read = glue_spectrum_read,
     .chan_summary  = chan_summary_wire,  /* 0x44 */
+    .spec_type     = glue_spec_type,         /* 0x25 */
     .chan_mode     = Pmr171ChanUi_CatMode,   /* 0x42 */
     .hop_set       = Pmr171Hop_Cat,          /* 0x49 */
     .power_off   = glue_power_off,
