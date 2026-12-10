@@ -42,4 +42,7 @@ void        Pmr171Hop_Screen(struct ua_hop *h);
  * item changes it, then Pmr171Hop_Changed (the set's TX range check, the key, the start). Returns why a start was
  * refused (Hop stays off), else NULL. */
 const char *Pmr171Hop_Ui(int what);
+/* CAT 0x49 (the stock's FHSS on or off): asks Hop on (1) or off (0); Pmr171Hop_Poll applies it from the main loop,
+ * as the HFSS app's key does. On is dropped while keyed (the dispatcher refuses it in TX too). */
+void        Pmr171Hop_Cat(uint8_t on);
 #endif

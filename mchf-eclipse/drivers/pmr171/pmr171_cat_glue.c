@@ -62,6 +62,7 @@ uhsdr_bool Ft817Cat_CatPttActive(void);
 #include "pmr171_crypt_glue.h"
 #include "pmr171_bt_glue.h"
 #include "pmr171_nor_glue.h"   /* the SPI NOR, read only */
+#include "pmr171_hop_glue.h"   /* Pmr171Hop_Cat: CAT 0x49 */
 uhsdr_bool Ft817Cat_Cloning(void);
 #endif
 
@@ -780,6 +781,7 @@ static const struct cat_radio_ops glue_ops = {
     .spectrum_read = glue_spectrum_read,
     .chan_summary  = chan_summary_wire,  /* 0x44 */
     .chan_mode     = Pmr171ChanUi_CatMode,   /* 0x42 */
+    .hop_set       = Pmr171Hop_Cat,          /* 0x49 */
     .power_off   = glue_power_off,
     .in_tx       = glue_in_tx,
     .tick        = glue_tick,

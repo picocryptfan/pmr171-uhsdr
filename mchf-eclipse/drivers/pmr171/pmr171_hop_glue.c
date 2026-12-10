@@ -182,12 +182,21 @@ void Pmr171Hop_Words(char *mark, size_t nm, char *amber, size_t na)
     if (!sy) snprintf(amber, na, "no sync");
 }
 
+static volatile uint8_t cat_req;               /* CAT 0x49: 0 none, 1 off, 2 on; the CAT byte paths may run outside the main loop */
+void Pmr171Hop_Cat(uint8_t on) { cat_req = on ? 2u : 1u; }
+
 void Pmr171Hop_Poll(int fresh)
 {
     static uint8_t first = 1;
     static struct { uint8_t on, rate, time, synced; uint16_t n; uint32_t refused; } was;
     if (first) { first = 0; Pmr171Hop_Changed(); }      /* Hop on from the store: start after the config is read */
     if (pend_rx && ts.txrx_mode == TRX_MODE_RX) Pmr171Hop_Changed();   /* set on in TX: start now */
+    const uint8_t cq = cat_req;
+    cat_req = 0;
+    if (cq && (cq == 1u || ts.txrx_mode == TRX_MODE_RX) && (cq == 2u) != (pmr171_hop_on != 0)) {
+        pmr171_hop_on = cq == 2u;               /* the row changes as the HFSS app's key changes it */
+        Pmr171Hop_Changed();
+    }
     uint8_t t = 0, sy = 0;
     if (running) hs_hop_state(run.clk, Pmr171Crypt_TickUs(), &t, &sy);
     else hs_hop_state(Pmr171Crypt_Clock(), Pmr171Crypt_TickUs(), &t, &sy);
