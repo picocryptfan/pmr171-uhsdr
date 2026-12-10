@@ -92,6 +92,7 @@ extern uint8_t ua_apps_order;      /* firmware/uiapps/uiapps.h: Apps shown (dead
 extern uint16_t pmr171_dial_keep[PMR171_DIAL_KEEP_IDS];   /* pmr171_modekey_glue.c: firmware/uimodes um_dial_keep's slots */
 extern uint16_t ua_app_use[7];     /* firmware/uiapps/uiapps.h: UA_USE_WORDS, the apps' use counts */
 uint8_t pmr171_model_ask;   /* owner-asks: RFP_ASK_* */
+uint8_t pmr171_dst, pmr171_clock_secs = 1;   // EEPROM_PMR171_DST, _CLOCK_SECS: SET (pmr171_uiapps_glue.c)
 int32_t pmr171_tz;   // EEPROM_PMR171_TZ: SET (pmr171_uiapps_glue.c) // EEPROM_PMR171_KEY_LABELS to _CLOCK_SRC: SET (pmr171_uiapps_glue.c)
 uint8_t pmr171_rs232 = PMR171_RS232_STOCK; // EEPROM_PMR171_RS232: the RS-232 CAT link, on at the stock baud by default
 #endif
@@ -602,6 +603,8 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_APPS_ORDER, &ua_apps_order, 0, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_CLOCK_SRC, &pmr171_clock_src, 0, 0, 2},
     { ConfigEntry_Int32_16, EEPROM_PMR171_TZ, &pmr171_tz, 0, -48, 56},
+    { ConfigEntry_UInt8, EEPROM_PMR171_DST, &pmr171_dst, 0, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_CLOCK_SECS, &pmr171_clock_secs, 1, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_METER, &pmr171_meter, 0, 0, 2},
     { ConfigEntry_UInt8, EEPROM_PMR171_MODEL_ASK, &pmr171_model_ask, 0, 0, 3},
 #endif

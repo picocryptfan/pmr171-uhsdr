@@ -77,7 +77,7 @@ bool Pmr171MainView_TunerBox(mv_box_t* b);
 /* tx-indicator: the strip's red TX mark, its box as last drawn (or where it would be); true while drawn. */
 bool Pmr171MainView_TxMark(mv_box_t* b);
 void Pmr171MainView_VoltsText(char* out, size_t n, bool* warn, uint16_t* colour);   /* "13.8 V", "" before a reading; colour: green, yellow or red by mv_bat_level, dim with none; warn: red */
-bool Pmr171MainView_ClockText(char* out);   /* "hh:mm:ss" in out[9] while a running RTC gives a real time, else false */
+bool Pmr171MainView_ClockText(char* out, size_t n);   /* the clock shown, "hh:mm:ss" or "hh:mm" (zone, daylight and seconds rows; st_clock_text), cut to n, while a running RTC gives a real time, else false */
 uint8_t Pmr171MainView_SCount(void);        /* the last S-meter count, also while hidden */
 const char* Pmr171MainView_ModeName(void);  /* the strip's mode text */
 #endif

@@ -110,7 +110,7 @@ static void strip(const um_slot_t *sl, uint8_t sort)
     char b[24];
     rect(0, 0, W, 20, bg);
     char ck[6];
-    Pmr171MainView_ClockText(ck);
+    Pmr171MainView_ClockText(ck, sizeof ck);
     int end = W - 4;   /* the clock at the right, as the main view's strip; each part stops short of it */
     if (ck[0])
     {

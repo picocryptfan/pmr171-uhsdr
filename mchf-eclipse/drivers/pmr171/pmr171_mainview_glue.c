@@ -11,6 +11,8 @@
 #include "audio_agc.h"
 #include "pmr171_rfpath_glue.h"
 #include "pmr171_mainview_glue.h"
+#include "settings.h"             /* st_clock_text (small-fixes) */
+#include "pmr171_uiapps_glue.h"   /* the zone, daylight and seconds rows */
 #include "pmr171_font.h"
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_tuner_glue.h"   /* the strip's T */
@@ -207,7 +209,7 @@ static uint16_t strip_right(const mv_layout_t* m, uint16_t y, uint16_t fh)
     uint16_t rx = m->strip.x + m->strip.w - m->pad;
     char t[12];
     UiLcdHy28_DrawFullRect(rx, y, fh, m->pad, sb);
-    if (Pmr171MainView_ClockText(t))
+    if (Pmr171MainView_ClockText(t, sizeof t))
     {
         const uint16_t w = 6 * dw + 2 * Pmr171Font_Width(":", MV_F_TOPS);
         rx -= w;
@@ -734,10 +736,12 @@ bool Pmr171MainView_TunerBox(mv_box_t* b)
     return tun_box.w != 0;
 }
 
-bool Pmr171MainView_ClockText(char* out)
+bool Pmr171MainView_ClockText(char* out, size_t n)
 {
+    if (n == 0) { return false; }
     if (clk_h < 0 || !ts.rtc_present) { out[0] = 0; return false; }
-    snprintf(out, 9, "%02d:%02d:%02d", clk_h, clk_m, clk_s < 0 ? 0 : clk_s);
+    /* small-fixes: the RTC keeps UTC; only the text shown takes the zone and daylight. n: the callers' ck[6] took 9 bytes before */
+    st_clock_text(out, n, (unsigned)clk_h, (unsigned)clk_m, clk_s < 0 ? 0u : (unsigned)clk_s, pmr171_tz, pmr171_dst, pmr171_clock_secs);
     return true;
 }
 

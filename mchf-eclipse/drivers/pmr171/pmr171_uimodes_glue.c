@@ -203,7 +203,7 @@ static void dec_strip(bool force)
     char wd[16] = "", ck[6], sig[sizeof shown_strip];
     if (ts.filters_p)
         mv_fmt_width(FilterInfo[ts.filters_p->id].width, wd);
-    Pmr171MainView_ClockText(ck);
+    Pmr171MainView_ClockText(ck, sizeof ck);
     const bool nr = (ts.dsp.active & DSP_NR_ENABLE) != 0, nb = (ts.dsp.active & DSP_NB_ENABLE) != 0;
     const char *nx = nr && nb ? "NR+NB" : nr ? "NR" : nb ? "NB" : "";
     snprintf(sig, sizeof sig, "%d%s|%s|%s|%s", is_vfo_b(), mode_name(), wd, nx, ck);
@@ -322,7 +322,7 @@ static void fdv_strip(bool force)
 {
     const mv_colours_t *c = C();
     char ck[6], sig[sizeof shown_strip];
-    Pmr171MainView_ClockText(ck);
+    Pmr171MainView_ClockText(ck, sizeof ck);
     const unsigned st3 = fdv_now.tx ? 2u : fdv_now.sync ? 1u : 0u;
     snprintf(sig, sizeof sig, "F%d%u%u|%s", is_vfo_b(), (unsigned)fdv_now.sub, st3, ck);
     if (!force && strcmp(sig, shown_strip) == 0)
@@ -430,7 +430,7 @@ static void ft_strip(const um_slot_t *sl)
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->strip);
     char b[24], ck[6];
-    Pmr171MainView_ClockText(ck);
+    Pmr171MainView_ClockText(ck, sizeof ck);
     rect(0, 0, W, 20, bg);
     const int end = strip_clock(ck, bg);   /* the clock at the right; the sort shows in the list's order */
     int x = 4;
@@ -633,7 +633,7 @@ static void drain(void)
         if (s.home == UM_H_FDV)
         {
             char ck[6] = "";
-            Pmr171MainView_ClockText(ck);
+            Pmr171MainView_ClockText(ck, sizeof ck);
             const int r = um_fdv_put(&fdv, ch, ck, fdv_now.snr);
             if (r > fres) fres = r;
             continue;
