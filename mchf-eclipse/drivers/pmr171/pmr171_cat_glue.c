@@ -6,6 +6,7 @@
  */
 #include "uhsdr_board.h"
 #include "codec.h"   /* Codec_VolumeLineOut: HVOL (dead-settings) */
+#include "pmr171_chanui_glue.h"
 #include "pmr171_cat_glue.h"
 #include "pmr171_cwtext_glue.h"
 #include "pmr171_fm_glue.h"
@@ -778,6 +779,7 @@ static const struct cat_radio_ops glue_ops = {
     .set_clock   = glue_set_clock,
     .spectrum_read = glue_spectrum_read,
     .chan_summary  = chan_summary_wire,  /* 0x44 */
+    .chan_mode     = Pmr171ChanUi_CatMode,   /* 0x42 */
     .power_off   = glue_power_off,
     .in_tx       = glue_in_tx,
     .tick        = glue_tick,

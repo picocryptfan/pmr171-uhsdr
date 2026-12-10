@@ -223,6 +223,9 @@ static void act(enum chanui_act a)
     }
 }
 
+static volatile uint8_t cat_mode_req = 0xFFu;   /* CAT 0x42's request: 0 VFO, 1 channel, 0xFF none */
+void Pmr171ChanUi_CatMode(uint8_t chan) { cat_mode_req = chan ? 1u : 0u; }
+
 void Pmr171ChanUi_KeyEvent(uint8_t kind, uint8_t code)
 {
     uint8_t k = 0xFF;
@@ -386,6 +389,12 @@ void Pmr171ChanUi_Tick(void)
         cui_dirty = 1;
     }
     if (!tx && tx_held != CUI_A_NONE) { const enum chanui_act a = tx_held; tx_held = CUI_A_NONE; act(a); }
+    if (cat_mode_req != 0xFFu) {        /* CAT 0x42: as BAND held, only when it changes the mode */
+        const uint8_t want = cat_mode_req;
+        cat_mode_req = 0xFFu;
+        if (!tx && !cui.scanning && ((want && cui.state == CUI_VFO) || (!want && cui.state == CUI_CHAN)))
+            Pmr171ChanUi_KeyEvent(KEYS_EV_LONG, KEY_BAND);
+    }
     while (q_tail != q_head) {
         const uint8_t k = q_key[q_tail % QN];
         q_tail++;
