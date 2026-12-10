@@ -13,6 +13,7 @@
  ************************************************************************************/
 
 #include "ui_configuration.h"
+#include "spkvol.h"   /* spkvol_hvol_load (dead-settings-2) */
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #include "pmr171_chanui_glue.h"
 #include "pmr171_txprotect_glue.h"   /* the watt limit (power-limit) */
@@ -81,6 +82,7 @@ uint8_t pmr171_calib_imported; // EEPROM_PMR171_CALIB_IMPORTED: set once the sto
 uint8_t pmr171_rfg  = PMR171_RFG_DEFAULT;  // EEPROM_PMR171_RFG: the RF panel's RFG, the SPI4 gain word
 uint8_t pmr171_ab   = PMR171_AB_A;         // EEPROM_PMR171_AB: the RF panel's A/B
 uint8_t pmr171_hvol = PMR171_HVOL_DEFAULT; // EEPROM_PMR171_HVOL: the AF panel's HVOL
+uint8_t pmr171_hvol_mark; // EEPROM_PMR171_HVOL_MARK: HVOL drives the handset (dead-settings-2)
 uint8_t pmr171_cw_practice; // EEPROM_PMR171_CW_PRACTICE: the CW_SET panel's TRAINING, stored only
 uint8_t pmr171_usb_sdr = PMR171_USB_SDR_AUDIO; // EEPROM_PMR171_USB_SDR: what the USB audio stream carries in receive
 uint8_t pmr171_swr_step; // EEPROM_PMR171_SWR_STEP: the one-time VSWR-THRESHOLD step done
@@ -642,6 +644,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_RFG, &pmr171_rfg, PMR171_RFG_DEFAULT, 0, PMR171_RFG_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_AB, &pmr171_ab, PMR171_AB_A, PMR171_AB_A, PMR171_AB_B},
     { ConfigEntry_UInt8, EEPROM_PMR171_HVOL, &pmr171_hvol, PMR171_HVOL_DEFAULT, PMR171_HVOL_MIN, PMR171_HVOL_MAX},
+    { ConfigEntry_UInt8, EEPROM_PMR171_HVOL_MARK, &pmr171_hvol_mark, 0, 0, SPKVOL_HVOL_MARK},   /* dead-settings-2 */
     { ConfigEntry_UInt8, EEPROM_PMR171_CW_PRACTICE, &pmr171_cw_practice, 0, 0, 1},
     // the stock's per-band trims and TX level, written once by Pmr171EepromCal_Import
     { ConfigEntry_UInt8 | Calib_Val, EEPROM_PMR171_FWD_TRIM + 0, &pmr171_cal_bands.fwd[0], EEPROMCAL_TRIM_X1, 0, EEPROMCAL_TRIM_MAX},
@@ -1406,6 +1409,8 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
         }
         ts.power_level = txpr_level_held(ts.power_level, steps);   /* tx-review-5 finding 5: a stored 25 is step 1 in steps */
     }
+    // dead-settings-2: a store from before HVOL drove the handset loads it once as 64 (no handset gets louder)
+    spkvol_hvol_load(&pmr171_hvol, &pmr171_hvol_mark);
     // KEY-VOLUME: the key beep is on whenever its volume is above 0, as the stock's
     if (ts.beep_loudness) { ts.flags2 |= FLAGS2_KEY_BEEP_ENABLE; }
     else { ts.flags2 &= ~FLAGS2_KEY_BEEP_ENABLE; }

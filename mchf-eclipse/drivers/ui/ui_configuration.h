@@ -629,7 +629,7 @@ uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save w
 #define EEPROM_PMR171_TX_LEVEL                      470     // PMR-171: 470-485, the stock's TX level (likely PA bias) per band index 0-15 (101 = unset by default)
 #define EEPROM_PMR171_RFG                           486     // PMR-171 RF panel RFG 0-100, the SPI4 gain word (40 by default, the stock's)
 #define EEPROM_PMR171_AB                            487     // PMR-171 RF panel A/B: 0 A (the default), 1 B (RFG 0-48)
-#define EEPROM_PMR171_HVOL                          488     // PMR-171 AF panel HVOL 50-80 (73 by default), stored only: its target is untraced
+#define EEPROM_PMR171_HVOL                          488     // PMR-171 AF panel HVOL 50-80 (64 by default): the handset at the top step (dead-settings)
 #define EEPROM_PMR171_CW_PRACTICE                   489     // PMR-171 CW_SET panel TRAINING (practice) 0 off (the default), 1 on, stored only: its meaning is untraced
 #define EEPROM_PMR171_TX_RANGE                      490     // PMR-171 TX policy: TX range, txp_range_choice_t (0 Filters by default, 1 Regional, 2 Wide open)
 #define EEPROM_PMR171_SCAN_SLEVEL                   491     // PMR-171 scan: the S-meter level a signal must reach to stop a scan in SSB, CW and AM (S5 by default)
@@ -735,7 +735,8 @@ uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save w
 #define EEPROM_PMR171_FM_PRESET_10                  815     // PMR-171 broadcast FM: preset 10, key 0 (fmapp; 676 before apps-join)
 #define EEPROM_PMR171_PWR_STEPS                     816     // PMR-171 power-steps-2: 1 once the store holds the power as steps 1-20, 2 as steps 1-25 (power-steps-3; 0, or absent: an earlier build's UHSDR levels)
 #define EEPROM_PMR171_USB_CONTROL                   817     // PMR-171 usb-control: USB control, 0 Ask on the radio, 1 Allow (OPCTL_USB_DEFAULT)
-#define EEPROM_FIRST_UNUSED                         818		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_HVOL_MARK                     818     // PMR-171 dead-settings-2: 1 once HVOL drives the handset (0, or absent: a store from before, whose HVOL loads once as 64)
+#define EEPROM_FIRST_UNUSED                         819		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif
