@@ -84,9 +84,14 @@ static int put_reg(uint8_t n, uint16_t v)
     return softi2c_write(pmr171_expanders.bus, expander_startup[n].addr7, b, sizeof b) == SOFTI2C_OK;
 }
 
-/* Puts code in group g and latches it; the strobe always ends at rest. */
+/* Puts code in group g and latches it; the strobe always ends at rest.  Group 0 goes through the stock's latch
+ * 0x0805cc00, as its relay writer does (0x0805cd7a): exp 6 bit 12 high before the code (0x0805cc0c) and again
+ * after the strobe (0x0805cc5c; keyup-exp-3). */
 static int latch(unsigned g, uint8_t code)
 {
+    const uint16_t on = g == 0u ? (uint16_t)(1u << 12) : 0u;
+    if (on && expander_set(&pmr171_expanders, EXP_ROW_LATCH, on, on) != EXP_OK)
+        return 0;
     const uint16_t m = (uint16_t)(0xFu << grp[g].shift);
     if (expander_set(&pmr171_expanders, EXP_ROW_LATCH, m, (uint16_t)((code & 0xFu) << grp[g].shift)) != EXP_OK)
         return 0;
@@ -96,6 +101,8 @@ static int latch(unsigned g, uint8_t code)
     for (unsigned w = 0; w < EXP_STROBE_WAIT; w++)
         pmr171_expanders.bus->delay(pmr171_expanders.bus->ctx);
     ok &= put_reg(grp[g].exp, rest);
+    if (on)
+        ok &= expander_set(&pmr171_expanders, EXP_ROW_LATCH, on, on) == EXP_OK;
     return ok;
 }
 
