@@ -978,6 +978,10 @@ static uint16_t UiWriteSettingEEPROM_UInt32(uint16_t addrH, uint16_t addrL, uint
     return retval;
 }
 
+#ifdef PMR171_BOARD
+#include "uitime.h"
+#include "pmr171_tune_glue.h"   /* vfo-keep: Pmr171Tune_Clamp, the range the radio tunes */
+#endif
 static uint32_t UiConfiguration_LimitFrequency(BandInfo_c* bandInfo, const uint32_t freq, bool set_to_default)
 {
     uint32_t retval = freq;
@@ -1017,6 +1021,12 @@ static uint32_t UiConfiguration_LimitFrequency(BandInfo_c* bandInfo, const uint3
 #endif
         }
     }
+#ifdef PMR171_BOARD
+    if (!set_to_default)
+    {
+        return uitime_dial_load(retval, !do_reset, Pmr171Tune_Clamp(retval) == retval, resetval);   /* vfo-keep */
+    }
+#endif
     return do_reset == true? resetval : retval;
 }
 
