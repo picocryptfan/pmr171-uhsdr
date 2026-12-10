@@ -100,9 +100,6 @@ static void 	UiDriver_DrawSMeter(ushort color);
 //
 static void 	UiDriver_UpdateTopMeterA(uchar val);
 static void 	UiDriver_UpdateBtmMeter(float val, uchar warn);
-#ifdef PMR171_BOARD
-uint8_t pmr171_meter_top, pmr171_meter_btm;   /* cat-fill: the meters' values as drawn, for CAT 0x0B d22, d23 (the stock keeps them so) */
-#endif
 #endif
 
 static void 	UiDriver_InitFrequency();
@@ -2436,6 +2433,9 @@ static void UiDriver_UpdateMeter(uchar val, uchar warn, uint32_t color_norm, uin
 }
 
 
+#ifdef PMR171_BOARD
+uint8_t pmr171_meter_top, pmr171_meter_btm;   /* cat-fill: the meters' values as drawn, for CAT 0x0B d22, d23 (the stock keeps them so) */
+#endif
 static void UiDriver_UpdateTopMeterA(uchar val)
 {
 	ulong clr;
