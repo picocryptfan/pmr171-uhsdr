@@ -113,6 +113,7 @@ struct op_port {
 static struct op_port *set_port;            /* the port whose SET_VALUE goes on over passes */
 static uint8_t set_seq, set_type;           /* the SET_VALUE or SET_STEP in progress */
 static struct op_port ports[OP_PORTS];
+uint8_t pmr171_usb_control = OPCTL_USB_DEFAULT;   /* usb-control: the store sets it (EEPROM_PMR171_USB_CONTROL) */
 static const struct opctl *const port_ctl[OP_PORTS] = { &ports[0].ctl, &ports[1].ctl };
 static struct op_port *P = &ports[0];
 static struct op_port *shown_port, *notice_port = &ports[0];   /* whose prompt or notice is up */
@@ -1526,6 +1527,8 @@ void Pmr171Oproto_Poll(int connected)
         pass_due = false;
         pass_begin();
     }
+    for (int i = 0; i < OP_PORTS; i++)      /* usb-control: Allow on the cable alone (port 0); Bluetooth keeps the prompt */
+        opctl_usb_control(&ports[i].ctl, i == 0, pmr171_usb_control);
     if (!connected) {
         if (was_connected) {
             const uint32_t primask = __get_PRIMASK();
