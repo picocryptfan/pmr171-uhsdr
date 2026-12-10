@@ -2799,3 +2799,15 @@ void Pmr171UiApps_LocalTime(uint8_t* h, uint8_t* m)
 {
     st_local_hm(pmr171_tz, h, m);
 }
+
+/* dead-keys: long 1-4 on the main screen: A-CALL opens as its tile does and starts the slot as its
+ * own key does (Pmr171Acall_Ui): its TX check, and its state line says why when it is refused. */
+void Pmr171UiApps_AcallSlot(unsigned slot)
+{
+    init_once();
+    if (C() == NULL || slot >= 8u || ua_open_kind(&s, UA_K_ACALL) != 0)
+        return;
+    cover();
+    (void)Pmr171Acall_Ui((int)(UA_ACL_SEND + slot), s.acl_row);
+    banded(16, 208, acall_body);
+}

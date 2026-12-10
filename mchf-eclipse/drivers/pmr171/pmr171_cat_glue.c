@@ -282,6 +282,8 @@ static void glue_select_vfo(bool want_b)
         UiAction_ToggleVfoAB();
 }
 
+void Pmr171UiKeys_SetRit(int16_t steps);   /* pmr171_uikeys_glue.c (dead-keys) */
+
 static void glue_set_split(bool on)
 {
     if (ts.txrx_mode == TRX_MODE_TX)
@@ -494,8 +496,7 @@ static void glue_set_level(uint8_t cmd, int32_t v)
     }
     switch (cmd) {
     case CAT_RIT:           /* d0 - 60 on UHSDR's RIT, on while nonzero */
-        ts.rit_value = (int16_t)(v < MIN_RIT_VALUE ? MIN_RIT_VALUE : v > MAX_RIT_VALUE ? MAX_RIT_VALUE : v);
-        ts.dial_moved = 1;
+        Pmr171UiKeys_SetRit((int16_t)(v < MIN_RIT_VALUE ? MIN_RIT_VALUE : v > MAX_RIT_VALUE ? MAX_RIT_VALUE : v));   /* dead-keys: R/X's RIT */
         break;
     case CAT_MIC_GAIN:      /* 0..100 -> the Mic gain row's 2..99, applied at the next TX switch */
         ts.tx_gain[TX_AUDIO_MIC] = (uint8_t)(v < MIC_GAIN_MIN ? MIC_GAIN_MIN : v > MIC_GAIN_MAX ? MIC_GAIN_MAX : v);
@@ -966,4 +967,10 @@ void Pmr171Cat_ServiceMid(void)
 {
     if (inited)                          /* after the pass start's Pmr171Cat_Init */
         cat_usb_service();
+}
+
+/* dead-keys: the SPLIT key's split on or off, CAT's own setter (none in TX) */
+void Pmr171Cat_SetSplit(bool on)
+{
+    glue_set_split(on);
 }

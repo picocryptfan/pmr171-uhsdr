@@ -28,6 +28,7 @@ const char *Pmr171UiApps_SetSelLabel(void);   /* panel simulator only (PMR171_PA
 /* The link's SET_TEXT on a text row: 0, 7 (busy) or 3 (refused). */
 int Pmr171UiApps_TextSetLink(unsigned row, const char *t);
 bool Pmr171UiApps_Up(void);      /* one of our screens covers the main view */
+void Pmr171UiApps_AcallSlot(unsigned slot);   /* dead-keys: long 1-4, A-CALL's slot 0-3 */
 void Pmr171UiApps_Open(void);    /* hold MENU on the main screen */
 /* A key while Up(): true when the linked view closed and the key does its main-screen job too. */
 bool Pmr171UiApps_Key(unsigned key, bool is_long, int arg);

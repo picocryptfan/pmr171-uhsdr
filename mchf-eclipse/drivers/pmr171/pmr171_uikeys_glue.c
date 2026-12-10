@@ -424,6 +424,20 @@ static void spec_set(unsigned ctl, int32_t v)
 }
 
 /* A panel opened: its bound rows read from UHSDR, kept in the row's range. */
+/* dead-keys: a Settings row's value, by its config id (UK_SRC_SET) */
+static int32_t set_get(unsigned ctl)
+{
+    const int row = st_find(uk_set_key(ctl));
+    return row >= 0 ? Pmr171UiApps_RowGet((unsigned)row) : 0;
+}
+
+/* dead-keys: R/X's RIT into UHSDR (heard at once, as CAT's); XIT is read at the next key-up */
+static void rx_apply(void)
+{
+    ts.rit_value = uk_rx_rit_steps(&st.rx);
+    ts.dial_moved = 1;
+}
+
 static void panel_load(void)
 {
     const uk_panel_t* p = uk_panel(st.panel);
@@ -446,6 +460,14 @@ static void panel_load(void)
         else if (r->src == UK_SRC_PWR)   /* pa-panel: the step in use (0, not in steps, shows as 1) */
         {
             st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, RadioManagement_PowerStepSet(), 0);
+        }
+        else if (r->src == UK_SRC_RXO)   /* dead-keys: the RIT or XIT offset */
+        {
+            st.val[st.panel][i] = r->ctl == UK_RXO_XIT ? uk_rx_hz(st.rx.xit) : uk_rx_hz(st.rx.rit);
+        }
+        else if (r->src == UK_SRC_SET)   /* dead-keys: the Settings row's value */
+        {
+            st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, set_get(r->ctl), 0);
         }
 #ifdef USE_FREEDV
         else if (r->src == UK_SRC_FDV)
@@ -472,6 +494,23 @@ static bool panel_set(unsigned i)
     {   /* pa-panel: the link's STATE_SET setter, then what the radio took */
         (void)RadioManagement_SetPowerStep((uint8_t)st.val[st.panel][i]);
         st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, RadioManagement_PowerStepSet(), 0);
+    }
+    else if (r->src == UK_SRC_RXO)
+    {   /* dead-keys: the offset, to 20 Hz; RIT heard at once, XIT at the next key-up (every TX check sees it) */
+        const int16_t hz = uk_rx_hz(st.val[st.panel][i]);
+        if (r->ctl == UK_RXO_XIT)
+            st.rx.xit = hz;
+        else
+            st.rx.rit = hz;
+        st.val[st.panel][i] = hz;
+        rx_apply();
+    }
+    else if (r->src == UK_SRC_SET)
+    {   /* dead-keys: set as the link sets a Settings row (a TX row is refused while TX is on), then what it took */
+        const int row = st_find(uk_set_key(r->ctl));
+        if (row >= 0)
+            (void)Pmr171UiApps_RowSetLink((unsigned)row, st.val[st.panel][i]);
+        st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, set_get(r->ctl), 0);
     }
 #ifdef USE_FREEDV
     else if (r->src == UK_SRC_FDV)
@@ -626,7 +665,7 @@ static const char *carrier(void)
     }
     if (ts.txrx_mode == TRX_MODE_TX)
         return "No carrier while sending";
-    const txp_result_t r = Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode);
+    const txp_result_t r = Pmr171TxPolicy_Check(txp_tx_hz(df.tune_new, uk_rx_xit_hz(&st.rx)), ts.dmod_mode);   /* dead-keys: with XIT */
     if (r == TXP_REFUSED_NO_CALIB)
         return UK_MSG_NO_CAL;
     if (r != TXP_OK)
@@ -750,7 +789,26 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_TUNE_TX:     st.msg = Pmr171Tuner_Key(1); break;   /* long TUNE: a tune (the stock's), or stops one */
 #ifndef PMR171_RX_ONLY
     case UK_A_CARRIER:     st.msg = carrier(); break;   /* long DOT: the carrier on, or off */
-    case UK_A_AUTOCALL:    st.msg = "Auto-call: no texts stored yet"; break;   /* long 1-4: nothing to send until the texts are built */
+    case UK_A_AUTOCALL:    /* long 1-4 (the stock's): A-CALL's slot through A-CALL's own start, its TX check and its reasons */
+        if (o.arg >= 1 && o.arg <= 4)
+            Pmr171UiApps_AcallSlot((unsigned)(o.arg - 1));
+        break;
+    case UK_A_RIT:         /* R/X (the stock's): RIT, XIT, off; R/X held sets the offsets; the strip shows it */
+        rx_apply();
+        st.msg = o.arg == UK_RX_RIT ? "RIT on: hold R/X to set it" : o.arg == UK_RX_XIT ? "XIT on: TX moves, hold R/X to set it" : "RIT and XIT off";
+        Pmr171MainView_Refresh();
+        break;
+    case UK_A_SPLIT:       /* SPLIT (the stock's): split on or off through CAT's setter: TX on the other VFO */
+        if (ts.txrx_mode == TRX_MODE_TX)
+        {
+            st.msg = "Not while sending";
+            break;
+        }
+        Pmr171Cat_SetSplit(!is_splitmode());
+        st.msg = is_splitmode() ? "Split on: TX on the other VFO" : "Split off";
+        Pmr171MainView_Refresh();
+        break;
+    case UK_A_DMR:         st.msg = "DMR settings: no DMR app yet"; break;   /* the stock's: DMR settings, with the module */
 #endif
     case UK_A_SCAN:        Pmr171ChanUi_KeyEvent(KEYS_EV_LONG, o.arg > 0 ? KEY_RIGHT : KEY_LEFT); break;   /* the scan engine (chanui) */
     case UK_A_MUTE:
@@ -827,4 +885,31 @@ void Pmr171UiKeys_Poll(void)
         bar_shown = on;
         Pmr171MainView_SetKeyBar(on);
     }
+}
+
+/* dead-keys: R/X's XIT for the key-up (RadioManagement_SwitchTxRx), 0 unless XIT is picked */
+int32_t Pmr171UiKeys_XitHz(void)
+{
+    return ready ? uk_rx_xit_hz(&st.rx) : 0;
+}
+
+/* dead-keys: the strip's RIT or XIT and its offset, "" when off */
+void Pmr171UiKeys_RxText(char* buf, size_t n)
+{
+    if (ready)
+        uk_rx_text(&st.rx, buf, n);
+    else if (n)
+        buf[0] = 0;
+}
+
+/* dead-keys: CAT's RIT (UHSDR's 20 Hz steps): R/X's RIT offset, RIT picked while nonzero as before */
+void Pmr171UiKeys_SetRit(int16_t steps)
+{
+    init_once();
+    st.rx.rit = uk_rx_hz((int32_t)steps * UK_RX_STEP_HZ);
+    if (steps != 0)
+        st.rx.sel = UK_RX_RIT;
+    else if (st.rx.sel == UK_RX_RIT)
+        st.rx.sel = UK_RX_OFF;
+    rx_apply();
 }

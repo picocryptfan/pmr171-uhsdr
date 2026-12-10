@@ -68,4 +68,5 @@ int32_t Pmr171Cat_RxGet(int c);
 void Pmr171Cat_RxSet(int c, int32_t v);
 int32_t Pmr171Cat_CwGet(int c);
 void Pmr171Cat_CwSet(int c, int32_t v);
+void Pmr171Cat_SetSplit(bool on);   /* dead-keys: the SPLIT key, through glue_set_split */
 #endif /* PMR171_CAT_GLUE_H */

@@ -147,13 +147,14 @@ static void stop(enum acl_end why)
 }
 
 /* r->text through the TEXT screen's sender, after the TX policy check */
+int32_t Pmr171UiKeys_XitHz(void);   /* pmr171_uikeys_glue.c (dead-keys) */
 static void send(void)
 {
 #ifdef PMR171_RX_ONLY
     (void)acl_stop(&run, ACL_E_REFUSED);
     note = "Receive-only image";
 #else
-    const txp_result_t p = Pmr171TxPolicy_Check(df.tune_new, ts.dmod_mode);
+    const txp_result_t p = Pmr171TxPolicy_Check(txp_tx_hz(df.tune_new, Pmr171UiKeys_XitHz()), ts.dmod_mode);   /* dead-keys: with XIT */
     if (p != TXP_OK) {
         (void)acl_sent(&run, (uint8_t)txr_from_txp(p), &fl);
         note = txr_text((txr_reason_t)run.reason);

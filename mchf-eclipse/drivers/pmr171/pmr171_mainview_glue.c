@@ -297,6 +297,9 @@ void Pmr171MainView_Refresh(void)
     tx_box = (mv_box_t){ x, y, (uint16_t)Pmr171Font_Width("TX", MV_F_TOPS), fh };
     tx_drawn = tx && it.x[0] != STRIP_NONE;
     strip_add(&it, vfo_b ? "VFO B" : "VFO A", C(fg));
+    char rxo[12];
+    Pmr171UiKeys_RxText(rxo, sizeof rxo);
+    strip_add(&it, rxo, C(amb));   /* dead-keys: RIT or XIT and its offset in Hz, as the stock's main screen */
     strip_add(&it, mode_name(), C(amb));
     ctl_bits = ctl_now();
     strip_add(&it, ctl_bits & 1u ? "USB CTL" : ctl_bits & 2u ? "BT CTL" : "", C(amb));   /* usb-control: a client holds control */
