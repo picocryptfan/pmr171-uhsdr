@@ -630,7 +630,8 @@ static uint8_t glue_fill_status(uint8_t out[27])
      * cat-fill: XIT, filter, span, volts, the RTC's time and the meters as the stock's builder reads them */
     RTC_TimeTypeDef t;
     Rtc_GetTime(&hrtc, &t, RTC_FORMAT_BIN);
-    const cat_live_t l = { .tx = s.tx, .xit = (int16_t)(Pmr171UiKeys_XitHz() / UK_RX_STEP_HZ),
+    const cat_live_t l = { .tx = s.tx, .nr = Pmr171Menu_ModeGet(UK_MENU_NR) != 0, .nb = (ts.dsp.active & DSP_NB_ENABLE) != 0,
+                           .xit = (int16_t)(Pmr171UiKeys_XitHz() / UK_RX_STEP_HZ),
                            .filter_path = ts.filter_path, .span_code = sd.magnify, .volt_10mv = pwmt.voltage,
                            .h = t.Hours, .m = t.Minutes, .s = t.Seconds,
                            .top = pmr171_meter_top, .btm = pmr171_meter_btm, .meter_kind = ts.tx_meter_mode };
