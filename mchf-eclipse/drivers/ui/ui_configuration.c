@@ -20,7 +20,7 @@
 #include "pmr171_acall_glue.h"   /* the A-CALL store (acall) */
 #include "pmr171_modekey_glue.h"
 #include "pmr171_oproto_glue.h"   /* pmr171_usb_control (usb-control) */
-#include "opctl.h"                /* OPCTL_USB_DEFAULT */
+#include "opctl_usb.h"            /* OPCTL_USB_DEFAULT, no <stdbool.h> */
 #include "pmr171_nb.h"
 #include "pmr171_notch.h"
 #include "pmr171_afx.h"
