@@ -35,17 +35,17 @@ static const txsw_row_t *row(void)
 
 int Pmr171RfPath_GetVariant(rfp_variant_t *v);   /* defined in the rfpath glue */
 
-/* tx-review-5 finding 2: exp 2 bit 3 at an HF key-up only where the stock raises it (txsw_exp2_stock:
- * B the stock's id 63, A its +0x5cf); 1 raise, 0 not, -1 not known (refused) */
-static int exp2_hf(uint32_t hz)
+/* vu-exp2: the exp 2 bits the stock writes at a key-up, on every band (txsw_exp2_stock: B the stock's id 63, A its
+ * variant A, the stock's band index; its region byte ts+0x5b9 has no equivalent here: not known); -1 not known (refused) */
+static int exp2_code(uint32_t hz)
 {
     rfp_variant_t v;
-    if (txsw_band(row(), hz) != TXSW_HF)
-    {
-        return 1;
-    }
-    return Pmr171RfPath_GetVariant(&v) ? txsw_exp2_stock(v.b, v.a, hz) : -1;
+    return Pmr171RfPath_GetVariant(&v)
+        ? txsw_exp2_stock(v.b, v.a, hz, Pmr171EepromCal_BandIndex(hz), TXSW_REGION_NONE) : -1;
 }
+
+/* vu-exp2: the last key-up's PTT source, as the stock keeps ts+0x1c for TUNE and the paddle; the mic's before any */
+static uint8_t last_src = TXSW_SRC_FIRST;
 
 int Pmr171TxSwitch_VuRefused(uint32_t hz)
 {
@@ -62,7 +62,7 @@ int Pmr171TxSwitch_KeyUpRefused(uint32_t hz)
             && txsw_cal_refused(row(), hz, Pmr171EepromCal_TxBandIndex(hz, NULL), &pmr171_txcal) == 0u
             && Pmr171EepromCal_HfFactor(hz, 0u, NULL) >= 0 && hdac.Instance != NULL  /* hf-power: its inputs known */
             && Pmr171TxCarrier_Refused(hz) == 0u           /* tx-carrier: step 8's values known */
-            && exp2_hf(hz) >= 0)                           /* tx-review-5 finding 2: the stock's exp 2 branch known */
+            && exp2_code(hz) >= 0)                         /* vu-exp2: the stock's exp 2 bits known */
     {
         return 0;
     }
@@ -87,8 +87,9 @@ unsigned Pmr171TxSwitch_KeyOps(txsw_op_t *ops, int by)
      * scan (the stock's ts+0xb3 2 and ts+0x142 not 1) holds the HF strobe low the whole key-up */
     const int cw = ts.dmod_mode == DEMOD_CW && !Pmr171SwrSweep_Scan();
     /* keyup-exp-3: VOX is source 2 as CAT (0x0806bf82) */
-    const uint8_t src = txsw_source_by((txsw_by_t)by, Board_PttDahLinePressed() ? 1 : 0, cw);
-    return txsw_latch_key(&latch, txsw_key_path_x(row(), latch.check_hz, src, exp2_hf(latch.check_hz), ops));
+    /* vu-exp2: TUNE and the paddle keep the last key-up's source (no ts+0x1c write, keyup-exp-3) */
+    const uint8_t src = txsw_source_last(&last_src, (txsw_by_t)by, Board_PttDahLinePressed() ? 1 : 0, cw);
+    return txsw_latch_key(&latch, txsw_key_path_x(row(), latch.check_hz, src, exp2_code(latch.check_hz), ops));
 }
 
 unsigned Pmr171TxSwitch_DriveOps(txsw_op_t *ops)

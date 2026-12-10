@@ -87,7 +87,8 @@ void Pmr171PttPin_Exti(uint16_t gpio_pin)
     if (act & PTTPIN_DO_PRESS)
         Pmr171Ptt_Press();                   /* stops any automatic send first */
     if (act & PTTPIN_DO_TX)
-        RadioManagement_Request_TxOnLine();  /* the TX checks run at the switch, before anything keys */
+        (line == PTTPIN_LINE_PTT ? RadioManagement_Request_TxOnLine      /* vu-exp2: the paddle keeps */
+                                 : RadioManagement_Request_TxOnPaddle)(); /* the last source; the TX checks run at the switch, before anything keys */
     if (act & PTTPIN_DO_DAH)
         CwGen_DahIRQ();
     if (act & PTTPIN_DO_DIT)

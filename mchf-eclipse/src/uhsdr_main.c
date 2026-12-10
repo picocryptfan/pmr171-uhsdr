@@ -116,7 +116,7 @@ void HAL_GPIO_EXTI_Callback (uint16_t GPIO_Pin)
             }
             const unsigned pa = cwprac_paddle(pmr171_cw_practice != 0, CWPRAC_LINE_DIT, Board_DitLinePressed(), PMR171_CW_LIKE(),
                     ts.cw_keyer_mode == CW_KEYER_MODE_STRAIGHT, RadioManagement_IsTxDisabledBy(TX_DISABLE_RXMODE));
-            if (pa & CWPRAC_REQ_TX) { RadioManagement_Request_TxOnLine(); }
+            if (pa & CWPRAC_REQ_TX) { RadioManagement_Request_TxOnPaddle(); } // vu-exp2: the dit paddle
             if (pa & CWPRAC_KEYER) { CwGen_DitIRQ(); }
             break;
         }
@@ -149,7 +149,7 @@ void HAL_GPIO_EXTI_Callback (uint16_t GPIO_Pin)
             {
                 if (ts.cw_keyer_mode != CW_KEYER_MODE_STRAIGHT)
                 {
-                    RadioManagement_Request_TxOnLine();
+                    RadioManagement_Request_TxOnPaddle(); // vu-exp2: the dit paddle
                 }
                 CwGen_DitIRQ();
             }
