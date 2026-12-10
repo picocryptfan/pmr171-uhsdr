@@ -307,6 +307,7 @@ static uint8_t mode_out(void)
     return cat_rsel_to_link(&s);
 }
 
+int32_t Pmr171UiKeys_XitHz(void);   /* pmr171_uikeys_glue.c (dead-keys) */
 static void fill_state(struct oproto_state *s)
 {
     memset(s, 0, sizeof *s);
@@ -320,6 +321,8 @@ static void fill_state(struct oproto_state *s)
         s->filter_hz = FilterInfo[FilterPathInfo[ts.filter_path].filter_select_id].width;
     s->power_dw = ts.power > 0 ? (uint16_t)(ts.power / 100) : 0;
     s->power_step = RadioManagement_PowerStepSet();   /* power-steps (1.6): the step set, 0 not steps */
+    s->rit_hz = (int16_t)(ts.rit_value * 20);          /* vfo-keep: as RadioManagement adds it on receive */
+    s->xit_hz = (int16_t)Pmr171UiKeys_XitHz();         /* vfo-keep: R/X's XIT, added at key-up */
 }
 
 static void send_state(int seq)
