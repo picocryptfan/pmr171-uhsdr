@@ -16,6 +16,7 @@
 #include "pmr171_tuner_glue.h"   /* the strip's T */
 #include "pmr171_crypt_glue.h"   /* the lock and the last receive in the strip */
 #include "pmr171_hop_glue.h"     /* the hop mark */
+#include "pmr171_oproto_glue.h"  /* who holds control (usb-control) */
 #pragma weak Pmr171UiKeys_Message   /* panelsim builds the main view without the key map */
 #pragma weak Pmr171UiKeys_Bar
 #include <stdio.h>
@@ -258,6 +259,13 @@ void Pmr171MainView_VoltsText(char* out, size_t n, bool* warn, uint16_t* colour)
     *colour = volts_level == MV_BAT_NONE && M != NULL ? C(dim) : volts_col;   /* the level's colour, dim with no reading */
 }
 
+/* usb-control: the ports whose client holds control, bit 0 USB, bit 1 Bluetooth, as the strip last showed them */
+static uint8_t ctl_bits;
+static uint8_t ctl_now(void)
+{
+    return (uint8_t)(((Pmr171Oproto_LinkState(0, NULL) & 2) ? 1u : 0u) | ((Pmr171Oproto_LinkState(1, NULL) & 2) ? 2u : 0u));
+}
+
 void Pmr171MainView_Refresh(void)
 {
     if (hidden) return;   /* an apps screen covers the main view */
@@ -289,6 +297,8 @@ void Pmr171MainView_Refresh(void)
     tx_drawn = tx && it.x[0] != STRIP_NONE;
     strip_add(&it, vfo_b ? "VFO B" : "VFO A", C(fg));
     strip_add(&it, mode_name(), C(amb));
+    ctl_bits = ctl_now();
+    strip_add(&it, ctl_bits & 1u ? "USB CTL" : ctl_bits & 2u ? "BT CTL" : "", C(amb));   /* usb-control: a client holds control */
     char lock[28], crx[40];   /* lock: or the reason a sender was refused with Crypt on */
     Pmr171Crypt_Words(lock, sizeof lock, crx, sizeof crx);
     for (size_t n = strlen(lock); n && it.at + Pmr171Font_Width(lock, MV_F_TOPS) > strip_end; ) { lock[--n] = 0; }   /* too wide: cut, never dropped */
@@ -692,6 +702,7 @@ const char* Pmr171MainView_EncoderValue(uint8_t row, uint8_t column, const char*
 
 void Pmr171MainView_Clock(uint8_t h, uint8_t mi, uint8_t sec)
 {
+    if (!hidden && ctl_now() != ctl_bits) { Pmr171MainView_Refresh(); }   /* usb-control: control taken or given back */
     if (h == clk_h && mi == clk_m && sec == clk_s) { return; }
     const bool had = clk_h >= 0;
     clk_h = (int8_t)h; clk_m = (int8_t)mi; clk_s = (int8_t)sec;   /* kept while hidden: the apps screens draw it */

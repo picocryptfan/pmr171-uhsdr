@@ -128,6 +128,7 @@ extern const pa_power_levels_info_t mchf_power_levelsInfo;
 const pa_power_levels_info_t* RadioManagement_PowerLevels(void);
 uint8_t RadioManagement_PowerLevelMin(void);
 uint8_t RadioManagement_PowerStepSet(void);
+bool RadioManagement_SetPowerStep(uint8_t step);   /* pa-panel: the link's STATE_SET and the PA panel; false when not in steps */
 uint8_t RadioManagement_PowerStep(void);
 
 typedef struct

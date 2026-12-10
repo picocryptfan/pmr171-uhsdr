@@ -734,7 +734,8 @@ uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save w
 #define EEPROM_PMR171_FM_PRESET_9                   814     // PMR-171 broadcast FM: preset 9 (fmapp; 675 before apps-join)
 #define EEPROM_PMR171_FM_PRESET_10                  815     // PMR-171 broadcast FM: preset 10, key 0 (fmapp; 676 before apps-join)
 #define EEPROM_PMR171_PWR_STEPS                     816     // PMR-171 power-steps-2: 1 once the store holds the power as steps 1-20, 2 as steps 1-25 (power-steps-3; 0, or absent: an earlier build's UHSDR levels)
-#define EEPROM_FIRST_UNUSED                         817		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_PMR171_USB_CONTROL                   817     // PMR-171 usb-control: USB control, 0 Ask on the radio, 1 Allow (OPCTL_USB_DEFAULT)
+#define EEPROM_FIRST_UNUSED                         818		// change this if new value ids are introduced, must be correct at any time
 #else
 #define EEPROM_FIRST_UNUSED                         432		// change this if new value ids are introduced, must be correct at any time
 #endif

@@ -443,6 +443,10 @@ static void panel_load(void)
         {
             st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Menu_ModeGet(r->ctl), 0);
         }
+        else if (r->src == UK_SRC_PWR)   /* pa-panel: the step in use (0, not in steps, shows as 1) */
+        {
+            st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, RadioManagement_PowerStepSet(), 0);
+        }
 #ifdef USE_FREEDV
         else if (r->src == UK_SRC_FDV)
             st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, Pmr171Fdv_PanelGet(r->ctl), 0);
@@ -464,6 +468,11 @@ static bool panel_set(unsigned i)
         Pmr171Cat_CwSet(r->ctl, st.val[st.panel][i]);
     else if (r->src == UK_SRC_SPEC)
         spec_set(r->ctl, st.val[st.panel][i]);
+    else if (r->src == UK_SRC_PWR)
+    {   /* pa-panel: the link's STATE_SET setter, then what the radio took */
+        (void)RadioManagement_SetPowerStep((uint8_t)st.val[st.panel][i]);
+        st.val[st.panel][i] = (int16_t)uk_row_step(&st, st.panel, i, RadioManagement_PowerStepSet(), 0);
+    }
 #ifdef USE_FREEDV
     else if (r->src == UK_SRC_FDV)
         Pmr171Fdv_PanelSet(r->ctl, st.val[st.panel][i]);
@@ -548,6 +557,25 @@ static void nb_count_poll(void)
             draw_panel(i);
     shown = n;
     at = HAL_GetTick();
+}
+
+/* pa-panel: the Power panel follows a step set elsewhere (the app, CAT) while it is open. */
+static void pwr_poll(void)
+{
+    const uk_panel_t* p = uk_panel(st.panel);
+    if (st.panel != UK_P_PA || p == NULL || list_drawn < 0 || ts.menu_mode)
+        return;
+    for (int i = 0; i < p->nrows; i++)
+    {
+        if (p->row[i].src != UK_SRC_PWR)
+            continue;
+        const int16_t v = (int16_t)uk_row_step(&st, st.panel, (unsigned)i, RadioManagement_PowerStepSet(), 0);
+        if (v != st.val[st.panel][i])
+        {
+            st.val[st.panel][i] = v;
+            draw_panel(i);
+        }
+    }
 }
 
 /* SET's CW keyer row: a quick panel over the home screen, as right on CW in the Modes list. */
@@ -786,6 +814,7 @@ void Pmr171UiKeys_Poll(void)
     }
     st.bar_always = pmr171_key_labels;
     nb_count_poll();
+    pwr_poll();
     Pmr171UiApps_Poll(!ts.menu_mode && st.panel == UK_P_NONE && !st.entry_on && Pmr171MainView_Active());
     Pmr171UiModes_Poll(!ts.menu_mode && st.panel == UK_P_NONE && !st.entry_on && Pmr171MainView_Active() && !Pmr171UiApps_Up());
     if (Pmr171UiModes_Up())

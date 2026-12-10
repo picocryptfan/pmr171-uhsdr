@@ -432,6 +432,8 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_APRS_PATH: return pmr171_aprs_path;
     case ST_R_APRS_SYM:  return pmr171_aprs_sym;
     case ST_R_KISS:      return pmr171_kiss_tnc;
+    case ST_R_USB_CONTROL: return pmr171_usb_control;
+    case ST_R_MODE:      { const unsigned m = Pmr171ModeKey_Now(); return m < UK_MODES ? (int32_t)m : (int32_t)UK_MODES; }   /* usb-control: 20 other */
     case ST_R_CRYPT:     return pmr171_crypt_on;
     case ST_R_CRYPT_SLOT: return pmr171_crypt_slot;   /* the slot's number alone, never its key */
     case ST_R_CRYPT_RX:  return pmr171_crypt_rx;
@@ -940,6 +942,10 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_APRS_PATH: pmr171_aprs_path = (uint8_t)v; break;
     case ST_R_APRS_SYM:  pmr171_aprs_sym = (uint8_t)v; break;
     case ST_R_KISS:      pmr171_kiss_tnc = (uint8_t)v; break;
+    case ST_R_USB_CONTROL: pmr171_usb_control = (uint8_t)v; break;   /* the oproto glue hands it to the USB port's opctl each pass */
+    case ST_R_MODE:      /* usb-control: the Mode key's choice, its decoder on with it; refused sending or tuning */
+        if ((unsigned)v >= UK_MODES || !Pmr171ModeKey_Set((unsigned)v)) { refused = "The mode can't change now"; return 1; }
+        break;
     /* settings-g7-10, group 10: crypt on, receive and the ids the value alone, as UHSDR's cases; the slot and the hop rows below */
     case ST_R_CRYPT:     pmr171_crypt_on = (uint8_t)v; break;
     case ST_R_CRYPT_RX:  pmr171_crypt_rx = (uint8_t)v; break;

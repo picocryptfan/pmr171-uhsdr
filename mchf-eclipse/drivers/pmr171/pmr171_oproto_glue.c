@@ -113,6 +113,7 @@ struct op_port {
 static struct op_port *set_port;            /* the port whose SET_VALUE goes on over passes */
 static uint8_t set_seq, set_type;           /* the SET_VALUE or SET_STEP in progress */
 static struct op_port ports[OP_PORTS];
+uint8_t pmr171_usb_control = OPCTL_USB_DEFAULT;   /* usb-control: the store sets it (EEPROM_PMR171_USB_CONTROL) */
 static const struct opctl *const port_ctl[OP_PORTS] = { &ports[0].ctl, &ports[1].ctl };
 static struct op_port *P = &ports[0];
 static struct op_port *shown_port, *notice_port = &ports[0];   /* whose prompt or notice is up */
@@ -398,10 +399,8 @@ static bool set_state(const struct oproto_msg *m, uint8_t seq)
     if ((mask & OPROTO_SET_FILTER) && ts.txrx_mode != TRX_MODE_TX)
         set_filter(v->filter_hz);           /* STATE answers with the path's own width */
     const int in_steps = RadioManagement_PowerLevels() != &mchf_power_levelsInfo;   /* tx-review-5 finding 5: by the table */
-    if ((mask & OPROTO_SET_STEP) && in_steps) {   /* power-steps: held to 1-25 */
-        const uint8_t st = v->power_step < 1u ? 1u : v->power_step > PMR171_POWER_STEPS ? PMR171_POWER_STEPS : v->power_step;
-        RadioManagement_SetPowerLevel(ts.band, (power_level_t)(PMR171_POWER_STEPS - st));
-    }
+    if (mask & OPROTO_SET_STEP)   /* power-steps: held to 1-25; pa-panel: the setter the PA panel shares */
+        (void)RadioManagement_SetPowerStep(v->power_step);
     if ((mask & OPROTO_SET_POWER) && !in_steps) {   /* power-steps: watts ignored in steps, by the table */
         uint32_t best = 0;
         int32_t best_d = INT32_MAX;
@@ -1526,6 +1525,8 @@ void Pmr171Oproto_Poll(int connected)
         pass_due = false;
         pass_begin();
     }
+    for (int i = 0; i < OP_PORTS; i++)      /* usb-control: Allow on the cable alone (port 0); Bluetooth keeps the prompt */
+        opctl_usb_control(&ports[i].ctl, i == 0, pmr171_usb_control);
     if (!connected) {
         if (was_connected) {
             const uint32_t primask = __get_PRIMASK();

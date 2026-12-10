@@ -19,6 +19,8 @@
 #include "pmr171_uikeys_glue.h"
 #include "pmr171_acall_glue.h"   /* the A-CALL store (acall) */
 #include "pmr171_modekey_glue.h"
+#include "pmr171_oproto_glue.h"   /* pmr171_usb_control (usb-control) */
+#include "opctl_usb.h"            /* OPCTL_USB_DEFAULT, no <stdbool.h> */
 #include "pmr171_nb.h"
 #include "pmr171_notch.h"
 #include "pmr171_afx.h"
@@ -571,6 +573,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_APRS_PATH, &pmr171_aprs_path, APRS_PATH_DEFAULT, 0, APRS_PATH_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_APRS_SYM, &pmr171_aprs_sym, APRS_SYM_DEFAULT, 0, APRS_SYM_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_KISS_TNC, &pmr171_kiss_tnc, KISS_TNC_DEFAULT, 0, 1},
+    { ConfigEntry_UInt8, EEPROM_PMR171_USB_CONTROL, &pmr171_usb_control, OPCTL_USB_DEFAULT, 0, 1},   /* usb-control: Allow, the owner (10 Dec 2026) */
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)   /* the crypt rows (crypt-glue) */
     { ConfigEntry_UInt8, EEPROM_PMR171_CRYPT, &pmr171_crypt_on, CRYPT_ON_DEFAULT, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_CRYPT_KEY, &pmr171_crypt_slot, CRYPT_SLOT_DEFAULT, 1, 4},
