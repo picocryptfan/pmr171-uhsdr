@@ -360,6 +360,24 @@ uint8_t RadioManagement_PowerStepSet(void)
 #endif
 }
 
+/* pa-panel: the power step 1-25 on the PMR-171 family (held to 1-25), as the link's STATE_SET set it; the
+ * one setter for the link and the PA panel. False, nothing changed, when the board is not in steps. */
+bool RadioManagement_SetPowerStep(uint8_t step)
+{
+#ifdef PMR171_BOARD
+    if (RadioManagement_PowerLevels() == &mchf_power_levelsInfo)
+    {
+        return false;
+    }
+    const uint8_t st = step < 1u ? 1u : step > PMR171_POWER_STEPS ? PMR171_POWER_STEPS : step;
+    RadioManagement_SetPowerLevel(ts.band, (power_level_t)(PMR171_POWER_STEPS - st));
+    return true;
+#else
+    (void)step;
+    return false;
+#endif
+}
+
 uint8_t RadioManagement_PowerStep(void)
 {
     const uint8_t set = RadioManagement_PowerStepSet();
