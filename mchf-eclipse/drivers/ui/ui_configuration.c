@@ -13,7 +13,6 @@
  ************************************************************************************/
 
 #include "ui_configuration.h"
-#include "spkvol.h"   /* spkvol_hvol_load (dead-settings-2) */
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #include "pmr171_chanui_glue.h"
 #include "pmr171_txprotect_glue.h"   /* the watt limit (power-limit) */
