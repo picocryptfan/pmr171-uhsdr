@@ -10,6 +10,7 @@
 #include "pmr171_txprotect_glue.h"
 #include "pmr171_swrsweep_glue.h"
 #include "pmr171_tuner_glue.h"
+#include "pmr171_txcarrier_glue.h"
 #include "pmr171_eepromcal_glue.h"
 #include "meters.h"
 #include "eepromcal.h"
@@ -91,6 +92,7 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     Pmr171TxProtect_SwrResult(m->trip_swr, m->trip_fwd_w);  /* the SWR and watt trips count results; NaN counts as over */
     Pmr171SwrSweep_Reading(m->pwr.fwd_w, m->pwr.rev_w);
     Pmr171Tuner_Reading(m->pwr.fwd_w, m->pwr.rev_w);
+    Pmr171TxCarrier_Reading(m->pwr.fwd_w);   /* txc-fm-digi-2: the FM power loop */
     return true;
 }
 
