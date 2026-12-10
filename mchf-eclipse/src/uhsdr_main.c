@@ -14,11 +14,6 @@
 
 // Common
 #include "uhsdr_board.h"
-#ifdef PMR171_BOARD
-#include "cwprac.h"   /* CW practice's paddle rule (dead-settings) */
-extern uint8_t pmr171_cw_practice;
-#define PMR171_CW_LIKE() (ts.dmod_mode == DEMOD_CW || is_demod_rtty() || is_demod_psk() || ts.cw_text_entry)
-#endif
 #include <stdio.h>
 #include "uhsdr_rtc.h"
 #include "ui_spectrum.h"
@@ -76,6 +71,11 @@ extern uint8_t pmr171_cw_practice;
 //
 
 #include "misc/TestCPlusPlusInterface.h"
+#ifdef PMR171_BOARD
+#include "cwprac.h"   /* CW practice's paddle rule (dead-settings) */
+extern uint8_t pmr171_cw_practice;
+#define PMR171_CW_LIKE() (ts.dmod_mode == DEMOD_CW || is_demod_rtty() || is_demod_psk() || ts.cw_text_entry)
+#endif
 
 void HAL_GPIO_EXTI_Callback (uint16_t GPIO_Pin)
 {

@@ -73,7 +73,7 @@ bool CatDriver_CWKeyPressed()
 }
 
 #ifdef PMR171_BOARD
-#include "rtsrule.h"
+extern _Bool rtsrule_ptt(_Bool enabled, _Bool keyed);   /* rtsrule.h; its <stdbool.h> must not come after uhsdr_types.h here */
 #endif
 bool CatDriver_PTTKeyPressed()
 {
