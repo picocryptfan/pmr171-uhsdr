@@ -55,6 +55,10 @@ typedef struct {
     uint32_t max_uikeys_ms;  /* the longest Pmr171UiKeys_Poll */
     uint32_t max_chanui_ms;  /* the longest Pmr171ChanUi_Tick */
     uint32_t max_pass_ms;    /* the longest time between two main-loop passes */
+    uint32_t max_lv_step_ms; /* linked-off: the longest pass of the linked view's staged draw or close */
+    uint32_t lv_page_ms;     /* the last linked view page: its band passes summed */
+    uint32_t lv_clear_ms;    /* the last close: its clear's band passes summed */
+    uint32_t lv_uncover_ms;  /* the last close: Pmr171UiKeys_Uncover (the main view's frame, frequency, spectrum) */
 } pmr171_linkdiag_t;
 extern volatile pmr171_linkdiag_t pmr171_linkdiag;
 void Pmr171LinkDiag_Clear(void);
