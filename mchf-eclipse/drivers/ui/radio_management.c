@@ -503,6 +503,12 @@ static bool RadioManagement_SetBandPowerFactor(const BandInfo* band, int32_t pow
     float32_t   pf_bandvalue;    // used as a holder for percentage of power output scaling
 
 #ifdef PMR171_BOARD
+    /* dial-fix-2: the band of the TX frequency, never the one passed: a power change while keyed passes ts.band
+     * (link, CAT, PA panel), which need not be the TX frequency's band (split, a frequency set in TX) */
+    band = RadioManagement_GetBand(RadioManagement_GetTXDialFrequency());
+#endif
+
+#ifdef PMR171_BOARD
     /* hf-power: on the PMR-171's HF path the stock's own rule (eepromcal_hfp_factor): the band's row or
      * table B by variant A, our level as the stock's step S, capped at 0.55. Inputs not known: no drive,
      * and the key-up is refused (Pmr171TxSwitch_KeyUpRefused). Other models and VHF/UHF: UHSDR's below. */
