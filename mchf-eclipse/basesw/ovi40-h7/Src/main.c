@@ -457,6 +457,27 @@ void MPU_Config(void)
   MPU_InitStruct.IsCacheable = MPU_ACCESS_NOT_CACHEABLE;
   MPU_InitStruct.IsBufferable = MPU_ACCESS_NOT_BUFFERABLE;
   HAL_MPU_ConfigRegion(&MPU_InitStruct);
+
+  /* Sectors 8-9 of bank 2 (the linker's rom2: .bank2_ro tables, .bank2_text code), above
+   * region 2: normal memory, cacheable (write-through) and executable. 512 KB over 8-11 with
+   * subregions 4-7 (sectors 10-11) off, so 10-11 fall back to region 2, uncached, while they
+   * still hold the settings store the app writes; layout-11 turns them on (SubRegionDisable
+   * 0) once the store has left them. The app never writes 8-9; the serial update's writer,
+   * which does, cleans the D-cache and turns both caches off before it runs
+   * (pmr171_fwprog.c, SCB_CleanDCache, SCB_DisableDCache, SCB_DisableICache), and the reset
+   * after it starts with them invalidated. */
+  MPU_InitStruct.Enable = MPU_REGION_ENABLE;
+  MPU_InitStruct.Number = MPU_REGION_NUMBER3;
+  MPU_InitStruct.BaseAddress = 0x08100000;
+  MPU_InitStruct.Size = MPU_REGION_SIZE_512KB;
+  MPU_InitStruct.SubRegionDisable = 0xF0;
+  MPU_InitStruct.TypeExtField = MPU_TEX_LEVEL0;
+  MPU_InitStruct.AccessPermission = MPU_REGION_FULL_ACCESS;
+  MPU_InitStruct.DisableExec = MPU_INSTRUCTION_ACCESS_ENABLE;
+  MPU_InitStruct.IsShareable = MPU_ACCESS_NOT_SHAREABLE;
+  MPU_InitStruct.IsCacheable = MPU_ACCESS_CACHEABLE;
+  MPU_InitStruct.IsBufferable = MPU_ACCESS_NOT_BUFFERABLE;
+  HAL_MPU_ConfigRegion(&MPU_InitStruct);
 #endif
 
   /* Enables the MPU */

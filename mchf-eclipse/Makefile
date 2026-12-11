@@ -240,7 +240,7 @@ ifneq (,$(findstring -DPMR171_CAT,$(CONFIGFLAGS)))
     SRC += drivers/pmr171/pmr171_gps_glue.c $(PMR171_FW)/gps/gps.c   # the GPS module, USART2 RX and UART4 TX
     INC_DIRS += -I$(PMR171_FW)/gps
     SRC += drivers/pmr171/pmr171_compass_glue.c $(PMR171_FW)/compass/compass.c   # the compass module, soft I2C
-    INC_DIRS += -I$(PMR171_FW)/compass
+    INC_DIRS += -I$(PMR171_FW)/compass -I$(PMR171_FW)/include   # include: bank2.h, BANK2_CODE
     INC_DIRS += -I$(PMR171_FW)/btmod
     SRC += drivers/pmr171/pmr171_menu_glue.c $(PMR171_FW)/menuwalk/menuwalk.c   # the menu over the open protocol
     SRC += drivers/pmr171/pmr171_hop_glue.c   # receive hopping, the Hop rows (hop-glue)
