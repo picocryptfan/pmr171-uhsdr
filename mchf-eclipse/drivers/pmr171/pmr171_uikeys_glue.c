@@ -194,17 +194,51 @@ uint8_t Pmr171UiKeys_BandMode(uint32_t hz)
     }
 }
 
+/* dial-fix-3: the region's bands (bandInfo) the radio tunes, as edges for uk_band_file;
+ * at[] gives each one's bandInfo index. */
+static unsigned band_edges(uk_edge_t* e, uint8_t* at)
+{
+    unsigned n = 0;
+    for (unsigned i = 0; i < MAX_BANDS; i++)
+    {
+        const BandInfo* x = bandInfo[i];
+        if (RadioManagement_IsGenericBand(x) || x->band_mode >= MAX_BANDS
+            || x->tune < st.lo || x->tune + x->size > st.hi)
+            continue;
+        e[n].lo = x->tune;
+        e[n].hi = x->tune + x->size;
+        at[n++] = (uint8_t)i;
+    }
+    return n;
+}
+
+/* dial-fix-3: the band a frequency files under: its own, else (general coverage) the nearest
+ * of the region's bands by distance to an edge (radio-check-9: 14.360 MHz goes to 20 m) */
+static const BandInfo* band_file(uint32_t hz)
+{
+    const BandInfo* b = RadioManagement_GetBand(hz);
+    if (!RadioManagement_IsGenericBand(b))
+        return b;
+    uk_edge_t e[MAX_BANDS];
+    uint8_t at[MAX_BANDS];
+    const int k = uk_band_file(e, band_edges(e, at), hz);
+    return k < 0 ? b : bandInfo[at[k]];
+}
+
 /* The band list or a typed frequency onto another band: UHSDR's band memory, as its band
  * keys use it (UiDriver_ChangeBand): the old band keeps the dial and mode heard there, the
- * new one loads its own (a band the store holds nothing for has Pmr171UiKeys_BandMode's),
- * then the frequency asked for. Not during TX. The old band keeps its mode also when the
- * move is to general coverage, which has no memory: there the mode stays, but entering
- * the air band from outside it gives AM. */
+ * new one loads its own dial and mode (a band the store holds nothing for has
+ * Pmr171UiKeys_BandMode's), then the frequency asked for. Not during TX. dial-fix-3: a
+ * frequency in general coverage files under the nearest band (band_file), which is then the
+ * band moved to, its mode loaded as for any band move; within the band filed under, the
+ * mode stays. Entering the air band from outside it gives AM, as before. The knob does not
+ * come here: tuned out of a band, it keeps that band. */
 static void band_to(uint64_t hz)
 {
     if (hz < st.lo) hz = st.lo;
     if (hz > st.hi) hz = st.hi;
-    const BandInfo* nb = RadioManagement_GetBand((uint32_t)hz);
+    const BandInfo* nb = band_file((uint32_t)hz);
+    const uint32_t was = df.tune_new;
     const uint8_t cur = ts.band->band_mode;
     if (ts.txrx_mode != TRX_MODE_TX && nb->band_mode != cur)
     {
@@ -220,10 +254,31 @@ static void band_to(uint64_t hz)
         if (!RadioManagement_IsGenericBand(nb) && nb->band_mode < MAX_BANDS)
             UiDriver_SelectBandMemory(v, nb->band_mode);
     }
-    if (ts.txrx_mode != TRX_MODE_TX && RadioManagement_IsGenericBand(nb)
-        && Pmr171UiKeys_BandMode((uint32_t)hz) == DEMOD_AM && Pmr171UiKeys_BandMode(df.tune_new) != DEMOD_AM)
+    if (ts.txrx_mode != TRX_MODE_TX && RadioManagement_IsGenericBand(RadioManagement_GetBand((uint32_t)hz))
+        && Pmr171UiKeys_BandMode((uint32_t)hz) == DEMOD_AM && Pmr171UiKeys_BandMode(was) != DEMOD_AM)
         RadioManagement_SetDemodMode(DEMOD_AM);
     tune_to(hz);
+}
+
+/* dial-fix-3: the band list's pick: the band's memory (dial and mode) when its dial files
+ * under the band (inside it, or general coverage nearest to it, uk_band_pick), else the
+ * list's frequency with the memory's mode, as before. The band in use has its memory in the
+ * live dial. In FT8 (FT4 too) the list's FT8 dial, as before. */
+static void band_pick(uint32_t list_hz)
+{
+    uint32_t hz = list_hz;
+    const BandInfo* nb = RadioManagement_GetBand(list_hz);
+    if (st.mode_now != UK_MD_FT8 && !RadioManagement_IsGenericBand(nb) && nb->band_mode < MAX_BANDS)
+    {
+        uk_edge_t e[MAX_BANDS];
+        uint8_t at[MAX_BANDS];
+        const unsigned n = band_edges(e, at);
+        for (unsigned k = 0; k < n; k++)
+            if (bandInfo[at[k]] == nb)
+                hz = uk_band_pick(e, n, k, nb == ts.band ? df.tune_new
+                                  : vfo[get_active_vfo()].band[nb->band_mode].dial_value, list_hz, st.lo, st.hi);
+    }
+    band_to(hz);
 }
 
 static void tune_by(int64_t delta)
@@ -759,7 +814,7 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_ENTRY: case UK_A_ENTRY_EDIT: draw_entry(); break;
     case UK_A_SET_FREQ: band_to(o.hz); break;
     case UK_A_SET_BAND:   /* in FT8 o.hz is the band's FT8 dial, and FT8 stays over the new band's memory */
-        band_to(o.hz);
+        band_pick(o.hz);
         if (st.mode_now == UK_MD_FT8 && Pmr171ModeKey_Now() != UK_MD_FT8)
             (void)Pmr171ModeKey_Set(UK_MD_FT8);
         break;
