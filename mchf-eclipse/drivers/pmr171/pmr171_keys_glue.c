@@ -18,6 +18,7 @@
 #include "ui_rotary.h"
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #include "pmr171_chanui_glue.h"
+#include "pmr171_uimodes_glue.h"   /* encoder-first: Pmr171UiModes_Up */
 #endif
 
 #define MODER_MASK(n)  (3ul << (2u * (n)))
@@ -87,7 +88,6 @@ static uint32_t km_phys;          /* the last scan's own keys, before the link's
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 uint32_t Pmr171Oproto_LinkKeys(void);   /* pmr171_oproto_glue.c: KEY from the open protocol */
 int32_t  Pmr171Oproto_LinkTurn(void);
-bool     Pmr171UiModes_Up(void);   /* encoder-first: pmr171_uimodes_glue.c */
 #endif
 
 uint32_t Pmr171Keys_Physical(void) { return km_phys; }
