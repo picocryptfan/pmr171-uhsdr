@@ -606,6 +606,7 @@ static int key_code(uint8_t k)
     case OPKEY_BW: return KEY_BW;       case OPKEY_AF: return KEY_AF;       case OPKEY_PA: return KEY_PA;
     case OPKEY_MENU: return KEY_MENU;   case OPKEY_UP: return KEY_UP;       case OPKEY_DOWN: return KEY_DOWN;
     case OPKEY_LEFT: return KEY_LEFT;   case OPKEY_RIGHT: return KEY_RIGHT;
+    case OPKEY_KNOB: return KEY_KNOB;   /* dial-fix-2: the knob press, as the panel's */
     default: return -1;
     }
 }
