@@ -1287,7 +1287,14 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
     }
 }
 
-static const struct oproto_handlers handlers = { link_send, on_msg, on_ptt_drop, link_room };
+/* store-v3-fix-3 (store-v3-review note 5): bit 30 as the store is at each HELLO, so a migration a later
+ * save completes shows without a restart */
+static uint32_t link_caps(void *ctx, uint32_t caps)
+{
+    (void)ctx;
+    return Pmr171Chan_IsChs2() ? caps | OPROTO_CAP_CHS2 : caps & ~OPROTO_CAP_CHS2;
+}
+static const struct oproto_handlers handlers = { link_send, on_msg, on_ptt_drop, link_room, link_caps };
 
 /* ---- streams ------------------------------------------------------------------ */
 static bool due(uint8_t s, uint32_t now)
@@ -1579,7 +1586,7 @@ void Pmr171Oproto_Poll(int connected)
     if (!inited) {
         for (int i = 0; i < OP_PORTS; i++) {
             oproto_link_init(&ports[i].link, i ? OPL_BT : OPL_USB, pmr171_rfpath_model, 0, OP_CAPS | OPROTO_CAP_NOISE | (Pmr171Tuner_Present() ? OPROTO_CAP_TUNER : 0u) | OPROTO_CAP_SAT | OPROTO_CAP_SSTV | OPROTO_CAP_WEFAX | OPROTO_CAP_TEXT
-                            | OPROTO_CAP_UPDATE | OPROTO_CAP_SETTAB | (Pmr171Chan_IsChs2() ? OPROTO_CAP_CHS2 : 0u), &handlers, &ports[i]);   /* bit 28: the serial update passed on the radio (6 Dec 2026) */
+                            | OPROTO_CAP_UPDATE | OPROTO_CAP_SETTAB, &handlers, &ports[i]);   /* bit 28: the serial update passed on the radio (6 Dec 2026) */
             ports[i].link.release = Pmr171_FirmwareName();   /* HELLO_ACK's release name (1.3) */
             opctl_init(&ports[i].ctl);
             opctl_share(&ports[i].ctl, port_ctl, OP_PORTS);
