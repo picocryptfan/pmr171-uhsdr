@@ -230,15 +230,18 @@ static const BandInfo* band_file(uint32_t hz)
  * new one loads its own dial and mode (a band the store holds nothing for has
  * Pmr171UiKeys_BandMode's), then the frequency asked for. Not during TX. dial-fix-3: a
  * frequency in general coverage files under the nearest band (band_file), which is then the
- * band moved to, its mode loaded as for any band move; within the band filed under, the
- * mode stays. Entering the air band from outside it gives AM, as before. The knob does not
- * come here: tuned out of a band, it keeps that band. */
-static void band_to(uint64_t hz)
+ * band moved to. A frequency jump (jump: STATE_SET, CAT 0x09, keypad entry) keeps the mode
+ * in use (uk_move_modes), which the new band's memory takes at the next save; the band
+ * list's pick brings the band memory's mode. Entering the air band from outside it gives
+ * AM, as before. The knob does not come here: tuned out of a band, it keeps that band. */
+static void band_to(uint64_t hz, bool jump)
 {
     if (hz < st.lo) hz = st.lo;
     if (hz > st.hi) hz = st.hi;
     const BandInfo* nb = band_file((uint32_t)hz);
     const uint32_t was = df.tune_new;
+    const uk_modes_t now = { ts.dmod_mode, ts.digital_mode };
+    const bool lsb = ts.cw_lsb;
     const uint8_t cur = ts.band->band_mode;
     if (ts.txrx_mode != TRX_MODE_TX && nb->band_mode != cur)
     {
@@ -252,7 +255,17 @@ static void band_to(uint64_t hz)
         else
             ts.cat_band_index = 255;
         if (!RadioManagement_IsGenericBand(nb) && nb->band_mode < MAX_BANDS)
+        {
             UiDriver_SelectBandMemory(v, nb->band_mode);
+            const uk_modes_t want = uk_move_modes(jump, now, (uk_modes_t){ ts.dmod_mode, ts.digital_mode });
+            if (want.mode != ts.dmod_mode || want.digital != ts.digital_mode || (jump && ts.cw_lsb != lsb))
+            {
+                ts.digital_mode = (uint8_t)want.digital;
+                if (jump)
+                    ts.cw_lsb = lsb;
+                RadioManagement_SetDemodMode((uint8_t)want.mode);
+            }
+        }
     }
     if (ts.txrx_mode != TRX_MODE_TX && RadioManagement_IsGenericBand(RadioManagement_GetBand((uint32_t)hz))
         && Pmr171UiKeys_BandMode((uint32_t)hz) == DEMOD_AM && Pmr171UiKeys_BandMode(was) != DEMOD_AM)
@@ -278,7 +291,7 @@ static void band_pick(uint32_t list_hz)
                 hz = uk_band_pick(e, n, k, nb == ts.band ? df.tune_new
                                   : vfo[get_active_vfo()].band[nb->band_mode].dial_value, list_hz, st.lo, st.hi);
     }
-    band_to(hz);
+    band_to(hz, false);
 }
 
 static void tune_by(int64_t delta)
@@ -292,7 +305,7 @@ static void tune_by(int64_t delta)
 void Pmr171UiKeys_TuneBand(uint32_t hz)
 {
     if (!ready) { df.tune_new = hz; return; }   /* before the key line's start: as before */
-    band_to(hz);
+    band_to(hz, true);
 }
 
 static void set_step(void)
@@ -812,7 +825,7 @@ static void apply(unsigned key, uint8_t kind, int arg)
     case UK_A_TUNE100:  tune_by((int64_t)o.arg * 100 * (int64_t)uk_steps[st.step]); break;
     case UK_A_NEXT_STEP: set_step(); break;
     case UK_A_ENTRY: case UK_A_ENTRY_EDIT: draw_entry(); break;
-    case UK_A_SET_FREQ: band_to(o.hz); break;
+    case UK_A_SET_FREQ: band_to(o.hz, true); break;
     case UK_A_SET_BAND:   /* in FT8 o.hz is the band's FT8 dial, and FT8 stays over the new band's memory */
         band_pick(o.hz);
         if (st.mode_now == UK_MD_FT8 && Pmr171ModeKey_Now() != UK_MD_FT8)
