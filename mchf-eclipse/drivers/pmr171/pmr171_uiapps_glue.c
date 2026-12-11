@@ -14,6 +14,9 @@
 #include "ui_configuration.h"
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
+#if defined(PMR171_CAT)
+#include "pmr171_keys_glue.h"   /* linked-off: pmr171_linkdiag */
+#endif
 #include "pmr171_uiapps_glue.h"
 #include "pmr171_expander_glue.h"   /* owner-asks: Pmr171Expander_ApplyAnswer */
 #include "pmr171_fwupdate_glue.h"   /* before the portable headers: their <stdbool.h> would change its bool */
@@ -2175,10 +2178,17 @@ static void draw_page(void)
 }
 
 /* a page: in bands, with no clear sent first (panel-speed) */
+/* linked-off: the linked view's page and its close, drawn one band a main-loop pass (Pmr171UiApps_Poll):
+ * drawn whole in one pass they held Pmr171UiKeys_Poll 84-143 ms (encoder-first), and the knob with it */
+static ua_stage_t lv_stage = { -1, 0 };
+static bool lv_shown;   /* the panel shows the linked view's page */
+
 static void draw(void)
 {
     if (C() == NULL)
         return;
+    lv_stage.row = -1;   /* linked-off: a whole page drawn now ends a staged one */
+    lv_shown = s.view == UA_V_LINKED;
     const uint32_t c0 = us_start();
     if (s.view == UA_V_SET || s.view == UA_V_SETPAGE)
     {
@@ -2210,6 +2220,18 @@ static void cover(void)
     bottom_keys();
 }
 
+/* linked-off: the linked view, its page drawn a band a pass from Pmr171UiApps_Poll */
+static void cover_linked(void)
+{
+    up = true;
+    Pmr171MainView_Hide(true);
+    lv_shown = true;
+    ua_stage_start(&lv_stage, 0);
+#if defined(PMR171_CAT)
+    pmr171_linkdiag.lv_page_ms = 0;
+#endif
+}
+
 static void home(void)
 {
     up = false;
@@ -2217,6 +2239,17 @@ static void home(void)
     s.keys_page = 0;
     s.view = UA_V_NONE;
     bottom_on = false;
+    if (lv_shown && C() != NULL)
+    {   /* linked-off: from the linked view, the clear and the main view's frame in the next passes (Pmr171UiApps_Poll) */
+        lv_shown = false;
+        ua_stage_start(&lv_stage, 1);
+#if defined(PMR171_CAT)
+        pmr171_linkdiag.lv_clear_ms = 0;
+#endif
+        return;
+    }
+    lv_shown = false;
+    lv_stage.row = -1;
     Pmr171MainView_Hide(false);
     UiLcdHy28_DrawFullRect(0, 0, 240, W, Black);
     Pmr171UiKeys_Uncover();
@@ -2783,6 +2816,27 @@ void Pmr171UiApps_Poll(bool home_free)
         draw_swr();
     if (up && s.view == UA_V_LINKS && changed)
         draw_links();
+    if (lv_stage.row >= 0)
+    {   /* linked-off: one band of the linked view's page, or of its close, this pass */
+        const uint32_t t0 = HAL_GetTick();
+        const bool clear = lv_stage.clear != 0;
+        int y = 0, h = 0;
+        const int r = ua_stage_step(&lv_stage, (int)UiLcdHy28_BandRows(), 240, &y, &h);
+        if (r == 1 && !clear) { banded(y, h, draw_page); }
+        else if (r == 1) { UiLcdHy28_DrawFullRect(0, (uint16_t)y, (uint16_t)h, W, Black); }
+        else if (r == 2 && !clear) { bottom_on = true; bottom_ms = UK_BAR_MS; bottom_keys(); }   /* the key line for its first 5 s, as cover() */
+        else if (r == 2) { Pmr171MainView_Hide(false); Pmr171UiKeys_Uncover(); }   /* the main view back, as home() */
+#if defined(PMR171_CAT)
+        const uint32_t d = HAL_GetTick() - t0;
+        if (d > pmr171_linkdiag.max_lv_step_ms) { pmr171_linkdiag.max_lv_step_ms = d; }
+        if (!clear) { pmr171_linkdiag.lv_page_ms += d; }
+        else if (r == 1) { pmr171_linkdiag.lv_clear_ms += d; }
+        else { pmr171_linkdiag.lv_uncover_ms = d; }
+#else
+        (void)t0;
+#endif
+        return;   /* the rest of the poll the next pass */
+    }
     if (up && s.view == UA_V_LINKED && (uint32_t)df.tune_new != linked_hz)
         linked_freq();
     if (up && s.view == UA_V_LINKED && (Pmr171MainView_SCount() != linked_s || ts.rx_gain[RX_AUDIO_SPKR].value != linked_af))
@@ -2795,7 +2849,7 @@ void Pmr171UiApps_Poll(bool home_free)
     {
         if (ua_linked_poll(&s, &links, pmr171_linked_view))
         {
-            if (s.view == UA_V_LINKED) cover(); else home();
+            if (s.view == UA_V_LINKED) cover_linked(); else home();
         }
     }
 }

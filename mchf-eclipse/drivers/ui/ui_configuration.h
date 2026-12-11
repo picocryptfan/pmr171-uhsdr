@@ -661,7 +661,7 @@ uint32_t    UiConfiguration_SettingsHash(void);   // parity-fix-2: what a save w
 #define EEPROM_PMR171_APRS_SYM                      547     // PMR-171: APRS SYMBOL 0 car, 1 house, 2 walker, 3 bicycle, 4 truck, 5 boat (car by default)
 #define EEPROM_PMR171_KISS_TNC                      548     // PMR-171: KISS TNC, frames from a KISS program sent on the air (off by default)
 #define EEPROM_PMR171_KEY_LABELS                    549     // PMR-171 SET: Key labels, 0 hide after 5 s, 1 always on (0 by default)
-#define EEPROM_PMR171_LINKED_VIEW                   550     // PMR-171 SET: Linked view, 0 when linked, 1 never (0 by default)
+#define EEPROM_PMR171_LINKED_VIEW                   550     // PMR-171 SET: Linked view, 0 never, 1 when linked (0 by default; linked-off: was 0 when linked)
 #define EEPROM_PMR171_APPS_ORDER                    551     // PMR-171 SET: Apps shown, 0 all, 1 used ones first, stored only (0 by default)
 #define EEPROM_PMR171_CLOCK_SRC                     552     // PMR-171 SET: Clock, 0 from GPS, 1 from the laptop, 2 set by hand (0 by default)
 #define EEPROM_PMR171_MODE_KEYS                     553     // PMR-171: reserved, never reused, read by nothing since swr-ui; was the MODE key's press list, a bit per mode (uikeys.h uk_mode), every mode (0xFFF) by default; in no menu since ui-tidy, still stored as before: 553 stays reserved for it, never reused
