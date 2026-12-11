@@ -3129,7 +3129,7 @@ void UiDriver_KeyboardProcessOldClicks()
     Keypad_Scan(); // update all key states
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     void Pmr171UiKeys_Poll(void);   // pmr171_uikeys_glue.h
-    Pmr171UiKeys_Poll();   // our key map acts on the main screen (pmr171_uikeys_glue.c)
+    { const uint32_t lkd_t0 = HAL_GetTick(); Pmr171UiKeys_Poll(); Pmr171LinkDiag_Max(&pmr171_linkdiag.max_uikeys_ms, lkd_t0); }   // our key map acts on the main screen (pmr171_uikeys_glue.c)
 #endif
 #if !defined(PMR171_BOARD) // legacy-keys: K1
 
@@ -3692,6 +3692,11 @@ static bool UiDriver_CheckFrequencyEncoder()
 				df.tune_new = Pmr171Tune_Steps(df.tune_new, link_steps, df.tuning_step);
 				retval = true;
 			}
+			else if (ts.txrx_mode != TRX_MODE_RX) pmr171_linkdiag.drop_tx++;   // encoder-first: why it moved nothing
+			else if (ks.button_just_pressed) pmr171_linkdiag.drop_btn++;
+			else pmr171_linkdiag.drop_lock++;
+			if (retval) pmr171_linkdiag.tuned++;
+			pmr171_linkdiag.dial_seen++;
 		}
 	}
 #endif
@@ -8141,6 +8146,9 @@ static void UiDriver_HandleUSB_Keyboard()
 
 void UiDriver_TaskHandler_MainTasks()
 {
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+	Pmr171LinkDiag_Pass();   // encoder-first: the longest main-loop pass (counts only)
+#endif
 
 #ifdef PMR171_BOARD
 	// parity-fix: keys, the knob, the codec retry and the state machine on SysTick in 10 ms
@@ -8263,10 +8271,17 @@ void UiDriver_TaskHandler_MainTasks()
 		UiDriver_CheckEncoderTwo();
 		UiDriver_CheckEncoderThree();
 #endif
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+		const uint32_t lkd_t0 = HAL_GetTick();   // encoder-first: the dial's tune before and after (counts only)
+		Pmr171LinkDiag_Block(0u, df.tune_new, df.tune_old, 0u);
+#endif
 		UiDriver_CheckFrequencyEncoder();
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+		Pmr171LinkDiag_Block(1u, df.tune_new, df.tune_old, 0u);
+#endif
 		UiDriver_KeyboardProcessOldClicks();
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-		Pmr171ChanUi_Tick();   // channel mode: its keys, the scan step and its retune
+		{ const uint32_t lkd_c0 = HAL_GetTick(); Pmr171ChanUi_Tick(); Pmr171LinkDiag_Max(&pmr171_linkdiag.max_chanui_ms, lkd_c0); }   // channel mode: its keys, the scan step and its retune
 #endif
 #if !defined(USE_HIGH_PRIO_PTT) && !defined(PMR171_BOARD) // PMR-171: in the SysTick tick above
 		RadioManagement_HandlePttOnOff();
@@ -8282,6 +8297,9 @@ void UiDriver_TaskHandler_MainTasks()
 		    ts.twinpeaks_tested = TWINPEAKS_WAIT;
 		}
         UiDriver_HandleUSB_Keyboard();
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+		Pmr171LinkDiag_Block(2u, df.tune_new, df.tune_old, HAL_GetTick() - lkd_t0);
+#endif
 	}
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 	RadioManagement_TxRxSwitching_Disable();

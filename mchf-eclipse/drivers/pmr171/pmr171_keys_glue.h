@@ -22,6 +22,42 @@ uint32_t Pmr171Keys_EncoderCount(void);
 int32_t  Pmr171Keys_LinkSteps(void);       /* link-keys: the link's turns for the dial, taken */
 int32_t  Pmr171Keys_LinkStepsLeft(void);   /* and not yet taken */
 
+/* encoder-first: counters for the link's dial turns, read over SWD (symbol pmr171_linkdiag), no
+ * behaviour change. Cleared (but magic and hellos) by each link HELLO. Word order is fixed. */
+typedef struct {
+    uint32_t magic;          /* 0x4C4B4431 */
+    uint32_t hellos;         /* clears so far */
+    uint32_t lt_turns;       /* Pmr171Keys_EncoderCount took a link turn */
+    uint32_t lt_steps;       /* their steps, each counted as its size */
+    uint32_t drop_update;    /* dropped: the update's question */
+    uint32_t drop_cancel;    /* dropped: a knob turn cancelled it */
+    uint32_t drop_chan;      /* went to channel mode */
+    uint32_t drop_take;      /* went to the band list, a panel, an apps screen or FT8's list */
+    uint32_t take_why;       /* the last drop_take: 1 a panel or apps screen, 2 a mode screen up, 4 UHSDR's menu */
+    uint32_t to_dial;        /* passed to the dial (km_link_steps) */
+    uint32_t dial_seen;      /* UiDriver_CheckFrequencyEncoder took link steps */
+    uint32_t drop_tx;        /* there, dropped: not RX */
+    uint32_t drop_btn;       /* there, dropped: ks.button_just_pressed */
+    uint32_t drop_lock;      /* there, dropped: frequency lock */
+    uint32_t tuned;          /* there, df.tune_new moved */
+    uint32_t tune_pre;       /* the last 10 ms block that took link steps: df.tune_new at its start */
+    uint32_t tune_check;     /* after UiDriver_CheckFrequencyEncoder */
+    uint32_t tune_post;      /* at the block's end */
+    uint32_t old_post;       /* df.tune_old at the block's end */
+    uint32_t tune_next;      /* df.tune_new at the next block's start */
+    uint32_t old_next;       /* df.tune_old there */
+    uint32_t block_ms;       /* that block's length */
+    uint32_t max_block_ms;   /* the longest such block */
+    uint32_t max_uikeys_ms;  /* the longest Pmr171UiKeys_Poll */
+    uint32_t max_chanui_ms;  /* the longest Pmr171ChanUi_Tick */
+    uint32_t max_pass_ms;    /* the longest time between two main-loop passes */
+} pmr171_linkdiag_t;
+extern volatile pmr171_linkdiag_t pmr171_linkdiag;
+void Pmr171LinkDiag_Clear(void);
+void Pmr171LinkDiag_Pass(void);
+void Pmr171LinkDiag_Block(unsigned phase, uint32_t tune_new, uint32_t tune_old, uint32_t ms);   /* 0 start, 1 after the dial, 2 end */
+void Pmr171LinkDiag_Max(volatile uint32_t *max, uint32_t t0);   /* *max at least HAL_GetTick() - t0 */
+
 /* Read over SWD by symbol (`pmr171_keylog`, tools/swd/run.py's key-code row), so the
  * keys with no name yet are named on the radio. Written only by Pmr171Keys_Scan. */
 #define PMR171_KEYLOG_MAGIC 0x4B455953u   /* "KEYS" */
