@@ -19,6 +19,8 @@ int Pmr171Keys_Began(uint8_t code, uint32_t *ms); /* when the key's latest press
 void     Pmr171Keys_EncoderInit(void);
 void     Pmr171Keys_EncoderEdge(void);
 uint32_t Pmr171Keys_EncoderCount(void);
+int32_t  Pmr171Keys_LinkSteps(void);       /* link-keys: the link's turns for the dial, taken */
+int32_t  Pmr171Keys_LinkStepsLeft(void);   /* and not yet taken */
 
 /* Read over SWD by symbol (`pmr171_keylog`, tools/swd/run.py's key-code row), so the
  * keys with no name yet are named on the radio. Written only by Pmr171Keys_Scan. */
