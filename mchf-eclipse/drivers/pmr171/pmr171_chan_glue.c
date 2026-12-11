@@ -325,6 +325,8 @@ const struct chan_backend *Pmr171Chan_Backend(void)
     return &backend;
 }
 
+int Pmr171Chan_IsChs2(void) { return cs_open && chs2_in_use(&cs) ? 1 : 0; }
+
 /* store-v2: UHSDR's settings and the key slots (uhsdr_flash.c's wrappers) */
 int Pmr171Store_Open(void)
 {
