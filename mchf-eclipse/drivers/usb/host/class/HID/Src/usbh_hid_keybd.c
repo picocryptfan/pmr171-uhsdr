@@ -209,7 +209,14 @@ static const HID_Report_ItemTypedef imp_0_key_array={
 };
 
 #ifdef QWERTY_KEYBOARD
-static  const  int8_t  HID_KEYBRD_Key[] = {
+/* PMR-171: read only by UiDriver_HandleUSB_Keyboard in the main loop, so in flash sectors 8-9
+ * (.bank2_ro, layout check 5). */
+#if defined(PMR171_BOARD) && defined(__arm__)
+#define HID_KEYBRD_ROM __attribute__((section(".bank2_ro.hidkbd")))
+#else
+#define HID_KEYBRD_ROM
+#endif
+static  const  int8_t  HID_KEYBRD_Key[] HID_KEYBRD_ROM = {
   '\0',  '`',  '1',  '2',  '3',  '4',  '5',  '6',
   '7',  '8',  '9',  '0',  '-',  '=',  '\0', '\r',
   '\t',  'q',  'w',  'e',  'r',  't',  'y',  'u', 
@@ -230,7 +237,7 @@ static  const  int8_t  HID_KEYBRD_Key[] = {
   '\0', '\0', '\0', '\0'
 };
 
-static  const  int8_t  HID_KEYBRD_ShiftKey[] = {
+static  const  int8_t  HID_KEYBRD_ShiftKey[] HID_KEYBRD_ROM = {
   '\0', '~',  '!',  '@',  '#',  '$',  '%',  '^',  '&',  '*',  '(',  ')',
   '_',  '+',  '\0', '\0', '\0', 'Q',  'W',  'E',  'R',  'T',  'Y',  'U', 
   'I',  'O',  'P',  '{',  '}',  '|',  '\0', 'A',  'S',  'D',  'F',  'G', 
@@ -246,7 +253,7 @@ static  const  int8_t  HID_KEYBRD_ShiftKey[] = {
 
 #else
 
-static  const  int8_t  HID_KEYBRD_Key[] = {
+static  const  int8_t  HID_KEYBRD_Key[] HID_KEYBRD_ROM = {
   '\0',  '`',  '1',  '2',  '3',  '4',  '5',  '6',  '7',  '8',  '9',  '0',
   '-',  '=',  '\0', '\r', '\t',  'a',  'z',  'e',  'r',  't',  'y',  'u', 
   'i',  'o',  'p',  '[',  ']', '\\', '\0',  'q',  's',  'd',  'f',  'g', 
@@ -260,7 +267,7 @@ static  const  int8_t  HID_KEYBRD_Key[] = {
   '\0', '\0', '\0', '\0', '\0', '\0', '\0', '\0', '\0'
 };
 
-static  const  int8_t  HID_KEYBRD_ShiftKey[] = {
+static  const  int8_t  HID_KEYBRD_ShiftKey[] HID_KEYBRD_ROM = {
   '\0', '~',  '!',  '@',  '#',  '$',  '%',  '^',  '&',  '*',  '(',  ')',  '_',
   '+',  '\0', '\0', '\0', 'A',  'Z',  'E',  'R',  'T',  'Y',  'U',  'I',  'O',
   'P',  '{',  '}',  '*', '\0', 'Q',  'S',  'D',  'F',  'G',  'H',  'J',  'K', 
@@ -274,7 +281,7 @@ static  const  int8_t  HID_KEYBRD_ShiftKey[] = {
 };
 #endif
 
-static  const  uint8_t  HID_KEYBRD_Codes[] = {
+static  const  uint8_t  HID_KEYBRD_Codes[] HID_KEYBRD_ROM = {
   0,     0,    0,    0,   31,   50,   48,   33, 
   19,   34,   35,   36,   24,   37,   38,   39,       /* 0x00 - 0x0F */
   52,    51,   25,   26,   17,   20,   32,   21,
