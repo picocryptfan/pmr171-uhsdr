@@ -144,7 +144,7 @@ bool Pmr171UiKeys_TakeTurn(int32_t d)
         return true;
     }
     push(UK_TURN, false, (int)d);   /* the key line shows; a typed frequency closes */
-    return st.panel != UK_P_NONE || Pmr171UiApps_Up() || Pmr171UiModes_TakesTurn();   /* in an apps screen or FT8's list, a list or panel the knob moves or changes, never tunes */
+    return uk_turn_taken(&st, Pmr171UiApps_Up(), Pmr171UiApps_Linked(), Pmr171UiModes_TakesTurn());   /* a list or panel the knob moves or changes, never tunes; the linked view closes and the dial tunes (encoder-fix) */
 }
 
 bool Pmr171UiKeys_Covers(void) { return ready && (st.panel != UK_P_NONE || Pmr171UiApps_Up()); }

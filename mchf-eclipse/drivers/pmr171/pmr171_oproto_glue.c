@@ -866,6 +866,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         P->chan_pg.active = 0;                 /* the last session's CHAN_READ ends, no CHAN_END */
         P->ft8_on = false;
         Pmr171Sstv_SessionEnd((int)(P - ports));   /* the last session's armed picture goes */
+        Pmr171LinkDiag_Clear();             /* encoder-first: the dial counters start over */
         if (P->ctl.access == OPA_CONTROL)
             link_keys_off();                /* its own held key only */
         Pmr171Menu_PushReset();

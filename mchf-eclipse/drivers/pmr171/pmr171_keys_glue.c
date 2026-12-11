@@ -18,6 +18,7 @@
 #include "ui_rotary.h"
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #include "pmr171_chanui_glue.h"
+#include "pmr171_uimodes_glue.h"   /* encoder-first: Pmr171UiModes_Up */
 #endif
 
 #define MODER_MASK(n)  (3ul << (2u * (n)))
@@ -259,6 +260,50 @@ static volatile uint8_t km_enc_ready;
 static uint32_t km_enc_count;
 static int32_t  km_link_steps;              /* link-keys: the link's turns for the dial, step for step (main loop) */
 
+volatile pmr171_linkdiag_t pmr171_linkdiag __attribute__((used)) = { .magic = 0x4C4B4431u };
+static uint8_t lkd_applied, lkd_next;
+static uint32_t lkd_pre, lkd_pass_ms;
+void Pmr171LinkDiag_Clear(void)
+{
+    const uint32_t h = pmr171_linkdiag.hellos + 1u;
+    volatile uint32_t *w = (volatile uint32_t *)&pmr171_linkdiag;
+    for (size_t i = 0; i < sizeof pmr171_linkdiag / sizeof *w; i++)
+        w[i] = 0;
+    pmr171_linkdiag.magic = 0x4C4B4431u;
+    pmr171_linkdiag.hellos = h;
+}
+void Pmr171LinkDiag_Max(volatile uint32_t *max, uint32_t t0)
+{
+    const uint32_t d = HAL_GetTick() - t0;
+    if (d > *max)
+        *max = d;
+}
+void Pmr171LinkDiag_Pass(void)
+{
+    const uint32_t now = HAL_GetTick();
+    if (lkd_pass_ms != 0u)
+        Pmr171LinkDiag_Max(&pmr171_linkdiag.max_pass_ms, lkd_pass_ms);
+    lkd_pass_ms = now ? now : 1u;
+}
+void Pmr171LinkDiag_Block(unsigned phase, uint32_t tune_new, uint32_t tune_old, uint32_t ms)
+{
+    if (phase == 0u) {
+        if (lkd_next) { pmr171_linkdiag.tune_next = tune_new; pmr171_linkdiag.old_next = tune_old; lkd_next = 0; }
+        lkd_pre = tune_new;
+        lkd_applied = 0;
+    } else if (phase == 1u && lkd_applied) {
+        pmr171_linkdiag.tune_pre = lkd_pre;
+        pmr171_linkdiag.tune_check = tune_new;
+    } else if (phase == 2u && lkd_applied) {
+        pmr171_linkdiag.tune_post = tune_new;
+        pmr171_linkdiag.old_post = tune_old;
+        pmr171_linkdiag.block_ms = ms;
+        if (ms > pmr171_linkdiag.max_block_ms) pmr171_linkdiag.max_block_ms = ms;
+        lkd_next = 1;
+        lkd_applied = 0;
+    }
+}
+
 /* The only place PD4 is set up (tools/check-pmr171-pins.py); kept out of line so the
  * check sees it here. */
 __attribute__((noinline)) void Pmr171Keys_EncoderInit(void)
@@ -299,7 +344,7 @@ __attribute__((noinline)) void Pmr171Keys_EncoderEdge(void)
 /* A running count as UHSDR's encoder timer gives it: USE_DETENTED_VALUE (4) counts per
  * detent, wrapping at ENCODER_RANGE. UiDriverEncoderRead skips changes under 4, so each
  * detent passes as one step; the count's sign sets the way. */
-int32_t Pmr171Keys_LinkSteps(void) { const int32_t t = km_link_steps; km_link_steps = 0; return t; }
+int32_t Pmr171Keys_LinkSteps(void) { const int32_t t = km_link_steps; km_link_steps = 0; if (t) lkd_applied = 1; return t; }
 int32_t Pmr171Keys_LinkStepsLeft(void) { return km_link_steps; }
 
 uint32_t Pmr171Keys_EncoderCount(void)
@@ -314,10 +359,15 @@ uint32_t Pmr171Keys_EncoderCount(void)
     {
         const int32_t lt = Pmr171Oproto_LinkTurn();   /* KEY turns, + clockwise (the sign wants a device check) */
         int32_t l = Pmr171Update_Up() ? 0 : lt;      /* dropped while the update's question is up */
+        if (lt) { pmr171_linkdiag.lt_turns++; pmr171_linkdiag.lt_steps += (uint32_t)(lt < 0 ? -lt : lt); if (!l) pmr171_linkdiag.drop_update++; }   /* encoder-first */
         int32_t s = d + l;
-        if (!s) d = l = 0;              /* a knob turn and a link turn that cancel: nothing */
-        if (s && Pmr171ChanUi_OwnsKeys()) { Pmr171ChanUi_Turn(s); d = l = s = 0; }   /* channel mode steps channels */
-        if (s && Pmr171UiKeys_TakeTurn(s)) d = l = 0;   /* the band list moves its row */
+        if (!s) { if (l) pmr171_linkdiag.drop_cancel++; d = l = 0; }              /* a knob turn and a link turn that cancel: nothing */
+        if (s && Pmr171ChanUi_OwnsKeys()) { if (l) pmr171_linkdiag.drop_chan++; Pmr171ChanUi_Turn(s); d = l = s = 0; }   /* channel mode steps channels */
+        if (s && Pmr171UiKeys_TakeTurn(s)) {   /* the band list moves its row */
+            if (l) { pmr171_linkdiag.drop_take++; pmr171_linkdiag.take_why = (Pmr171UiKeys_Covers() ? 1u : 0u) | (Pmr171UiModes_Up() ? 2u : 0u) | (ts.menu_mode ? 4u : 0u); }
+            d = l = 0;
+        }
+        if (l) pmr171_linkdiag.to_dial++;
         km_link_steps += l;             /* link-keys: the dial takes these step for step (UiDriver_CheckFrequencyEncoder) */
     }
 #endif
