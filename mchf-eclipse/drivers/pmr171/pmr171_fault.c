@@ -11,6 +11,7 @@
  */
 #include "uhsdr_board.h"
 #include "pmr171_fault.h"
+#include "pmr171_power_glue.h"          /* pmr171_diag.rcc_rsr: Pmr171Power_HoldEarly's copy of RCC_RSR */
 #include "pmr171_txprotect_glue.h"
 
 #define FAULT_WORDS ((volatile uint32_t *)0x2001FF00u)
@@ -112,7 +113,10 @@ void Pmr171Fault_WdgBoot(void)
      * path stopped before its count): counted as a store fault. The fault path clears the mark before
      * its own count, so nothing is counted twice. The reset flags are then removed (RMVF, the one
      * writable bit), so an older reset's flag can't count a later mark. */
-    const bool hang = (RCC->RSR & RCC_RSR_IWDG1RSTF) != 0u && guarded_read(&FAULT_WORDS[4]) == STORE_MARK;
+    /* store-v3-fix-3 3: main's Pmr171Power_HoldEarly keeps RCC_RSR in pmr171_diag and clears the flags
+     * before this runs, so its copy is read too (zero from start-up when HoldEarly hasn't run) */
+    const bool hang = ((RCC->RSR | pmr171_diag.rcc_rsr) & RCC_RSR_IWDG1RSTF) != 0u
+                      && guarded_read(&FAULT_WORDS[4]) == STORE_MARK;
     RCC->RSR = RCC_RSR_RMVF;
     RCC->RSR = 0u;
     FAULT_WORDS[4] = 0u;                  /* store-v2-fix-3 2: the mark is not this boot's */

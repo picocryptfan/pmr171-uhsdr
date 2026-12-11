@@ -118,8 +118,8 @@ static void chan_open(void)
                              CHANSTORE_MODEL_PMR171) == CHS_OK;
     if (!cs_open)
         return;
-    if (chs2_readonly(&cs))
-        note = "CH STORE READ ONLY";             /* another layout: kept, saves refused */
+    if (chs2_readonly(&cs))                      /* another layout: kept, saves refused; with no CHS2 copy */
+        note = chs2_in_use(&cs) ? "CH STORE READ ONLY" : "STORE READ ONLY, TX OFF";   /* no settings: TX off */
     if (chs2_needs_migration(&cs)) {             /* once: the settings page, its keys and CHS1 (or the stock's channels) move in */
         first_start = chs2_import_ok(&cs);        /* only when neither sector holds our magic */
         if (first_start && import_ready()) {
@@ -331,7 +331,9 @@ int Pmr171Chan_IsChs2(void) { return cs_open && chs2_in_use(&cs) ? 1 : 0; }
 int Pmr171Store_Open(void)
 {
     Pmr171Chan_Init();
-    return cs_open && !chs2_needs_migration(&cs) ? 0 : -1;
+    /* store-v3-fix-3 2: up only with a CHS2 copy; a read-only store with none (store-v2's 0x82, a later
+     * layout, another model's) loads no settings, so the config store is ERROR and TX refused (17) */
+    return cs_open && chs2_in_use(&cs) ? 0 : -1;
 }
 
 int Pmr171Store_SetGet(uint16_t id, uint16_t *value)
