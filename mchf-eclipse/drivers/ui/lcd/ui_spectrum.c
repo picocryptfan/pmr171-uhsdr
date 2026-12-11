@@ -2165,12 +2165,13 @@ static void UiSpectrum_DrawFrequencyBar()
 
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 bool Pmr171UiKeys_Covers(void);   // pmr171_uikeys_glue.c
+_Bool Pmr171UiKeys_Uncovering(void);   // pmr171_uikeys_glue.c: a staged uncover (linked-off-2), the spectrum's init its last pass
 _Bool Pmr171UiModes_Up(void);     // pmr171_uimodes_glue.c (_Bool as its header: bool is int in UHSDR files)
 #endif
 void UiSpectrum_Redraw()
 {
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    if (Pmr171UiKeys_Covers()) { return; }   // the band list is over the spectrum
+    if (Pmr171UiKeys_Covers() || Pmr171UiKeys_Uncovering()) { return; }   // the band list is over the spectrum; or the main view is coming back
     pmr171_data_only = Pmr171UiModes_Up();   // the text or FT8 screen: the data work runs (the small spectrum, the S-meter), no draws
 #endif
 #ifdef PMR171_BOARD

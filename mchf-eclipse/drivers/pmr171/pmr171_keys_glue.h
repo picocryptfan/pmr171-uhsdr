@@ -58,7 +58,17 @@ typedef struct {
     uint32_t max_lv_step_ms; /* linked-off: the longest pass of the linked view's staged draw or close */
     uint32_t lv_page_ms;     /* the last linked view page: its band passes summed */
     uint32_t lv_clear_ms;    /* the last close: its clear's band passes summed */
-    uint32_t lv_uncover_ms;  /* the last close: Pmr171UiKeys_Uncover (the main view's frame, frequency, spectrum) */
+    uint32_t lv_uncover_ms;  /* the last close: Pmr171UiKeys_Uncover's start (linked-off-2: its parts below, a pass each) */
+    uint32_t uc_clear_ms;    /* linked-off-2, the staged uncover: the last clear's band passes summed */
+    uint32_t uc_frame_ms;    /* the last frame pass (Pmr171MainView_DrawFrame) */
+    uint32_t uc_refresh_ms;  /* the last strip pass (Pmr171MainView_Refresh) */
+    uint32_t uc_freq_ms;     /* the last frequency pass (UiDriver_FrequencyUpdateLOandDisplay) */
+    uint32_t uc_spec_ms;     /* the last spectrum pass (UiSpectrum_Init) */
+    uint32_t uc_max_ms;      /* the longest single pass of any uncover */
+    uint32_t uc_done;        /* uncovers run to the end */
+    uint32_t uc_cancels;     /* cancelled: a screen opened mid-way */
+    uint32_t uc_menu;        /* passes started over by UHSDR's menu */
+    uint32_t uc_flushes;     /* finished in one go: a panel opened mid-way */
 } pmr171_linkdiag_t;
 extern volatile pmr171_linkdiag_t pmr171_linkdiag;
 void Pmr171LinkDiag_Clear(void);

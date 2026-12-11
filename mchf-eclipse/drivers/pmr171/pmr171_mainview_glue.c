@@ -627,7 +627,9 @@ void Pmr171MainView_NextMeter(void) { meter = (uint8_t)((meter + 1) % 3); vfo_ri
 uint8_t Pmr171MainView_Meter(void) { return meter; }
 void Pmr171MainView_Dbm(int dbm) { s_dbm = (int16_t)dbm; }
 void Pmr171MainView_DbmHz(int dbm) { s_dbmhz = (int16_t)dbm; }
-void Pmr171MainView_Hide(bool on) { hidden = on; }
+static uint8_t covers;   /* linked-off-2: each Hide or Popup on, so a staged uncover sees a screen open */
+void Pmr171MainView_Hide(bool on) { if (on) { covers++; } hidden = on; }
+unsigned Pmr171MainView_Covers(void) { return covers; }
 static uint8_t vfo_font = MV_F_VFO;   /* the VFO line's font as last drawn */
 void Pmr171MainView_Popup(bool on)
 {
@@ -637,6 +639,7 @@ void Pmr171MainView_Popup(bool on)
         const uint16_t top = text_top(m->vfo.y, m->vfo.h, 13, vfo_font);
         UiLcdHy28_DrawFullRect(m->vfo.x, top, Pmr171Font_Height(vfo_font), m->step_x - m->vfo.x, Black);
     }
+    if (on) { covers++; }
     popup = on;
     hidden = on;
 }
