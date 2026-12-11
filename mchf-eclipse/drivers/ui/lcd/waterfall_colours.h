@@ -15,12 +15,15 @@
 //  - The LCD uses a 16 bit (5,6,5) RGB palette where there are 5 Blue, 6 Green and 5 Red bits of color resolution, produced by the macro "RGB", below
 //
 //
+#ifndef UHSDR_SPEC_ROM
+#define UHSDR_SPEC_ROM
+#endif
 #define RGB(red,green,blue)(uint16_t)(((red>>3)<<11)|((green>>2)<<5)|(blue>> 3))
 //
 //
 // Waterfall Gray Colors:  Weak = dark, strongest = white
 //
-const uint16_t waterfall_grey[] =
+const uint16_t waterfall_grey[] UHSDR_SPEC_ROM =
 {
     RGB(0x00,0x00,0x00),
     RGB(0x04,0x04,0x04),
@@ -91,7 +94,7 @@ const uint16_t waterfall_grey[] =
 
 // Waterfall Gray Colors - inverse (weak = light, strong = dark)
 //
-const uint16_t waterfall_grey_inverse[] =
+const uint16_t waterfall_grey_inverse[] UHSDR_SPEC_ROM =
 {
     RGB(0xff,0xff,0xff),
     RGB(0xfa,0xfa,0xfa),
@@ -163,7 +166,7 @@ const uint16_t waterfall_grey_inverse[] =
 
 // This palette has weak signals as "cold" (blue) and strong signals as hot (red)
 //
-const uint16_t waterfall_cold_hot[] =
+const uint16_t waterfall_cold_hot[] UHSDR_SPEC_ROM =
 {
     RGB(0x00,0x00,0x22),	//div 4	RGB(0x00,0x02,0x8a),  - make the first few colors darker/"redder"
     RGB(0x01,0x00,0x23),	//div 3.8 RGB(0x04,0x02,0x87),
@@ -234,7 +237,7 @@ const uint16_t waterfall_cold_hot[] =
 //
 // Waterfall Blue Colors:  Weak = dark, strongest = white
 //
-const uint16_t waterfall_blue[] =
+const uint16_t waterfall_blue[] UHSDR_SPEC_ROM =
 {
     RGB(0x00,0x00,0x2e),
     RGB(0x02,0x02,0x31),
@@ -302,7 +305,7 @@ const uint16_t waterfall_blue[] =
     RGB(0xa3,0xe5,0xff),
     RGB(0xff,0xff,0xff)
 };
-const uint16_t waterfall_rainbow[] =
+const uint16_t waterfall_rainbow[] UHSDR_SPEC_ROM =
 {
     RGB(0x00,0x00,0x0b),	//div 4.0	RGB(0x00,0x01,0x2d),	// Make the first few colors "bluer"
     RGB(0x00,0x01,0x0d),	//div 3.8	RGB(0x00,0x04,0x30),

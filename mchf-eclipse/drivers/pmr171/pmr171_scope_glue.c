@@ -245,7 +245,12 @@ void Pmr171Scope_Clear(void)
 void UiSpectrum_Pmr171Zoom(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t edge, uint8_t force)
 {
     static uint32_t drawn_line = 0xFFFFFFFFu;
-    static const uint8_t blank[SCOPE_W_MAX];   /* rows past the line store */
+    /* rows past the line store; main loop only, so in flash sectors 8-9 (.bank2_ro, layout check 5) */
+    static const uint8_t blank[SCOPE_W_MAX]
+#if defined(PMR171_BOARD) && defined(__arm__)
+        __attribute__((section(".bank2_ro.scope")))
+#endif
+        = { 0 };
     const uint16_t ww = sd.Slayout->wfall.w;
     if (w == 0 || h == 0 || ww / 8u == 0 || ww > SCOPE_W_MAX || sd.wfall_size == 0 || ts.txrx_mode != TRX_MODE_RX) { return; }
     if (!force && sd.wfall_line == drawn_line) { return; }
