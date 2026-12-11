@@ -257,6 +257,7 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
 static keys_quad_t km_enc;
 static volatile uint8_t km_enc_ready;
 static uint32_t km_enc_count;
+static int32_t  km_link_steps;              /* link-keys: the link's turns for the dial, step for step (main loop) */
 
 /* The only place PD4 is set up (tools/check-pmr171-pins.py); kept out of line so the
  * check sees it here. */
@@ -298,6 +299,9 @@ __attribute__((noinline)) void Pmr171Keys_EncoderEdge(void)
 /* A running count as UHSDR's encoder timer gives it: USE_DETENTED_VALUE (4) counts per
  * detent, wrapping at ENCODER_RANGE. UiDriverEncoderRead skips changes under 4, so each
  * detent passes as one step; the count's sign sets the way. */
+int32_t Pmr171Keys_LinkSteps(void) { const int32_t t = km_link_steps; km_link_steps = 0; return t; }
+int32_t Pmr171Keys_LinkStepsLeft(void) { return km_link_steps; }
+
 uint32_t Pmr171Keys_EncoderCount(void)
 {
     if (!km_enc_ready)
@@ -309,11 +313,13 @@ uint32_t Pmr171Keys_EncoderCount(void)
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     {
         const int32_t lt = Pmr171Oproto_LinkTurn();   /* KEY turns, + clockwise (the sign wants a device check) */
-        if (!Pmr171Update_Up())
-            d += lt;                    /* dropped while the update's question is up */
+        int32_t l = Pmr171Update_Up() ? 0 : lt;      /* dropped while the update's question is up */
+        int32_t s = d + l;
+        if (!s) d = l = 0;              /* a knob turn and a link turn that cancel: nothing */
+        if (s && Pmr171ChanUi_OwnsKeys()) { Pmr171ChanUi_Turn(s); d = l = s = 0; }   /* channel mode steps channels */
+        if (s && Pmr171UiKeys_TakeTurn(s)) d = l = 0;   /* the band list moves its row */
+        km_link_steps += l;             /* link-keys: the dial takes these step for step (UiDriver_CheckFrequencyEncoder) */
     }
-    if (d && Pmr171ChanUi_OwnsKeys()) { Pmr171ChanUi_Turn(d); d = 0; }   /* channel mode steps channels */
-    if (d && Pmr171UiKeys_TakeTurn(d)) d = 0;   /* the band list moves its row */
 #endif
     km_enc_count += (uint32_t)(d * USE_DETENTED_VALUE);
     return km_enc_count & ENCODER_RANGE;

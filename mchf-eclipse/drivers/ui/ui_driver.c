@@ -3679,6 +3679,22 @@ static bool UiDriver_CheckFrequencyEncoder()
 	int		delta_t, enc_speed;
 
 	pot_diff = UiDriverEncoderRead(ENCFREQ);
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+	// link-keys: a link KEY ENCODER turn moves its steps at the tune step, as the knob's slowest
+	// speed does; no speed multiplier (a frame's count is exact), dropped where the knob's would be
+	{
+		const int32_t link_steps = Pmr171Keys_LinkSteps();
+		if (link_steps != 0)
+		{
+			UiDriver_LcdBlankingStartTimer();
+			if (ts.txrx_mode == TRX_MODE_RX && ks.button_just_pressed == false && ts.frequency_lock == false)
+			{
+				df.tune_new = Pmr171Tune_Steps(df.tune_new, link_steps, df.tuning_step);
+				retval = true;
+			}
+		}
+	}
+#endif
 
 
 	if (pot_diff != 0)

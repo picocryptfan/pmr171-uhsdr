@@ -31,4 +31,10 @@ static inline uint32_t Pmr171Tune_Step(uint32_t hz, int up, uint32_t amount)
     const rfp_tune_limits_t l = Pmr171Tune_Limits();
     return rfp_tune_step(&l, hz, up, amount);
 }
+
+static inline uint32_t Pmr171Tune_Steps(uint32_t hz, int32_t n, uint32_t step)
+{
+    const rfp_tune_limits_t l = Pmr171Tune_Limits();
+    return rfp_tune_steps(&l, hz, n, step);
+}
 #endif
