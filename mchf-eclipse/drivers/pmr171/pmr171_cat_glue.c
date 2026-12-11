@@ -240,15 +240,18 @@ static void glue_set_freq(uint32_t a_hz, uint32_t b_hz)
     const bool on_b = is_vfo_b();
     const uint32_t act = on_b ? b_hz : a_hz, oth = on_b ? a_hz : b_hz;
 
-    if (oth)
-        other_vfo()->dial_value = oth;
     if (act) {
         const uint32_t f = act - freq_delta();
         if (f != df.tune_new) {
-            sandbox_note();
-            df.tune_new = f;              /* applied by the main loop */
+            if ((ts.flags1 & FLAGS1_CAT_IN_SANDBOX) || ts.txrx_mode == TRX_MODE_TX) {
+                sandbox_note();
+                df.tune_new = f;          /* applied by the main loop; the sandbox keeps the band memory out, keyed no band moves */
+            } else
+                Pmr171UiKeys_TuneBand(f); /* dial-fix-2: as the link's STATE_SET, the band memory moves with the frequency */
         }
     }
+    if (oth)
+        other_vfo()->dial_value = oth;    /* dial-fix-2: after the band move, the new band's other VFO */
 }
 
 static void glue_set_mode(uint8_t a_mode, uint8_t b_mode)
