@@ -5854,10 +5854,7 @@ static bool UiDriver_LoadSavedConfigurationAtStartup()
 		break;
 	}
 
-	UiConfiguration_LoadEepromValues(load_freq_mode_defaults, load_eeprom_defaults);
-#ifdef PMR171_BOARD
-	Pmr171Expander_ApplyAnswer();   // owner-asks: the model question's answer (setting 671), now loaded
-#endif
+	UiConfiguration_LoadEepromValues(load_freq_mode_defaults, load_eeprom_defaults);   // applies the model question's answer before its dial loads (review-fixes-2)
 
 
 	return retval;

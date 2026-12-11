@@ -981,6 +981,7 @@ static uint16_t UiWriteSettingEEPROM_UInt32(uint16_t addrH, uint16_t addrL, uint
 #ifdef PMR171_BOARD
 #include "uitime.h"
 #include "pmr171_tune_glue.h"   /* vfo-keep: Pmr171Tune_Clamp, the range the radio tunes */
+#include "pmr171_expander_glue.h"   /* review-fixes-2: Pmr171Expander_ApplyAnswer */
 #endif
 static uint32_t UiConfiguration_LimitFrequency(BandInfo_c* bandInfo, const uint32_t freq, bool set_to_default)
 {
@@ -1459,6 +1460,9 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
 
     UiConfiguration_ReadConfigEntries(load_eeprom_defaults, UiConfiguration_NeedsDefaultIndex());
 #ifdef PMR171_BOARD
+    /* review-fixes-2: the model question's answer (setting 671), just read, before the dial
+     * loads below check each frequency against the board's range (Pmr171Tune_Clamp) */
+    Pmr171Expander_ApplyAnswer();
     // VSWR-THRESHOLD 1 (OFF, from an earlier image) or out of range: 3, at every load
     {
         uint8_t thr = ts.vswr_protection_threshold;
