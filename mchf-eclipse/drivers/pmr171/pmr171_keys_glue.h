@@ -19,6 +19,10 @@ int Pmr171Keys_Began(uint8_t code, uint32_t *ms); /* when the key's latest press
 void     Pmr171Keys_EncoderInit(void);
 void     Pmr171Keys_EncoderEdge(void);
 uint32_t Pmr171Keys_EncoderCount(void);
+/* review-fixes-2: the link's key as the last scan left it, for its KEY_DONE */
+#define PMR171_LINK_BUSY 1u   /* a link key down, or its event not yet given (a release's debounce, a double's wait) */
+#define PMR171_LINK_LONG 2u   /* the link's held key has given its long */
+uint8_t  Pmr171Keys_LinkScan(void);
 int32_t  Pmr171Keys_LinkSteps(void);       /* link-keys: the link's turns for the dial, taken */
 int32_t  Pmr171Keys_LinkStepsLeft(void);   /* and not yet taken */
 

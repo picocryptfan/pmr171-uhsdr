@@ -612,18 +612,6 @@ static int key_code(uint8_t k)
     }
 }
 
-static void link_keys_off(void)
-{
-    lk_code = KEYS_NONE;
-    lk_turn = 0;
-    for (int i = 0; i < OP_PORTS; i++) {    /* link-keys: a held KEY_DONE whose key was let go unused: ERROR 7 */
-        struct oproto_msg m;
-        uint8_t seq;
-        if (oproto_keydone_take(&ports[i].kd, &m, &seq))
-            Pmr171Oproto_SendError(i, 7u, OP_KEY, seq);
-    }
-}
-
 /* link-keys: the port's held KEY_DONE, sent now with its KEY's seq */
 static void keydone_flush(struct op_port *pt)
 {
@@ -631,6 +619,58 @@ static void keydone_flush(struct op_port *pt)
     uint8_t seq;
     if (oproto_keydone_take(&pt->kd, &m, &seq))
         oproto_link_send(&pt->link, &m, seq);
+}
+
+/* link-keys: the port's held KEY_DONE has its key's effect behind it: the scan has given the
+ * key's event and the key queue has applied it (review-fixes-2) */
+static bool keydone_due_now(const struct op_port *pt)
+{
+    const uint8_t s = Pmr171Keys_LinkScan();
+    return oproto_keydone_due(&pt->kd, lk_turn + Pmr171Keys_LinkStepsLeft(),
+                              lk_code == KEYS_NONE && !(s & PMR171_LINK_BUSY), (s & PMR171_LINK_LONG) != 0,
+                              Pmr171UiKeys_Queued());
+}
+
+static void link_keys_off(void)
+{
+    for (int i = 0; i < OP_PORTS; i++) {
+        if (keydone_due_now(&ports[i])) {   /* its key has acted: KEY_DONE, not ERROR 7 (review-fixes-2) */
+            keydone_flush(&ports[i]);
+            continue;
+        }
+        struct oproto_msg m;                /* link-keys: a held KEY_DONE whose key was let go unused: ERROR 7 */
+        uint8_t seq;
+        if (oproto_keydone_take(&ports[i].kd, &m, &seq))
+            Pmr171Oproto_SendError(i, 7u, OP_KEY, seq);
+    }
+    lk_code = KEYS_NONE;
+    lk_turn = 0;
+}
+
+/* A HELLO on pt: the last session's held KEY_DONE has no one to go to, and goes unsent
+ * (review-fixes-2); a port in control lets go of its key */
+static void link_keys_hello(struct op_port *pt, bool control)
+{
+    struct oproto_msg m;
+    uint8_t seq;
+    (void)oproto_keydone_take(&pt->kd, &m, &seq);
+    if (control)
+        link_keys_off();
+}
+
+/* Each pass: a press's end or a hold's 5 s, the update's question and the end of control let
+ * the link's key go; each KEY_DONE goes once its key has acted */
+static void link_keys_poll(uint32_t now, bool held)
+{
+    if (lk_code != KEYS_NONE && (int32_t)(now - lk_until) >= 0)
+        lk_code = KEYS_NONE;                /* a press's end, or a hold's 5 s */
+    if (Pmr171Update_Up())
+        link_keys_off();                    /* the update's question: a held link key is let go */
+    if (!held)
+        link_keys_off();                    /* control ended: let go now */
+    for (int i = 0; i < OP_PORTS; i++)
+        if (keydone_due_now(&ports[i]))
+            keydone_flush(&ports[i]);
 }
 
 /* For the key scan (pmr171_keys_glue.c): the link's key as a pressed code, and its turns. */
@@ -733,6 +773,8 @@ static void key_msg(struct oproto_link *l, uint8_t seq, const struct oproto_msg 
     struct op_port *const pt = l == &ports[1].link ? &ports[1] : &ports[0];
     keydone_flush(pt);                      /* link-keys: an earlier KEY's answer goes first, as it stands */
     oproto_keydone_hold(&pt->kd, m->u.key.key, act, seq, now);   /* answered once applied (Pmr171Oproto_Poll) */
+    if (act == OPKA_RELEASE && lk_code != KEYS_NONE && lk_code != (uint8_t)code)
+        keydone_flush(pt);                  /* not the key the link holds: nothing to wait for (review-fixes-2) */
 }
 
 /* ---- messages -------------------------------------------------------------- */
@@ -867,8 +909,7 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         P->ft8_on = false;
         Pmr171Sstv_SessionEnd((int)(P - ports));   /* the last session's armed picture goes */
         Pmr171LinkDiag_Clear();             /* encoder-first: the dial counters start over */
-        if (P->ctl.access == OPA_CONTROL)
-            link_keys_off();                /* its own held key only */
+        link_keys_hello(P, P->ctl.access == OPA_CONTROL);   /* its own held key only */
         Pmr171Menu_PushReset();
         const uint32_t primask = __get_PRIMASK();
         __disable_irq();
@@ -1597,16 +1638,7 @@ void Pmr171Oproto_Poll(int connected)
         if (!Pmr171KbdRx_Poll(now, &kb) || text_push(&kb) == 0) break;
         Pmr171KbdRx_Sent();
     }
-    if (lk_code != KEYS_NONE && (int32_t)(now - lk_until) >= 0)
-        lk_code = KEYS_NONE;                /* a press's end, or a hold's 5 s */
-    if (Pmr171Update_Up())
-        link_keys_off();                    /* the update's question: a held link key is let go */
-    if (!held)
-        link_keys_off();                    /* control ended: let go now */
-    for (int i = 0; i < OP_PORTS; i++)      /* link-keys: each KEY_DONE once its key has acted */
-        if (oproto_keydone_due(&ports[i].kd, lk_turn + Pmr171Keys_LinkStepsLeft(), lk_code == KEYS_NONE, now,
-                               (uint32_t)keys_default_timing.debounce_ms + keys_default_timing.long_ms))
-            keydone_flush(&ports[i]);
+    link_keys_poll(now, held);
 #ifndef PMR171_RX_ONLY
     {
         static struct oproto_msg ts_msg;    /* TEXT_STATE: the CW queue's stop rules, and its push */

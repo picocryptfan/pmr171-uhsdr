@@ -66,6 +66,11 @@ void Pmr171UiKeys_FromLink(bool link)
     uk_link = link;
 }
 
+bool Pmr171UiKeys_Queued(void)
+{
+    return qt != qh;
+}
+
 static void limits(void)
 {
     const rfp_tune_limits_t l = Pmr171Tune_Limits();

@@ -168,6 +168,9 @@ static uint32_t swd_key(uint16_t dt_ms)
     return bits;
 }
 
+static uint8_t km_link_scan;   /* review-fixes-2: PMR171_LINK_*, as the last scan left them */
+uint8_t Pmr171Keys_LinkScan(void) { return km_link_scan; }
+
 uint32_t Pmr171Keys_Scan(uint32_t *raw)
 {
     uint32_t now = HAL_GetTick();
@@ -240,6 +243,12 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
         default: break;   /* the rest do nothing */
         }
     Pmr171UiKeys_FromLink(false);
+    {   /* review-fixes-2: a KEY_DONE waits for this (Pmr171Keys_LinkScan) */
+        const int down = km_state.active != KEYS_NONE && !keys_from_panel(&km_state, km_state.active);
+        const int wait = km_dbl.code != KEYS_NONE && !keys_from_panel(&km_state, km_dbl.code);
+        km_link_scan = (uint8_t)((link || down || wait ? PMR171_LINK_BUSY : 0u)
+                                 | (down && km_state.long_sent ? PMR171_LINK_LONG : 0u));
+    }
 #else
     (void)ev;
 #endif
