@@ -232,6 +232,14 @@ static void tune_by(int64_t delta)
     tune_to(f < 0 ? 0 : (uint64_t)f);
 }
 
+/* dial-fix: the link's STATE_SET as a typed frequency: the band memory moves with it (band_to),
+ * so the saves go to the band tuned (radio-check-8 row 1: 14.360 MHz saved in 80 m's memory) */
+void Pmr171UiKeys_TuneBand(uint32_t hz)
+{
+    if (!ready) { df.tune_new = hz; return; }   /* before the key line's start: as before */
+    band_to(hz);
+}
+
 static void set_step(void)
 {
     df.tuning_step = uk_steps[st.step];

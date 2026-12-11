@@ -1001,10 +1001,15 @@ static uint32_t UiConfiguration_LimitFrequency(BandInfo_c* bandInfo, const uint3
 
     // stored configuration is older than 2.11.0, dial frequencies are stored as multiples of 4 * dial frequency
     // we have to scale them down with our old TUNE_MULT
+#ifdef PMR171_BOARD
+    /* dial-fix: no PMR-171 store held the times-4 form (uitime_dial_stored) */
+    retval = uitime_dial_stored(retval, UiConfiguration_CompareConfigBuildVersions(2,11,00) == 1, UITIME_TIMES4_STORE);
+#else
     if (UiConfiguration_CompareConfigBuildVersions(2,11,00) == 1)
     {
         retval /= 4;
     }
+#endif
 
     if(set_to_default)
     {
