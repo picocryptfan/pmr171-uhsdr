@@ -2519,7 +2519,7 @@ static void ft8_back(bool apps)
         UiDriver_FrequencyUpdateLOandDisplay(true);
     }
 }
-bool Pmr171UiApps_Up(void) { return up || fu_up || ma_q; }
+bool Pmr171UiApps_Up(void) { return up || fu_up || ma_q || rs_up; }   /* store-v3: the model question and Reset store's */
 bool Pmr171UiApps_Linked(void) { return up && !fu_up && !ma_q && s.view == UA_V_LINKED; }   /* encoder-fix: the knob tunes from it */
 /* store-v2-fix-4 1: SET's Reset store row (only while the store is closed) asks this, a page like the
  * firmware update's over the Settings page. A short RIGHT says yes: Pmr171Chan_ResetStore (sectors 12
@@ -2583,7 +2583,6 @@ static void rs_answer(bool yes)
 }
 bool Pmr171UiApps_ResetStoreUp(void) { return rs_up; }
 
-bool Pmr171UiApps_Up(void) { return up || fu_up || rs_up; }
 
 void Pmr171UiApps_Open(void)
 {
