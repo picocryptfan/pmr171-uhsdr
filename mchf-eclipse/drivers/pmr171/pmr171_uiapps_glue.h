@@ -43,6 +43,7 @@ void Pmr171UiApps_UpdateGo(void);    /* its Yes: the last screen before the rest
 void Pmr171UiApps_UpdateNotice(void);        /* a link's update: the notice, its 5 s and that a key cancels */
 void Pmr171UiApps_UpdateNoticeSerial(void);  /* the serial update's notice: its own lines */
 void Pmr171UiApps_UpdateAskSerial(void);   /* the serial update's question: the same page, its own lines */
-void Pmr171UiApps_Restore(void);     /* the question gone: the screen under it again */
+void Pmr171UiApps_Restore(void);
+bool Pmr171UiApps_ResetStoreUp(void);   /* Reset store's question up: the key loop drops a link's keys */     /* the question gone: the screen under it again */
 
 #endif

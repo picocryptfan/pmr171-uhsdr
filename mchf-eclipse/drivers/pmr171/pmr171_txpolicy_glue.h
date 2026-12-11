@@ -41,6 +41,8 @@ txp_result_t Pmr171TxPolicy_Check(uint32_t dial_freq, uint8_t dmod_mode);
 /* tx-vu: 1 when Pmr171TxPolicy_Check allows dial_freq: RadioManagement_ValidateFrequencyForTX's whole
  * frequency rule on the PMR-171 (no 1.8-32 MHz PA range) */
 int          Pmr171TxPolicy_FreqOk(uint32_t dial_freq, uint8_t dmod_mode);
+/* 1: TX lock on, the user's or because no settings loaded (TXP_REFUSED_STORE); the Transmit row reads it */
+int Pmr171TxPolicy_LockOn(void);
 /* The key-up: the check, and pmr171_tx_pa set from the row. */
 txp_result_t Pmr171TxPolicy_KeyUp(uint32_t dial_freq, uint8_t dmod_mode);
 /* The DMR module's PTT gate (txp_check_dmr): any path that keys the module

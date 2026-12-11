@@ -10,9 +10,14 @@
 /* From the fault entries: watchdog (normal image), TX to RX, count, reset. */
 void Pmr171Fault_Reset(void) __attribute__((noreturn));
 /* Faults in a row before the boot was done (0 after a power-on). */
-uint32_t Pmr171Fault_BootFaults(void);
 /* The boot got through: the count starts over (unless the store was closed). */
 void Pmr171Fault_BootDone(void);
+/* store-v2-fix 1: faults that hit inside the store's own boot code (StoreBegin to StoreEnd) before
+ * the boot was done; a boot that gets through clears it. The store stays closed at PMR171_FAULTS_CLOSE. */
+uint32_t Pmr171Fault_StoreFaults(void);
+void Pmr171Fault_StoreBegin(void);
+void Pmr171Fault_StoreClear(void);   /* Reset store: the store's fault count to 0 */
+void Pmr171Fault_StoreEnd(void);
 /* The IWDG a fault started is stopped by the system reset that follows (device check 5 Dec 2026,
  * tools/swd/iwdg-survive.tcl; an earlier note here said the opposite):
  * WdgBoot, from Pmr171Hb_Start, refreshes it and, with the fault path's mark in the DTCM,
