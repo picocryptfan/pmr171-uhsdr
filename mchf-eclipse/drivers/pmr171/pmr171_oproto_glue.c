@@ -210,6 +210,8 @@ static void upd_hash_poll(void)
 }
 static int menu_port = -1;               /* the port changing a menu row right now */
 int Pmr171Oproto_MenuPort(void) { return menu_port; }
+static int text_port = -1;   /* mode-row-push: the port whose SET_TEXT runs now */
+int Pmr171Oproto_AskPort(void) { return menu_port >= 0 ? menu_port : text_port; }
 int Pmr171Oproto_InControl(int port) { return inited && port >= 0 && port < OP_PORTS && ports[port].link.hello && ports[port].ctl.access == OPA_CONTROL; }
 int Pmr171Oproto_PortClaimed(void)  { return rts.hello; }
 
@@ -683,18 +685,21 @@ static int menu_send(const struct oproto_msg *m, int seq)
     return port_room() >= 2u * OP_RESERVE && oproto_link_send(&P->link, m, seq);
 }
 /* Pushes: to each port whose session reads settings (one hash, so one pass for all). */
-static int push_send(const struct oproto_msg *m, int seq)
+static int push_to(const struct oproto_msg *m, int seq, int but)
 {
     struct op_port *const was = P;
-    int sent = 0;
+    int sent = 0, any = 0;
     for (int i = 0; i < OP_PORTS; i++)
-        if (ports[i].settings_on) {
+        if (ports[i].settings_on && i != but) {
             P = &ports[i];
+            any = 1;
             sent |= menu_send(m, seq);
         }
     P = was;
-    return sent;
+    return any ? sent : 1;                  /* no port to send to: nothing owed */
 }
+static int push_send(const struct oproto_msg *m, int seq) { return push_to(m, seq, -1); }
+static int push_but(const struct oproto_msg *m, int but) { return push_to(m, -1, but); }   /* mode-row-push */
 /* FT8_LIST: to each port that sent an FT8 command or reads settings; -1 when none does,
  * else whether one took it */
 int Pmr171Oproto_PushFt8(const struct oproto_msg *m)
@@ -1053,7 +1058,9 @@ static void on_msg(void *ctx, struct oproto_link *l, uint8_t seq, const struct o
         break;
     }
     case OP_SET_TEXT: {                     /* the link lets this through only in control */
+        text_port = (int)(P - ports);
         const int e = Pmr171Menu_Text(m->u.set_text.item, m->u.set_text.text, m->u.set_text.text_len, tx_busy(), seq, reply_send);
+        text_port = -1;
         if (e) send_error((uint8_t)e, m->type, seq);
         break;
     }
@@ -1648,5 +1655,5 @@ void Pmr171Oproto_Poll(int connected)
     }
 #endif
     if (ports[0].settings_on || ports[1].settings_on)
-        Pmr171Menu_PushPoll(push_send);
+        Pmr171Menu_PushPoll(push_send, push_but);
 }

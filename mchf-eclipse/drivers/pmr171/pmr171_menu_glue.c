@@ -30,6 +30,10 @@ static uint16_t seen[PUSH_ITEMS];
 static struct mw_all pit;
 static bool pit_on;
 static uint32_t push_ms;
+static struct mw_owed owed;           /* mode-row-push: rows one link changed, owed to the other links */
+static Pmr171MenuPushBut but_fn;
+static int but_port;
+static int send_but(const struct oproto_msg *m, int seq) { (void)seq; return but_fn(m, but_port); }
 
 int32_t Pmr171Menu_ModeGet(unsigned ctl)
 {
@@ -237,8 +241,8 @@ static void after(const struct mw_entry *e, int seq, Pmr171MenuSend send)
 {
     struct look o;
     look_row(e, &o);
-    if (e->pos < PUSH_ITEMS)
-        seen[e->pos] = mw_hash(o.text, o.v);   /* the reply says it; no push of our own change */
+    if (e->pos < PUSH_ITEMS)   /* the reply tells the asker; a change goes to the other links as a push (mode-row-push) */
+        seen[e->pos] = mw_reply_seen(&owed, seen[e->pos], mw_hash(o.text, o.v), e->id, Pmr171Oproto_AskPort());
     send_setting(e, &o, 0, seq, send);
 }
 
@@ -362,14 +366,26 @@ void Pmr171Menu_PushReset(void)
     pit_on = false;
 }
 
-void Pmr171Menu_PushPoll(Pmr171MenuSend send)
+void Pmr171Menu_PushPoll(Pmr171MenuSend send, Pmr171MenuPushBut but)
 {
     const uint32_t now = HAL_GetTick();
     if (now - push_ms < PUSH_EVERY_MS)
         return;
     push_ms = now;
     struct mw_entry e;
-    for (unsigned k = 0; k < PUSH_PER_PASS; ) {
+    unsigned k = 0;
+    uint16_t id;
+    for (; k < PUSH_PER_PASS && mw_owed_peek(&owed, &id, &but_port); k++) {   /* owed rows first, in the same rate */
+        if (mw_all_find(MODEL, id, &e)) {
+            struct look o;
+            look_row(&e, &o);
+            but_fn = but;
+            if (!send_setting(&e, &o, OPROTO_SF_PUSHED, -1, send_but))
+                return;                     /* no room: again next pass */
+        }
+        mw_owed_drop(&owed);
+    }
+    for (; k < PUSH_PER_PASS; ) {
         if (!pit_on) { mw_all_begin(&pit, MODEL); pit_on = true; }
         if (!mw_all_next(&pit, &e)) { pit_on = false; return; }
         if (e.d.kind != MW_ITEM || e.pos >= PUSH_ITEMS)

@@ -29,6 +29,7 @@ int  Pmr171Oproto_PttActive(void);
 /* The serial update's UPDATE_STATE pushed on port (0 USB, 1 Bluetooth): the confirm closed or refused. */
 void Pmr171Oproto_UpdateState(int port, uint8_t state, uint8_t reason);
 int  Pmr171Oproto_InControl(int port);   /* the port's session holds control (FT8 sends stop when it doesn't) */
+int  Pmr171Oproto_AskPort(void);         /* mode-row-push: the port whose SET_VALUE, SET_STEP or SET_TEXT runs now, else -1 */
 int  Pmr171Oproto_MenuPort(void);        /* the port whose SET_VALUE or SET_STEP is running a menu row now, else -1 */
 /* A HELLO came since DTR rose: the port is ours, so DTR is no CW key and RTS no PTT. */
 int  Pmr171Oproto_PortClaimed(void);
