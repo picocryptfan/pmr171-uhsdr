@@ -2,8 +2,7 @@
  * The PMR-171's Si5351 behind UHSDR's oscillator interface (pmr171_osc_glue.c). */
 #ifndef PMR171_OSC_GLUE_H
 #define PMR171_OSC_GLUE_H
-#include <stdbool.h>
-#include "osc_interface.h"
+#include "osc_interface.h" /* bool from uhsdr_types.h: never <stdbool.h> here (the bool order check) */
 
 extern const OscillatorInterface_t osc_pmr171;
 
