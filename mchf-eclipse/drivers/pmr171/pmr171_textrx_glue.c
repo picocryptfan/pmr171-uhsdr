@@ -12,6 +12,10 @@
 #include "ui_driver.h"
 #include "radio_management.h"
 #include "pmr171_kbdrx_glue.h"
+/* UHSDR's screen showed the speed here (defined before textrx.h, whose <stdbool.h> bool is not UHSDR's); the PMR-171's CW screen reads cw_decoder_config.speed (pmr171_uimodes_glue.c) */
+void CwDecoder_WpmDisplayClearOrPrepare(bool prepare) { (void)prepare; }
+void CwDecoder_WpmDisplayUpdate(bool force_update) { (void)force_update; }
+
 #include "textrx.h"
 
 /* the old decoder's settings: kept for the menu, the link and the store; ours reads speed out only */
@@ -68,7 +72,3 @@ void Pmr171TextRx_Psk(float32_t * const src, int16_t blockSize)
     if (!psk_up) { pskrx_init(&psk, (float)PSK_OFFSET, psk_char, NULL); psk_up = true; }
     pskrx_feed(&psk, src, (size_t)blockSize);
 }
-
-/* UHSDR's screen showed the speed here; the PMR-171's CW screen reads cw_decoder_config.speed (pmr171_uimodes_glue.c) */
-void CwDecoder_WpmDisplayClearOrPrepare(bool prepare) { (void)prepare; }
-void CwDecoder_WpmDisplayUpdate(bool force_update) { (void)force_update; }
