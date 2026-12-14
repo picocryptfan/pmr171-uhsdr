@@ -1152,7 +1152,7 @@ Oscillator_ResultCodes_t RadioManagement_ValidateFrequencyForTX(uint32_t dial_fr
 
     if (retval == OSC_OK)
     {
-        // PMR-171: the Si5351 is not the LO; its prepare (osc_si5351a.c) and the dummy's return OSC_OK
+        // PMR-171: the Si5351 is not the LO; its prepare (pmr171_osc_glue.c) and the dummy's return OSC_OK
         // at every frequency, so this refuses nothing there (tx-vu item 2)
         // we check with the si570 code if the frequency is tunable, we do not tune to it.
         retval = osc->prepareNextFrequency(RadioManagement_Dial2TuneFrequency(dial_freq, TRX_MODE_TX), df.temp_factor);
