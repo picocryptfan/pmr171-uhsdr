@@ -8460,11 +8460,6 @@ void UiDriver_TaskHandler_MainTasks()
 				RadioManagement_ChangeFrequency(false,df.tune_new, ts.txrx_mode);
 				RadioManagement_TxRxSwitching_Enable();
 			}
-#ifdef PMR171_BOARD
-			RadioManagement_TxRxSwitching_Disable();
-			RadioManagement_Pmr171BandPathFollow(); // bandpath-fix: start-up and every way in
-			RadioManagement_TxRxSwitching_Enable();
-#endif
 			else {
 			    // this handles cases in which switch from tx to rx and vice versa
 			    // changes the displayed frequency. This is currently only the case
@@ -8485,6 +8480,11 @@ void UiDriver_TaskHandler_MainTasks()
                     }
 			    }
 			}
+#ifdef PMR171_BOARD
+			RadioManagement_TxRxSwitching_Disable();
+			RadioManagement_Pmr171BandPathFollow(); // bandpath-fix: start-up and every way in, after the frequency change above
+			RadioManagement_TxRxSwitching_Enable();
+#endif
 			break;
 		case STATE_PROCESS_KEYBOARD:
 #if !defined(PMR171_BOARD) // legacy-keys: K1
