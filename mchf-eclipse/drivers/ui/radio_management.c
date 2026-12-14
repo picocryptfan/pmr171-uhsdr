@@ -1675,7 +1675,7 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             Pmr171TxCarrier_Unkey(1); // then the BK4819 receive-on and the exp 7 code
         }
         else if ((path_off = bpf_keyup_refused(RadioManagement_Pmr171SignalHz(df.tune_new, TRX_MODE_TX),
-                Pmr171RfPath_AppliedHz(), RadioManagement_Pmr171ApplyPath)) != 0 || Pmr171TxCarrier_Key(tune_new) != 0)
+                Pmr171RfPath_AppliedHz(), keyed_before, RadioManagement_Pmr171ApplyPath)) != 0 || Pmr171TxCarrier_Key(tune_new) != 0)
         {
             // step 8 (the TX frequency set) refused or a write failed: undone, then the
             // switch's unkey and the rest as the switch to receive, the reason shown
