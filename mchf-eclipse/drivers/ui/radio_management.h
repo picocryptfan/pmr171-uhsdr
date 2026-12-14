@@ -397,6 +397,7 @@ void RadioManagement_Request_TxOff(void);
 
 bool RadioManagement_SwitchTxRx_Possible(void);
 #ifdef PMR171_BOARD
+uint32_t RadioManagement_Pmr171SignalHz(uint32_t dial_freq, uint8_t txrx_mode); // bandpath-fix: the filters' frequency
 void RadioManagement_Pmr171BandPathFollow(void); // bandpath-fix: the band path follows the LO in receive
 void RadioManagement_Pmr171TxRecheck(void);   // a TX setting changed: the TX check again while keyed
 #endif

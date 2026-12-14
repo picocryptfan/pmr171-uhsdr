@@ -21,7 +21,8 @@ static uint8_t rfpath_a;
  * result (0 OK, -1 none yet) and the frequency it was given; then the variant (docs/reports/rx-fix.md):
  * the row 0 read's state (rfpath_ready), A, the saved model and the model used (0xFF: none); then
  * (bandpath-fix) the frequency last applied with rfp_apply OK (0 none) and the receive LO's last
- * frequency (Pmr171Pll_Tune, 0 none): tools/swd/run.py diag flags them apart. */
+ * frequency (Pmr171Pll_Tune, 0 none); part 2: the signal's frequency for the dial in use
+ * (RadioManagement_Pmr171SignalHz, each main-loop pass): diag flags the band path apart from it. */
 volatile struct
 {
     uint32_t calls;
@@ -31,7 +32,8 @@ volatile struct
     uint32_t variant;
     uint32_t applied_hz;
     uint32_t lo_hz;
-} pmr171_rfpath_diag = { 0, 0, -1, 0, 0xFF000000u, 0, 0 };
+    uint32_t signal_hz;
+} pmr171_rfpath_diag = { 0, 0, -1, 0, 0xFF000000u, 0, 0, 0 };
 
 static void Pmr171RfPath_Wait(void *ctx, unsigned ms)
 {
@@ -89,6 +91,7 @@ int Pmr171RfPath_SetFrequency(uint32_t hz)
 }
 uint32_t Pmr171RfPath_AppliedHz(void) { return pmr171_rfpath_diag.applied_hz; }
 void Pmr171RfPath_NoteLo(uint32_t hz) { pmr171_rfpath_diag.lo_hz = hz; }
+void Pmr171RfPath_NoteSignal(uint32_t hz) { pmr171_rfpath_diag.signal_hz = hz; }
 
 int Pmr171RfPath_WouldSwitch(uint32_t hz)
 {

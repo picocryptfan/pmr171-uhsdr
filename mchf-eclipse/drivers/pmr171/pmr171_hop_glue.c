@@ -49,7 +49,7 @@ static void stop(void)
     running = 0;                                /* the ISR checks it first */
     if (retuned && ts.txrx_mode == TRX_MODE_RX) {   /* back to the dial's tune frequency; never in transmit */
         const uint32_t t = RadioManagement_Dial2TuneFrequency(df.tune_new, TRX_MODE_RX);
-        RadioManagement_SetHWFiltersForTune(t);
+        RadioManagement_SetHWFiltersForTune(RadioManagement_Pmr171SignalHz(df.tune_new, TRX_MODE_RX)); /* bandpath-fix: by the signal */
         Pmr171Pll_Tune(t);
     }
     pmr171_hop_mute = 0;

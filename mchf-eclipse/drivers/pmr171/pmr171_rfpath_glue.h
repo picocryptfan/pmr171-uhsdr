@@ -52,6 +52,8 @@ int Pmr171RfPath_SetFrequency(uint32_t hz);
 uint32_t Pmr171RfPath_AppliedHz(void);
 /* the receive LO's frequency, for diag (Pmr171Pll_Tune) */
 void Pmr171RfPath_NoteLo(uint32_t hz);
+/* part 2: the signal's frequency the band path should have, for diag */
+void Pmr171RfPath_NoteSignal(uint32_t hz);
 /* 1 when Pmr171RfPath_SetFrequency(hz) would move a filter; 0 on an unknown variant,
  * where it switches nothing either. */
 int Pmr171RfPath_WouldSwitch(uint32_t hz);
