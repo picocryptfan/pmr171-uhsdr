@@ -48,6 +48,12 @@ typedef struct
 
 extern cw_config_t cw_decoder_config;
 
+#ifdef PMR171_BOARD
+/* decoders-own: the CW decoder is ours (firmware/decrx/cwrx.c by drivers/pmr171/pmr171_textrx_glue.c); cw_decoder.c is out */
+#define CwDecode_RxProcessor Pmr171TextRx_Cw
+#define CwDecode_Filter_Set Pmr171TextRx_CwSet
+#endif
+
 
 void CwDecode_RxProcessor(float32_t * const src, int16_t blockSize);
 void CwDecode_Filter_Set(void);
