@@ -80,6 +80,7 @@ const encoder_io_t encoderIO[4] =
         }
 };
 
+#ifndef PMR171_BOARD   /* dial-own: no encoder timer on this radio; the dial is polled (pmr171_keys_glue.c) */
 void UiRotaryEncoderInit(uint8_t id)
 {
     const encoder_io_t* encIO = &encoderIO[id];
@@ -118,6 +119,7 @@ void UiRotaryEncoderInit(uint8_t id)
     TIM_Cmd(encIO->tim, ENABLE);
 #endif
 }
+#endif
 
 
 //*----------------------------------------------------------------------------
@@ -130,9 +132,10 @@ void UiRotaryEncoderInit(uint8_t id)
 void UiRotaryFreqEncoderInit(void)
 {
     ///RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM8, ENABLE);
-    UiRotaryEncoderInit(ENCFREQ);
 #ifdef PMR171_BOARD
     Pmr171Keys_EncoderInit(); // PMR-171: the dial is on EXTI 4, not on TIM8's pins
+#else
+    UiRotaryEncoderInit(ENCFREQ);
 #endif
 }
 
@@ -146,7 +149,9 @@ void UiRotaryFreqEncoderInit(void)
 void UiRotaryEncoderOneInit(void)
 {
     ///RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);
+#ifndef PMR171_BOARD   /* dial-own: no such encoder on this radio */
     UiRotaryEncoderInit(ENC1);
+#endif
 }
 
 //*----------------------------------------------------------------------------
@@ -159,7 +164,9 @@ void UiRotaryEncoderOneInit(void)
 void UiRotaryEncoderTwoInit(void)
 {
     ///RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM4, ENABLE);
+#ifndef PMR171_BOARD   /* dial-own: no such encoder on this radio */
     UiRotaryEncoderInit(ENC2);
+#endif
 }
 
 //*----------------------------------------------------------------------------
@@ -172,10 +179,21 @@ void UiRotaryEncoderTwoInit(void)
 void UiRotaryEncoderThreeInit(void)
 {
     ///RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM5, ENABLE);
+#ifndef PMR171_BOARD   /* dial-own: no such encoder on this radio */
     UiRotaryEncoderInit(ENC3);
+#endif
 }
 
 
+#ifdef PMR171_BOARD
+// dial-own: the dial's read is ours (keys_dial_take in firmware/keys, through the glue): every
+// detent, a bounce back never a step back. Counts as UHSDR's read gave them, USE_DETENTED_VALUE
+// a detent. No other encoder on this radio.
+int UiDriverEncoderRead(const uint32_t encId)
+{
+    return encId == ENCFREQ ? (int)(Pmr171Keys_DialSteps() * USE_DETENTED_VALUE) : 0;
+}
+#else
 int UiDriverEncoderRead(const uint32_t encId)
 {
     bool no_change = false;
@@ -236,6 +254,7 @@ int UiDriverEncoderRead(const uint32_t encId)
     }
     return pot_diff;
 }
+#endif
 
 //left for some time only for reference.
 

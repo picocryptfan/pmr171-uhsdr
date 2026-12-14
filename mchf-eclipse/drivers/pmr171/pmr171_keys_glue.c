@@ -5,6 +5,7 @@
  * check can resolve every store. The main tuning encoder is at the end: it stands
  * in for the timer UHSDR reads its dial from (drivers/ui/encoder/ui_rotary.c).
  */
+#include <stddef.h>
 #include "uhsdr_board.h"
 #include "uhsdr_keypad.h"
 #include "pmr171_full_pins.h"
@@ -268,6 +269,9 @@ static keys_quad_t km_enc;
 static volatile uint8_t km_enc_ready;
 static uint32_t km_enc_count;
 static int32_t  km_link_steps;              /* link-keys: the link's turns for the dial, step for step (main loop) */
+static volatile uint32_t km_det_ms;         /* dial-own: SysTick ms | 1 of the first detent not yet read, 0 none */
+static uint32_t km_dial_t0;                 /* dial-own: that stamp, for detents read that went to the dial */
+static keys_dial_t km_dial;                 /* dial-own: the dial's read (firmware/keys) */
 
 volatile pmr171_linkdiag_t pmr171_linkdiag __attribute__((used)) = { .magic = 0x4C4B4431u };
 static uint8_t lkd_applied, lkd_next;
@@ -276,7 +280,7 @@ void Pmr171LinkDiag_Clear(void)
 {
     const uint32_t h = pmr171_linkdiag.hellos + 1u;
     volatile uint32_t *w = (volatile uint32_t *)&pmr171_linkdiag;
-    for (size_t i = 0; i < sizeof pmr171_linkdiag / sizeof *w; i++)
+    for (size_t i = 0; i < offsetof(pmr171_linkdiag_t, dial_detents) / sizeof *w; i++)   /* dial-own: the boot counters kept */
         w[i] = 0;
     pmr171_linkdiag.magic = 0x4C4B4431u;
     pmr171_linkdiag.hellos = h;
@@ -291,7 +295,10 @@ void Pmr171LinkDiag_Pass(void)
 {
     const uint32_t now = HAL_GetTick();
     if (lkd_pass_ms != 0u)
+    {
         Pmr171LinkDiag_Max(&pmr171_linkdiag.max_pass_ms, lkd_pass_ms);
+        Pmr171LinkDiag_Max(&pmr171_linkdiag.boot_pass_ms, lkd_pass_ms);
+    }
     lkd_pass_ms = now ? now : 1u;
 }
 void Pmr171LinkDiag_Block(unsigned phase, uint32_t tune_new, uint32_t tune_old, uint32_t ms)
@@ -347,7 +354,10 @@ __attribute__((noinline)) void Pmr171Keys_EncoderEdge(void)
     uint32_t idr = PMR171_FULL_ENC_A_PORT->IDR;
     int a = (idr & PMR171_FULL_ENC_A_PIN) != 0;
     int b = (idr & PMR171_FULL_ENC_B_PIN) != 0;   /* same port: one read */
+    const int32_t c0 = km_enc.count;
     keys_quad_feed(&km_enc, a, b);
+    if (km_enc.count != c0 && km_det_ms == 0u)
+        km_det_ms = HAL_GetTick() | 1u;   /* dial-own: | 1 so 0 means none (up to 1 ms early) */
 }
 
 /* A running count as UHSDR's encoder timer gives it: USE_DETENTED_VALUE (4) counts per
@@ -363,7 +373,11 @@ uint32_t Pmr171Keys_EncoderCount(void)
     uint32_t pm = __get_PRIMASK();
     __disable_irq();
     int32_t d = keys_quad_take(&km_enc);
+    const uint32_t det_ms = km_det_ms;
+    km_det_ms = 0u;
     __set_PRIMASK(pm);
+    if (d)
+        pmr171_linkdiag.dial_detents += (uint32_t)(d < 0 ? -d : d);   /* dial-own */
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     {
         const int32_t lt = Pmr171Oproto_LinkTurn();   /* KEY turns, + clockwise (the sign wants a device check) */
@@ -380,6 +394,30 @@ uint32_t Pmr171Keys_EncoderCount(void)
         km_link_steps += l;             /* link-keys: the dial takes these step for step (UiDriver_CheckFrequencyEncoder) */
     }
 #endif
+    if (d && km_dial_t0 == 0u)
+        km_dial_t0 = det_ms;   /* dial-own: these reach the dial; timed to their LO write */
     km_enc_count += (uint32_t)(d * USE_DETENTED_VALUE);
     return km_enc_count & ENCODER_RANGE;
+}
+
+/* dial-own: the dial's read, ours (firmware/keys keys_dial_take) in place of UHSDR's sum of
+ * changes: every detent of the read, a bounce back never a step back. */
+int32_t Pmr171Keys_DialSteps(void)
+{
+    return keys_dial_take(&km_dial, Pmr171Keys_EncoderCount(), ENCODER_RANGE, USE_DETENTED_VALUE);
+}
+
+void Pmr171Keys_DialDone(int lo_written)
+{
+    const uint32_t t0 = km_dial_t0;
+    if (t0 == 0u)
+        return;
+    km_dial_t0 = 0u;
+    if (!lo_written)
+        return;   /* dropped (TX, lock, the limit): not timed */
+    const uint32_t ms = HAL_GetTick() - t0;
+    pmr171_linkdiag.dial_timed++;
+    pmr171_linkdiag.dial_last_ms = ms;
+    if (ms > pmr171_linkdiag.dial_max_ms)
+        pmr171_linkdiag.dial_max_ms = ms;
 }
