@@ -10,6 +10,7 @@
 #define PMR171_DBM_STOCK_NOMINAL (-25)   /* the stock's default for id 379 (docs/reports/calib-format.md) */
 #include "rfpath.h"
 #include "rfp_exp4.h"
+#include "bandfollow.h"
 
 static rfp_state_t pmr171_rfpath;
 
@@ -82,11 +83,9 @@ int Pmr171RfPath_SetFrequency(uint32_t hz)
     {
         return 0;
     }
+    pmr171_rfpath_diag.applied_hz = 0; // part 3 (bandpath-review finding 2): a failed pulse can leave a half-switched LPF
     pmr171_rfpath_diag.last_apply = (int32_t)rfp_apply(&pmr171_rfpath, &t);
-    if (pmr171_rfpath_diag.last_apply == (int32_t)RFP_OK)
-    {
-        pmr171_rfpath_diag.applied_hz = hz; // bandpath-fix: the band path now is this frequency's
-    }
+    pmr171_rfpath_diag.applied_hz = bpf_applied_hz(hz, pmr171_rfpath_diag.last_apply == (int32_t)RFP_OK); // bandpath-fix
     return pmr171_rfpath.changed;
 }
 uint32_t Pmr171RfPath_AppliedHz(void) { return pmr171_rfpath_diag.applied_hz; }

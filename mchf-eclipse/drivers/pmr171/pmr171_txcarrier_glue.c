@@ -91,6 +91,14 @@ static int txc_fill(txc_in_t *in, uint32_t hz)
 }
 
 _Static_assert(EEPROMCAL_TX_IF_MIN == TXC_TX_IF_MIN && EEPROMCAL_TX_IF_MAX == TXC_TX_IF_MAX, "the TX IF's range");
+/* bandpath-fix part 3: the TX carrier's offset from the dial (CW's shift modes), the filters' signal */
+int32_t Pmr171TxCarrier_CwOffset(uint32_t hz)
+{
+    txc_in_t in;
+    (void)txc_fill(&in, hz);
+    return txc_cw_offset(&in);
+}
+
 int Pmr171TxCarrier_IfRefused(uint32_t hz)
 {
     txc_in_t in;
