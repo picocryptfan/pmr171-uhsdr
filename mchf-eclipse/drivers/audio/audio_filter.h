@@ -161,6 +161,10 @@ uint8_t  AudioFilter_NextApplicableFilterPath(const uint16_t query, const uint16
 bool     AudioFilter_IsApplicableFilterPath(const uint16_t query, const uint16_t filter_mode, const uint8_t filter_path);
 void     AudioFilter_GetNamesOfFilterPath(uint16_t filter_path,const char** filter_names);
 uint16_t AudioFilter_GetFilterModeFromDemodMode(uint8_t dmod_mode);
+#ifdef PMR171_BOARD
+uint16_t AudioFilter_DefaultPath(uint16_t filter_mode);   /* screen-diffs: the mode's own default path (filtsel) */
+uint16_t AudioFilter_StartPath(uint16_t filter_mode);     /* its remembered path if the mode allows it, else its default */
+#endif
 uint8_t  AudioFilter_NextApplicableFilter(void);
 void     AudioFilter_SetDefaultMemories(void);
 

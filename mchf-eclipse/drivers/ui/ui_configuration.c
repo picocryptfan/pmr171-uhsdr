@@ -1135,26 +1135,11 @@ void UiReadSettingEEPROM_Filter(bool load_default)
 #ifdef PMR171_BOARD
     if (load_default)
     {
-        // A fresh config starts SSB on the 3.2k BPF, the nearest path to the owner's
-        // 650 Hz-3.2 kHz on the stock (docs/reports/audio-ear.md); CW 500 Hz, AM 6 kHz
-        // (rx-sound: the stock's first path, 300 Hz, sounds muffled)
-        static const struct { uint8_t fm; uint8_t id; const char* name; } dflt[] =
+        // A fresh config starts each mode on its own default (AudioFilter_DefaultPath, screen-diffs):
+        // SSB the 3.2k BPF, CW 500 Hz, AM 6 kHz, FM its first path
+        for (uint16_t fm = 0; fm < FILTER_MODE_MAX; fm++)
         {
-            { FILTER_MODE_SSB, AUDIO_3P2KHZ, "BPF" }, { FILTER_MODE_CW, AUDIO_500HZ, NULL },
-            { FILTER_MODE_AM, AUDIO_6P0KHZ, NULL },
-        };
-        for (size_t d = 0; d < sizeof dflt / sizeof dflt[0]; d++)
-        {
-            for (uint16_t p = 0; p < AUDIO_FILTER_PATH_NUM; p++)
-            {
-                if (FilterPathInfo[p].id == dflt[d].id
-                        && (FilterPathInfo[p].mode & (1u << dflt[d].fm)) != 0
-                        && (dflt[d].name == NULL || strcmp(FilterPathInfo[p].name, dflt[d].name) == 0))
-                {
-                    ts.filter_path_mem[dflt[d].fm][0] = p;
-                    break;
-                }
-            }
+            ts.filter_path_mem[fm][0] = AudioFilter_DefaultPath(fm);
         }
     }
 #endif

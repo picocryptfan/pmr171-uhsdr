@@ -401,8 +401,9 @@ void Pmr171MainView_SMeterScale(void)
     Pmr171MainView_SMeter(0);
 }
 
-/* the VFO line's right (vfoLine): the S-label, the dBm reading or the supply, by the meter choice;
-   a supply warning shows the supply whatever the choice. No current sensor is read yet: volts only. */
+/* the VFO line's right (vfoLine): the S-label or the dBm reading, by the meter choice. screen-diffs: one
+   supply readout, the strip's (strip_right, always, in its level's colour); before, a red level or the
+   meter's supply choice drew it here too, so the screen showed the volts twice (the owner's 14 Dec photo). */
 static void vfo_right(void)
 {
     if (hidden) return;
@@ -410,9 +411,8 @@ static void vfo_right(void)
     if (m == NULL || ts.Layout != &layout) { return; }
     char s[16];
     uint16_t c = C(fg);
-    const bool warn = volts[0] && volts_level == MV_BAT_RED;   /* red takes the S label's place */
     const unsigned lbl = mv_meter_label(meter, ts.display_dbm);   /* dead-settings: Signal in dBm, the stock's DBM_EN */
-    if (warn || lbl == MV_LBL_VOLTS)
+    if (lbl == MV_LBL_VOLTS)   /* not reached: NextMeter keeps meter at 0 or 1 */
     {
         const char* v = volts[0] == ' ' ? volts + 1 : volts;
         const char* d = strchr(v, '.');
@@ -623,7 +623,7 @@ void Pmr171MainView_Voltage(const char* digits, uint16_t colour)
     strip_right_now();    /* and the strip beside the clock, always */
 }
 
-void Pmr171MainView_NextMeter(void) { meter = (uint8_t)((meter + 1) % 3); vfo_right(); }
+void Pmr171MainView_NextMeter(void) { meter = (uint8_t)((meter + 1) % 2); vfo_right(); }   /* screen-diffs: S or dBm; the supply is the strip's */
 uint8_t Pmr171MainView_Meter(void) { return meter; }
 void Pmr171MainView_Dbm(int dbm) { s_dbm = (int16_t)dbm; }
 void Pmr171MainView_DbmHz(int dbm) { s_dbmhz = (int16_t)dbm; }

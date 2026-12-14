@@ -51,7 +51,7 @@ void Pmr171MainView_WaterfallPalette(uint16_t* out, size_t n);
 void Pmr171MainView_StepMark(void);
 /* The supply voltage at the strip's right, White for normal (drawn dim). */
 void Pmr171MainView_Voltage(const char* digits, uint16_t colour);
-/* the VFO line's right: S units (0, the default), dBm (1) or supply (2); ui-keys puts NextMeter on PWR short */
+/* the VFO line's right: S units (0, the default) or dBm (1); the supply is the strip's alone; ui-keys puts NextMeter on PWR short */
 void Pmr171MainView_NextMeter(void);
 uint8_t Pmr171MainView_Meter(void);
 void Pmr171MainView_Dbm(int dbm);
