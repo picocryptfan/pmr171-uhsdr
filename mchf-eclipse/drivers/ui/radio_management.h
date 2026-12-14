@@ -397,6 +397,7 @@ void RadioManagement_Request_TxOff(void);
 
 bool RadioManagement_SwitchTxRx_Possible(void);
 #ifdef PMR171_BOARD
+void RadioManagement_Pmr171BandPathFollow(void); // bandpath-fix: the band path follows the LO in receive
 void RadioManagement_Pmr171TxRecheck(void);   // a TX setting changed: the TX check again while keyed
 #endif
 bool RadioManagement_IsTxAtZeroIF(uint8_t dmod_mode, uint8_t digital_mode);

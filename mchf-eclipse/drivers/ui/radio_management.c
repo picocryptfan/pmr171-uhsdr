@@ -77,6 +77,7 @@ extern uint8_t pmr171_cw_practice;   /* dead-settings: CW practice refuses TX */
 #include "pmr171_fm_glue.h"
 #include "pmr171_cat_glue.h"
 #include "pmr171_pll_glue.h"
+#include "bandfollow.h"
 #include "pmr171_tune_glue.h"
 #include "pmr171_bk4819_glue.h"
 #ifdef PMR171_CAT
@@ -1268,6 +1269,28 @@ uint32_t RadioManagement_GetRXDialFrequency()
 static __IO bool  radioManagement_SwitchTxRx_running;
 
 #ifdef PMR171_BOARD
+// bandpath-fix: each main-loop pass, in receive, the band path follows the LO's frequency
+// (firmware/rfpath/bandfollow.h): a way in that skipped it, start-up's first apply or a failed
+// apply is caught here; hop's cells and transmit are left alone.
+void RadioManagement_Pmr171BandPathFollow(void)
+{
+    static uint8_t tried;
+    static uint32_t last_try;
+    int hop = 0;
+#ifdef PMR171_CAT
+    hop = Pmr171Hop_Running();
+#endif
+    const uint32_t lo = Pmr171Pll_LastHz();
+    const uint32_t now = HAL_GetTick();
+    if (radioManagement_SwitchTxRx_running == false
+            && bpf_follow_due(ts.txrx_mode == TRX_MODE_RX, hop, lo, Pmr171RfPath_AppliedHz(), tried, now, last_try))
+    {
+        RadioManagement_SetHWFiltersForFrequency(lo);
+        tried = Pmr171RfPath_AppliedHz() != lo;
+        last_try = now;
+    }
+}
+
 // PMR-171: TX lock, the TX range or the region changed while keyed, from any source (the menu,
 // CAT, a link): the key-up's TX check is asked again at once, as for a frequency move, and a
 // refusal unkeys whatever holds TX (PTT, CAT, the link, VOX, an FT8 send, tune). A change that
@@ -1626,13 +1649,17 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             Pmr171TxCarrier_Unkey(0); // tx-carrier: the stock's receive frequency set, the Si5351 first
         }
 #endif
+#ifdef PMR171_BOARD
+        int path_off = 0; // bandpath-fix: the key-up's band path check
+#endif
         RadioManagement_ChangeFrequency(false,df.tune_new, txrx_mode_final);
 #ifdef PMR171_BOARD
         if (txrx_mode_final == TRX_MODE_RX)
         {
             Pmr171TxCarrier_Unkey(1); // then the BK4819 receive-on and the exp 7 code
         }
-        else if (Pmr171TxCarrier_Key(tune_new) != 0)
+        else if ((path_off = bpf_tx_mismatch(RadioManagement_Dial2TuneFrequency(df.tune_new, TRX_MODE_TX),
+                Pmr171RfPath_AppliedHz())) != 0 || Pmr171TxCarrier_Key(tune_new) != 0)
         {
             // step 8 (the TX frequency set) refused or a write failed: undone, then the
             // switch's unkey and the rest as the switch to receive, the reason shown
@@ -1641,7 +1668,8 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 #ifdef PMR171_CAT
             CatDriver_DropPtt();
 #endif
-            Pmr171TxRefuse_Note(TXR_SWITCH_FAILED);
+            // bandpath-fix: the band path not the TX frequency's (bandfollow): nothing keys, undone the same way
+            Pmr171TxRefuse_Note(path_off ? TXR_PATH_MISMATCH : TXR_SWITCH_FAILED);
             txrx_mode_final = TRX_MODE_RX;
             Pmr171TxCarrier_Abort(RadioManagement_Pmr171RxTune);
         }

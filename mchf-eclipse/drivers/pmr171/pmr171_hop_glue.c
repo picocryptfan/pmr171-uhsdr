@@ -103,6 +103,8 @@ void Pmr171Hop_Changed(void)
 
 const char *Pmr171Hop_Note(void) { return note; }
 
+int Pmr171Hop_Running(void) { return running; } /* bandpath-fix: no side effect, unlike Pmr171Hop_DialTune */
+
 int Pmr171Hop_DialTune(void)
 {
     if (!running) return 0;

@@ -2,6 +2,7 @@
  * PMR-171 open firmware: receive LO on SPI4 (see pmr171_pll_glue.h).
  */
 #include "uhsdr_board.h"
+#include "pmr171_rfpath_glue.h"
 #include "pmr171_pll_glue.h"
 #include "spipll.h"
 #include "pmr171_cat_glue.h"
@@ -45,6 +46,7 @@ void Pmr171Pll_Tune(uint32_t hz)
     }
     busy = 1;
     last_hz = hz;
+    Pmr171RfPath_NoteLo(hz); // bandpath-fix: diag reads the LO beside the band path
     gain_held = 0;
     for (unsigned i = 0; i < w.n; i++)
     {

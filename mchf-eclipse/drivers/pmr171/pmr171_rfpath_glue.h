@@ -48,6 +48,10 @@ void Pmr171RfPath_Init(void);
 
 /* Switches the receive filters for hz. Returns 1 when a filter moved. */
 int Pmr171RfPath_SetFrequency(uint32_t hz);
+/* bandpath-fix: the frequency the band path was last applied for with rfp_apply OK, 0 none since start-up */
+uint32_t Pmr171RfPath_AppliedHz(void);
+/* the receive LO's frequency, for diag (Pmr171Pll_Tune) */
+void Pmr171RfPath_NoteLo(uint32_t hz);
 /* 1 when Pmr171RfPath_SetFrequency(hz) would move a filter; 0 on an unknown variant,
  * where it switches nothing either. */
 int Pmr171RfPath_WouldSwitch(uint32_t hz);
