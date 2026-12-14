@@ -3814,7 +3814,12 @@ static bool UiDriver_CheckFrequencyEncoder()
 
 #ifdef PMR171_BOARD
 		// stops at the receive limits instead of wrapping below 0
-		df.tune_new = Pmr171Tune_Step(df.tune_new, pot_diff > 0, df.tuning_step * enc_multiplier);
+		// dial-own: every detent of the read (UiDriverEncoderRead gives USE_DETENTED_VALUE
+		// counts a detent), not one step a read: a long pass held several
+		{
+			const int32_t detents = pot_diff / USE_DETENTED_VALUE;
+			df.tune_new = Pmr171Tune_Steps(df.tune_new, detents != 0 ? detents : (pot_diff > 0 ? 1 : -1), df.tuning_step * enc_multiplier);
+		}
 #else
 		if(pot_diff>0)
 		{
@@ -8272,7 +8277,23 @@ void UiDriver_TaskHandler_MainTasks()
 		const uint32_t lkd_t0 = HAL_GetTick();   // encoder-first: the dial's tune before and after (counts only)
 		Pmr171LinkDiag_Block(0u, df.tune_new, df.tune_old, 0u);
 #endif
+#ifdef PMR171_BOARD
+		if (UiDriver_CheckFrequencyEncoder() && df.tune_old != df.tune_new)
+		{
+			// dial-own: a turn tunes here, before this pass's redraws, instead of waiting for
+			// STATE_UPDATE_FREQUENCY (one state of eight, a main-loop pass each, each pass with its
+			// spectrum redraw). TX/RX switching is held off from the top of this block.
+			UiDriver_FrequencyUpdateLOandDisplay(false);
+			UiDriver_DisplayMemoryLabel();
+			Pmr171Keys_DialDone(1);
+		}
+		else
+		{
+			Pmr171Keys_DialDone(0);
+		}
+#else
 		UiDriver_CheckFrequencyEncoder();
+#endif
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 		Pmr171LinkDiag_Block(1u, df.tune_new, df.tune_old, 0u);
 #endif

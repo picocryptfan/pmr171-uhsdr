@@ -19,6 +19,8 @@ int Pmr171Keys_Began(uint8_t code, uint32_t *ms); /* when the key's latest press
 void     Pmr171Keys_EncoderInit(void);
 void     Pmr171Keys_EncoderEdge(void);
 uint32_t Pmr171Keys_EncoderCount(void);
+int32_t Pmr171Keys_DialSteps(void);       /* dial-own: the knob's detents since the last call (keys_dial_take) */
+void Pmr171Keys_DialDone(int lo_written); /* dial-own: after the dial's read; times detents to their LO write */
 /* review-fixes-2: the link's key as the last scan left it, for its KEY_DONE */
 #define PMR171_LINK_BUSY 1u   /* a link key down, or its event not yet given (a release's debounce, a double's wait) */
 #define PMR171_LINK_LONG 2u   /* the link's held key has given its long */
@@ -59,6 +61,12 @@ typedef struct {
     uint32_t lv_page_ms;     /* the last linked view page: its band passes summed */
     uint32_t lv_clear_ms;    /* the last close: its clear's band passes summed */
     uint32_t lv_uncover_ms;  /* the last close: Pmr171UiKeys_Uncover (the main view's frame, frequency, spectrum) */
+    /* dial-own: the radio's own knob; Pmr171LinkDiag_Clear keeps these, they count from boot */
+    uint32_t dial_detents;   /* the knob's detents read (all, wherever they went) */
+    uint32_t dial_timed;     /* detent reads that reached the dial and wrote the LO, each timed */
+    uint32_t dial_last_ms;   /* the last: ms from its first detent (SysTick poll) to its LO write */
+    uint32_t dial_max_ms;    /* the longest of those */
+    uint32_t boot_pass_ms;   /* the longest time between two main-loop passes since boot */
 } pmr171_linkdiag_t;
 extern volatile pmr171_linkdiag_t pmr171_linkdiag;
 void Pmr171LinkDiag_Clear(void);
