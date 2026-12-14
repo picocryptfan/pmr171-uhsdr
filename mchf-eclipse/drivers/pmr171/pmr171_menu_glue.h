@@ -20,7 +20,10 @@ int  Pmr171Menu_Set(uint16_t id, int32_t value, int tx_busy, int seq, Pmr171Menu
 int  Pmr171Menu_SetMore(int tx_busy, Pmr171MenuSend send);
 void Pmr171Menu_SetCancel(void);
 void Pmr171Menu_PassBegin(int tx_busy);
-void Pmr171Menu_PushPoll(Pmr171MenuSend send);   /* a few items a pass: SETTING with bit 1 when one changed */
+/* mode-row-push: a push to every port reading settings but one (-1: every one); 1 when sent or no port to send to */
+typedef int (*Pmr171MenuPushBut)(const struct oproto_msg *m, int but_port);
+void Pmr171Menu_PushPoll(Pmr171MenuSend send, Pmr171MenuPushBut but);   /* a few items a pass: SETTING with bit 1 when one changed,
+                                                                          * and rows a link changed, to the other links */
 void Pmr171Menu_PushReset(void);
 
 /* The mode panels' UHSDR rows (uikeys UK_SRC_MENU, ctl a uk_menu_item): the value, a change
