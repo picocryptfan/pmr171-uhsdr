@@ -980,6 +980,34 @@ static bool AudioFilter_IsInPathMemory(uint16_t filter_mode, uint16_t filter_pat
     return retval;
 }
 
+#ifdef PMR171_BOARD
+#include "filtsel.h"
+static void fs_get(uint16_t p, filtsel_path_t* out)
+{
+    out->id = FilterPathInfo[p].id;
+    out->modes = FilterPathInfo[p].mode;
+    out->name = FilterPathInfo[p].name;
+}
+/* each filter mode's default: SSB (and DIGI) the 3.2 kHz BPF, the nearest to the owner's 650 Hz-3.2 kHz on the
+   stock (docs/reports/audio-ear.md); CW 500 Hz; AM and SAM 6 kHz (rx-sound: 300 Hz sounds muffled); FM the
+   first FM path, 3.6 kHz, as UHSDR's search reached it from a wider path */
+static const filtsel_dflt_t fs_dflt[FILTER_MODE_MAX] =
+{
+    [FILTER_MODE_CW] = { AUDIO_500HZ, NULL }, [FILTER_MODE_SSB] = { AUDIO_3P2KHZ, "BPF" },
+    [FILTER_MODE_AM] = { AUDIO_6P0KHZ, NULL }, [FILTER_MODE_FM] = { AUDIO_3P6KHZ, "FM" },
+    [FILTER_MODE_SAM] = { AUDIO_6P0KHZ, NULL },
+};
+uint16_t AudioFilter_DefaultPath(uint16_t filter_mode)
+{
+    return filter_mode < FILTER_MODE_MAX ? filtsel_default(fs_get, AUDIO_FILTER_PATH_NUM, filter_mode, fs_dflt[filter_mode]) : 0;
+}
+uint16_t AudioFilter_StartPath(uint16_t filter_mode)
+{
+    return filter_mode < FILTER_MODE_MAX
+        ? filtsel_start(fs_get, AUDIO_FILTER_PATH_NUM, filter_mode, ts.filter_path_mem[filter_mode][0], fs_dflt[filter_mode]) : 0;
+}
+#endif
+
 bool AudioFilter_IsApplicableFilterPath(const uint16_t query, const uint16_t filter_mode, const uint8_t filter_path)
 {
     bool retval = false;
@@ -1043,10 +1071,19 @@ uint8_t AudioFilter_NextApplicableFilterPath(const uint16_t query, const uint16_
     uint8_t last_bandwidth_id = FilterPathInfo[current_path].id;
     int idx = 0;
 
+#ifdef PMR171_BOARD
+    if ((query & PATH_LAST_USED_IN_MODE) != 0)
+    {
+        /* screen-diffs: the remembered path when the mode allows it, else the mode's own default;
+           UHSDR took the next path after the one in use, so CW at 300 Hz then LSB stayed at 300 Hz */
+        idx = AudioFilter_StartPath(filter_mode);
+    }
+#else
     if ((query & PATH_LAST_USED_IN_MODE) != 0 &&  ts.filter_path_mem[filter_mode][0] != 0)
     {
         idx = ts.filter_path_mem[filter_mode][0];
     }
+#endif
     else
     {
         // we run through all audio filters, starting with the next following, making sure to wrap around
