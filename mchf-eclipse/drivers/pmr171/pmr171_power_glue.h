@@ -34,6 +34,8 @@ typedef struct {
     uint32_t wf_lines;   /* waterfall rewrites, each scrolling in a line: two reads give lines a second */
     /* nor-flash-3 */
     uint32_t bk_seq;     /* BK4819 write sequences skipped (a write not sent) | sequences run << 16, each saturating */
+    /* scope-blank */
+    uint32_t scope_bad;  /* FFT frames dropped for a magnitude not finite (NaN or infinite), saturating */
 } pmr171_diag_t;
 extern volatile pmr171_diag_t pmr171_diag;
 

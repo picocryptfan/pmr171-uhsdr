@@ -105,6 +105,11 @@ static scope_span_t passband(float* left_px, float* width_px)
     return scope_filter(&sbox, filter_p->width, path_p->offset, sb, left_px, width_px);
 }
 
+void Pmr171Scope_Average(float* avg, const float* mag, uint16_t n, float k)
+{
+    if (!scope_average(avg, mag, n, k) && pmr171_diag.scope_bad != 0xFFFFFFFFu) { pmr171_diag.scope_bad++; }   /* scope-blank: the frame dropped */
+}
+
 float Pmr171Scope_Columns(const float* avg, uint16_t n, float* cols)
 {
     setup();

@@ -12,6 +12,7 @@ extern volatile uint8_t  pmr171_scope_old;          /* 1 (over SWD): UHSDR's sco
 extern volatile uint32_t pmr171_scope_cycles;       /* the last scope and waterfall update, CPU cycles */
 extern volatile uint32_t pmr171_scope_cycles_max;
 
+void Pmr171Scope_Average(float* avg, const float* mag, uint16_t n, float k);   /* state 3's average; a frame with a bin not finite dropped and counted (pmr171_diag.scope_bad) */
 float Pmr171Scope_Columns(const float* avg, uint16_t n, float* cols);   /* heights and the AGC; the lowest level */
 void  Pmr171Scope_Draw(const float* cols);                               /* each column's changed rows */
 void  Pmr171Scope_Overlay(uint16_t y0, uint16_t y1);                     /* screen rows y0 to y1 - 1 an overlay holds; 0, 0: none (its rows back) */

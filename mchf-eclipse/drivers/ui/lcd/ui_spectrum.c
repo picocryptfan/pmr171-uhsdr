@@ -1753,6 +1753,9 @@ static void UiSpectrum_RedrawSpectrum()
     case 3:
     {
     	float32_t filt_factor = 1/(float)ts.spectrum_filter;		// use stored filter setting inverted to allow multiplication
+#ifdef PMR171_BOARD
+        Pmr171Scope_Average(sd.FFT_AVGData, sd.FFT_MagData, sd.spec_len, filt_factor);   // scope-blank: a frame with a NaN or infinite bin is dropped, so none latches in the average
+#else
         arm_scale_f32(sd.FFT_AVGData, filt_factor, sd.FFT_Samples, sd.spec_len);	// get scaled version of previous data
         arm_sub_f32(sd.FFT_AVGData, sd.FFT_Samples, sd.FFT_AVGData, sd.spec_len);	// subtract scaled information from old, average data
         arm_scale_f32(sd.FFT_MagData, filt_factor, sd.FFT_Samples, sd.spec_len);	// get scaled version of new, input data
@@ -1765,6 +1768,7 @@ static void UiSpectrum_RedrawSpectrum()
                 sd.FFT_AVGData[i] = 1;
             }
         }
+#endif
 
         UiSpectrum_CalculateDBm();
 
