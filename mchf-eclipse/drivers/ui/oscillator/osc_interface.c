@@ -17,6 +17,9 @@
 #include "uhsdr_board.h"
 #include "osc_si570.h"
 #include "osc_si5351a.h"
+#ifdef PMR171_BOARD
+#include "pmr171_osc_glue.h"
+#endif
 #include "soft_tcxo.h"
 // -------------------------------------------------------------------------------------
 // Local Oscillator
@@ -93,7 +96,11 @@ void Osc_Init()
 #ifdef USE_OSC_SI5351A
 	if (osc == NULL)
 	{
+#ifdef PMR171_BOARD
+		Pmr171Osc_Init(); // ours over firmware/si5351 (pmr171_osc_glue.c); osc_si5351a.c is out of this build
+#else
 		Si5351a_Init();
+#endif
 	}
 #endif
 #ifdef USE_OSC_SI570

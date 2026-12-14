@@ -43,6 +43,9 @@
 
 #include "uhsdr_keypad.h"
 #include "osc_si5351a.h"
+#ifdef PMR171_BOARD
+#include "pmr171_osc_glue.h"
+#endif
 
 // Transceiver state public structure
 __IO __MCHF_SPECIALMEM TransceiverState ts;
@@ -320,7 +323,11 @@ void Board_InitMinimal()
     UiLcdHy28_Init();
 
     // we determine and set the correct RF board here
+#ifdef PMR171_BOARD
+    ts.rf_board = Pmr171Osc_IsPresent()?FOUND_RF_BOARD_OVI40:FOUND_RF_BOARD_MCHF; // pmr171_osc_glue.c
+#else
     ts.rf_board = Si5351a_IsPresent()?FOUND_RF_BOARD_OVI40:FOUND_RF_BOARD_MCHF;
+#endif
 
 }
 

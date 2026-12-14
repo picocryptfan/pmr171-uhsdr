@@ -214,6 +214,8 @@ SRC += drivers/pmr171/pmr171_nb.c
 # menu-out: UHSDR's menu is out of the PMR-171 image; every setting is a row of the Settings table
 ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
   SRC := $(filter-out drivers/ui/menu/ui_menu.c drivers/ui/menu/ui_menu_internal.c drivers/ui/menu/ui_menu_structure.c,$(SRC))
+  # osc-own: drivers/pmr171/pmr171_osc_glue.c drives the Si5351 in its place (tools/legacy-symbols.txt H5)
+  SRC := $(filter-out drivers/ui/oscillator/osc_si5351a.c,$(SRC))
 endif
 
 # PMR-171 CAT protocol (CONFIGFLAGS += -DPMR171_CAT): replaces the FT-817
@@ -326,6 +328,7 @@ ifneq (,$(findstring -DPMR171_BOARD,$(CONFIGFLAGS)))
 	drivers/pmr171/pmr171_bk4819_glue.c \
 	drivers/pmr171/pmr171_nor_glue.c \
 	drivers/pmr171/pmr171_expander_glue.c \
+	drivers/pmr171/pmr171_osc_glue.c \
 	drivers/pmr171/pmr171_rfpath_glue.c \
 	drivers/pmr171/pmr171_txrefuse_glue.c \
 	$(PMR171_FW)/txrefuse/txrefuse.c \
