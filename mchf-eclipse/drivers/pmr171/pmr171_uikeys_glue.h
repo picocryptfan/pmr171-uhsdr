@@ -42,6 +42,8 @@ void Pmr171UiKeys_SetStep(unsigned i);   /* SET's step row: uk_steps index */
 void Pmr171UiKeys_Uncover(void);         /* the main view drawn again whole */
 /* The key line: a message, or NULL and the pairs. */
 const char* Pmr171UiKeys_Message(void);
+/* keys-ind: the main screen's lasting notice (TX off, muted: which key undoes it), or NULL */
+const char* Pmr171UiKeys_Notice(void);
 const mv_key_t* Pmr171UiKeys_Bar(size_t* n);
 /* The hand mic's key as a panel code bit (ADC3 inputs 7 and 10), 0 for none or in TX. */
 uint32_t Pmr171UiKeys_MicRaw(void);
