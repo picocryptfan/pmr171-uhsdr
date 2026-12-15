@@ -103,6 +103,9 @@ int Pmr171Keys_Began(uint8_t code, uint32_t *ms)
     return 1;
 }
 static uint32_t km_last_tick;
+volatile pmr171_knobdiag_t pmr171_knobdiag __attribute__((used)) = { .magic = PMR171_KNOBDIAG_MAGIC };
+static keys_tap_t km_tap;          /* enc-step: written by the 1 kHz poll only, once km_enc_ready */
+static keys_tapscan_t km_tapscan;  /* enc-step: written by Pmr171Keys_Scan only */
 volatile pmr171_keylog_t pmr171_keylog __attribute__((used)) = { PMR171_KEYLOG_MAGIC, 0, 0, 0, 0 };
 static uint32_t km_last_event;
 
@@ -183,6 +186,14 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     bits |= Pmr171UiKeys_MicRaw();     /* the hand mic's keys repeat panel keys (its PTT stays out) */
 #endif
     km_phys = bits;
+    int knob_fed = 0;
+    if (km_enc_ready)   /* enc-step: the knob from the 1 kHz poll, held down until this scan has it */
+    {
+        const uint32_t seen = *(volatile uint32_t *)&km_tap.seen;
+        const int lvl = *(volatile uint8_t *)&km_tap.level;
+        knob_fed = keys_tap_level(&km_tapscan, seen, lvl, (int)((km_state.stable & km_state.panel) >> KEY_KNOB & 1u));
+        bits = (bits & ~(1ul << KEY_KNOB)) | (uint32_t)knob_fed << KEY_KNOB;
+    }
     uint32_t link = 0;
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     link = Pmr171Oproto_LinkKeys();    /* the same debounce, long press and channel mode as the panel's */
@@ -193,7 +204,18 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     const uint16_t step_ms = (uint16_t)(dt > 1000u ? 1000u : dt);
     bits |= swd_key(step_ms);           /* the SWD key, as the panel's own */
     km_state.repeat = 1ul << KEY_UP | 1ul << KEY_DOWN;   /* step on while held (the owner) */
+    const uint32_t was_stable = km_state.stable;
     keys_event_t ev = keys_step_src(&km_state, &keys_default_timing, bits, link, 1ul << KEY_LEFT, step_ms);
+    if (km_enc_ready)
+    {
+        const int rose = knob_fed && ((km_state.stable & ~was_stable) >> KEY_KNOB & 1u);
+        keys_tap_took(&km_tapscan, rose, *(volatile uint8_t *)&km_tap.level);
+        if (rose && km_state.active != KEY_KNOB)
+            pmr171_knobdiag.busy++;   /* another key is followed: this press gives no event */
+        pmr171_knobdiag.edges = *(volatile uint32_t *)&km_tap.seen;
+        pmr171_knobdiag.held = km_tapscan.held;
+        pmr171_knobdiag.fast = km_tapscan.drop_fast;
+    }
     uint32_t dbl = 0;   /* the keys with a double action on the screen shown: every other key stays immediate */
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     if (!Pmr171ChanUi_OwnsKeys())
@@ -222,6 +244,11 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
         const uint32_t held = km_state.held_ms, since = now - km_last_event;
         km_last_event = now;
         pmr171_keylog.timing = (held > 0xffffu ? 0xffffu : held) | (since > 0xffffu ? 0xffffu : since) << 16;
+        if (ev.code == KEY_KNOB && ev.kind != KEYS_EV_REPEAT)
+        {
+            if (keys_from_panel(&km_state, ev.code)) pmr171_knobdiag.events++;
+            else pmr171_knobdiag.link++;
+        }
     }
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
     /* Each event goes to one handler (uikeys.h uk_route): our map on the main screen and in
@@ -233,6 +260,15 @@ uint32_t Pmr171Keys_Scan(uint32_t *raw)
     const bool held = ev.kind == KEYS_EV_LONG || ev.kind == KEYS_EV_REPEAT;   /* a repeat acts as the hold */
     Pmr171UiKeys_FromLink(ev.kind != KEYS_EV_NONE && !keys_from_panel(&km_state, ev.code));
     const bool was_stop = ev.kind != KEYS_EV_NONE && Pmr171UiKeys_TxStop();   /* the key ended a carrier or FT8 run: nothing else */
+    const int knob_panel = ev.kind != KEYS_EV_NONE && ev.code == KEY_KNOB && keys_from_panel(&km_state, ev.code);
+    if (knob_panel && was_stop)
+        pmr171_knobdiag.stop++;
+    if (knob_panel && !was_stop)
+        switch (uk_route(who, ev.code, held)) {
+        case UK_R_CHAN: case UK_R_CHAN_MAP: pmr171_knobdiag.chan++; break;
+        case UK_R_OURS: break;   /* counted at the queue (Pmr171UiKeys_Poll) */
+        default: pmr171_knobdiag.other++; break;
+        }
     if (ev.kind != KEYS_EV_NONE && !was_stop)
         switch (uk_route(who, ev.code, held)) {
         case UK_R_CHAN: Pmr171ChanUi_KeyEvent((uint8_t)ev.kind, ev.code); break;
@@ -339,6 +375,7 @@ __attribute__((noinline)) void Pmr171Keys_EncoderInit(void)
     HAL_GPIO_Init(PMR171_FULL_ENC_A_PORT, &g);
     keys_quad_init(&km_enc, (PMR171_FULL_ENC_A_PORT->IDR & PMR171_FULL_ENC_A_PIN) != 0,
                    (PMR171_FULL_ENC_B_PORT->IDR & PMR171_FULL_ENC_B_PIN) != 0, ENC_SIGN);
+    keys_tap_init(&km_tap, (GPIOG->IDR & GPIO_PIN_9) == 0);   /* enc-step: before the poll feeds it */
     km_enc_ready = 1;
     /* EXTI 4 stays set up as the stock has it (the pin check), but its interrupt is left
      * off: the poll below is the one feed, so the decoder has one writer. */
@@ -358,6 +395,7 @@ __attribute__((noinline)) void Pmr171Keys_EncoderEdge(void)
     keys_quad_feed(&km_enc, a, b);
     if (km_enc.count != c0 && km_det_ms == 0u)
         km_det_ms = HAL_GetTick() | 1u;   /* dial-own: | 1 so 0 means none (up to 1 ms early) */
+    keys_tap_poll(&km_tap, (GPIOG->IDR & GPIO_PIN_9) == 0, keys_default_timing.debounce_ms);   /* enc-step: PG9, the knob press */
 }
 
 /* A running count as UHSDR's encoder timer gives it: USE_DETENTED_VALUE (4) counts per

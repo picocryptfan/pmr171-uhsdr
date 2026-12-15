@@ -86,4 +86,23 @@ typedef struct {
 } pmr171_keylog_t;
 extern volatile pmr171_keylog_t pmr171_keylog;
 
+/* enc-step: the knob press, pin to action, read over SWD by symbol (`pmr171_knobdiag`,
+ * tools/swd/run.py diag's `knob:` line). Counts from boot; panel presses only, but link. */
+#define PMR171_KNOBDIAG_MAGIC 0x4B4E4231u   /* "KNB1" */
+typedef struct {
+    uint32_t magic;
+    uint32_t edges;    /* presses at the pin: PG9 debounced in the 1 kHz poll (keys_tap_poll) */
+    uint32_t events;   /* knob events the scan gave (short or hold) */
+    uint32_t held;     /* of the presses the scan had, those held down for it after the pin let go */
+    uint32_t acted;    /* taken off the panel's queue by a screen (Pmr171UiKeys_Poll) */
+    uint32_t busy;     /* dropped: the scan had it while another key was held */
+    uint32_t full;     /* dropped: the panel's queue full */
+    uint32_t stop;     /* taken as the stop of a carrier or FT8 run, nothing else */
+    uint32_t fast;     /* dropped: more than KEYS_TAP_PEND waiting for the scan */
+    uint32_t chan;     /* went to channel mode or its list */
+    uint32_t other;    /* routed nowhere */
+    uint32_t link;     /* knob events from the link (the app), not counted above */
+} pmr171_knobdiag_t;
+extern volatile pmr171_knobdiag_t pmr171_knobdiag;
+
 #endif

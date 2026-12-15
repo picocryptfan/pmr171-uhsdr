@@ -11,6 +11,7 @@
 #include "pmr171_meters_glue.h"
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
+#include "pmr171_keys_glue.h"   /* enc-step: pmr171_knobdiag */
 #include "pmr171_uiapps_glue.h"
 #include "pmr171_fwupdate_glue.h"
 #include "pmr171_uimodes_glue.h"
@@ -53,7 +54,11 @@ static void push(unsigned key, uint8_t is_long, int arg)
 {
     uint8_t n = (uint8_t)((qh + 1u) & 7u);
     if (n == qt)
+    {
+        if (key == UK_ENC && !uk_link)
+            pmr171_knobdiag.full++;   /* enc-step */
         return;   /* full: the key is dropped */
+    }
     q[qh].key = (uint8_t)key;
     q[qh].is_long = is_long;
     q[qh].arg = (int8_t)(arg > 100 ? 100 : arg < -100 ? -100 : arg);
@@ -925,9 +930,13 @@ void Pmr171UiKeys_Poll(void)
         if (tx_watch(0u, true))
         {
             pressed = true;
+            if (k == UK_ENC && !from_link)
+                pmr171_knobdiag.stop++;   /* enc-step */
             continue;   /* the key was the stop */
         }
 #endif
+        if (k == UK_ENC && !from_link)
+            pmr171_knobdiag.acted++;   /* enc-step: a screen has it from here */
         if (from_link && Pmr171Update_Up())
             continue;   /* a link's key queued before the update's question came up: dropped */
         if (Pmr171Update_Key(k, l, a))
