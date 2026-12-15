@@ -60,7 +60,20 @@ typedef struct {
     uint32_t max_lv_step_ms; /* linked-off: the longest pass of the linked view's staged draw or close */
     uint32_t lv_page_ms;     /* the last linked view page: its band passes summed */
     uint32_t lv_clear_ms;    /* the last close: its clear's band passes summed */
-    uint32_t lv_uncover_ms;  /* the last close: Pmr171UiKeys_Uncover (the main view's frame, frequency, spectrum) */
+    uint32_t lv_uncover_ms;  /* the last close: Pmr171UiKeys_Uncover's start (linked-off-2: its parts below, a pass each) */
+    uint32_t uc_clear_ms;    /* linked-off-2, the staged uncover: the last clear's band passes summed */
+    uint32_t uc_frame_ms;    /* the last frame pass (linked-off-3: Pmr171MainView_DrawFramePart 0, the top area's rows) */
+    uint32_t uc_refresh_ms;  /* the last strip pass (Pmr171MainView_Refresh) */
+    uint32_t uc_freq_ms;     /* the last frequency pass (UiDriver_FrequencyUpdateLOandDisplay) */
+    uint32_t uc_spec_ms;     /* the last spectrum pass (linked-off-3: its end, ClearEnd and the grid and labels) */
+    uint32_t uc_max_ms;      /* the longest single pass of any uncover */
+    uint32_t uc_done;        /* uncovers run to the end */
+    uint32_t uc_cancels;     /* cancelled: a screen opened mid-way */
+    uint32_t uc_menu;        /* passes started over by UHSDR's menu */
+    uint32_t uc_flushes;     /* finished in one go: a panel opened mid-way */
+    uint32_t uc_scale_ms;    /* linked-off-3: the last scale pass (DrawFramePart 1, the meter's scale and the key line) */
+    uint32_t uc_start_ms;    /* the last spectrum start (UiSpectrum_InitStart, layout and data) */
+    uint32_t uc_fill_ms;     /* the longest band of the last spectrum window fill (Pmr171Scope_ClearRows) */
     /* dial-own: the radio's own knob; Pmr171LinkDiag_Clear keeps these, they count from boot */
     uint32_t dial_detents;   /* the knob's detents read (all, wherever they went) */
     uint32_t dial_timed;     /* detent reads that reached the dial and wrote the LO, each timed */

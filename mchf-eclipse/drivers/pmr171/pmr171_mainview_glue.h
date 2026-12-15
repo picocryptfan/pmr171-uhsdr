@@ -21,6 +21,7 @@ const mv_layout_t* Pmr171MainView_Layout(void);
 void Pmr171MainView_ApplyLayout(void);
 /* The status strip's and key line's backgrounds, the S-meter scale, then Refresh. */
 void Pmr171MainView_DrawFrame(void);
+void Pmr171MainView_DrawFramePart(int part);   /* linked-off-3: 0 the top area's rows, 1 the meter's scale and the key line */
 /* Redraws the status strip text and the VFO line's labels from the radio state. */
 void Pmr171MainView_Refresh(void);
 /* The S-meter scale, and its bar from UHSDR's S-meter count (0-34). */
@@ -59,6 +60,7 @@ void Pmr171MainView_DbmHz(int dbm);   /* dead-settings: sm.dbmhz, for Signal in 
 bool Pmr171MainView_Active(void);
 void Pmr171MainView_Popup(bool on);  /* a popup is up: no part draws (it would cover the popup) but the key bar */
 void Pmr171MainView_Hide(bool on);   /* an apps screen covers the main view: its draws stop */
+unsigned Pmr171MainView_Covers(void);   /* linked-off-2: counts each Hide or Popup on */
 uint16_t Pmr171MainView_Amber(void);
 uint16_t Pmr171MainView_Dim(void);
 /* vfoLine: the label at the line's left, then one space and the frequency (no blank cells); moves

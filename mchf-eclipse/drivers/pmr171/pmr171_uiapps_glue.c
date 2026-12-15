@@ -2250,9 +2250,7 @@ static void home(void)
     }
     lv_shown = false;
     lv_stage.row = -1;
-    Pmr171MainView_Hide(false);
-    UiLcdHy28_DrawFullRect(0, 0, 240, W, Black);
-    Pmr171UiKeys_Uncover();
+    Pmr171UiKeys_UncoverClear(0, (uint16_t)W);   /* linked-off-2: the clear and the main view's parts a pass each */
 }
 
 /* update-confirm: the firmware update's question, a page of its own over whatever is up. While it
@@ -2391,9 +2389,7 @@ void Pmr171UiApps_Restore(void)
         }
         return;
     }
-    Pmr171MainView_Hide(false);
-    UiLcdHy28_DrawFullRect(0, 0, 240, W, Black);
-    Pmr171UiKeys_Uncover();
+    Pmr171UiKeys_UncoverClear(0, (uint16_t)W);   /* linked-off-2: a pass each */
 }
 
 /* owner-asks part 2: the model question at start-up (rfp_board.h). When the saved model names another
@@ -2825,7 +2821,7 @@ void Pmr171UiApps_Poll(bool home_free)
         if (r == 1 && !clear) { banded(y, h, draw_page); }
         else if (r == 1) { UiLcdHy28_DrawFullRect(0, (uint16_t)y, (uint16_t)h, W, Black); }
         else if (r == 2 && !clear) { bottom_on = true; bottom_ms = UK_BAR_MS; bottom_keys(); }   /* the key line for its first 5 s, as cover() */
-        else if (r == 2) { Pmr171MainView_Hide(false); Pmr171UiKeys_Uncover(); }   /* the main view back, as home() */
+        else if (r == 2) { Pmr171UiKeys_Uncover(); }   /* the main view back a part a pass (linked-off-2), as home() */
 #if defined(PMR171_CAT)
         const uint32_t d = HAL_GetTick() - t0;
         if (d > pmr171_linkdiag.max_lv_step_ms) { pmr171_linkdiag.max_lv_step_ms = d; }

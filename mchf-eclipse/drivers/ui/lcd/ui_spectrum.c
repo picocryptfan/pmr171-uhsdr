@@ -1950,16 +1950,31 @@ void UiSpectrum_Init()
 #endif
     }
   */
+#ifdef PMR171_SCOPE_NEW
+    Pmr171Scope_ClearRows(0, UiSpectrum_InitStart());   // linked-off-3: the parts a staged uncover steps a pass each
+    Pmr171Scope_ClearEnd();
+    UiSpectrum_InitEnd();
+#else
     UiSpectrum_CalculateLayout(ts.spectrum_size == SPECTRUM_BIG, &ts.Layout->SpectrumWindow, ts.Layout->SpectrumWindowPadding);
     UiSpectrum_InitSpectrumDisplayData();
     UiSpectrum_Clear();         // clear display under spectrum scope
-#ifdef PMR171_SCOPE_NEW
-    UiSpectrum_Pmr171Area();
-#else
     UiSpectrum_CreateDrawArea();
-#endif
     UiSpectrum_DisplayFilterBW();	// Update on-screen indicator of filter bandwidth
+#endif
 }
+#ifdef PMR171_SCOPE_NEW
+uint16_t UiSpectrum_InitStart(void)
+{
+    UiSpectrum_CalculateLayout(ts.spectrum_size == SPECTRUM_BIG, &ts.Layout->SpectrumWindow, ts.Layout->SpectrumWindowPadding);
+    UiSpectrum_InitSpectrumDisplayData();
+    return slayout.full.h;
+}
+void UiSpectrum_InitEnd(void)
+{
+    UiSpectrum_Pmr171Area();
+    UiSpectrum_DisplayFilterBW();
+}
+#endif
 #ifndef PMR171_SCOPE_NEW
 /**
  * @brief Calculate parameters for display filter bar. This function is used also for spectrum BW highlight.
@@ -2176,12 +2191,13 @@ static void UiSpectrum_DrawFrequencyBar()
 
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 bool Pmr171UiKeys_Covers(void);   // pmr171_uikeys_glue.c
+int Pmr171UiKeys_Uncovering(void);   // pmr171_uikeys_glue.c: a staged uncover (linked-off-2), the spectrum's init its last parts; int both sides (linked-off-3: _Bool here against UHSDR's int bool there was an LTO type warning)
 _Bool Pmr171UiModes_Up(void);     // pmr171_uimodes_glue.c (_Bool as its header: bool is int in UHSDR files)
 #endif
 void UiSpectrum_Redraw()
 {
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    if (Pmr171UiKeys_Covers()) { return; }   // the band list is over the spectrum
+    if (Pmr171UiKeys_Covers() || Pmr171UiKeys_Uncovering()) { return; }   // the band list is over the spectrum; or the main view is coming back
     pmr171_data_only = Pmr171UiModes_Up();   // the text or FT8 screen: the data work runs (the small spectrum, the S-meter), no draws
 #endif
 #ifdef PMR171_BOARD
