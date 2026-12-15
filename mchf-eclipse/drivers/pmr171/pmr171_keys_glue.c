@@ -106,6 +106,7 @@ static uint32_t km_last_tick;
 volatile pmr171_knobdiag_t pmr171_knobdiag __attribute__((used)) = { .magic = PMR171_KNOBDIAG_MAGIC };
 static keys_tap_t km_tap;          /* enc-step: written by the 1 kHz poll only, once km_enc_ready */
 static keys_tapscan_t km_tapscan;  /* enc-step: written by Pmr171Keys_Scan only */
+static volatile uint8_t km_enc_ready;   /* enc-step: set where the 1 kHz poll starts, below */
 volatile pmr171_keylog_t pmr171_keylog __attribute__((used)) = { PMR171_KEYLOG_MAGIC, 0, 0, 0, 0 };
 static uint32_t km_last_event;
 
