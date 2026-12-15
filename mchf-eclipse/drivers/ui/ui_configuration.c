@@ -1048,7 +1048,7 @@ void UiReadSettingsBandMode(const uint8_t i, const uint16_t band_mode, const uin
     uint32_t value32;
     uint8_t mode_default = DEMOD_LSB;
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-    mode_default = Pmr171UiKeys_BandMode(bandInfo[i]->tune);   /* a band with nothing saved: FM on 2 m and 70 cm, USB from 10 MHz */
+    mode_default = Pmr171UiKeys_BandMode(bandInfo[i]->tune);   /* a band with nothing saved: uk_bmode_rows (FM over VHF and UHF, USB from 10 MHz and on 60 m) */
 #endif
 
     UiReadSettingEEPROM_UInt8x2_Split(band_mode + i,
