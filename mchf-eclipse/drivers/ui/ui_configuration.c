@@ -56,6 +56,7 @@ extern uint8_t pmr171_mv_disp;   /* pmr171_mainview_glue.c: the main view's layo
 #include "pmr171_eepromcal_glue.h"
 #include "pmr171_usb_glue.h"
 #include "pmr171_txprotect_glue.h"
+#include "pmr171_meters_glue.h"   /* tx-meter: pmr171_meter_scale, in every PMR-171 build (panelsim has no PMR171_CAT) */
 #include "pmr171_tuner_glue.h"
 #include "pmr171_fm_glue.h"
 #include "pmr171_lights_glue.h"
