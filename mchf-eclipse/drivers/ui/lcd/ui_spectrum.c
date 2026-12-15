@@ -2191,7 +2191,7 @@ static void UiSpectrum_DrawFrequencyBar()
 
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 bool Pmr171UiKeys_Covers(void);   // pmr171_uikeys_glue.c
-_Bool Pmr171UiKeys_Uncovering(void);   // pmr171_uikeys_glue.c: a staged uncover (linked-off-2), the spectrum's init its last pass
+int Pmr171UiKeys_Uncovering(void);   // pmr171_uikeys_glue.c: a staged uncover (linked-off-2), the spectrum's init its last parts; int both sides (linked-off-3: _Bool here against UHSDR's int bool there was an LTO type warning)
 _Bool Pmr171UiModes_Up(void);     // pmr171_uimodes_glue.c (_Bool as its header: bool is int in UHSDR files)
 #endif
 void UiSpectrum_Redraw()

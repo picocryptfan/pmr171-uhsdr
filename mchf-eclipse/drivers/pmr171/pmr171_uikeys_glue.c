@@ -788,7 +788,7 @@ static void uncover_flush(void)
 
 void Pmr171UiKeys_Uncover(void) { uncover(); }
 void Pmr171UiKeys_UncoverClear(uint16_t x, uint16_t w) { uncover_from(1, x, w); }
-bool Pmr171UiKeys_Uncovering(void) { return uc.part != UK_UC_NONE; }
+int Pmr171UiKeys_Uncovering(void) { return uc.part != UK_UC_NONE; }   /* int: ui_spectrum.c declares it so */
 
 static int32_t mute_vol = -1;   /* the speaker volume AF hold muted */
 
