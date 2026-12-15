@@ -322,7 +322,7 @@ static void fill_state(struct oproto_state *s)
              | (is_vfo_b() ? 4u : 0u) | (RadioManagement_IsTxDisabled() ? 8u : 0u)
              | (pmr171_region_lock ? 16u : 0u);
     if (ts.filter_path < AUDIO_FILTER_PATH_NUM)
-        s->filter_hz = FilterInfo[FilterPathInfo[ts.filter_path].filter_select_id].width;
+        s->filter_hz = FilterInfo[FilterPathInfo[ts.filter_path].id].width;
     s->power_dw = ts.power > 0 ? (uint16_t)(ts.power / 100) : 0;
     s->power_step = RadioManagement_PowerStepSet();   /* power-steps (1.6): the step set, 0 not steps */
     s->rit_hz = (int16_t)(ts.rit_value * 20);          /* vfo-keep: as RadioManagement adds it on receive */
@@ -381,7 +381,7 @@ static void set_filter(uint32_t hz)
     for (uint8_t p = 1; p < AUDIO_FILTER_PATH_NUM; p++) {   /* 0 is "none" in the path memory */
         if (!AudioFilter_IsApplicableFilterPath(PATH_ALL_APPLICABLE, fmode, p))
             continue;
-        const uint32_t w = FilterInfo[FilterPathInfo[p].filter_select_id].width;
+        const uint32_t w = FilterInfo[FilterPathInfo[p].id].width;
         const uint32_t d = w > hz ? w - hz : hz - w;
         if (d < best_d) { best_d = d; best = p; }
     }

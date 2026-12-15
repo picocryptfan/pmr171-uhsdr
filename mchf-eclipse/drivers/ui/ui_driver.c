@@ -7199,7 +7199,20 @@ static void UiAction_ChangeFilterBW()
 		}
 		else
 		{
+#ifdef PMR171_BOARD
+			// bw-cycle: every width the mode allows, narrow to wide, Custom, round again (filtsel_bw_next);
+			// PATH_USE_RULES offered only the empty path memory and Custom, so SSB and CW stuck on Custom
+			{
+				const uint16_t fmode = AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode);
+				const uint16_t next = AudioFilter_BwKeyPath(fmode, ts.filter_path);
+				if (next != 0)
+				{
+					ts.filter_path_mem[fmode][0] = next;
+				}
+			}
+#else
 			AudioFilter_NextApplicableFilterPath(PATH_USE_RULES,AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode),ts.filter_path);
+#endif
 			// we store the new filter in the current active filter location
 			AudioDriver_SetProcessingChain(ts.dmod_mode, false);
 			// we activate it (in fact the last used one, which is the newly selected one);

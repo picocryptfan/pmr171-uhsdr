@@ -40,7 +40,7 @@ static void set_filter(uint32_t hz)
     for (uint8_t p = 1; p < AUDIO_FILTER_PATH_NUM; p++) {
         if (!AudioFilter_IsApplicableFilterPath(PATH_ALL_APPLICABLE, fmode, p))
             continue;
-        const uint32_t w = FilterInfo[FilterPathInfo[p].filter_select_id].width;
+        const uint32_t w = FilterInfo[FilterPathInfo[p].id].width;
         const uint32_t d = w > hz ? w - hz : hz - w;
         if (d < best_d) { best_d = d; best = p; }
     }
