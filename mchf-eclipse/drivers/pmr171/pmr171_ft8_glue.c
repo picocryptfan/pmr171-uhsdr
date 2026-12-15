@@ -43,6 +43,7 @@ uint8_t pmr171_ft8_wd = FT8_WD_DEFAULT;
 uint16_t pmr171_ft8_station[8];
 static uint8_t pushed_mode = 0xFFu;     /* FT8_STATE pushed when the mode changes, the menu's too */
 #ifndef PMR171_RX_ONLY
+static bool run_lsb;                    /* sideband-free: the send's sideband, a flip stops it */
 #define FT8_TX_LEVEL 16384.0f           /* the send's peak, int16 full scale -6 dB, as USB audio at -6 dBFS */
 static struct fx_run RUN;
 static int run_port = -1;               /* the link port that started it; -1 the panel */
@@ -82,6 +83,26 @@ static struct fx_clock clk;
 _Static_assert(FX_CLOCK_GPS == (int)OPROTO_FT8_CLOCK_GPS && FX_CLOCK_LINK == (int)OPROTO_FT8_CLOCK_LINK, "the clock ids");
 /* the longest decode slice since FT8 or FT4 was turned on, DWT cycles (FT8_STATE) */
 static uint32_t slice_max;
+
+/* sideband-free: the feed's level, then on LSB the mirror (sbflip.h), so every codec hears USB's orientation;
+ * on LSB at a rate the mirror can't take, silence: nothing decodes rather than a wrong decode */
+#include "sbflip.h"
+static struct sbflip F;
+static bool f_lsb;
+static void feed_flip(float *x, uint32_t n, uint32_t rate)
+{
+    const bool lsb = ts.dmod_mode == DEMOD_LSB;
+    if (lsb != f_lsb) { f_lsb = lsb; sbflip_reset(&F); }
+    if (!lsb) return;
+    if (F.rate != rate && !sbflip_init(&F, rate)) F.rate = rate;
+    if (F.n) sbflip_run(&F, x, n);
+    else memset(x, 0, n * sizeof *x);
+}
+static void feed_prep(float *x, uint32_t n, uint32_t rate)
+{
+    fx_level_apply(&L, x, n, rate);
+    feed_flip(x, n, rate);
+}
 
 void Pmr171Ft8_AudioTap(const float *x, uint16_t n, uint32_t rate)
 {
@@ -190,7 +211,8 @@ int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const 
 {
     if (action == OPROTO_FT8_STOP) { fx_run_stop(&RUN, FXR_S_LINK); return 0; }
     if (action == OPROTO_FT8_TEXT && Pmr171Crypt_ClearRefuse(PMR171_CRYPT_NO_FT8)) return OPE_TX_REFUSED;   /* Crypt on */
-    if (!E || !open_mode || ts.dmod_mode != DEMOD_USB || ts.tx_audio_source != TX_AUDIO_DIG) return OPE_TX_REFUSED;
+    if (!E || !open_mode || (ts.dmod_mode != DEMOD_USB && ts.dmod_mode != DEMOD_LSB) || ts.tx_audio_source != TX_AUDIO_DIG)
+        return OPE_TX_REFUSED;   /* sideband-free: either sideband */
     char text[FX_TEXT_LEN];
     if (n >= sizeof text) return OPE_BAD_VALUE;
     memcpy(text, t, n);
@@ -208,6 +230,7 @@ int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const 
     if (fx_run_start(&RUN, &c, open_mode == 2u ? FX_FT4 : FX_FT8, action, parity, hz, text, pmr171_ft8_wd, HAL_GetTick()))
         return OPE_BAD_VALUE;
     run_port = port;
+    run_lsb = ts.dmod_mode == DEMOD_LSB;   /* the run's sideband: a flip stops it */
     panel_on = port < 0;
     return 0;
 }
@@ -296,7 +319,8 @@ uint8_t Pmr171Ft8_Others(void) { return (uint8_t)((other_tx() ? 1u : 0u) | (othe
 
 static void send_tick(uint32_t now, int64_t utc)
 {
-    if (RUN.run != FXR_IDLE && (!E || ts.dmod_mode != DEMOD_USB || ts.tx_audio_source != TX_AUDIO_DIG
+    if (RUN.run != FXR_IDLE && (!E || (ts.dmod_mode != DEMOD_USB && ts.dmod_mode != DEMOD_LSB)
+                                || (ts.dmod_mode == DEMOD_LSB) != run_lsb || ts.tx_audio_source != TX_AUDIO_DIG
                                 || RUN.mode != (open_mode == 2u ? FX_FT4 : FX_FT8)))
         fx_run_stop(&RUN, FXR_S_MODE);
     const struct fx_run_in in = {
@@ -316,6 +340,7 @@ static void send_tick(uint32_t now, int64_t utc)
     case FXR_AUDIO: {
         struct fx_tx *const t = E ? fx_txbuf(E) : NULL;
         if (t && fx_tx_prepare(t, (enum fx_mode)RUN.mode, RUN.text, (float)RUN.hz, AUDIO_SAMPLE_RATE, lead) == 0) {
+            fx_tx_sideband(t, run_lsb);              /* sideband-free: USB's RF order on LSB */
             tx_buf = t;
             __DSB();
             tx_audio = 2;
@@ -486,13 +511,13 @@ void Pmr171Ft8_Tick(void)
     if (Pmr171Olivia_IsOpen())
     {
         const bool otx = ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req || ts.tune || CatDriver_CatPttActive();
-        tap_on = !otx && ts.dmod_mode == DEMOD_USB;
+        tap_on = !otx && (ts.dmod_mode == DEMOD_USB || ts.dmod_mode == DEMOD_LSB);   /* sideband-free */
         static float ob[256];
         uint32_t ototal = 0, ogot;
         int64_t ot;
         while (ototal < FT8_DRAIN && (ogot = fx_ring_pop(&R, ob, 256u, &ot)) > 0) {
             ototal += ogot;
-            if (!otx) Pmr171Olivia_Feed(ob, ogot);  /* no feed while sending, as FT8 */
+            if (!otx) { feed_flip(ob, ogot, open_rate); Pmr171Olivia_Feed(ob, ogot); }  /* no feed while sending, as FT8 */
         }
         Pmr171Olivia_Run();                         /* its text to the link's TEXT ring */
         return;
@@ -500,14 +525,14 @@ void Pmr171Ft8_Tick(void)
     if (Pmr171Wspr_IsOpen())
     {
         const bool wtx = ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req || ts.tune || CatDriver_CatPttActive();
-        tap_on = !wtx && ts.dmod_mode == DEMOD_USB;
+        tap_on = !wtx && (ts.dmod_mode == DEMOD_USB || ts.dmod_mode == DEMOD_LSB);   /* sideband-free */
         static float wb[256];
         uint32_t wtotal = 0, wgot;
         int64_t wt;
         while (wtotal < FT8_DRAIN && (wgot = fx_ring_pop(&R, wb, 256u, &wt)) > 0) {
             wtotal += wgot;
             if (wtx) continue;                      /* no feed while sending, as FT8: the window takes the gap */
-            fx_level_apply(&L, wb, wgot, open_rate);
+            feed_prep(wb, wgot, open_rate);
             Pmr171Wspr_Feed(wb, wgot, wt + off);
         }
         Pmr171Wspr_Run(wtx);                        /* one decode slice a pass at most */
@@ -516,14 +541,14 @@ void Pmr171Ft8_Tick(void)
     if (Pmr171Js8_IsOpen())
     {
         const bool jtx = ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req || ts.tune || CatDriver_CatPttActive();
-        tap_on = !jtx && ts.dmod_mode == DEMOD_USB;
+        tap_on = !jtx && (ts.dmod_mode == DEMOD_USB || ts.dmod_mode == DEMOD_LSB);   /* sideband-free */
         static float jb[256];
         uint32_t jtotal = 0, jgot;
         int64_t jt;
         while (jtotal < FT8_DRAIN && (jgot = fx_ring_pop(&R, jb, 256u, &jt)) > 0) {
             jtotal += jgot;
             if (jtx) continue;                      /* no feed while sending, as FT8 */
-            fx_level_apply(&L, jb, jgot, open_rate);
+            feed_prep(jb, jgot, open_rate);
             Pmr171Js8_Feed(jb, jgot, jt);
         }
         Pmr171Js8_Run(now, off, jtx);
@@ -534,7 +559,7 @@ void Pmr171Ft8_Tick(void)
     /* TX on, or a key-up on its way (PTT, CAT, tune, a stop not yet done): no feed and no decode slice, so the
      * pass stays short while the PTT handler and the TX protection wait in this loop; the slot is dropped */
     const bool tx = ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req || ts.tune || CatDriver_CatPttActive();
-    tap_on = !tx && ts.dmod_mode == DEMOD_USB;
+    tap_on = !tx && (ts.dmod_mode == DEMOD_USB || ts.dmod_mode == DEMOD_LSB);   /* sideband-free */
     if (tx) fx_cut(E, (int64_t)now);
     static float blk[256];
     uint32_t total = 0, got;
@@ -542,7 +567,7 @@ void Pmr171Ft8_Tick(void)
     while (total < FT8_DRAIN && (got = fx_ring_pop(&R, blk, 256u, &t)) > 0) {
         total += got;
         if (tx) continue;                           /* no feed while sending: what waited is dropped */
-        fx_level_apply(&L, blk, got, open_rate);
+        feed_prep(blk, got, open_rate);
         fx_feed(E, blk, got, t);
     }
     if (!tx && (fx_poll(E, (int64_t)now, NULL) & FX_EV_DECODE)) {

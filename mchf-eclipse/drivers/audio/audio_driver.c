@@ -2799,7 +2799,7 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
                 // we support multiple rates
                 // here also the various digital mode modems are called
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
-                if (dmod_mode == DEMOD_USB)
+                if (dmod_mode == DEMOD_USB || dmod_mode == DEMOD_LSB)   // sideband-free: the codecs on either sideband
                 {
                     Pmr171Ft8_AudioTap(adb.a_buffer[0], blockSizeDecim, ads.decimated_freq);   // FT8: a copy only, decoded in the main loop
                     Pmr171Dec_AudioTap(adb.a_buffer[0], blockSizeDecim, ads.decimated_freq, 0u);   // NavTex, DSC HF, Hell: a copy only

@@ -201,7 +201,8 @@ volatile uint32_t pmr171_olivia_fill_cyc __attribute__((used));   /* SWD: --sym 
 
 static bool ov_mode_ok(void)
 {
-    return (O || T) && !Pmr171Olivia_Stale() && ts.dmod_mode == DEMOD_USB && ts.tx_audio_source == TX_AUDIO_DIG;
+    return (O || T) && !Pmr171Olivia_Stale() && (ts.dmod_mode == DEMOD_USB || ts.dmod_mode == DEMOD_LSB)
+        && ts.tx_audio_source == TX_AUDIO_DIG;   /* sideband-free: either sideband */
 }
 
 /* the send ended; TX let go if it asked, unless the operator's own PTT or key stopped it. Also the EXTI's. */
@@ -254,6 +255,7 @@ static void ov_move(uint32_t now)
         && rsmp_init(&S, OL_RATE, AUDIO_SAMPLE_RATE, 3800.0f, 1200.0f) == 0;
     if (x) T = x;
     else if (Ar->owner == ARENA_OLIVIA) (void)arena_release(Ar, ARENA_OLIVIA);   /* claimed, the take failed */
+    if (ok) ol_tx_sideband(x, ts.dmod_mode == DEMOD_LSB);   /* sideband-free: USB's RF order on LSB */
     if (ok) { x->ahead = 1; (void)ol_tx_encode(x); (void)ol_tx_encode(x); }   /* blocks 0 and 1 before the key-up */
     if (!ok) { ov_cancel(false); return; }     /* dropped with the drop push; the receiver back */
     const uint32_t pm = __get_PRIMASK();
@@ -334,6 +336,7 @@ int Pmr171Olivia_Poll(uint32_t now, struct oproto_msg *a)
         const bool stop = !ov_mode_ok()                                  /* the mode, pair, centre or source changed */
             || op || ts.tune                                             /* the radio's own PTT, key or TUNE */
             || (T && T->starved)                                         /* a block not encoded in time */
+            || (T && ov_state != OV_IDLE && T->lsb != (ts.dmod_mode == DEMOD_LSB))   /* the sideband flipped */
             || ((ov_state != OV_IDLE || !ov_held) && Pmr171Keys_Physical() != 0u)   /* a panel key, as FT8's send */
             || !Pmr171Oproto_InControl(ov_owner)                         /* session ended, control taken back */
             || (ov_state == OV_RUN && !tx && !ov_eot)                    /* TX dropped: a protection, the TX timer */

@@ -310,7 +310,12 @@ static void station(char *call, char *grid)
     if (Pmr171Gps_Grid(p, 4) == 4) { memcpy(grid, p, 4); grid[4] = 0; }
 }
 
-static bool usb_dig(void) { return J && ts.dmod_mode == DEMOD_USB && ts.tx_audio_source == TX_AUDIO_DIG; }
+/* sideband-free: either sideband, the digital source; a run keeps the sideband it started on */
+static bool run_lsb;
+static bool usb_dig(void)
+{
+    return J && (ts.dmod_mode == DEMOD_USB || ts.dmod_mode == DEMOD_LSB) && ts.tx_audio_source == TX_AUDIO_DIG;
+}
 
 int Pmr171Js8_Send(int port, uint8_t action, uint16_t value, const uint8_t *t, uint16_t n)
 {
@@ -332,6 +337,7 @@ int Pmr171Js8_Send(int port, uint8_t action, uint16_t value, const uint8_t *t, u
     text[n] = 0;
     station(call, grid);
     if (js8_run_start(&RUN, sub, action, call, grid, value, text, pmr171_ft8_wd, op_ms) != JS8R_OK) return OPE_BAD_VALUE;
+    run_lsb = ts.dmod_mode == DEMOD_LSB;
     run_port = port;
     last_hz = value;
     return 0;
@@ -345,7 +351,7 @@ static void auto_reply(const char *reply, uint32_t now)
         || now - op_ms >= (uint32_t)pmr171_ft8_wd * 60000u) return;
     char call[12], grid[5];
     station(call, grid);
-    if (js8_run_start(&RUN, sub, JS8R_TEXT, call, grid, last_hz, reply, pmr171_ft8_wd, op_ms) == JS8R_OK) RUN.autoreply = 1;
+    if (js8_run_start(&RUN, sub, JS8R_TEXT, call, grid, last_hz, reply, pmr171_ft8_wd, op_ms) == JS8R_OK) { RUN.autoreply = 1; run_lsb = ts.dmod_mode == DEMOD_LSB; }
 }
 
 int Pmr171Js8_TxMsg(struct oproto_msg *m)
@@ -386,7 +392,7 @@ bool Pmr171Js8_TxView(uint8_t *run, uint8_t *frame, uint8_t *frames, const char 
 /* as the FT8 glue's send_tick: the key-up asked through the TX check, the samples at the TX path's rate */
 void Pmr171Js8_SendTick(uint32_t now, int64_t off)
 {
-    if (RUN.run != JS8R_IDLE && (!usb_dig() || RUN.sub != sub)) js8_run_stop(&RUN, JS8R_S_MODE);
+    if (RUN.run != JS8R_IDLE && (!usb_dig() || RUN.sub != sub || (ts.dmod_mode == DEMOD_LSB) != run_lsb)) js8_run_stop(&RUN, JS8R_S_MODE);
     const uint8_t o = Pmr171Ft8_Others();
     const struct js8_run_in in = {
         .utc_ms = (int64_t)now + off + drift, .ms = now, .tx_on = ts.txrx_mode == TRX_MODE_TX, .pending = ts.ptt_req,
@@ -405,6 +411,7 @@ void Pmr171Js8_SendTick(uint32_t now, int64_t off)
     case JS8R_AUDIO: {
         const struct js8_air *f = js8_run_frame(&RUN);
         if (js8_tx_prepare(&tx, (enum js8_sub)RUN.sub, f->text, f->i3, (float)RUN.hz, AUDIO_SAMPLE_RATE, lead) == 0) {
+            js8_tx_sideband(&tx, run_lsb);           /* sideband-free: USB's RF order on LSB */
             __DSB();
             tx_audio = 2;
         } else
