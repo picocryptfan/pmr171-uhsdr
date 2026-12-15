@@ -115,7 +115,7 @@ static const char *mode_name(void)
     case UM_M_RTTY: return "RTTY";
     case UM_M_PSK:                  /* UHSDR's table: 31.25, 62.5 or 125 baud, RX and TX alike */
         return psk_ctrl_config.speed_idx == PSK_SPEED_63 ? "PSK63" : psk_ctrl_config.speed_idx == PSK_SPEED_125 ? "PSK125" : "PSK31";
-    default: return Pmr171Js8Ui_On() ? "JS8" : pmr171_ft8_mode == 2u ? "FT4" : "FT8";
+    default: return Pmr171Js8Ui_On() ? "JS8" : pmr171_ft8_mode == FT2_MODE ? "FT2" : pmr171_ft8_mode == 2u ? "FT4" : "FT8";
     }
 }
 static void fmt_hz(char *b, size_t n, uint32_t hz)
@@ -293,9 +293,9 @@ static void draw_dec(void)
 #define FT_CQ_HZ 1500u   /* the audio offset of a panel CQ */
 static void ft_send(uint8_t what)
 {
-    if ((pmr171_ft8_mode != 1u && pmr171_ft8_mode != 2u) || Pmr171Js8Ui_On() || Pmr171WsprUi_On())
+    if ((pmr171_ft8_mode != 1u && pmr171_ft8_mode != 2u && pmr171_ft8_mode != FT2_MODE) || Pmr171Js8Ui_On() || Pmr171WsprUi_On())
     {
-        s.msg = "Sends from here: FT8 and FT4 only";
+        s.msg = "Sends from here: FT8, FT4, FT2 only";
         return;
     }
     uint8_t act = OPROTO_FT8_CQ;
@@ -308,7 +308,7 @@ static void ft_send(uint8_t what)
         act = OPROTO_FT8_ANSWER, hz = l->hz, t = l->text;
     }
     const int e = Pmr171Ft8_Send(-1, act, s.odd, hz, (const uint8_t *)t, (uint16_t)strlen(t));
-    s.msg = e ? "Send refused: FT8 or FT4 in USB with DIG audio needed"
+    s.msg = e ? "Send refused: FT8, FT4, FT2 in USB with DIG audio needed"
               : what == UM_SEND_ANSWER ? "Answering: any key stops" : "Calling CQ: any key stops";
 }
 #endif
@@ -417,7 +417,7 @@ static void draw_fdv(void)
     fdv_list();
     fdv_msg();
 }
-static uint32_t period(void) { return pmr171_ft8_mode == 2u ? 7500u : 15000u; }
+static uint32_t period(void) { return pmr171_ft8_mode == FT2_MODE ? 3800u : pmr171_ft8_mode == 2u ? 7500u : 15000u; }
 static um_slot_t slot_now(void)
 {
     uint8_t clk;

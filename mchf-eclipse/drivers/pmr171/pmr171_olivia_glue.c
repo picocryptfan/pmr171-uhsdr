@@ -30,7 +30,7 @@ uint16_t pmr171_olivia_centre = OLIVIA_CENTRE_DEFAULT;
 volatile struct pmr171_olivia_time pmr171_olivia_time __attribute__((used));
 
 static const uint16_t pairs[8][2] = { {4,125}, {4,250}, {8,250}, {8,500}, {16,500}, {16,1000}, {32,1000}, {64,2000} };
-static const char *const owners[] = { "", "FT8", "FT4", "WSPR", "FREEDV", "SSTV", "JS8", "WEFAX", "OLIVIA" };
+static const char *const owners[] = { "", "FT8", "FT4", "WSPR", "FREEDV", "SSTV", "JS8", "WEFAX", "OLIVIA", "FT2" };
 static struct arena *Ar;
 static struct ol_rx *O;
 #ifdef PMR171_RX_ONLY

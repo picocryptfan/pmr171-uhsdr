@@ -1,5 +1,5 @@
 /*
- * PMR-171: FT8 and FT4 on the radio: decoding, and sending from the link (fx_run) through the same
+ * PMR-171: FT8, FT4 and FT2 on the radio: decoding, and sending from the link (fx_run) through the same
  * TX request and TX check as CAT TX; a receive-only image (PMR171_RX_ONLY) has no send code at all.
  * The mode arena lives in SRAM1 from 32 KiB, SRAM2 and SRAM3 (0x30008000-0x30047FFF,
  * the linker's .fxarena; nothing else goes there, tools/check-pmr171-layout.sh). The
@@ -15,6 +15,7 @@
 #include "cat_driver.h"
 #include "arena.h"
 #include "fx.h"
+#include "ft2.h"
 #include "fx_ring.h"
 #include "fx_clock.h"
 #include "oproto.h"
@@ -61,6 +62,9 @@ static struct arena A;
 static bool a_ok;
 
 static struct fx *E;
+static struct ft2 *E2;                  /* FT2 (FT2_MODE): its own engine, E stays NULL */
+/* FT2's decode time (tools/swd/run.py diag reads its first FT2_TIME_WORDS words) */
+struct ft2_time pmr171_ft2_time __attribute__((used));
 static uint8_t open_mode, fail_mode;
 static uint32_t open_rate, fail_rate;
 static struct fx_ring R;
@@ -79,6 +83,9 @@ static int64_t rtc_off, link_off;
 static uint32_t rtc_tr;
 static uint8_t rtc_edges;
 static struct fx_clock clk;
+/* the RTC's date, taken with rtc_off: FT2 counts its 3.8 s cycles from the epoch (ft2_day_phase_ms) */
+static bool rtc_days_ok;
+static int64_t rtc_days;
 _Static_assert(FX_CLOCK_GPS == (int)OPROTO_FT8_CLOCK_GPS && FX_CLOCK_LINK == (int)OPROTO_FT8_CLOCK_LINK, "the clock ids");
 /* the longest decode slice since FT8 or FT4 was turned on, DWT cycles (FT8_STATE) */
 static uint32_t slice_max;
@@ -95,7 +102,7 @@ static void clock_tick(uint32_t now)
 {
     if (!ts.rtc_present) return;
     const uint32_t tr = RTC->TR & 0x007F7F7Fu;
-    (void)RTC->DR;                                  /* reading TR locks the shadow registers until DR is read */
+    const uint32_t dr = RTC->DR;                    /* reading TR locks the shadow registers until DR is read */
     if (!rtc_seen) { rtc_seen = true; rtc_tr = tr; return; }
     if (tr == rtc_tr) return;
     rtc_tr = tr;
@@ -103,7 +110,13 @@ static void clock_tick(uint32_t now)
     const uint32_t m = ((tr >> 12) & 7u) * 10u + ((tr >> 8) & 15u);
     const uint32_t s = ((tr >> 4) & 7u) * 10u + (tr & 15u);
     const int64_t est = (int64_t)((h * 3600u + m * 60u + s) * 1000u) - (int64_t)now;
-    if (!rtc_ok || est > rtc_off || rtc_edges == 0) rtc_off = est;
+    if (!rtc_ok || est > rtc_off || rtc_edges == 0) {
+        rtc_off = est;
+        const unsigned y = ((dr >> 20) & 15u) * 10u + ((dr >> 16) & 15u), mo = ((dr >> 12) & 1u) * 10u + ((dr >> 8) & 15u);
+        const unsigned d = ((dr >> 4) & 3u) * 10u + (dr & 15u);
+        rtc_days_ok = y >= 25u && mo >= 1u && mo <= 12u && d >= 1u && d <= 31u;   /* 2025 on: a date someone set */
+        if (rtc_days_ok) rtc_days = ft2_days_from_civil(2000 + (int)y, mo, d);
+    }
     rtc_ok = true;
     rtc_edges = (uint8_t)((rtc_edges + 1u) & 63u);
 }
@@ -119,6 +132,12 @@ static uint8_t clock_src(int64_t *off)
     return fx_clock_pick(&clk, &in, HAL_GetTick(), off);
 }
 
+static bool eng_on(void) { return E != NULL || E2 != NULL; }
+static enum fx_mode run_mode(void) { return open_mode == FT2_MODE ? FX_FT2 : open_mode == 2u ? FX_FT4 : FX_FT8; }
+/* FT2's cycles from the epoch: the date's phase added to the time of day; 0 without a date (not aligned) */
+static int64_t ft2_phase(void) { return E2 && rtc_days_ok ? (int64_t)ft2_day_phase_ms(rtc_days, FT2_PERIOD_MS) : 0; }
+static const struct fx_decode *eng_list(int *n) { return E2 ? ft2_list(E2, n) : fx_list(E, n); }
+static int64_t eng_slot(void) { return E2 ? ft2_list_slot(E2) : fx_list_slot(E); }
 void Pmr171Ft8_SetMode(uint8_t mode) { pmr171_ft8_mode = mode <= FT8_MODE_MAX ? mode : 0u; }
 
 void Pmr171Ft8_SetUtc(uint32_t utc_ms_of_day)
@@ -190,7 +209,7 @@ int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const 
 {
     if (action == OPROTO_FT8_STOP) { fx_run_stop(&RUN, FXR_S_LINK); return 0; }
     if (action == OPROTO_FT8_TEXT && Pmr171Crypt_ClearRefuse(PMR171_CRYPT_NO_FT8)) return OPE_TX_REFUSED;   /* Crypt on */
-    if (!E || !open_mode || ts.dmod_mode != DEMOD_USB || ts.tx_audio_source != TX_AUDIO_DIG) return OPE_TX_REFUSED;
+    if (!eng_on() || !open_mode || ts.dmod_mode != DEMOD_USB || ts.tx_audio_source != TX_AUDIO_DIG) return OPE_TX_REFUSED;
     char text[FX_TEXT_LEN];
     if (n >= sizeof text) return OPE_BAD_VALUE;
     memcpy(text, t, n);
@@ -205,7 +224,7 @@ int Pmr171Ft8_Send(int port, uint8_t action, uint8_t parity, uint16_t hz, const 
     { char g[9]; if (Pmr171Gps_Grid(g, 4) == 4) memcpy(c.mygrid, g, 4); }   /* GPS GRID: RAM only */
     c.retries = 3;
     c.cq_max = port < 0 ? FT8_PANEL_CQ_MAX : 0u;   /* the link's: the watchdog bounds it */
-    if (fx_run_start(&RUN, &c, open_mode == 2u ? FX_FT4 : FX_FT8, action, parity, hz, text, pmr171_ft8_wd, HAL_GetTick()))
+    if (fx_run_start(&RUN, &c, run_mode(), action, parity, hz, text, pmr171_ft8_wd, HAL_GetTick()))
         return OPE_BAD_VALUE;
     run_port = port;
     panel_on = port < 0;
@@ -296,8 +315,8 @@ uint8_t Pmr171Ft8_Others(void) { return (uint8_t)((other_tx() ? 1u : 0u) | (othe
 
 static void send_tick(uint32_t now, int64_t utc)
 {
-    if (RUN.run != FXR_IDLE && (!E || ts.dmod_mode != DEMOD_USB || ts.tx_audio_source != TX_AUDIO_DIG
-                                || RUN.mode != (open_mode == 2u ? FX_FT4 : FX_FT8)))
+    if (RUN.run != FXR_IDLE && (!eng_on() || ts.dmod_mode != DEMOD_USB || ts.tx_audio_source != TX_AUDIO_DIG
+                                || RUN.mode != run_mode()))
         fx_run_stop(&RUN, FXR_S_MODE);
     const struct fx_run_in in = {
         .utc_ms = utc, .ms = now, .tx_on = ts.txrx_mode == TRX_MODE_TX, .pending = ts.ptt_req, .audio_done = tx_done,
@@ -314,8 +333,9 @@ static void send_tick(uint32_t now, int64_t utc)
             RadioManagement_Request_TxOn();         /* the TX check again in RadioManagement_SwitchTxRx */
         break;
     case FXR_AUDIO: {
-        struct fx_tx *const t = E ? fx_txbuf(E) : NULL;
-        if (t && fx_tx_prepare(t, (enum fx_mode)RUN.mode, RUN.text, (float)RUN.hz, AUDIO_SAMPLE_RATE, lead) == 0) {
+        struct fx_tx *const t = E2 ? ft2_txbuf(E2) : E ? fx_txbuf(E) : NULL;
+        if (t && (RUN.mode == FX_FT2 ? ft2_tx_prepare(t, RUN.text, (float)RUN.hz, AUDIO_SAMPLE_RATE, lead)
+                                     : fx_tx_prepare(t, (enum fx_mode)RUN.mode, RUN.text, (float)RUN.hz, AUDIO_SAMPLE_RATE, lead)) == 0) {
             tx_buf = t;
             __DSB();
             tx_audio = 2;
@@ -355,7 +375,9 @@ static void ft8_close(void)
 #endif
     tap_on = false;
     if (E) fx_close(E);
+    if (E2) ft2_close(E2);
     E = NULL;
+    E2 = NULL;
     open_mode = 0;
     list_pending = false;
 }
@@ -364,9 +386,16 @@ static void ft8_open(uint8_t mode, uint32_t rate)
 {
     struct fx_cfg c;
     enum arena_rc rc;
-    fx_cfg_default(&c, mode == 2u ? FX_FT4 : FX_FT8, rate);
-    E = fx_open(&A, &c, &rc);
-    if (!E) { fail_mode = mode; fail_rate = rate; return; }       /* not tried again until either changes */
+    if (mode == FT2_MODE) {
+        struct ft2_cfg c2;
+        ft2_cfg_default(&c2, rate);
+        E2 = ft2_open(&A, &c2, &rc);
+        ft2_time_reset(&pmr171_ft2_time);
+    } else {
+        fx_cfg_default(&c, mode == 2u ? FX_FT4 : FX_FT8, rate);
+        E = fx_open(&A, &c, &rc);
+    }
+    if (!eng_on()) { fail_mode = mode; fail_rate = rate; return; }       /* not tried again until either changes */
     fail_mode = 0;
     open_mode = mode;
     open_rate = rate;
@@ -423,7 +452,7 @@ static void push_part(void)
 {
     static uint8_t lines[FT8_PART];
     int n;
-    const struct fx_decode *l = fx_list(E, &n);
+    const struct fx_decode *l = eng_list(&n);
     size_t len = 0;
     int k = list_i;
     for (; k < n; k++) {
@@ -432,8 +461,8 @@ static void push_part(void)
         if (!w) break;
         len += w;
     }
-    const int64_t per_day = (int64_t)(OPROTO_FT8_DAY_MS / fx_period_ms(open_mode == 2u ? FX_FT4 : FX_FT8));
-    const int64_t s = fx_list_slot(E) % per_day;
+    const int64_t per_day = (int64_t)(OPROTO_FT8_DAY_MS / fx_period_ms(run_mode()));   /* FT2: 22736 */
+    const int64_t s = eng_slot() % per_day;
     struct oproto_msg m = { .type = OP_FT8_LIST };
     m.u.ft8_list.slot = (uint16_t)(s < 0 ? s + per_day : s);
     m.u.ft8_list.mode = open_mode;
@@ -462,12 +491,12 @@ void Pmr171Ft8_Tick(void)
     clock_tick(now);
     const uint8_t want = pmr171_ft8_mode <= FT8_MODE_MAX ? pmr171_ft8_mode : 0u;
     const uint32_t rate = tap_seen ? tap_seen : FX_RATE;
-    if (E && (want != open_mode || rate != open_rate)) ft8_close();
+    if (eng_on() && (want != open_mode || rate != open_rate)) ft8_close();
     if (Pmr171Js8_IsOpen() && (want != open_mode || rate != open_rate)) js8_stop();
     if (Pmr171Wspr_IsOpen() && (want != open_mode || rate != open_rate)) { tap_on = false; Pmr171Wspr_Close(); open_mode = 0; }
     if (Pmr171Olivia_IsOpen() && (want != open_mode || rate != open_rate || Pmr171Olivia_Stale())) { tap_on = false; Pmr171Olivia_Close(); open_mode = 0; }
     if (!want || (want == OLIVIA_MODE && fail_mode == OLIVIA_MODE && Pmr171Olivia_Retry())) fail_mode = 0;   /* Olivia: a new pair or centre, or the arena busy 2 s ago */
-    if (!E && !Pmr171Js8_IsOpen() && !Pmr171Wspr_IsOpen() && !Pmr171Olivia_IsOpen() && want && !(want == fail_mode && rate == fail_rate))
+    if (!eng_on() && !Pmr171Js8_IsOpen() && !Pmr171Wspr_IsOpen() && !Pmr171Olivia_IsOpen() && want && !(want == fail_mode && rate == fail_rate))
     {
         if (want == OLIVIA_MODE) olivia_start(rate); else if (want == WSPR_MODE) wspr_start(rate); else if (want >= JS8_MODE_FIRST) js8_start(want, rate); else ft8_open(want, rate);
     }
@@ -479,8 +508,8 @@ void Pmr171Ft8_Tick(void)
     int64_t off;
     clock_src(&off);
 #ifndef PMR171_RX_ONLY
-    if (!E) dec_busy = false;
-    send_tick(now, (int64_t)now + off);
+    if (!eng_on()) dec_busy = false;
+    send_tick(now, (int64_t)now + off + ft2_phase());   /* FT2: fx_run's slots are the engine's */
     Pmr171Js8_SendTick(now, off);                   /* JS8's send: ticked when closed too, so a mode change unkeys */
 #endif
     if (Pmr171Olivia_IsOpen())
@@ -529,13 +558,13 @@ void Pmr171Ft8_Tick(void)
         Pmr171Js8_Run(now, off, jtx);
         return;
     }
-    if (!E) return;
-    fx_set_offset(E, off);
+    if (!eng_on()) return;
+    if (E2) ft2_set_offset(E2, off + ft2_phase()); else fx_set_offset(E, off);
     /* TX on, or a key-up on its way (PTT, CAT, tune, a stop not yet done): no feed and no decode slice, so the
      * pass stays short while the PTT handler and the TX protection wait in this loop; the slot is dropped */
     const bool tx = ts.txrx_mode != TRX_MODE_RX || ts.ptt_req || ts.tx_stop_req || ts.tune || CatDriver_CatPttActive();
     tap_on = !tx && ts.dmod_mode == DEMOD_USB;
-    if (tx) fx_cut(E, (int64_t)now);
+    if (tx) { if (E2) ft2_cut(E2, (int64_t)now); else fx_cut(E, (int64_t)now); }
     static float blk[256];
     uint32_t total = 0, got;
     int64_t t;
@@ -543,16 +572,17 @@ void Pmr171Ft8_Tick(void)
         total += got;
         if (tx) continue;                           /* no feed while sending: what waited is dropped */
         fx_level_apply(&L, blk, got, open_rate);
-        fx_feed(E, blk, got, t);
+        if (E2) ft2_feed(E2, blk, got, t); else fx_feed(E, blk, got, t);
     }
-    if (!tx && (fx_poll(E, (int64_t)now, NULL) & FX_EV_DECODE)) {
+    if (!tx && ((E2 ? ft2_poll(E2, (int64_t)now, NULL) : fx_poll(E, (int64_t)now, NULL)) & FX_EV_DECODE)) {
 #ifndef PMR171_RX_ONLY
         dec_busy = true;
 #endif
         const uint32_t c0 = DWT->CYCCNT;
-        const int r = fx_decode_step(E, FT8_SLICE);
+        const int r = E2 ? ft2_decode_step(E2, FT8_SLICE) : fx_decode_step(E, FT8_SLICE);
         const uint32_t dc = DWT->CYCCNT - c0;
         if (dc > slice_max) slice_max = dc;
+        if (E2) ft2_time_slice(&pmr171_ft2_time, dc, HAL_GetTick(), r);
         if (r >= 0) {
             list_i = 0;
             list_pending = true;
@@ -560,8 +590,8 @@ void Pmr171Ft8_Tick(void)
 #ifndef PMR171_RX_ONLY
             dec_busy = false;
             int n;
-            const struct fx_decode *l = fx_list(E, &n);
-            fx_run_rx(&RUN, fx_list_slot(E), l, n);    /* the sequencer takes the other side's slots */
+            const struct fx_decode *l = eng_list(&n);
+            fx_run_rx(&RUN, eng_slot(), l, n);    /* the sequencer takes the other side's slots */
 #endif
         }
     }
@@ -572,9 +602,9 @@ const struct fx_decode *Pmr171Ft8_Decodes(int *n, uint32_t *gen)
 {
     *gen = list_gen;
     *n = 0;
-    if (!E || !list_gen)
+    if (!eng_on() || !list_gen)
         return NULL;
-    return fx_list(E, n);
+    return eng_list(n);
 }
 
 struct arena *Pmr171Ft8_Arena(void) { return a_ok ? &A : NULL; }
