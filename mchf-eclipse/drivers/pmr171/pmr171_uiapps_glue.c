@@ -30,7 +30,8 @@
 #include "pmr171_lights_glue.h"
 #include "pmr171_cat_glue.h"   /* pmr171_hvol */
 #include "pmr171_afx.h"
-#include "pmr171_txprotect_glue.h"   /* pmr171_tot_timer */
+#include "pmr171_txprotect_glue.h"
+#include "pmr171_meters_glue.h"   /* pmr171_tot_timer */
 #include "pmr171_vox_glue.h"
 #include "cw_decoder.h"   /* cw_decoder_config */
 #include "pmr171_ft8_glue.h"   /* pmr171_ft8_mode, _wd */
@@ -410,6 +411,7 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_WATT_ON:   return pmr171_watt_on;
     case ST_R_WATT_HF:   return pmr171_watt_w[0];
     case ST_R_WATT_VU:   return pmr171_watt_w[1];
+    case ST_R_METER_SCALE: return pmr171_meter_scale;   /* tx-meter */
     case ST_R_TUNE_PWR:  return ts.tune_power_level;
     case ST_R_MIC_SRC:   return ts.tx_audio_source;
     case ST_R_MIC_GAIN:  return ts.tx_gain[TX_AUDIO_MIC];
@@ -872,6 +874,7 @@ static int row_set(void *ctx, unsigned row, int32_t v)
     case ST_R_WATT_ON:   pmr171_watt_on = (uint8_t)v; break;     /* power-limit: the TX protection reads these */
     case ST_R_WATT_HF:   pmr171_watt_w[0] = (uint8_t)v; break;   /* 1-50 W */
     case ST_R_WATT_VU:   pmr171_watt_w[1] = (uint8_t)v; break;
+    case ST_R_METER_SCALE: pmr171_meter_scale = (uint16_t)v; break;   /* tx-meter: the meters read it at their next result */
     case ST_R_TUNE_PWR:  ts.tune_power_level = (uint8_t)v; break;   /* a PA_LEVEL_*, or keep current */
     case ST_R_MIC_SRC:
         ts.tx_audio_source = (uint8_t)v;

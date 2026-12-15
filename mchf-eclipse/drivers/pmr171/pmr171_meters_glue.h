@@ -18,6 +18,11 @@ uint16_t Pmr171Meters_Read(uint8_t adc, uint8_t ch);
 int Pmr171Meters_Tick(uint32_t ms);
 /* RadioManagement_UpdatePowerAndVSWR on this board: the swrm readings. */
 int Pmr171Meters_UpdatePowerAndVSWR(void);
+/* tx-meter: the power meter's scale (setting 876, % of the stock's watts) */
+extern uint16_t pmr171_meter_scale;
+/* tx-meter: the last key-up's record (pmr171_txlast, meters_txlast_t), read by run.py diag */
+void Pmr171Meters_TxLastKey(int keyed, uint32_t ms, uint32_t hz);
+void Pmr171Meters_TxLastTrip(uint8_t reason, int watt, int swr);
 /* The PA temperature in degC; false: unknown (no reading yet, or out of range).
  * The fan rule takes this. */
 int Pmr171Meters_PaTempC(int16_t *deg_c);
