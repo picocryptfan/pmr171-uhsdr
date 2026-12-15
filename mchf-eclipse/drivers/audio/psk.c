@@ -13,7 +13,10 @@
 #include <stdlib.h>
 #include "softdds.h"
 #include "uhsdr_digi_buffer.h"
-#include "ui_driver.h" // only necessary because of UiDriver_TextMsgPutChar
+#include "ui_driver.h"
+#ifdef PMR171_BOARD
+#include "textrx.h"
+#endif // only necessary because of UiDriver_TextMsgPutChar
 #ifdef PMR171_BOARD
 #include "pmr171_kbdrx_glue.h"   /* the decoder text to the link (TEXT, stream 4) */
 #endif
@@ -71,6 +74,7 @@ typedef struct
 
 
 // table courtesy of fldigi pskvaricode.cxx
+#ifndef PMR171_BOARD   // decoders-own: the receive is ours (firmware/decrx, pmr171_textrx_glue.c)
 static const uint16_t psk_varicode[] = {
     0b1010101011,       /*   0 - <NUL>  */
     0b1011011011,       /*   1 - <SOH>  */
@@ -331,6 +335,7 @@ static const uint16_t psk_varicode[] = {
 };
 
 #define PSK_VARICODE_NUM (sizeof(psk_varicode)/sizeof(*psk_varicode))
+#endif
 
 
 static const float32_t PskBndPassB_31[] = {
@@ -397,6 +402,7 @@ static void PskBufAdd(int len, float32_t buf[], float32_t v)
 }
 #endif
 
+#ifndef PMR171_BOARD   // decoders-own: the receive is ours (firmware/decrx, pmr171_textrx_glue.c)
 static float32_t Psk_IirNext(const float32_t bpf_b[], const float32_t bpf_a[], float32_t x[], float32_t y[], int idx, int taps)
 {
 	float32_t resp = 0;
@@ -417,6 +423,7 @@ static float32_t Psk_IirNext(const float32_t bpf_b[], const float32_t bpf_a[], f
 
 
 
+#endif
 const psk_speed_item_t psk_speeds[PSK_SPEED_NUM] =
 {
 		{ .id =PSK_SPEED_31, .value = 31.25,  .bpf_b = PskBndPassB_31, .bpf_a = PskBndPassA_31, .rate = 384, .label = " 31" },
@@ -493,6 +500,7 @@ void Psk_Modem_Init(uint32_t output_sample_rate)
 }
 
 
+#ifndef PMR171_BOARD   // decoders-own: the receive is ours (firmware/decrx, pmr171_textrx_glue.c)
 static char Bpsk_DecodeVaricode(uint16_t code)
 {
 	char result = '*';
@@ -506,11 +514,16 @@ static char Bpsk_DecodeVaricode(uint16_t code)
 	return result;
 }
 
+#endif
 static uint16_t Bpsk_FindCharReversed(uint8_t c)
 {
     uint16_t retval = 0;
 
+#ifdef PMR171_BOARD   // decoders-own: our table, all 256 characters as UHSDR's
+    uint16_t code = pskrx_varicode[c];
+#else
     uint16_t code = psk_varicode[c];
+#endif
 
     // bit reverse the code bit pattern, we need MSB of code to be LSB for shifting
     while(code > 0)
@@ -533,6 +546,7 @@ static uint16_t Bpsk_FindCharReversed(uint8_t c)
  * @param symbol_out averaged phase of the samples.
  */
 
+#ifndef PMR171_BOARD   // decoders-own: the receive is ours (firmware/decrx, pmr171_textrx_glue.c)
 static void BpskDecoder_NextSymbol(float32_t symbol_out)
 {
     int8_t bit;
@@ -692,6 +706,7 @@ void Psk_Demodulator_ProcessSample(float32_t sample)
     psk_state.rx_idx = (psk_state.rx_idx + 1) % PSK_BUF_LEN;
 }
 
+#endif
 static bool bit_start(uint16_t tx_bit_phase)
 {
     return tx_bit_phase == psk_state.tx_bit_len / 4;

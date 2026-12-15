@@ -27,6 +27,7 @@
 
 
 // character tables borrowed from fldigi / rtty.cxx
+#ifndef PMR171_BOARD   // decoders-own: the receive is ours (firmware/decrx, pmr171_textrx_glue.c)
 static const char RTTYLetters[] = {
     '\0',   'E',    '\n',   'A',    ' ',    'S',    'I',    'U',
     '\r',   'D',    'R',    'J',    'N',    'F',    'C',    'K',
@@ -40,6 +41,7 @@ static const char RTTYSymbols[32] = {
     '5',    '"',    ')',    '2',    '#',    '6',    '0',    '1',
     '9',    '?',    '&',    ' ',    '.',    '/',    ';',    ' '
 };
+#endif
 
 
 // bits 0-4 -> baudot, bit 5 1 == LETTER, 0 == NUMBER/FIGURE
@@ -238,6 +240,7 @@ typedef struct
 
 
 
+#ifndef PMR171_BOARD   // decoders-own: the receive is ours (firmware/decrx, pmr171_textrx_glue.c)
 static float32_t RttyDecoder_bandPassFreq(float32_t sampleIn, const rtty_bpf_config_t* coeffs, rtty_bpf_data_t* data) {
 	data->xv[0] = data->xv[1]; data->xv[1] = data->xv[2]; data->xv[2] = data->xv[3]; data->xv[3] = data->xv[4];
 	data->xv[4] = sampleIn / coeffs->gain; // gain at centre
@@ -257,6 +260,7 @@ static float32_t RttyDecoder_lowPass(float32_t sampleIn, const rtty_lpf_config_t
 	return data->yv[2];
 }
 
+#endif
 typedef enum {
 	RTTY_RUN_STATE_WAIT_START = 0,
 	RTTY_RUN_STATE_BIT,
@@ -450,6 +454,7 @@ void Rtty_Modem_Init(uint32_t output_sample_rate)
 
 }
 
+#ifndef PMR171_BOARD   // decoders-own: the receive is ours (firmware/decrx, pmr171_textrx_glue.c)
 float32_t decayavg(float32_t average, float32_t input, int weight)
 { // adapted from https://github.com/ukhas/dl-fldigi/blob/master/src/include/misc.h
 	float32_t retval;
@@ -716,6 +721,7 @@ void Rtty_Demodulator_ProcessSample(float32_t sample)
 	}
 }
 
+#endif
 typedef enum
 {
 	MSK_IDLE = 0,

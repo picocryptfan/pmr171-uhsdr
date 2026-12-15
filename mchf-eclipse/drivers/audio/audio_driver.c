@@ -47,6 +47,10 @@
 #include "rtty.h"
 #include "psk.h"
 #include "cw_decoder.h"
+#ifdef PMR171_BOARD
+void Pmr171TextRx_Rtty(float32_t * const src, int16_t blockSize);
+void Pmr171TextRx_Psk(float32_t * const src, int16_t blockSize);
+#endif
 #include "freedv_uhsdr.h"
 #include "freq_shift.h"
 #if defined(PMR171_BOARD) && defined(PMR171_CAT)
@@ -1418,20 +1422,28 @@ static bool AudioDriver_RxProcessorFreeDV (iq_buffer_t* iq_buf_p, float32_t * co
 #ifdef USE_RTTY_PROCESSOR
 static void AudioDriver_RxProcessor_Rtty(float32_t * const src, int16_t blockSize)
 {
+#ifdef PMR171_BOARD   // decoders-own: ours (pmr171_textrx_glue.c)
+    Pmr171TextRx_Rtty(src, blockSize);
+#else
     for (uint16_t idx = 0; idx < blockSize; idx++)
     {
         Rtty_Demodulator_ProcessSample(src[idx]);
     }
+#endif
 }
 #endif
 
 static void AudioDriver_RxProcessor_Bpsk(float32_t * const src, int16_t blockSize)
 {
 
+#ifdef PMR171_BOARD   // decoders-own: ours (pmr171_textrx_glue.c)
+    Pmr171TextRx_Psk(src, blockSize);
+#else
     for (uint16_t idx = 0; idx < blockSize; idx++)
     {
         Psk_Demodulator_ProcessSample(src[idx]);
     }
+#endif
 }
 
 
