@@ -519,8 +519,8 @@ static uint16_t Bpsk_FindCharReversed(uint8_t c)
 {
     uint16_t retval = 0;
 
-#ifdef PMR171_BOARD   // decoders-own: our table has characters 0-127; others go as '?'
-    uint16_t code = pskrx_varicode[c < 128u ? c : '?'];
+#ifdef PMR171_BOARD   // decoders-own: our table, all 256 characters as UHSDR's
+    uint16_t code = pskrx_varicode[c];
 #else
     uint16_t code = psk_varicode[c];
 #endif

@@ -28,6 +28,7 @@ static struct rttyrx rt;
 static struct pskrx psk;
 static float cw_pitch;
 static bool cw_up, psk_up;
+static float psk_baud;
 static struct rttyrx_cfg rt_cfg;
 static bool rt_up;
 
@@ -45,6 +46,7 @@ void Pmr171TextRx_Cw(float32_t * const src, int16_t blockSize)
     const float pitch = (float)ts.cw_sidetone_freq;
     if (!cw_up) { cwrx_init(&cw, pitch, cw_decoder_config.speed, cw_char, NULL); cw_up = true; cw_pitch = pitch; }
     else if (cw_pitch != pitch) { cwrx_set_pitch(&cw, pitch); cw_pitch = pitch; }
+    cwrx_settings(&cw, cw_decoder_config.blocksize, cw_decoder_config.noisecancel_enable, cw_decoder_config.spikecancel);
     cwrx_feed(&cw, src, (size_t)blockSize);
     ads.CW_signal = cw.mark;
     if (ts.cw_decoder_enable && ts.dmod_mode == DEMOD_CW) {
@@ -58,17 +60,17 @@ void Pmr171TextRx_Rtty(float32_t * const src, int16_t blockSize)
 {
     const struct rttyrx_cfg c = { .baud = rtty_speeds[rtty_ctrl_config.speed_idx].value,
         .shift = (float)rtty_shifts[rtty_ctrl_config.shift_idx].value, .mark_hz = 915.0f,
-        .reverse = !ts.digi_lsb, .usos = true };
+        .reverse = rttyrx_sideband_reverse(ts.digi_lsb), .usos = true };
     if (!rt_up || c.baud != rt_cfg.baud || c.shift != rt_cfg.shift || c.reverse != rt_cfg.reverse) {
         rttyrx_init(&rt, &c, rt_char, NULL); rt_cfg = c; rt_up = true;
     }
     rttyrx_feed(&rt, src, (size_t)blockSize);
 }
 
-/* PSK31 at UHSDR's 500 Hz, the AFC within 50 Hz of it; PSK63 and PSK125 aren't decoded */
+/* PSK31, PSK63 and PSK125 (the menu's speed) at UHSDR's 500 Hz, the AFC within 50 Hz of it */
 void Pmr171TextRx_Psk(float32_t * const src, int16_t blockSize)
 {
-    if (psk_ctrl_config.speed_idx != PSK_SPEED_31) { psk_up = false; return; }
-    if (!psk_up) { pskrx_init(&psk, (float)PSK_OFFSET, psk_char, NULL); psk_up = true; }
+    const float baud = (float)psk_speeds[psk_ctrl_config.speed_idx < PSK_SPEED_NUM ? psk_ctrl_config.speed_idx : PSK_SPEED_31].value;
+    if (!psk_up || baud != psk_baud) { pskrx_init(&psk, (float)PSK_OFFSET, psk_char, NULL); pskrx_set_baud(&psk, baud); psk_baud = baud; psk_up = true; }
     pskrx_feed(&psk, src, (size_t)blockSize);
 }
