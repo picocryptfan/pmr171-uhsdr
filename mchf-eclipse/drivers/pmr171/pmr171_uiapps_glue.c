@@ -1952,8 +1952,9 @@ static void linked_freq(void)
 {
     const mv_colours_t *c = C();
     const uint16_t bg = col(c->bg);
-    char f[12];
+    char f[16];
     const char *t = mv_fmt_freq((uint32_t)df.tune_new, f);
+    f[10] = 0;   /* vhf-ui: the first 10 as before, all the 53 px row holds (100 MHz up it ends at the 10 Hz) */
     while (*t == ' ') t++;
     linked_hz = (uint32_t)df.tune_new;
     const int top = 66 - Pmr171Font_Ascent(F53B), h = Pmr171Font_Height(F53B);

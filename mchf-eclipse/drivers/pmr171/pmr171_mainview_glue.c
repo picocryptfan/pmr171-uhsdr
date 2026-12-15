@@ -610,6 +610,42 @@ void Pmr171MainView_DrawFrame(void)
     Pmr171MainView_Refresh();
 }
 
+#define MV_DOT_W 6   /* vhf-ui: a dot's width in an 11-character frequency: 9 digits and 2 dots fit bigFreq's 170 px; 3 in a 12-character one (1 GHz up), its 10 digits ending short of the S at smeter.x */
+
+/* vhf-ui: bigFreq's text. 10 characters as the font prints them; longer (100 MHz up) with narrow
+ * dots, so every digit fits the cell. Draws when draw is set; returns the x where character upto
+ * starts, or with upto < 0 the end. */
+static uint16_t big_freq(const mv_layout_t* m, const char* f, int upto, bool draw, uint16_t fg)
+{
+    const size_t n = strlen(f);
+    const bool narrow = n > 10;
+    const uint16_t dw = n > 11 ? 3 : MV_DOT_W, ink = dw > 3 ? 3 : 2;
+    const uint16_t base = m->freq.y + Pmr171Font_Ascent(MV_F_FREQ), h = Pmr171Font_Height(MV_F_FREQ);
+    uint16_t x = m->freq.x;
+    char g[16];
+    size_t k = 0;
+    for (int i = 0; ; i++)
+    {
+        const char ch = f[i];
+        const bool dot = narrow && ch == '.';
+        if (k && (ch == 0 || dot || i == upto))
+        {   /* the characters before: printed, or measured */
+            g[k] = 0;
+            x = draw ? Pmr171Font_Print(x, m->freq.y, g, fg, Black, MV_F_FREQ) : x + Pmr171Font_Width(g, MV_F_FREQ);
+            k = 0;
+        }
+        if (i == upto || ch == 0) { break; }
+        if (dot)
+        {
+            if (draw) { UiLcdHy28_DrawFullRect(x, m->freq.y, h, dw, Black); UiLcdHy28_DrawFullRect(x + (dw - ink + 1) / 2, base - ink, ink, ink, fg); }
+            x += dw;
+        }
+        else if (k < sizeof g - 1) { g[k++] = ch; }
+    }
+    if (draw && narrow && x < m->smeter.x) { UiLcdHy28_DrawFullRect(x, m->freq.y, h, m->smeter.x - x, Black); }   /* a longer text's last pixels, up to the S */
+    return x;
+}
+
 static uint32_t big_hz;        /* enc-step: the big frequency drawn last */
 static bool big_hz_set;
 static int step_col = -2;      /* enc-step: the column the underline is under, -1 none */
@@ -627,10 +663,8 @@ void Pmr171MainView_StepMark(void)
     const int c = mv_step_col(hz, df.tuning_step);
     step_col = c;
     if (c < 0) { return; }
-    char f[12];
-    mv_fmt_freq(hz, f);
-    f[c] = 0;
-    step_ul_x = m->freq.x + Pmr171Font_Width(f, MV_F_FREQ);
+    char f[16];
+    step_ul_x = big_freq(m, mv_fmt_freq(hz, f), c, false, 0);   /* vhf-ui: as bigFreq lays it out */
     UiLcdHy28_DrawFullRect(step_ul_x, y, 2, cw - 2, C(amb));
 }
 
@@ -690,8 +724,9 @@ static void vfo_left(void)
     if (m == NULL) { return; }
     const bool split = is_splitmode(), vfo_b = is_vfo_b();
     const char* lbl = split ? (vfo_b ? "TX A" : "TX B") : (vfo_b ? "A" : "B");
-    char f[12], s[24];
+    char f[16], s[24];
     const char* v = vfo_hz_set ? mv_fmt_freq((uint32_t)vfo_hz, f) : "";
+    f[10] = 0;   /* vhf-ui: the first 10 as before: "TX B " and 11 would run under the step at step_x */
     while (*v == ' ') { v++; }
     snprintf(s, sizeof s, "%s %s", lbl, v);
     const uint8_t font = split ? MV_F_VFOB : MV_F_VFO;
@@ -711,8 +746,8 @@ bool Pmr171MainView_Freq(uint64_t hz, uint16_t colour, bool vfo_line)
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL || ts.Layout != &layout) { return false; }
     if (vfo_line) { vfo_hz = hz; vfo_hz_set = true; vfo_left(); return true; }
-    char f[12];
-    Pmr171Font_Print(m->freq.x, m->freq.y, mv_fmt_freq((uint32_t)hz, f), colour == White ? C(fg) : colour, Black, MV_F_FREQ);   /* the spaces cover old digits */
+    char f[16];
+    big_freq(m, mv_fmt_freq((uint32_t)hz, f), -1, true, colour == White ? C(fg) : colour);   /* the spaces cover old digits */
     big_hz = (uint32_t)hz;
     big_hz_set = true;
     if (mv_step_col(big_hz, df.tuning_step) != step_col)
