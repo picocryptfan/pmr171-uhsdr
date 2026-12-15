@@ -47,7 +47,7 @@ static bool ready, uhsdr_has, bar_shown;
 static uint32_t last_tick;
 static struct { uint8_t key, is_long; int8_t arg; uint8_t link; } q[8];   /* link: the press was a link's */
 static bool uk_link;   /* is_long: 0 short, 1 long, 2 double */
-static uint8_t qh, qt;
+static uint8_t qh, qt, last_act = 0xffu;   /* last_act: enc-step part 2, the act apply() gave */
 static mv_key_t bar[4];
 
 static void push(unsigned key, uint8_t is_long, int arg)
@@ -812,6 +812,7 @@ static void apply(unsigned key, uint8_t kind, int arg)
     limits();
     st.mode_now = (uint8_t)Pmr171ModeKey_Now();
     const uk_out_t o = kind == 2u ? uk_double(&st, key, arg) : uk_press(&st, key, kind == 1u, arg);
+    last_act = (uint8_t)o.act;
     UiDriver_LcdBlankingStartTimer();
     if (uk_covered(&st) && Pmr171UiModes_Up())
         Pmr171UiModes_Cover();   /* a mode's screen closes (and uncovers) before the list or panel draws, not after: nothing of the list under its clear */
@@ -956,7 +957,15 @@ void Pmr171UiKeys_Poll(void)
         else if (k == UK_LR && !l && Pmr171Oproto_PanelKey(a > 0))
             continue;   /* a link's accept, refusal or take-back: the link code checks the press */
 #endif
+        last_act = 0xffu;
         apply(k, kind, a);
+        if (k == UK_ENC && !from_link)   /* enc-step part 2: what the press did and the step it left */
+        {
+            pmr171_knobdiag.stepped += last_act == (uint8_t)UK_A_NEXT_STEP;
+            pmr171_knobdiag.woke += last_act == (uint8_t)UK_A_WAKE;
+            pmr171_knobdiag.last_act = last_act;
+            pmr171_knobdiag.step_hz = df.tuning_step;
+        }
         if (uk_covered(&st))
             Pmr171UiModes_Cover();   /* the list or panel the key opened shows over a mode's screen, and takes its keys */
         pressed = true;

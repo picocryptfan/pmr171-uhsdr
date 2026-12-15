@@ -88,7 +88,7 @@ extern volatile pmr171_keylog_t pmr171_keylog;
 
 /* enc-step: the knob press, pin to action, read over SWD by symbol (`pmr171_knobdiag`,
  * tools/swd/run.py diag's `knob:` line). Counts from boot; panel presses only, but link. */
-#define PMR171_KNOBDIAG_MAGIC 0x4B4E4231u   /* "KNB1" */
+#define PMR171_KNOBDIAG_MAGIC 0x4B4E4232u   /* "KNB2": KNB1 and the four words of enc-step part 2 */
 typedef struct {
     uint32_t magic;
     uint32_t edges;    /* presses at the pin: PG9 debounced in the 1 kHz poll (keys_tap_poll) */
@@ -102,6 +102,10 @@ typedef struct {
     uint32_t chan;     /* went to channel mode or its list */
     uint32_t other;    /* routed nowhere */
     uint32_t link;     /* knob events from the link (the app), not counted above */
+    uint32_t stepped;  /* enc-step part 2: of those acted on, the ones the main screen took as the next step */
+    uint32_t woke;     /* of those acted on, the ones taken as the wake of a sleeping screen (uk_press) */
+    uint32_t last_act; /* the uk act of the last knob key that reached apply(), 0xff none yet */
+    uint32_t step_hz;  /* df.tuning_step right after that key */
 } pmr171_knobdiag_t;
 extern volatile pmr171_knobdiag_t pmr171_knobdiag;
 
