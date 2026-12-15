@@ -161,6 +161,7 @@ bool Pmr171UiKeys_TakeTurn(int32_t d)
 
 bool Pmr171UiKeys_Covers(void) { return ready && (st.panel != UK_P_NONE || Pmr171UiApps_Up()); }
 const char* Pmr171UiKeys_Message(void) { return ready ? st.msg : NULL; }
+const char* Pmr171UiKeys_Notice(void) { return ready ? uk_notice(&st) : NULL; }   /* keys-ind */
 
 const mv_key_t* Pmr171UiKeys_Bar(size_t* n)
 {
@@ -796,7 +797,6 @@ void Pmr171UiKeys_Uncover(void) { uncover(); }
 void Pmr171UiKeys_UncoverClear(uint16_t x, uint16_t w) { uncover_from(1, x, w); }
 int Pmr171UiKeys_Uncovering(void) { return uc.part != UK_UC_NONE; }   /* int: ui_spectrum.c declares it so */
 
-static int32_t mute_vol = -1;   /* the speaker volume AF hold muted */
 
 #ifndef PMR171_RX_ONLY
 /* DOT held: UHSDR's tune carrier at the tune power, keyed through RadioManagement_Tune and
@@ -963,12 +963,22 @@ static void apply(unsigned key, uint8_t kind, int arg)
         st.msg = is_splitmode() ? "Split on: TX on the other VFO" : "Split off";
         Pmr171MainView_Refresh();
         break;
+    case UK_A_TX_LOCK:   /* keys-ind: PA held, the TX lock row set as the link sets it, so Settings and the app agree */
+    {
+        const int r = Pmr171UiApps_RowSetLink(ST_R_TXLOCK, o.arg ? 1 : 0);
+        st.tx_off = Pmr171UiApps_RowGet(ST_R_TXLOCK) != 0;
+        st.msg = r == 7 ? "Not while sending" : r != 0 ? "TX lock not changed" : st.tx_off ? "TX off" : "TX on";
+        break;
+    }
     case UK_A_DMR:         st.msg = "DMR settings: no DMR app yet"; break;   /* the stock's: DMR settings, with the module */
 #endif
     case UK_A_SCAN:        Pmr171ChanUi_KeyEvent(KEYS_EV_LONG, o.arg > 0 ? KEY_RIGHT : KEY_LEFT); break;   /* the scan engine (chanui) */
     case UK_A_MUTE:
-        if (o.arg) { mute_vol = Pmr171Cat_RxGet(RXP_SVOL); Pmr171Cat_RxSet(RXP_SVOL, 0); st.msg = "Muted: hold AF"; }
-        else Pmr171Cat_RxSet(RXP_SVOL, mute_vol > 0 ? mute_vol : 16);
+        /* keys-ind: mute is volume 0; unmute to the last volume above 0 (uk_unmute_vol), kept by uk_vol_seen */
+        uk_vol_seen(&st, Pmr171Cat_RxGet(RXP_SVOL));
+        Pmr171Cat_RxSet(RXP_SVOL, o.arg ? 0 : uk_unmute_vol(&st));
+        uk_vol_seen(&st, Pmr171Cat_RxGet(RXP_SVOL));
+        st.msg = st.muted ? "Muted" : "Unmuted";
         break;
     default:               st.msg = "Not in this image yet"; break;
     }
@@ -979,6 +989,10 @@ void Pmr171UiKeys_Poll(void)
     init_once();
     if (uc.part != UK_UC_NONE)
         uncover_part();   /* linked-off-2: one part of a staged uncover a pass, the keys after it */
+    uk_vol_seen(&st, Pmr171Cat_RxGet(RXP_SVOL));   /* keys-ind: volume 0 is mute, whatever set it (AF panel, CAT, the app) */
+#ifndef PMR171_RX_ONLY
+    st.tx_off = Pmr171UiApps_RowGet(ST_R_TXLOCK) != 0;   /* keys-ind: the notice follows the TX lock row, whoever set it */
+#endif
     const uint32_t now = HAL_GetTick();
     const uint32_t dt = now - last_tick;
     uk_tick(&st, dt);

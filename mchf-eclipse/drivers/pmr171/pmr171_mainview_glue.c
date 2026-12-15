@@ -20,6 +20,7 @@
 #include "pmr171_hop_glue.h"     /* the hop mark */
 #include "pmr171_oproto_glue.h"  /* who holds control (usb-control) */
 #pragma weak Pmr171UiKeys_Message   /* panelsim builds the main view without the key map */
+#pragma weak Pmr171UiKeys_Notice
 #pragma weak Pmr171UiKeys_Bar
 #include <stdio.h>
 #include <string.h>
@@ -532,6 +533,10 @@ void Pmr171MainView_AlertDraw(bool scope_pass)
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m == NULL || ts.Layout != &layout || (m->spec.h > 0) != scope_pass) { return; }
     const char* msg = Pmr171UiKeys_Message != NULL ? Pmr171UiKeys_Message() : NULL;
+    if (msg == NULL && alert_cui[0] == 0 && Pmr171UiKeys_Notice != NULL)
+    {   /* keys-ind: TX off or muted stays on the line, under a key's message and any other alert */
+        msg = Pmr171UiKeys_Notice();
+    }
     const char* s = msg != NULL ? msg : alert_cui;
     const uint16_t col = msg != NULL ? C(fg) : alert_cui_col, x = m->pad;
     const uint16_t y = (uint16_t)((scope_pass ? m->spec.y : m->wfall.y) + 1);
