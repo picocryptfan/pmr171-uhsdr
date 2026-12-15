@@ -537,9 +537,7 @@ static void open_screen(void)
 static void close_screen(void)
 {
     up = false;
-    Pmr171MainView_Hide(false);
-    UiLcdHy28_DrawFullRect(0, 0, 240, W, Black);
-    Pmr171UiKeys_Uncover();
+    Pmr171UiKeys_UncoverClear(0, (uint16_t)W);   /* linked-off-2: the clear and the main view's parts a pass each */
 }
 void Pmr171UiModes_Cover(void)
 {

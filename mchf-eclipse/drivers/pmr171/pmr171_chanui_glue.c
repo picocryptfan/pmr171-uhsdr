@@ -303,9 +303,7 @@ static void draw_list(const char *line, int cur)
 static void list_hide(void)                         /* the main view drawn again whole */
 {
     list_up = 0;
-    Pmr171MainView_Hide(false);
-    list_rect(0, 0, LIST_W, 240, Black);
-    Pmr171UiKeys_Uncover();
+    Pmr171UiKeys_UncoverClear(0, LIST_W);   /* linked-off-2: the clear and the main view's parts a pass each */
     cui_label_shown = 0;
 }
 

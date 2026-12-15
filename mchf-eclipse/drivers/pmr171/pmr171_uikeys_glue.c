@@ -11,6 +11,7 @@
 #include "pmr171_meters_glue.h"
 #include "pmr171_mainview_glue.h"
 #include "pmr171_uikeys_glue.h"
+#include "pmr171_keys_glue.h"   /* pmr171_linkdiag */
 #include "pmr171_uiapps_glue.h"
 #include "pmr171_fwupdate_glue.h"
 #include "pmr171_uimodes_glue.h"
@@ -422,10 +423,12 @@ static int pop_y(int n, int rh)
     return y > 56 ? 56 : y < 18 ? 18 : y;
 }
 
+static void uncover_flush(void);
 /* drawPop's frame and title bar */
 static void pop_frame(const mv_colours_t* c, int n, int rh, const char* title, const char* right)
 {
     const int h = 18 + n * rh + 4, x = 24, w = 272, y = pop_y(n, rh);
+    uncover_flush();   /* linked-off-2: a staged uncover done first, under the panel */
     Pmr171MainView_Popup(true);   /* the main view's parts stop until uncover() */
     UiLcdHy28_DrawFullRect(x - 1, y - 1, h + 2, w + 2, col(c->amb));
     UiLcdHy28_DrawFullRect(x, y, h, w, col(c->panel));
@@ -714,17 +717,72 @@ void Pmr171UiKeys_OpenPanel(unsigned panel)
     bar_shown = true;
 }
 
-static void uncover(void)
+/* linked-off-2: the main view put back a part a main-loop pass (uk_uncover_step), each part timed */
+static uk_uncover_t uc;      /* part UK_UC_NONE: nothing staged */
+static uint16_t uc_x, uc_w;  /* its clear's columns */
+
+static void uncover_part(void)
+{
+    int y = 0, h = 0;
+    const uint32_t t0 = HAL_GetTick();
+    const int was = uc.part;
+    const int p = uk_uncover_step(&uc, (int)UiLcdHy28_BandRows(), 240, Pmr171MainView_Covers(), ts.menu_mode ? 1 : 0, &y, &h);
+    switch (p)
+    {
+    case UK_UC_CLEAR: UiLcdHy28_DrawFullRect(uc_x, (uint16_t)y, (uint16_t)h, uc_w, Black); break;
+    case UK_UC_FRAME: Pmr171MainView_Popup(false); Pmr171MainView_DrawFrame(); break;   /* the scale with it, once, as a normal start draws it */
+    case UK_UC_REFRESH: Pmr171MainView_Refresh(); break;
+    case UK_UC_FREQ: UiDriver_FrequencyUpdateLOandDisplay(true); break;
+    case UK_UC_SPECTRUM: UiSpectrum_Init(); break;
+    default: break;
+    }
+#if defined(PMR171_CAT)
+    const uint32_t d = HAL_GetTick() - t0;
+    volatile pmr171_linkdiag_t* g = &pmr171_linkdiag;
+    if (p != UK_UC_NONE && d > g->uc_max_ms) { g->uc_max_ms = d; }
+    switch (p)
+    {
+    case UK_UC_CLEAR: if (y == 0) { g->uc_clear_ms = 0; } g->uc_clear_ms += d; break;
+    case UK_UC_FRAME: g->uc_frame_ms = d; break;
+    case UK_UC_REFRESH: g->uc_refresh_ms = d; break;
+    case UK_UC_FREQ: g->uc_freq_ms = d; break;
+    case UK_UC_SPECTRUM: g->uc_spec_ms = d; g->uc_done++; break;
+    default:
+        if (was != UK_UC_NONE && uc.part == UK_UC_NONE) { g->uc_cancels++; }
+        else if (was != UK_UC_NONE) { g->uc_menu++; }
+        break;
+    }
+#else
+    (void)t0; (void)was;
+#endif
+}
+
+static void uncover_from(int clear, uint16_t x, uint16_t w)
 {
     list_drawn = -1;
-    Pmr171MainView_Popup(false);
-    Pmr171MainView_DrawFrame();   /* the scale with it, once, as a normal start draws it */
-    Pmr171MainView_Refresh();
-    UiDriver_FrequencyUpdateLOandDisplay(true);
-    UiSpectrum_Init();
+    if (clear) { Pmr171MainView_Hide(true); }   /* nothing of the main view draws under its clear */
+    uc_x = x;
+    uc_w = w;
+    uk_uncover_start(&uc, clear, Pmr171MainView_Covers());
+}
+
+static void uncover(void) { uncover_from(0, 0, 0); }
+
+/* A panel opening over the main view mid-way: the rest at once, so the panel sits on the main view whole */
+static void uncover_flush(void)
+{
+    if (uc.part == UK_UC_NONE)
+        return;
+#if defined(PMR171_CAT)
+    pmr171_linkdiag.uc_flushes++;
+#endif
+    for (int i = 0; i < 400 && uc.part != UK_UC_NONE; i++)   /* 240 one-row bands and the parts at most; UHSDR's menu up holds it */
+        uncover_part();
 }
 
 void Pmr171UiKeys_Uncover(void) { uncover(); }
+void Pmr171UiKeys_UncoverClear(uint16_t x, uint16_t w) { uncover_from(1, x, w); }
+bool Pmr171UiKeys_Uncovering(void) { return uc.part != UK_UC_NONE; }
 
 static int32_t mute_vol = -1;   /* the speaker volume AF hold muted */
 
@@ -904,6 +962,8 @@ static void apply(unsigned key, uint8_t kind, int arg)
 void Pmr171UiKeys_Poll(void)
 {
     init_once();
+    if (uc.part != UK_UC_NONE)
+        uncover_part();   /* linked-off-2: one part of a staged uncover a pass, the keys after it */
     const uint32_t now = HAL_GetTick();
     const uint32_t dt = now - last_tick;
     uk_tick(&st, dt);

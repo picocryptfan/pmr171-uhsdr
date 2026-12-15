@@ -59,6 +59,7 @@ void Pmr171MainView_DbmHz(int dbm);   /* dead-settings: sm.dbmhz, for Signal in 
 bool Pmr171MainView_Active(void);
 void Pmr171MainView_Popup(bool on);  /* a popup is up: no part draws (it would cover the popup) but the key bar */
 void Pmr171MainView_Hide(bool on);   /* an apps screen covers the main view: its draws stop */
+unsigned Pmr171MainView_Covers(void);   /* linked-off-2: counts each Hide or Popup on */
 uint16_t Pmr171MainView_Amber(void);
 uint16_t Pmr171MainView_Dim(void);
 /* vfoLine: the label at the line's left, then one space and the frequency (no blank cells); moves
