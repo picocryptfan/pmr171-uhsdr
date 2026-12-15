@@ -571,10 +571,17 @@ uint16_t Pmr171MainView_WaterfallRows(uint16_t y, uint16_t h)
 }
 bool Pmr171MainView_KeyBarOn(void) { return keybar_on; }
 
-void Pmr171MainView_DrawFrame(void)
+/* linked-off-3: the frame in two parts, so a staged uncover draws one a main-loop pass; DrawFrame both and the strip */
+void Pmr171MainView_DrawFramePart(int part)
 {
-    if (disp_pending && !hidden && Pmr171MainView_Active()) { disp_apply(); }   /* a layout set from SET or the menu */
+    if (part == 0 && disp_pending && !hidden && Pmr171MainView_Active()) { disp_apply(); }   /* a layout set from SET or the menu */
     if (hidden) return;   /* an apps screen covers the main view */
+    if (part != 0)
+    {
+        Pmr171MainView_SMeterScale();
+        keybar_draw();
+        return;
+    }
     const mv_layout_t* m = Pmr171MainView_Layout();
     if (m != NULL && ts.Layout == &layout)
     {   /* the top area's rows no item draws, before the items: an earlier layout's pixels
@@ -588,8 +595,13 @@ void Pmr171MainView_DrawFrame(void)
         if (W > sx1) { UiLcdHy28_DrawFullRect(sx1, sy, m->smeter.h, W - sx1, Black); }
         if (m->spec.y > y1) { UiLcdHy28_DrawFullRect(0, y1, m->spec.y - y1, W, Black); }   /* the VFO line's box to the scope */
     }
-    Pmr171MainView_SMeterScale();
-    keybar_draw();
+}
+
+void Pmr171MainView_DrawFrame(void)
+{
+    Pmr171MainView_DrawFramePart(0);
+    if (hidden) return;
+    Pmr171MainView_DrawFramePart(1);
     Pmr171MainView_Refresh();
 }
 

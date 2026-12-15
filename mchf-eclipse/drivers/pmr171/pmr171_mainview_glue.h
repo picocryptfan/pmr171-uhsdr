@@ -21,6 +21,7 @@ const mv_layout_t* Pmr171MainView_Layout(void);
 void Pmr171MainView_ApplyLayout(void);
 /* The status strip's and key line's backgrounds, the S-meter scale, then Refresh. */
 void Pmr171MainView_DrawFrame(void);
+void Pmr171MainView_DrawFramePart(int part);   /* linked-off-3: 0 the top area's rows, 1 the meter's scale and the key line */
 /* Redraws the status strip text and the VFO line's labels from the radio state. */
 void Pmr171MainView_Refresh(void);
 /* The S-meter scale, and its bar from UHSDR's S-meter count (0-34). */

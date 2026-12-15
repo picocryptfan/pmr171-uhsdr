@@ -236,9 +236,46 @@ void Pmr171Scope_Labels(void)
 
 void Pmr171Scope_Clear(void)
 {   /* UiSpectrum_Clear: the spectrum window black, the scope's box its background, no column as drawn */
+    Pmr171Scope_ClearRows(0, sd.Slayout->full.h);
+    Pmr171Scope_ClearEnd();
+}
+
+/* linked-off-3: rows y..y+h-1 of the spectrum window as Pmr171Scope_Clear leaves them, each pixel drawn
+ * once, so a staged uncover (pmr171_uikeys_glue.c) clears the window a band a main-loop pass */
+void Pmr171Scope_ClearRows(uint16_t y, uint16_t h)
+{
     const SpectrumAreas_t* const a = sd.Slayout;
-    UiLcdHy28_DrawFullRect(a->full.x, a->full.y, a->full.h, a->full.w, Black);
-    UiLcdHy28_DrawFullRect(a->scope.x, a->scope.y, a->scope.h, a->scope.w, Pmr171MainView_Scope()->bg);
+    const uint16_t bg = Pmr171MainView_Scope()->bg;
+    const uint32_t fx = a->full.x, fw = a->full.w, fy = a->full.y, fh = a->full.h;
+    const uint32_t sx = a->scope.x, sw = a->scope.w, s0 = a->scope.y, s1 = s0 + a->scope.h;
+    if (sx < fx || sx + sw > fx + fw || s0 < fy || s1 > fy + fh)
+    {   /* the scope's box not inside the window: the whole of both, as before, with the first band */
+        if (y == 0)
+        {
+            UiLcdHy28_DrawFullRect(a->full.x, a->full.y, a->full.h, a->full.w, Black);
+            UiLcdHy28_DrawFullRect(a->scope.x, a->scope.y, a->scope.h, a->scope.w, bg);
+        }
+        return;
+    }
+    if (y >= fh) { return; }
+    const uint32_t r0 = fy + y, r1 = r0 + (h < fh - y ? h : fh - y);
+    uint32_t t0 = r0, t1 = r1 < s0 ? r1 : s0;   /* above the scope's box */
+    if (t1 > t0) { UiLcdHy28_DrawFullRect(fx, t0, t1 - t0, fw, Black); }
+    t0 = r0 > s0 ? r0 : s0;
+    t1 = r1 < s1 ? r1 : s1;
+    if (t1 > t0)
+    {   /* beside it black, the box its background */
+        if (sx > fx) { UiLcdHy28_DrawFullRect(fx, t0, t1 - t0, sx - fx, Black); }
+        if (sw > 0) { UiLcdHy28_DrawFullRect(sx, t0, t1 - t0, sw, bg); }
+        if (fx + fw > sx + sw) { UiLcdHy28_DrawFullRect(sx + sw, t0, t1 - t0, fx + fw - sx - sw, Black); }
+    }
+    t0 = r0 > s1 ? r0 : s1;   /* below it */
+    if (r1 > t0) { UiLcdHy28_DrawFullRect(fx, t0, r1 - t0, fw, Black); }
+}
+
+/* The rest of Pmr171Scope_Clear once every row is drawn */
+void Pmr171Scope_ClearEnd(void)
+{
     Pmr171Scope_Forget(0, SCOPE_W_MAX);
     if (Pmr171MainView_KeyBarOn()) { Pmr171MainView_SetKeyBar(true); }   /* the key line sits over the waterfall's last rows */
     ts.VirtualKeysShown_flag = false;   /* the virtual keypad, if shown, is gone */

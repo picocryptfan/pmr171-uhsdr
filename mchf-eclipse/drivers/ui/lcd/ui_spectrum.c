@@ -1950,16 +1950,31 @@ void UiSpectrum_Init()
 #endif
     }
   */
+#ifdef PMR171_SCOPE_NEW
+    Pmr171Scope_ClearRows(0, UiSpectrum_InitStart());   // linked-off-3: the parts a staged uncover steps a pass each
+    Pmr171Scope_ClearEnd();
+    UiSpectrum_InitEnd();
+#else
     UiSpectrum_CalculateLayout(ts.spectrum_size == SPECTRUM_BIG, &ts.Layout->SpectrumWindow, ts.Layout->SpectrumWindowPadding);
     UiSpectrum_InitSpectrumDisplayData();
     UiSpectrum_Clear();         // clear display under spectrum scope
-#ifdef PMR171_SCOPE_NEW
-    UiSpectrum_Pmr171Area();
-#else
     UiSpectrum_CreateDrawArea();
-#endif
     UiSpectrum_DisplayFilterBW();	// Update on-screen indicator of filter bandwidth
+#endif
 }
+#ifdef PMR171_SCOPE_NEW
+uint16_t UiSpectrum_InitStart(void)
+{
+    UiSpectrum_CalculateLayout(ts.spectrum_size == SPECTRUM_BIG, &ts.Layout->SpectrumWindow, ts.Layout->SpectrumWindowPadding);
+    UiSpectrum_InitSpectrumDisplayData();
+    return slayout.full.h;
+}
+void UiSpectrum_InitEnd(void)
+{
+    UiSpectrum_Pmr171Area();
+    UiSpectrum_DisplayFilterBW();
+}
+#endif
 #ifndef PMR171_SCOPE_NEW
 /**
  * @brief Calculate parameters for display filter bar. This function is used also for spectrum BW highlight.

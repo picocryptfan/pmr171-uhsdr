@@ -730,10 +730,13 @@ static void uncover_part(void)
     switch (p)
     {
     case UK_UC_CLEAR: UiLcdHy28_DrawFullRect(uc_x, (uint16_t)y, (uint16_t)h, uc_w, Black); break;
-    case UK_UC_FRAME: Pmr171MainView_Popup(false); Pmr171MainView_DrawFrame(); break;   /* the scale with it, once, as a normal start draws it */
-    case UK_UC_REFRESH: Pmr171MainView_Refresh(); break;
+    case UK_UC_FRAME: Pmr171MainView_Popup(false); Pmr171MainView_DrawFramePart(0); break;   /* linked-off-3: DrawFrame in two parts, */
+    case UK_UC_SCALE: Pmr171MainView_DrawFramePart(1); break;                               /* the scale once, as a normal start draws it */
+    case UK_UC_REFRESH: Pmr171MainView_Refresh(); break;                                    /* (DrawFrame's own Refresh is this one) */
     case UK_UC_FREQ: UiDriver_FrequencyUpdateLOandDisplay(true); break;
-    case UK_UC_SPECTRUM: UiSpectrum_Init(); break;
+    case UK_UC_SPEC_START: uk_uncover_rows(&uc, (int)UiSpectrum_InitStart()); break;      /* UiSpectrum_Init in three parts */
+    case UK_UC_SPEC_FILL: Pmr171Scope_ClearRows((uint16_t)y, (uint16_t)h); break;
+    case UK_UC_SPECTRUM: Pmr171Scope_ClearEnd(); UiSpectrum_InitEnd(); break;
     default: break;
     }
 #if defined(PMR171_CAT)
@@ -744,7 +747,10 @@ static void uncover_part(void)
     {
     case UK_UC_CLEAR: if (y == 0) { g->uc_clear_ms = 0; } g->uc_clear_ms += d; break;
     case UK_UC_FRAME: g->uc_frame_ms = d; break;
+    case UK_UC_SCALE: g->uc_scale_ms = d; break;
     case UK_UC_REFRESH: g->uc_refresh_ms = d; break;
+    case UK_UC_SPEC_START: g->uc_start_ms = d; break;
+    case UK_UC_SPEC_FILL: if (y == 0) { g->uc_fill_ms = 0; } if (d > g->uc_fill_ms) { g->uc_fill_ms = d; } break;
     case UK_UC_FREQ: g->uc_freq_ms = d; break;
     case UK_UC_SPECTRUM: g->uc_spec_ms = d; g->uc_done++; break;
     default:
@@ -776,7 +782,7 @@ static void uncover_flush(void)
 #if defined(PMR171_CAT)
     pmr171_linkdiag.uc_flushes++;
 #endif
-    for (int i = 0; i < 400 && uc.part != UK_UC_NONE; i++)   /* 240 one-row bands and the parts at most; UHSDR's menu up holds it */
+    for (int i = 0; i < 600 && uc.part != UK_UC_NONE; i++)   /* 240 one-row bands twice (the clear, the spectrum's rows) and the parts at most; UHSDR's menu up holds it */
         uncover_part();
 }
 

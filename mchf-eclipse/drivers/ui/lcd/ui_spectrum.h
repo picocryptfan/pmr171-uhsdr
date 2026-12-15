@@ -39,6 +39,10 @@ void UiSpectrum_Init(void);
  * SWD, for the frame-time count. */
 #define PMR171_SCOPE_NEW
 void Pmr171Scope_Clear(void);
+void Pmr171Scope_ClearRows(uint16_t y, uint16_t h);   /* linked-off-3: Pmr171Scope_Clear a band of rows at a time, */
+void Pmr171Scope_ClearEnd(void);                      /* then its end */
+uint16_t UiSpectrum_InitStart(void);   /* linked-off-3: UiSpectrum_Init's layout and data; the window's rows */
+void UiSpectrum_InitEnd(void);         /* and its grid and labels, after Pmr171Scope_ClearRows and ClearEnd */
 #define UiSpectrum_Clear() Pmr171Scope_Clear()
 #define UiSpectrum_DisplayFilterBW() ((void)0)   /* no passband bar: the trace marks it */
 #else
