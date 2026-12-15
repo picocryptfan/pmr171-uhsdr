@@ -110,14 +110,14 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     return true;
 }
 
-void Pmr171Meters_TxLastKey(int keyed, uint32_t ms, uint32_t hz)
+void Pmr171Meters_TxLastKey(int keyed, uint32_t ms, uint32_t hz, int temp_known, int16_t temp_c)
 {
-    meters_txlast_key(&pmr171_txlast, keyed != 0, ms, hz);
+    meters_txlast_key(&pmr171_txlast, keyed != 0, ms, hz, temp_known ? temp_c : (int16_t)METERS_TXL_TEMP_NONE);
 }
 
-void Pmr171Meters_TxLastTrip(uint8_t reason, int watt, int swr)
+void Pmr171Meters_TxLastTrip(uint8_t reason, int watt, int swr, int heat)
 {
-    meters_txlast_trip(&pmr171_txlast, reason, watt != 0, swr != 0);
+    meters_txlast_trip(&pmr171_txlast, reason, watt != 0, swr != 0, heat != 0);
 }
 
 int Pmr171Meters_PaTempC(int16_t *deg_c)
