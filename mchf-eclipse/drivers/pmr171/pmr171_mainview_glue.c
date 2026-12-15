@@ -610,14 +610,16 @@ void Pmr171MainView_DrawFrame(void)
     Pmr171MainView_Refresh();
 }
 
-#define MV_DOT_W 6   /* vhf-ui: a dot's width in an 11- or 12-character frequency: 9 digits and 2 dots fit bigFreq's 170 px */
+#define MV_DOT_W 6   /* vhf-ui: a dot's width in an 11-character frequency: 9 digits and 2 dots fit bigFreq's 170 px; 3 in a 12-character one (1 GHz up), its 10 digits ending short of the S at smeter.x */
 
 /* vhf-ui: bigFreq's text. 10 characters as the font prints them; longer (100 MHz up) with narrow
  * dots, so every digit fits the cell. Draws when draw is set; returns the x where character upto
  * starts, or with upto < 0 the end. */
 static uint16_t big_freq(const mv_layout_t* m, const char* f, int upto, bool draw, uint16_t fg)
 {
-    const bool narrow = strlen(f) > 10;
+    const size_t n = strlen(f);
+    const bool narrow = n > 10;
+    const uint16_t dw = n > 11 ? 3 : MV_DOT_W, ink = dw > 3 ? 3 : 2;
     const uint16_t base = m->freq.y + Pmr171Font_Ascent(MV_F_FREQ), h = Pmr171Font_Height(MV_F_FREQ);
     uint16_t x = m->freq.x;
     char g[16];
@@ -635,12 +637,12 @@ static uint16_t big_freq(const mv_layout_t* m, const char* f, int upto, bool dra
         if (i == upto || ch == 0) { break; }
         if (dot)
         {
-            if (draw) { UiLcdHy28_DrawFullRect(x, m->freq.y, h, MV_DOT_W, Black); UiLcdHy28_DrawFullRect(x + 1, base - 3, 3, 3, fg); }
-            x += MV_DOT_W;
+            if (draw) { UiLcdHy28_DrawFullRect(x, m->freq.y, h, dw, Black); UiLcdHy28_DrawFullRect(x + (dw - ink + 1) / 2, base - ink, ink, ink, fg); }
+            x += dw;
         }
         else if (k < sizeof g - 1) { g[k++] = ch; }
     }
-    if (draw && narrow && x < m->freq.x + m->freq.w) { UiLcdHy28_DrawFullRect(x, m->freq.y, h, m->freq.x + m->freq.w - x, Black); }   /* a 10-character text's last pixels */
+    if (draw && narrow && x < m->smeter.x) { UiLcdHy28_DrawFullRect(x, m->freq.y, h, m->smeter.x - x, Black); }   /* a longer text's last pixels, up to the S */
     return x;
 }
 
@@ -724,6 +726,7 @@ static void vfo_left(void)
     const char* lbl = split ? (vfo_b ? "TX A" : "TX B") : (vfo_b ? "A" : "B");
     char f[16], s[24];
     const char* v = vfo_hz_set ? mv_fmt_freq((uint32_t)vfo_hz, f) : "";
+    f[10] = 0;   /* vhf-ui: the first 10 as before: "TX B " and 11 would run under the step at step_x */
     while (*v == ' ') { v++; }
     snprintf(s, sizeof s, "%s %s", lbl, v);
     const uint8_t font = split ? MV_F_VFOB : MV_F_VFO;
