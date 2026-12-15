@@ -27,6 +27,7 @@
 
 
 // character tables borrowed from fldigi / rtty.cxx
+#ifndef PMR171_BOARD   // decoders-own: the receive is ours (firmware/decrx, pmr171_textrx_glue.c)
 static const char RTTYLetters[] = {
     '\0',   'E',    '\n',   'A',    ' ',    'S',    'I',    'U',
     '\r',   'D',    'R',    'J',    'N',    'F',    'C',    'K',
@@ -40,6 +41,7 @@ static const char RTTYSymbols[32] = {
     '5',    '"',    ')',    '2',    '#',    '6',    '0',    '1',
     '9',    '?',    '&',    ' ',    '.',    '/',    ';',    ' '
 };
+#endif
 
 
 // bits 0-4 -> baudot, bit 5 1 == LETTER, 0 == NUMBER/FIGURE
