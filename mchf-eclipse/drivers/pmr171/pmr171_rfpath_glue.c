@@ -103,6 +103,10 @@ int Pmr171RfPath_WouldSwitch(uint32_t hz)
     return rfp_would_change(&pmr171_rfpath, &t);
 }
 
+/* tx-dots: the exp 2 band bits the last receive frequency set wrote, TXSW_EXP2(mask, value) (txswitch.h); -1 none
+ * yet. The unkey writes them again after it drops bits 3 and 4 (Pmr171TxSwitch_UnkeyOps). */
+int pmr171_rfpath_exp2_rx = -1;
+
 void Pmr171RfPath_Exp4Rx(uint32_t hz)
 {
     rfp_variant_t v;
@@ -118,6 +122,7 @@ void Pmr171RfPath_Exp4Rx(uint32_t hz)
     // expander 2 bits 3-4 (bits 1-4 on model 3), as the stock's frequency set (docs/reports/rx-bandsel.md)
     if (rfp_exp2_rx(hz, &v, &mask, &value) == RFP_OK)
     {
+        pmr171_rfpath_exp2_rx = (int)(((unsigned)mask << 8) | value);
         expander_set(&pmr171_expanders, 2, mask, value);
     }
 }

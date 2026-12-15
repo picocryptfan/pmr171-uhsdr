@@ -34,6 +34,7 @@ static const txsw_row_t *row(void)
 }
 
 int Pmr171RfPath_GetVariant(rfp_variant_t *v);   /* defined in the rfpath glue */
+extern int pmr171_rfpath_exp2_rx;                /* tx-dots: the last receive exp 2 band bits, rfpath glue */
 
 /* vu-exp2: the exp 2 bits the stock writes at a key-up, on every band (txsw_exp2_stock: B the stock's id 63, A its
  * variant A, the stock's band index; its region byte ts+0x5b9 from ours' plan, cat25-regionx); -1 not known (refused) */
@@ -146,7 +147,9 @@ unsigned Pmr171TxSwitch_UnkeyOps(txsw_op_t *ops)
     {
         return 0u;                      /* nothing was switched */
     }
-    const unsigned n = txsw_unkey(row(), latch.keyed, ops);
+    /* tx-dots: then the receive band bits again, so receive keeps boot's exp 2 state (dots on the waterfall after
+     * a key-up with bit 3 left low) */
+    const unsigned n = txsw_unkey_rx(pmr171_rfpath_exp2_rx, ops, txsw_unkey(row(), latch.keyed, ops));
     txsw_latch_unkey(&latch);
     return txsw_spk_unkey(row(), &spk, ops, n);   /* spkamp-tx: the amp on again last, if the key-up turned it off */
 }
