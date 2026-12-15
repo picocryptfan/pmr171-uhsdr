@@ -444,6 +444,8 @@ static void pop_frame(const mv_colours_t* c, int n, int rh, const char* title, c
     Pmr171Font_PrintRight(x + w - 6, band_top(y, 16, 12, P171_FONT_14), right, col(c->bg), col(c->amb), P171_FONT_14);
 }
 
+#define PANEL_RH 16   /* keys-ind-2: a panel row is the font's 16 px cell, as LIST_RH; 14 let six rows overlap */
+
 /* One panel row; a value with nothing behind it in this image is marked with a star
  * (the Spectrum panel's rows drive UHSDR's own settings: no star). */
 static void panel_row(const mv_colours_t* c, const uk_panel_t* p, int i, int y)
@@ -460,7 +462,7 @@ static void panel_row(const mv_colours_t* c, const uk_panel_t* p, int i, int y)
     }
     if (p->row[i].src == UK_SRC_NONE)
         strcat(t, " *");
-    pop_row(c, i, 24, y, 272, 14, p->row[i].label, t);
+    pop_row(c, i, 24, y, 272, PANEL_RH, p->row[i].label, t);
 }
 
 /* A panel, as the mockup's drawPop. Opened: the whole panel; then only the row whose
@@ -471,7 +473,7 @@ static void draw_panel(int only)
     const uk_panel_t* p = uk_panel(st.panel);
     if (m == NULL || p == NULL)
         return;
-    const int y = pop_y(p->nrows, 14);
+    const int y = pop_y(p->nrows, PANEL_RH);
     if (list_drawn >= 0 && list_drawn < p->nrows)
     {
         if (only >= 0 && only < p->nrows)
@@ -484,7 +486,7 @@ static void draw_panel(int only)
         list_drawn = st.row;
         return;
     }
-    pop_frame(m->col, p->nrows, 14, p->title, "MENU closes");
+    pop_frame(m->col, p->nrows, PANEL_RH, p->title, "MENU closes");
     for (int i = 0; i < p->nrows; i++)
         panel_row(m->col, p, i, y);
     list_drawn = st.row;
