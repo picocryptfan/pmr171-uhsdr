@@ -16,6 +16,7 @@
 #if defined(PMR171_CAT) && defined(PMR171_BOARD)
 #include "pmr171_chanui_glue.h"
 #include "pmr171_txprotect_glue.h"   /* the watt limit (power-limit) */
+#include "pmr171_meters_glue.h"   /* tx-meter: pmr171_meter_scale */
 #include "pmr171_uikeys_glue.h"
 #include "uikeys.h"   /* enc-step: uk_step_kept */
 #include "pmr171_acall_glue.h"   /* the A-CALL store (acall) */
@@ -620,6 +621,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_PMR171_WATT_ON, &pmr171_watt_on, 1, 0, 1},
     { ConfigEntry_UInt8, EEPROM_PMR171_WATT_HF, &pmr171_watt_w[0], TXPR_WATT_HF_DEFAULT, TXPR_WATT_MIN, TXPR_WATT_MAX},
     { ConfigEntry_UInt8, EEPROM_PMR171_WATT_VU, &pmr171_watt_w[1], TXPR_WATT_VU_DEFAULT, TXPR_WATT_MIN, TXPR_WATT_MAX},
+    { ConfigEntry_UInt16, EEPROM_PMR171_METER_SCALE, &pmr171_meter_scale, 100, 50, 5000},   /* tx-meter: METERS_SCALE_DEFAULT, _MIN, _MAX (meters.h) */
     { ConfigEntry_UInt8, EEPROM_PMR171_CW_BEACON_MODE, &pmr171_cw_beacon_mode, 0, 0, 2},
     { ConfigEntry_UInt8, EEPROM_PMR171_CW_BEACON_DOT, &pmr171_cw_beacon_dot, PMR171_CW_BEACON_DOT_DEFAULT, 1, 120},
     { ConfigEntry_UInt8, EEPROM_PMR171_KOCH_LESSON, &pmr171_koch_lesson, 1, 1, 39},

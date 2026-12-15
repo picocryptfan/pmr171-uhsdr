@@ -157,6 +157,7 @@ const char *Pmr171TxProtect_Tick(uint32_t ms)
 
     txpr_out_t out;
     txpr_tick(p, &in, &out);
+    Pmr171Meters_TxLastKey(in.keyed, ms, freq, in.temp_known, in.temp_c);   // tx-meter: the last key-up's record
 
     if (out.pa_off)
     {
@@ -181,6 +182,8 @@ const char *Pmr171TxProtect_Tick(uint32_t ms)
     }
     if (out.tripped != TXPR_OK)
     {
+        Pmr171Meters_TxLastTrip((uint8_t)out.tripped, out.tripped == TXPR_WATT_HIGH, out.tripped == TXPR_VSWR_HIGH,
+                               out.tripped == TXPR_HIGH_TEMP || out.tripped == TXPR_NO_TEMP);
         pending = out.tripped;
         shown = 0;
         if (out.tripped == TXPR_WATT_HIGH)

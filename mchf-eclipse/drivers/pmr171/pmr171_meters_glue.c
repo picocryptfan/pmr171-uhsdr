@@ -14,8 +14,11 @@
 #include "pmr171_eepromcal_glue.h"
 #include "meters.h"
 #include "eepromcal.h"
+#include "dac.h"   /* tx-meter: the drive at the forward peak */
 
 static meters_t meters;
+uint16_t pmr171_meter_scale = METERS_SCALE_DEFAULT;   /* tx-meter: setting 876 */
+__attribute__((used)) meters_txlast_t pmr171_txlast = { .magic = METERS_TXLAST_MAGIC };   /* run.py diag */
 static bool meters_ready;
 
 static meters_t *Pmr171Meters_State(void)
@@ -77,12 +80,23 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
      * neighbour's too: the SWR trip takes the larger SWR, the watt limit the larger forward watts */
     uint16_t trim, trim_other;
     Pmr171EepromCal_FwdTrimsTx(tx_hz, &trim, &trim_other);
+    m->meter_scale = pmr171_meter_scale;   /* tx-meter: forward and reflected x the unit's scale */
     if (!meters_feed_pwr_trip(m, fwd, rev, swrm.sensor_null, coupling, trim, trim_other))
         return false;
     swrm.fwd_pwr = m->pwr.fwd_w;
     swrm.rev_pwr = m->pwr.rev_w;
     swrm.fwd_dbm = m->pwr.fwd_dbm;
     swrm.rev_dbm = m->pwr.rev_dbm;
+    if (ts.txrx_mode == TRX_MODE_TX) {   /* tx-meter: the key-up's peaks and the drive at the forward peak */
+        const meters_drive_t d = {
+            .step = (uint8_t)(ts.power_level < PMR171_POWER_STEPS ? PMR171_POWER_STEPS - ts.power_level : 0u),
+            .dac1 = (uint16_t)HAL_DAC_GetValue(&hdac, DAC_CHANNEL_1),
+            .dac2 = (uint16_t)HAL_DAC_GetValue(&hdac, DAC_CHANNEL_2),
+            .factor_x1000 = (uint16_t)(ts.tx_power_factor > 65.0f ? 65535u : ts.tx_power_factor * 1000.0f + 0.5f),
+            .fwd_trim = trim, .meter_scale = m->meter_scale,
+        };
+        meters_txlast_reading(&pmr171_txlast, &m->pwr, &d);
+    }
     /* the meter shows the trimmed SWR (the stock's rule, which only lowers it; its
      * gate flag ts+0x143 is not traced); the trip keeps the untrimmed one, the larger */
     /* with a tuner, the band trim applies only matched, in TX (tun_trim_applies) */
@@ -94,6 +108,16 @@ int Pmr171Meters_UpdatePowerAndVSWR(void)
     Pmr171Tuner_Reading(m->pwr.fwd_w, m->pwr.rev_w);
     Pmr171TxCarrier_Reading(m->pwr.fwd_w);   /* txc-fm-digi-2: the FM power loop */
     return true;
+}
+
+void Pmr171Meters_TxLastKey(int keyed, uint32_t ms, uint32_t hz, int temp_known, int16_t temp_c)
+{
+    meters_txlast_key(&pmr171_txlast, keyed != 0, ms, hz, temp_known ? temp_c : (int16_t)METERS_TXL_TEMP_NONE);
+}
+
+void Pmr171Meters_TxLastTrip(uint8_t reason, int watt, int swr, int heat)
+{
+    meters_txlast_trip(&pmr171_txlast, reason, watt != 0, swr != 0, heat != 0);
 }
 
 int Pmr171Meters_PaTempC(int16_t *deg_c)
