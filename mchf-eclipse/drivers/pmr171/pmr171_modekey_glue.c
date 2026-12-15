@@ -18,10 +18,12 @@
 #include "audio_driver.h"
 #include "audio_filter.h"
 #include "uimodes.h"
+#include "sbflip.h"
 
 _Static_assert(UK_ID_MODE_KEYS == EEPROM_PMR171_MODE_KEYS, "the MODE key's id");
 _Static_assert(PMR171_MODE_KEYS_DEF == UK_MODE_KEYS_DEF && PMR171_MODE_KEYS_ALL == UK_MODE_KEYS_ALL, "the press list's bits");
 
+static uint8_t sb_mem[UK_MODES];           /* sideband-free: each mode's last sideband (uk_sb_*), RAM only */
 static uint8_t last_ft = 1, last_js = 3;   /* id 523's last FT8 or FT4, and last JS8 submode */
 static uint32_t dial_mem[UM_DIAL_ROWS];    /* the operator's last frequency per dial row: mode and band */
 uint16_t pmr171_dial_keep[UM_DIAL_KEEP_IDS];   /* small-fixes: the most recent of them, saved with the settings (826-873) */
@@ -78,7 +80,10 @@ unsigned Pmr171ModeKey_Now(void)
         break;
     default: break;
     }
-    return uk_mode_heard(base, pmr171_ft8_mode, pmr171_decoder);
+    const unsigned h = uk_mode_heard(base, pmr171_ft8_mode, pmr171_decoder);
+    if (ts.dmod_mode == DEMOD_LSB || ts.dmod_mode == DEMOD_USB)
+        uk_sb_note(sb_mem, h, ts.dmod_mode == DEMOD_LSB);   /* a flip by any way in (STATE_SET, CAT) is the mode's pick */
+    return h;
 }
 
 int Pmr171ModeKey_Set(unsigned m)
@@ -86,6 +91,13 @@ int Pmr171ModeKey_Set(unsigned m)
     if (m >= UK_MODES || ts.tune || ts.txrx_mode != TRX_MODE_RX)
         return 0;
     const unsigned was = Pmr171ModeKey_Now();   /* note()s too */
+    const int flip = uk_sb_flip(was, ts.dmod_mode == DEMOD_LSB, m);
+    if (flip >= 0)
+    {   /* sideband-free: LSB or USB picked in a mode that keeps itself: the sideband flips, mode and dial stay */
+        uk_sb_note(sb_mem, was, flip);
+        UiDriver_SetDemodMode(flip ? DEMOD_LSB : DEMOD_USB);
+        return 1;
+    }
     const uint32_t hz = df.tune_new;
     if (!dial_restored)
     {
@@ -94,7 +106,7 @@ int Pmr171ModeKey_Set(unsigned m)
     }
     um_dial_leave(was, pmr171_region, hz, dial_mem);   /* the frequency the old mode is left at, for next time */
     um_dial_keep(pmr171_dial_keep, was, pmr171_region, hz);   /* and kept over power off */
-    const um_dial_t d = um_dial_digital(m) ? um_dial_start(m, pmr171_region, hz, dial_mem) : (um_dial_t){ 0, 0, UM_SB_USB, 0 };
+    um_dial_t d = um_dial_digital(m) ? um_dial_start(m, pmr171_region, hz, dial_mem) : (um_dial_t){ 0, 0, UM_SB_USB, 0 };
     uint8_t dm = DEMOD_USB, dig = DigitalMode_None;
     switch (m)
     {
@@ -115,6 +127,13 @@ int Pmr171ModeKey_Set(unsigned m)
     }
     if (d.hz)
         dm = d.sb == UM_SB_LSB ? DEMOD_LSB : d.sb == UM_SB_FM ? DEMOD_FM : DEMOD_USB;
+    if (uk_sb_mode(m) && (dm == DEMOD_USB || dm == DEMOD_LSB))
+    {   /* sideband-free: USB the first time, then the mode's last pick; a table dial moves up 3 kHz on LSB, so
+         * the passband holds the same signals (sbflip.h), a remembered one is where the user left it */
+        const bool lsb = uk_sb_pick(sb_mem, m);
+        if (lsb && d.hz && !d.remembered && dm == DEMOD_USB) d.hz += SBF_SPAN_HZ;
+        dm = lsb ? DEMOD_LSB : DEMOD_USB;
+    }
     Pmr171Ft8_SetMode(uk_mode_523(m, last_ft, last_js));
     pmr171_decoder = uk_mode_dec(m, d.hz ? d.hz : hz);   /* 0 stops the one running */
     if (dm == DEMOD_DIGI)
