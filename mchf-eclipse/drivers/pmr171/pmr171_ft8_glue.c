@@ -9,7 +9,6 @@
  * else GPS UTC while a fix is held and GPS CLOCK is on, else the RTC's time of day when the
  * board's RTC runs (ts.rtc_present), else the local clock, on from the last sync.
  */
-#include "sbflip.h"
 #include <string.h>
 #include "uhsdr_board.h"
 #include "radio_management.h"
@@ -86,6 +85,7 @@ static uint32_t slice_max;
 
 /* sideband-free: the feed's level, then on LSB the mirror (sbflip.h), so every codec hears USB's orientation;
  * on LSB at a rate the mirror can't take, silence: nothing decodes rather than a wrong decode */
+#include "sbflip.h"
 static struct sbflip F;
 static bool f_lsb;
 static void feed_flip(float *x, uint32_t n, uint32_t rate)
@@ -97,9 +97,9 @@ static void feed_flip(float *x, uint32_t n, uint32_t rate)
     if (F.n) sbflip_run(&F, x, n);
     else memset(x, 0, n * sizeof *x);
 }
-static void feed_prep(struct fx_level *l, float *x, uint32_t n, uint32_t rate)
+static void feed_prep(float *x, uint32_t n, uint32_t rate)
 {
-    fx_level_apply(l, x, n, rate);
+    fx_level_apply(&L, x, n, rate);
     feed_flip(x, n, rate);
 }
 
