@@ -156,7 +156,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt16, EEPROM_FLAGS2,&ts.flags2,0,0,0xff},
     { ConfigEntry_UInt8, EEPROM_SPEC_SCOPE_SPEED,&ts.scope_speed,SPECTRUM_SCOPE_SPEED_DEFAULT,0,SPECTRUM_SCOPE_SPEED_MAX},
 #ifdef PMR171_BOARD
-    { ConfigEntry_UInt32_16, EEPROM_FREQ_STEP,&df.selected_idx,T_STEP_100HZ_IDX,0,T_STEP_MAX_STEPS-2},   /* enc-step: 100 Hz, not UHSDR's 500 Hz */
+    { ConfigEntry_UInt32_16, EEPROM_FREQ_STEP,&df.selected_idx,T_STEP_100HZ_IDX,0,T_STEP_50HZ_IDX},   /* enc-step: 100 Hz, not UHSDR's 500 Hz */
 #else
     { ConfigEntry_UInt32_16, EEPROM_FREQ_STEP,&df.selected_idx,3,0,T_STEP_MAX_STEPS-2},
 #endif

@@ -102,7 +102,7 @@ _Static_assert(UA_ID_SCAN_RANGE == EEPROM_PMR171_SCAN_RANGE && UA_ID_SCAN_FROM =
                && UA_ID_SCAN_PRIO == EEPROM_PMR171_SCAN_PRIO && UA_ID_SCAN_LEVEL == EEPROM_PMR171_SCAN_SLEVEL, "SET's scan ids");
 _Static_assert(UA_ID_LAYOUT == UA_ID_SCAN_END && UA_ID_LAYOUT == EEPROM_PMR171_SCREEN_LAYOUT, "the layout id follows the scan's");
 _Static_assert(UA_ID_LAYOUT + 1u == EEPROM_PMR171_FDV_SQL && EEPROM_PMR171_FDV_SQL + 1u == EEPROM_PMR171_NR_TYPE, "FreeDV squelch follows the layout id, then the noise tools' ids");
-_Static_assert(UK_STEPS == 7, "SET's step row has seven choices");
+_Static_assert(UK_STEPS == 8, "SET's step row has eight choices");
 
 #define W 320
 #define F10  P171_FONT_13
@@ -368,7 +368,7 @@ static int32_t row_get(void *ctx, unsigned row)
     case ST_R_KEYLABELS: return pmr171_key_labels;
     case ST_R_LAYOUT:    return pmr171_mv_disp;
     case ST_R_BEEP:      return (ts.flags2 & FLAGS2_KEY_BEEP_ENABLE) ? ts.beep_loudness : 0;
-    case ST_R_STEP:      { const int i = uk_step_index(df.tuning_step); return i < 0 ? 2 : i; }
+    case ST_R_STEP:      { const int i = uk_step_index(df.tuning_step); return i < 0 ? (int)UK_STEP_DEF : i; }
     case ST_R_AGC:       return agc_wdsp_conf.mode;
     case ST_R_AGC_THRESH: return agc_wdsp_conf.thresh;
     case ST_R_NB:        return ts.dsp.nb_setting;

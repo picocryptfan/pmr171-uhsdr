@@ -59,6 +59,9 @@ enum
     T_STEP_100KHZ_IDX,
     T_STEP_1MHZ_IDX,
     T_STEP_10MHZ_IDX,
+#ifdef PMR171_BOARD
+    T_STEP_50HZ_IDX,    /* enc-step: last, so the stored indices of the others keep their meaning */
+#endif
     T_STEP_MAX_STEPS
 };
 

@@ -593,6 +593,10 @@ void Pmr171MainView_DrawFrame(void)
     Pmr171MainView_Refresh();
 }
 
+static uint32_t big_hz;        /* enc-step: the big frequency drawn last */
+static bool big_hz_set;
+static int step_col = -2;      /* enc-step: the column the underline is under, -1 none */
+
 void Pmr171MainView_StepMark(void)
 {
     if (hidden) return;   /* an apps screen covers the main view */
@@ -601,10 +605,15 @@ void Pmr171MainView_StepMark(void)
     const uint16_t y = m->freq.y + Pmr171Font_Ascent(MV_F_FREQ) + 1;   /* bigFreq's underline: 1 px under the baseline, 2 rows */
     const uint16_t cw = Pmr171Font_Width("0", MV_F_FREQ);
     if (step_ul_x) { UiLcdHy28_DrawFullRect(step_ul_x, y, 2, cw - 2, Black); step_ul_x = 0; }
-    const int k = mv_step_char(df.tuning_step);
-    if (k < 0 || k > 9) { return; }
-    /* mv_fmt_freq's 10 characters: the step's digit is character 9 - k */
-    step_ul_x = m->freq.x + Pmr171Font_Width("000000000" + k, MV_F_FREQ);
+    /* enc-step: the step's digit in the text shown (mv_step_col), its x the width of what is before it */
+    const uint32_t hz = big_hz_set ? big_hz : (uint32_t)df.tune_new;
+    const int c = mv_step_col(hz, df.tuning_step);
+    step_col = c;
+    if (c < 0) { return; }
+    char f[12];
+    mv_fmt_freq(hz, f);
+    f[c] = 0;
+    step_ul_x = m->freq.x + Pmr171Font_Width(f, MV_F_FREQ);
     UiLcdHy28_DrawFullRect(step_ul_x, y, 2, cw - 2, C(amb));
 }
 
@@ -684,6 +693,10 @@ bool Pmr171MainView_Freq(uint64_t hz, uint16_t colour, bool vfo_line)
     if (vfo_line) { vfo_hz = hz; vfo_hz_set = true; vfo_left(); return true; }
     char f[12];
     Pmr171Font_Print(m->freq.x, m->freq.y, mv_fmt_freq((uint32_t)hz, f), colour == White ? C(fg) : colour, Black, MV_F_FREQ);   /* the spaces cover old digits */
+    big_hz = (uint32_t)hz;
+    big_hz_set = true;
+    if (mv_step_col(big_hz, df.tuning_step) != step_col)
+        Pmr171MainView_StepMark();   /* enc-step: a new width moves the step's digit */
     return true;
 }
 
