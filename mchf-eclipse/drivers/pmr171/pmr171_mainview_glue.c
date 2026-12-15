@@ -313,7 +313,7 @@ void Pmr171MainView_Refresh(void)
     Pmr171Hop_Words(hmk, sizeof hmk, ham, sizeof ham);
     strip_add(&it, hmk, C(fg));     /* Hop on: "HOP 10G", the rate and time source (G, A, B or -) */
     strip_add(&it, ham, C(amb));    /* "no sync", or PTT refused while hopping */
-    strip_add(&it, ts.filters_p ? mv_fmt_width(FilterInfo[ts.filters_p->id].width, w) : "", C(fg));
+    strip_add(&it, ts.filters_p ? mv_fmt_width(FilterInfo[ts.filters_p->id].width, w) : "", Pmr171UiKeys_BwOpen() ? C(amb) : C(fg));   /* bw-cycle part 2: amber while BW has it open */
     const bool nr = (ts.dsp.active & DSP_NR_ENABLE) != 0, nb = (ts.dsp.active & DSP_NB_ENABLE) != 0;
     static const char* const agc[] = { "AGC-vL", "AGC-L", "AGC-S", "AGC-M", "AGC-F", "AGC off" };
     strip_add(&it, agc_wdsp_conf.mode < 6 ? agc[agc_wdsp_conf.mode] : "", C(dim));

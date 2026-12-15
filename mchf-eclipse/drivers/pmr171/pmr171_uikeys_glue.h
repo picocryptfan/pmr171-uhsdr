@@ -17,6 +17,8 @@ enum {
     P171_UA_COPY, P171_UA_VFOMEM, P171_UA_DISPLAY, P171_UA_BURST
 };
 int UiDriver_Pmr171Action(int action);   /* 0: not one of UHSDR's */
+void UiDriver_Pmr171FilterTurn(int32_t detents);   /* bw-cycle part 2: the knob on BW's open width */
+bool Pmr171UiKeys_BwOpen(void);   /* BW has the width open: drawn in the amber */
 
 /* Who has the keys (uikeys.h UK_S_*): the main screen, UHSDR's menu while its opening
  * key is down, or UHSDR's menu after. stable is the held keys. */

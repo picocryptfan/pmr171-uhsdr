@@ -7223,6 +7223,35 @@ static void UiAction_ChangeFilterBW()
 	}
 }
 
+#ifdef PMR171_BOARD
+// bw-cycle part 2: the knob with BW's width open, one width per detent either way (filtsel_bw_step)
+void UiDriver_Pmr171FilterTurn(int32_t detents)
+{
+	if (ts.tune || detents == 0)
+	{
+		return;
+	}
+	const uint16_t fmode = AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode);
+	uint16_t p = ts.filter_path;
+	for (int32_t i = 0, n = detents < 0 ? -detents : detents; i < n && i < 32; i++)
+	{
+		const uint16_t next = AudioFilter_BwKeyStep(fmode, p, detents < 0 ? -1 : 1);
+		if (next == 0)
+		{
+			break;
+		}
+		p = next;
+	}
+	if (p != ts.filter_path && p != 0)
+	{
+		ts.filter_path_mem[fmode][0] = p;
+		AudioDriver_SetProcessingChain(ts.dmod_mode, false);
+		UiDriver_UpdateDisplayAfterParamChange();
+		UiDriver_DisplayEncoderThreeMode();
+	}
+}
+#endif
+
 #if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ChangeTuningStepDownOrUp()
 {
