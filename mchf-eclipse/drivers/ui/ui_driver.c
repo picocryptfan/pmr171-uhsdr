@@ -7202,7 +7202,20 @@ static void UiAction_ChangeFilterBW()
 		}
 		else
 		{
+#ifdef PMR171_BOARD
+			// bw-cycle: every width the mode allows, narrow to wide, Custom, round again (filtsel_bw_next);
+			// PATH_USE_RULES offered only the empty path memory and Custom, so SSB and CW stuck on Custom
+			{
+				const uint16_t fmode = AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode);
+				const uint16_t next = AudioFilter_BwKeyPath(fmode, ts.filter_path);
+				if (next != 0)
+				{
+					ts.filter_path_mem[fmode][0] = next;
+				}
+			}
+#else
 			AudioFilter_NextApplicableFilterPath(PATH_USE_RULES,AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode),ts.filter_path);
+#endif
 			// we store the new filter in the current active filter location
 			AudioDriver_SetProcessingChain(ts.dmod_mode, false);
 			// we activate it (in fact the last used one, which is the newly selected one);
@@ -7212,6 +7225,35 @@ static void UiAction_ChangeFilterBW()
 		UiDriver_DisplayEncoderThreeMode();
 	}
 }
+
+#ifdef PMR171_BOARD
+// bw-cycle part 2: the knob with BW's width open, one width per detent either way (filtsel_bw_step)
+void UiDriver_Pmr171FilterTurn(int32_t detents)
+{
+	if (ts.tune || detents == 0)
+	{
+		return;
+	}
+	const uint16_t fmode = AudioFilter_GetFilterModeFromDemodMode(ts.dmod_mode);
+	uint16_t p = ts.filter_path;
+	for (int32_t i = 0, n = detents < 0 ? -detents : detents; i < n && i < 32; i++)
+	{
+		const uint16_t next = AudioFilter_BwKeyStep(fmode, p, detents < 0 ? -1 : 1);
+		if (next == 0)
+		{
+			break;
+		}
+		p = next;
+	}
+	if (p != ts.filter_path && p != 0)
+	{
+		ts.filter_path_mem[fmode][0] = p;
+		AudioDriver_SetProcessingChain(ts.dmod_mode, false);
+		UiDriver_UpdateDisplayAfterParamChange();
+		UiDriver_DisplayEncoderThreeMode();
+	}
+}
+#endif
 
 #if !defined(PMR171_BOARD) // legacy-keys: K1
 static void UiAction_ChangeTuningStepDownOrUp()

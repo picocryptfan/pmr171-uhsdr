@@ -164,6 +164,8 @@ uint16_t AudioFilter_GetFilterModeFromDemodMode(uint8_t dmod_mode);
 #ifdef PMR171_BOARD
 uint16_t AudioFilter_DefaultPath(uint16_t filter_mode);   /* screen-diffs: the mode's own default path (filtsel) */
 uint16_t AudioFilter_StartPath(uint16_t filter_mode);     /* its remembered path if the mode allows it, else its default */
+uint16_t AudioFilter_BwKeyPath(uint16_t filter_mode, uint16_t current);
+uint16_t AudioFilter_BwKeyStep(uint16_t filter_mode, uint16_t current, int dir);   /* part 2: one width wider (dir >= 0) or narrower */   /* bw-cycle: the BW key's next path, 0 none */
 #endif
 uint8_t  AudioFilter_NextApplicableFilter(void);
 void     AudioFilter_SetDefaultMemories(void);

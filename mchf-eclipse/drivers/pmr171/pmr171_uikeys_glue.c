@@ -126,6 +126,8 @@ void Pmr171UiKeys_ChanKey(bool is_long, uint8_t code)
     }
 }
 
+bool Pmr171UiKeys_BwOpen(void) { return uk_bw_open(&st) != 0; }
+
 void Pmr171UiKeys_Double(uint8_t code)
 {
     if (ts.menu_mode)
@@ -931,6 +933,8 @@ static void apply(unsigned key, uint8_t kind, int arg)
     }
         break;
     case UK_A_NEXT_FILTER: UiDriver_Pmr171Action(P171_UA_FILTER); break;
+    case UK_A_BW_STEP:     UiDriver_Pmr171FilterTurn(o.arg); break;   /* bw-cycle part 2: the knob on the open width */
+    case UK_A_BW_OPEN:     case UK_A_BW_CLOSE: break;                 /* the strip draws the width in the amber while open */
     case UK_A_SWAP_AB:     UiDriver_Pmr171Action(P171_UA_SWAP); break;
     case UK_A_COPY_AB:     UiDriver_Pmr171Action(P171_UA_COPY); break;
     case UK_A_VFO_MEM:     UiDriver_Pmr171Action(P171_UA_VFOMEM); break;

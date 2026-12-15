@@ -1006,6 +1006,16 @@ uint16_t AudioFilter_StartPath(uint16_t filter_mode)
     return filter_mode < FILTER_MODE_MAX
         ? filtsel_start(fs_get, AUDIO_FILTER_PATH_NUM, filter_mode, ts.filter_path_mem[filter_mode][0], fs_dflt[filter_mode]) : 0;
 }
+uint16_t AudioFilter_BwKeyStep(uint16_t filter_mode, uint16_t current, int dir)
+{
+    return filter_mode < FILTER_MODE_MAX
+        ? filtsel_bw_step(fs_get, AUDIO_FILTER_PATH_NUM, filter_mode, current, fs_dflt[filter_mode], PMR171_PATH_CUSTOM, dir) : 0;
+}
+uint16_t AudioFilter_BwKeyPath(uint16_t filter_mode, uint16_t current)
+{
+    return filter_mode < FILTER_MODE_MAX
+        ? filtsel_bw_next(fs_get, AUDIO_FILTER_PATH_NUM, filter_mode, current, fs_dflt[filter_mode], PMR171_PATH_CUSTOM) : 0;
+}
 #endif
 
 bool AudioFilter_IsApplicableFilterPath(const uint16_t query, const uint16_t filter_mode, const uint8_t filter_path)
