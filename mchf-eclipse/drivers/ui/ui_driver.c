@@ -8501,6 +8501,11 @@ void UiDriver_TaskHandler_MainTasks()
                     }
 			    }
 			}
+#ifdef PMR171_BOARD
+			RadioManagement_TxRxSwitching_Disable();
+			RadioManagement_Pmr171BandPathFollow(); // bandpath-fix: start-up and every way in, after the frequency change above
+			RadioManagement_TxRxSwitching_Enable();
+#endif
 			break;
 		case STATE_PROCESS_KEYBOARD:
 #if !defined(PMR171_BOARD) // legacy-keys: K1

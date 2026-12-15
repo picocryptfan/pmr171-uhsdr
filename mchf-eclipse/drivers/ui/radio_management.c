@@ -77,6 +77,7 @@ extern uint8_t pmr171_cw_practice;   /* dead-settings: CW practice refuses TX */
 #include "pmr171_fm_glue.h"
 #include "pmr171_cat_glue.h"
 #include "pmr171_pll_glue.h"
+#include "bandfollow.h"
 #include "pmr171_tune_glue.h"
 #include "pmr171_bk4819_glue.h"
 #ifdef PMR171_CAT
@@ -846,6 +847,7 @@ int32_t RadioManagement_GetCWDialOffset()
  */
 #ifdef PMR171_BOARD
 /* the receive tune inside step 8's undo (Pmr171TxCarrier_Abort) */
+static uint32_t RadioManagement_Pmr171ApplyPath(uint32_t hz); // the key-up's band path apply (part 3)
 static void RadioManagement_Pmr171RxTune(void)
 {
     RadioManagement_ChangeFrequency(false, df.tune_new, TRX_MODE_RX);
@@ -1002,7 +1004,7 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
         // and the dial goes back. A move inside the same filter goes on. The key-up's and
         // the unkey's own switch is SwitchTxRx's, with the PA bias off.
         if (radioManagement_SwitchTxRx_running == false && pmr171_rfpath_would_switch != NULL
-                && pmr171_rfpath_would_switch(RadioManagement_Dial2TuneFrequency(dial_freq, txrx_mode)))
+                && pmr171_rfpath_would_switch(RadioManagement_Pmr171SignalHz(dial_freq, txrx_mode)))
         {
             if (df.tune_old != 0)
             {
@@ -1086,7 +1088,14 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
             RadioManagement_SetCouplingForFrequency(tune_freq_real);    // adjust wattmeter coupling factor
             if (!hop_holds)
             {
+#ifdef PMR171_BOARD
+                // bandpath-fix part 2: the filters by the signal's frequency (the dial, RIT in receive),
+                // never the LO's; where the LO change didn't execute, the dial it still has (tune_old)
+                RadioManagement_SetHWFiltersForFrequency(RadioManagement_Pmr171SignalHz(
+                        bpf_rx_path_dial(dial_freq, df.tune_old, ts.tune_freq == ts.tune_freq_req), txrx_mode));
+#else
                 RadioManagement_SetHWFiltersForFrequency(tune_freq_real);  // check the filter status with the new frequency update
+#endif
             }
 #ifdef PMR171_BOARD
             if (txrx_mode == TRX_MODE_RX && pmr171_pll_tune != NULL && !hop_holds)
@@ -1094,7 +1103,8 @@ bool RadioManagement_ChangeFrequency(bool force_update, uint32_t dial_freq,uint8
                 pmr171_pll_tune(tune_freq_real); // the receive LO, never in transmit
                 if (pmr171_rx_after_lo != NULL)
                 {
-                    pmr171_rx_after_lo(tune_freq_real); // expander 4 receive bits, then the BK4819 receive-on
+                    // expander 4 receive bits, then the BK4819 receive-on; part 2: the band bits by the signal
+                    pmr171_rx_after_lo(RadioManagement_Pmr171SignalHz(dial_freq, TRX_MODE_RX));
                 }
             }
             else if (txrx_mode == TRX_MODE_TX && Pmr171TxCarrier_Move(dial_freq) != 0)
@@ -1268,6 +1278,30 @@ uint32_t RadioManagement_GetRXDialFrequency()
 static __IO bool  radioManagement_SwitchTxRx_running;
 
 #ifdef PMR171_BOARD
+// bandpath-fix: each main-loop pass, in receive, the band path follows the signal's frequency
+// (firmware/rfpath/bandfollow.h): a way in that skipped it, start-up's first apply or a failed
+// apply is caught here; hop's cells and transmit are left alone.
+void RadioManagement_Pmr171BandPathFollow(void)
+{
+    static uint8_t tried;
+    static uint32_t last_try;
+    int hop = 0;
+#ifdef PMR171_CAT
+    hop = Pmr171Hop_Running();
+#endif
+    // part 2: the signal's frequency for the dial in use, noted for diag, once the LO has its change
+    const uint32_t sig = RadioManagement_Pmr171SignalHz(df.tune_new, ts.txrx_mode);
+    Pmr171RfPath_NoteSignal(sig);
+    const uint32_t now = HAL_GetTick();
+    if (radioManagement_SwitchTxRx_running == false && df.tune_old == df.tune_new && Pmr171Pll_LastHz() != 0
+            && bpf_follow_due(ts.txrx_mode == TRX_MODE_RX, hop, sig, Pmr171RfPath_AppliedHz(), tried, now, last_try))
+    {
+        RadioManagement_SetHWFiltersForFrequency(sig);
+        tried = Pmr171RfPath_AppliedHz() != sig;
+        last_try = now;
+    }
+}
+
 // PMR-171: TX lock, the TX range or the region changed while keyed, from any source (the menu,
 // CAT, a link): the key-up's TX check is asked again at once, as for a frequency move, and a
 // refusal unkeys whatever holds TX (PTT, CAT, the link, VOX, an FT8 send, tune). A change that
@@ -1357,6 +1391,8 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
     bool tx_pa_disabled = false;
 #ifdef PMR171_BOARD
     txsw_op_t txsw_ops[TXSW_MAX_OPS]; // the stock's TX switching steps (firmware/txswitch)
+    uint32_t rx_dial = df.tune_new; // bandpath-fix part 3: the dial a refused key-up leaves (in split, the RX VFO's)
+    const int keyed_before = ts.txrx_mode == TRX_MODE_TX;
 #endif
 
     // ts.last_tuning = 0;                  // prevents transmitting on wrong frequency during "RX bk phases"
@@ -1386,6 +1422,9 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         {
             tune_new = vfo[vfo_rx].band[ts.band->band_mode].dial_value;    // load with RX VFO frequency
         }
+#ifdef PMR171_BOARD
+        rx_dial = vfo[vfo_rx].band[ts.band->band_mode].dial_value;
+#endif
     }
     else
     {
@@ -1613,9 +1652,9 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
         }
 
 #ifdef PMR171_BOARD
-        if (txrx_mode == TRX_MODE_TX && txrx_mode_final == TRX_MODE_RX && radioManagement_xit_on_air != 0)
-        {   // dead-keys: a refused key-up: the dial stays where it was
-            tune_new = txp_tx_hz(tune_new, -radioManagement_xit_on_air);
+        if (txrx_mode == TRX_MODE_TX && txrx_mode_final == TRX_MODE_RX)
+        {   // dead-keys: a refused key-up: the dial stays where it was (part 3: in split too)
+            tune_new = bpf_refused_dial(rx_dial, keyed_before, is_splitmode(), radioManagement_xit_on_air);
             radioManagement_xit_on_air = 0;
         }
 #endif
@@ -1626,13 +1665,17 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
             Pmr171TxCarrier_Unkey(0); // tx-carrier: the stock's receive frequency set, the Si5351 first
         }
 #endif
+#ifdef PMR171_BOARD
+        int path_off = 0; // bandpath-fix: the key-up's band path check
+#endif
         RadioManagement_ChangeFrequency(false,df.tune_new, txrx_mode_final);
 #ifdef PMR171_BOARD
         if (txrx_mode_final == TRX_MODE_RX)
         {
             Pmr171TxCarrier_Unkey(1); // then the BK4819 receive-on and the exp 7 code
         }
-        else if (Pmr171TxCarrier_Key(tune_new) != 0)
+        else if ((path_off = bpf_keyup_refused(RadioManagement_Pmr171SignalHz(df.tune_new, TRX_MODE_TX),
+                Pmr171RfPath_AppliedHz(), keyed_before, RadioManagement_Pmr171ApplyPath)) != 0 || Pmr171TxCarrier_Key(tune_new) != 0)
         {
             // step 8 (the TX frequency set) refused or a write failed: undone, then the
             // switch's unkey and the rest as the switch to receive, the reason shown
@@ -1641,8 +1684,12 @@ void RadioManagement_SwitchTxRx(uint8_t txrx_mode, bool tune_mode)
 #ifdef PMR171_CAT
             CatDriver_DropPtt();
 #endif
-            Pmr171TxRefuse_Note(TXR_SWITCH_FAILED);
+            // bandpath-fix: the band path not the TX frequency's (bandfollow): nothing keys, undone the same way
+            Pmr171TxRefuse_Note(path_off ? TXR_PATH_MISMATCH : TXR_SWITCH_FAILED);
             txrx_mode_final = TRX_MODE_RX;
+            // part 3 (bandpath-review finding 1): the dial as it was, XIT not left added, before the receive tune
+            tune_new = df.tune_new = bpf_refused_dial(rx_dial, keyed_before, is_splitmode(), radioManagement_xit_on_air);
+            radioManagement_xit_on_air = 0;
             Pmr171TxCarrier_Abort(RadioManagement_Pmr171RxTune);
         }
 #endif
@@ -1798,6 +1845,19 @@ void (*pmr171_rx_after_lo)(uint32_t hz); // after it: expander 4, the BK4819 (pm
 #endif
 
 #ifdef PMR171_BOARD
+/* bandpath-fix part 2: the signal's frequency the filters are chosen by (firmware/rfpath/bandfollow.h) */
+uint32_t RadioManagement_Pmr171SignalHz(uint32_t dial_freq, uint8_t txrx_mode)
+{
+    // part 3 (bandpath-review finding 4): keyed, CW's shift modes key on the carrier, the dial plus or minus the sidetone
+    return bpf_signal_hz(dial_freq, txrx_mode == TRX_MODE_RX, txrx_mode == TRX_MODE_RX ? (int32_t)ts.rit_value * 20 : 0,
+            txrx_mode == TRX_MODE_TX && ts.dmod_mode == DEMOD_CW ? Pmr171TxCarrier_CwOffset(dial_freq) : 0);
+}
+/* part 3: the key-up's band path apply (bpf_keyup_refused), outside the LO retune guard: the path's frequency after */
+static uint32_t RadioManagement_Pmr171ApplyPath(uint32_t hz)
+{
+    RadioManagement_SetHWFiltersForFrequency(hz);
+    return Pmr171RfPath_AppliedHz();
+}
 void RadioManagement_SetHWFiltersForTune(uint32_t tune_freq)
 {
     RadioManagement_SetHWFiltersForFrequency(tune_freq);
