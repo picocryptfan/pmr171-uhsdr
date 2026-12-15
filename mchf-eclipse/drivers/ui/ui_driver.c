@@ -223,7 +223,10 @@ const ulong tune_steps[T_STEP_MAX_STEPS] =
 		T_STEP_10KHZ,
 		T_STEP_100KHZ,
 		T_STEP_1MHZ,
-		T_STEP_10MHZ
+		T_STEP_10MHZ,
+#ifdef PMR171_BOARD
+		50,             /* enc-step: T_STEP_50HZ_IDX */
+#endif
 };
 
 

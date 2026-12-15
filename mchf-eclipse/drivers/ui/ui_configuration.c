@@ -17,6 +17,7 @@
 #include "pmr171_chanui_glue.h"
 #include "pmr171_txprotect_glue.h"   /* the watt limit (power-limit) */
 #include "pmr171_uikeys_glue.h"
+#include "uikeys.h"   /* enc-step: uk_step_kept */
 #include "pmr171_acall_glue.h"   /* the A-CALL store (acall) */
 #include "pmr171_modekey_glue.h"
 #include "pmr171_oproto_glue.h"   /* pmr171_usb_control (usb-control) */
@@ -154,7 +155,11 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
 
     { ConfigEntry_UInt16, EEPROM_FLAGS2,&ts.flags2,0,0,0xff},
     { ConfigEntry_UInt8, EEPROM_SPEC_SCOPE_SPEED,&ts.scope_speed,SPECTRUM_SCOPE_SPEED_DEFAULT,0,SPECTRUM_SCOPE_SPEED_MAX},
+#ifdef PMR171_BOARD
+    { ConfigEntry_UInt32_16, EEPROM_FREQ_STEP,&df.selected_idx,T_STEP_100HZ_IDX,0,T_STEP_50HZ_IDX},   /* enc-step: 100 Hz, not UHSDR's 500 Hz */
+#else
     { ConfigEntry_UInt32_16, EEPROM_FREQ_STEP,&df.selected_idx,3,0,T_STEP_MAX_STEPS-2},
+#endif
     { ConfigEntry_UInt8, EEPROM_TX_AUDIO_SRC,&ts.tx_audio_source,0,0,TX_AUDIO_MAX_ITEMS},
     { ConfigEntry_UInt8, EEPROM_TCXO_STATE,&df.temp_enabled,TCXO_ON,0,TCXO_MODE_MASK|TCXO_UNIT_MASK}, // we use
     { ConfigEntry_UInt8, EEPROM_AUDIO_GAIN,&ts.rx_gain[RX_AUDIO_SPKR].value,CFG_AUDIO_GAIN_DEFAULT,0,AUDIO_GAIN_MAX},
@@ -1538,6 +1543,13 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
 
     // post configuration loading actions below
     df.tuning_step  = tune_steps[df.selected_idx];
+#if defined(PMR171_CAT) && defined(PMR171_BOARD)
+    if (uk_step_index(df.tuning_step) < 0)   /* enc-step: a step the panel's list lacks (UHSDR's 500 Hz default, stored by older images): 100 Hz */
+    {
+        df.selected_idx = T_STEP_100HZ_IDX;
+        df.tuning_step = uk_step_kept(df.tuning_step);
+    }
+#endif
     ts.tx_gain[TX_AUDIO_LINEIN_R] = ts.tx_gain[TX_AUDIO_LINEIN_L];
 
     // this fixes an issue with bad initialization which happens if you had version 2.9.85 installed.
